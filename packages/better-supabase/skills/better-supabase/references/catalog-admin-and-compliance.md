@@ -79,3 +79,33 @@ Consent per record and purpose: the purposes an organization asks consent for wi
 - Tables: `consents`, `consent_purposes`
 - Permission keys: `consents.read`, `consents.record`, `consents.manage`
 - Events (`ConsentsEvents`): `consent.expired`, `consent.granted`, `consent.refused`, `consent.withdrawn`, `consent_purpose.created`, `consent_purpose.updated`, `consent_receipt.issued`, `consent_signal.recorded`
+
+## reports
+
+Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
+
+- Title: Reports
+- Docs: https://bettersupabase.com/docs/blocks/reports
+- Client: `reportsBlock` from `better-supabase/blocks/reports`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `queue`, `outbox`, `audit`
+- Entities: `report`, `report_dashboard`, `report_panel`, `report_export`
+- Tables: `reports`, `report_dashboards`, `report_panels`, `report_exports`
+- Permission keys: `reports.read`, `reports.write`, `reports.manage`, `reports.export`
+- Events (`ReportsEvents`): `report.created`, `report.deleted`, `report.updated`, `report_dashboard.created`, `report_dashboard.deleted`, `report_dashboard.updated`, `report_export.completed`, `report_export.failed`, `report_export.requested`
+
+## sync
+
+Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
+
+- Title: Sync
+- Docs: https://bettersupabase.com/docs/blocks/sync
+- Client: `syncBlock` from `better-supabase/blocks/sync`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `queue`, `outbox`, `audit`, `credentials`
+- Entities: `sync_connection`, `sync_id_map`, `sync_state`
+- Tables: `sync_connections`, `sync_id_maps`, `sync_states`
+- Permission keys: `sync.read`, `sync.request`, `sync.manage`
+- Events (`SyncEvents`): `sync_connection.created`, `sync_connection.deleted`, `sync_connection.updated`, `sync_state.conflicted`, `sync_state.failed`, `sync_state.synced`

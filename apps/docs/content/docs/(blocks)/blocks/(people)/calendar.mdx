@@ -894,6 +894,17 @@ export function Component(props: { calendarId: string }) {
 
 Other locales, including `en`, get no calendar. The events cover the fixed years 2026 to 2030, so the rows are the same on every run. Each event has a stable `uid` such as `holiday-nl-2026-04-27`, starts at midnight in the calendar's time zone and ends at the next midnight. Running the defaults again keeps existing events, and a release that adds years adds only the new events.
 
+## Sync with Google Calendar
+
+The [connections](/docs/blocks/connections#google-calendar) block syncs a
+Google calendar into a calendar of this block: `syncCalendar` pages Google's
+changes from the stored sync token, writes only the events whose etag changed
+through `upsert`, purges cancelled events, cancels cancelled instances of a
+series and saves changed instances as overrides. When Google drops the sync
+token it lists the calendar again and deletes the events Google no longer
+has. `upsert` takes `recurrenceId` and `originalStart` for such an override.
+The sync is inbound: changes made here are not sent to Google yet.
+
 ## Hooks
 
 `before_calendar_event_save(tenant, calendar, item)` runs before an insert or

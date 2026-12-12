@@ -9,6 +9,13 @@ import type { AiMessage, AiMessageRole } from "./message.ts";
  */
 export type AiChatVisibility = "private" | "organization" | "shared";
 
+/** The record a chat is about, such as a customer or a case. */
+export interface AiChatSubject {
+  /** The record type, such as `person`; `blocks.ai-chat.on` limits it. */
+  readonly type: string;
+  readonly id: string;
+}
+
 /** `M` is `blocks.ai-chat.options.modes`; any text when unset. */
 export interface AiChatRecord<M extends string = string> {
   readonly id: string;
@@ -17,6 +24,8 @@ export interface AiChatRecord<M extends string = string> {
   readonly ownerId: string;
   readonly projectId: string | undefined;
   readonly agentId: string | undefined;
+  /** The record the chat is about; `undefined` for a chat about none. */
+  readonly subject?: AiChatSubject | undefined;
   readonly title: string;
   readonly model: string | undefined;
   readonly visibility: AiChatVisibility;
@@ -44,6 +53,11 @@ export interface AiChatInput<M extends string = string> {
   readonly model?: string | null;
   readonly projectId?: string | null;
   readonly agentId?: string | null;
+  /**
+   * The record the chat is about, set once at creation. The caller must read a
+   * record of a registered type in the chat's organization.
+   */
+  readonly subject?: AiChatSubject;
   /** `organization` needs `ai_chat.share`. */
   readonly visibility?: AiChatVisibility;
   readonly mode?: M | null;
@@ -197,6 +211,13 @@ export interface AiToolApproval {
   readonly signature: string | undefined;
   readonly decidedBy: string | undefined;
   readonly decidedAt: Temporal.Instant | undefined;
+  /**
+   * The approval request the call was filed as, with `options.approvals:
+   * "block"`.
+   */
+  readonly requestId: string | undefined;
+  /** When `approvals.consume` used the approval; it covers one call only. */
+  readonly consumedAt: Temporal.Instant | undefined;
   readonly createdAt: Temporal.Instant;
 }
 
@@ -328,17 +349,24 @@ export interface AiModerationInput {
 export type AiChatParticipantRole = "viewer" | "editor";
 
 /** How someone takes part: as themselves, through a team or as an outsider. */
-export type AiChatParticipantKind = "user" | "team" | "customer" | "external";
+export type AiChatParticipantKind =
+  | "user"
+  | "team"
+  | "customer"
+  | "external"
+  | "contact";
 
 /**
  * Who a chat is shared with besides its users: every member of a team, a
- * customer with guest access, or an email address that reads only through the
- * live link.
+ * customer with guest access, an email address that reads only through the live
+ * link, or a contact the chat is with.
  */
 export type AiChatParty =
   | { readonly kind: "team"; readonly teamId: string }
   | { readonly kind: "customer"; readonly userId: string }
-  | { readonly kind: "external"; readonly email: string };
+  | { readonly kind: "external"; readonly email: string }
+  /** A person of the contacts block; reads nothing by taking part. */
+  | { readonly kind: "contact"; readonly contactId: string };
 
 /**
  * A participant: a viewer reads the chat, an editor also sends messages, stops
@@ -356,6 +384,8 @@ export interface AiChatParticipant {
   /** The user of a `customer` participant. */
   readonly customerUserId: string | undefined;
   readonly email: string | undefined;
+  /** The person of a `contact` participant, in the contacts block. */
+  readonly contactId?: string | undefined;
   readonly role: AiChatParticipantRole | "owner";
   readonly addedBy: string | undefined;
   readonly createdAt: Temporal.Instant | undefined;

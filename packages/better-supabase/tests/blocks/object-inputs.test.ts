@@ -69,6 +69,8 @@ const POSITIONAL = new Set<string>([
   "queue/leases.ts:extend",
   "queue/leases.ts:release",
   "queue/leases.ts:withLease",
+  // Mirrors the browser page API that a Playwright or Puppeteer page implements.
+  "print-formats/renderers.ts:setContent",
   "activities/recordings.ts:summarize",
   "activities/recordings.ts:transcribe",
   "ai-files/types.ts:createSignedUrl",
@@ -183,6 +185,8 @@ const POSITIONAL = new Set<string>([
   "financing/record-binding.ts:get",
   "leases/record-binding.ts:get",
   "rentals/record-binding.ts:get",
+  "stored-value/record-binding.ts:get",
+  "subscriptions/record-binding.ts:get",
   "ledger/record-binding.ts:get",
   "mail-sync/providers.ts:get",
   "mail-sync/providers.ts:post",
@@ -323,6 +327,9 @@ const POSITIONAL = new Set<string>([
   "signing-keys/signing-keys.ts:signJwt",
   "sla/record-binding.ts:get",
   "sla/record-binding.ts:run",
+  // Callbacks the app passes to `pull` and `run`: (item, connection) and (state, remote).
+  "sync/sync.ts:apply",
+  "sync/sync.ts:onRemote",
   "sso/scim-store.ts:delete",
   "sso/scim-store.ts:get",
   "sso/scim-store.ts:list",

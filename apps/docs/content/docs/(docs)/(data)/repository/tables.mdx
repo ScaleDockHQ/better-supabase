@@ -208,6 +208,53 @@ create table public.patients (
 );
 ```
 
+## Translatable columns
+
+A product name or a service description often needs one text per language.
+In `appTables`, a `jsonb` column with `translatable: true` stores an object
+keyed by BCP 47 tag, `{ "en": "Chair", "nl-BE": "Stoel" }`:
+
+```ts title="better-supabase.config.ts"
+appTables: {
+  products: {
+    columns: {
+      sku: { type: "text", nullable: false },
+      name: { type: "jsonb", translatable: true, locales: ["en", "nl-BE"] },
+    },
+    search: true,
+  },
+},
+```
+
+`locales` is optional. With it the column accepts only those locales, and the
+first one is the default that reads fall back to; without it any well-formed
+tag is accepted and the default is `en`. A check keeps every value a string
+under a valid tag, through `public.bsb_valid_translations(value, locales)`. The
+column takes no `unique`, `references`, `format`, `options`, bounds or
+`encrypted`, and its only default is `'{}'`.
+
+Reading goes through `public.bsb_translate(value, locale, fallback)`. It tries
+the locale, then its parents (`nl-BE`, then `nl`), then the fallback and its
+parents, skips a blank text, and returns null when nothing in the chain has
+text. Without a locale it uses the caller's: the `bsb.locale` setting when a
+transaction sets it, otherwise the first tag of the `Accept-Language` header
+PostgREST passes. The table's `<table>_view` adds `<column>_localized`, the
+text for the caller's locale with the default locale as the fallback, so a
+client reads `name_localized` from `products_view` and writes the whole map to
+`products.name`. A column named `<column>_localized` is refused.
+
+`search` indexes every locale of a translatable column: the `search_tsv`
+column includes `public.bsb_translations_text(column)`, all values in locale
+order, with the `simple` configuration.
+
+The same chain is available in TypeScript from `better-supabase`:
+`translate(value, locale, fallback)` and `localeChain`. For CSV and
+spreadsheet imports and exports, `exportTranslations("name", value, locales)`
+spreads a value into `name:en`, `name:nl-BE` columns and
+`importTranslations("name", row)` gathers them back, skipping empty cells so a
+blank column never erases a translation. `translationColumns` lists the
+headers.
+
 ## Events
 
 `events` writes `<type>.created`, `<type>.updated` and `<type>.deleted` to the

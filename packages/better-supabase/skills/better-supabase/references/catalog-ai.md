@@ -21,7 +21,7 @@ Chats, projects, participants and a message tree (or one linear list) in the can
 - Client: `aiChatBlock` from `better-supabase/blocks/ai-chat`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `streams`
-- Works with: `share-links`, `entitlements`, `ai-keys`, `approvals`, `data-lifecycle`, `teams`, `usage`
+- Works with: `share-links`, `entitlements`, `ai-keys`, `approvals`, `data-lifecycle`, `teams`, `usage`, `agents`, `contacts`
 - Entities: `ai_chat`, `ai_project`
 - Tables: `ai_chats`, `ai_projects`
 - Permission keys: `ai_chat.read`, `ai_chat.create`, `ai_chat.share`, `ai_chat.moderate`, `ai_chat.manage`

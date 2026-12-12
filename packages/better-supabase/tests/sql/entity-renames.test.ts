@@ -113,6 +113,9 @@ describe("blocks.<name>.entities in the SQL", () => {
     sequences: ["'sequenceId'"],
     // The gift list filters by `pledgeId`, a key the client sends.
     donations: ["'pledgeId'"],
+    // Provider events carry `paymentId`, the provider's id in the shared
+    // `PaymentEvent` shape, and refund and dispute events name their payment by it.
+    payments: ["'paymentId'"],
     // Import item keys the client sends.
     assets: ["'assetId'"],
     announcements: ["'announcement_changed'"],
@@ -123,6 +126,9 @@ describe("blocks.<name>.entities in the SQL", () => {
     inventory: ["'purchaseOrderId'"],
     // The submission list filters by `formId`, a key the client sends.
     forms: ["'formId'"],
+    // A print format's `fields` carry `letterheadId`, a key the client sends
+    // under `fields`, which the transport passes through unrenamed.
+    "print-formats": ["'letterheadId'"],
     manufacturing: [
       "'bomId'",
       "'workCenterId'",

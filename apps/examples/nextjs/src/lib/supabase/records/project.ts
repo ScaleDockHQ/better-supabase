@@ -34,6 +34,8 @@ import { shareLinksBlock } from "better-supabase/blocks/share-links";
 import { shipmentsBlock } from "better-supabase/blocks/shipments";
 import { signaturesBlock } from "better-supabase/blocks/signatures";
 import { slaBlock } from "better-supabase/blocks/sla";
+import { storedValueBlock } from "better-supabase/blocks/stored-value";
+import { subscriptionsBlock } from "better-supabase/blocks/subscriptions";
 import { tagsBlock } from "better-supabase/blocks/tags";
 import { versionsBlock } from "better-supabase/blocks/versions";
 import { defineRecordType } from "better-supabase/records";
@@ -71,6 +73,8 @@ import {
   shipmentsConfig,
   signaturesConfig,
   slaConfig,
+  storedValueConfig,
+  subscriptionsConfig,
   tagsConfig,
   tasksConfig,
   versionsConfig,
@@ -101,6 +105,8 @@ export const projectRecord = defineRecordType({
     leases: leasesBlock,
     financing: financingBlock,
     rentals: rentalsBlock,
+    subscriptions: subscriptionsBlock,
+    storedValue: storedValueBlock,
     expenses: expensesBlock,
     donations: donationsBlock,
     dispatch: dispatchBlock,
@@ -138,6 +144,8 @@ export const projectRecord = defineRecordType({
     leases: leasesConfig,
     financing: financingConfig,
     rentals: rentalsConfig,
+    subscriptions: subscriptionsConfig,
+    "stored-value": storedValueConfig,
     expenses: expensesConfig,
     donations: donationsConfig,
     dispatch: dispatchConfig,

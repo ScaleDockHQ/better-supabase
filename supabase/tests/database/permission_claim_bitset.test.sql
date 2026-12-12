@@ -32,7 +32,7 @@ select cmp_ok(
 select is(
   length(pg_temp.claim() -> '00000000-0000-4000-8000-000000000002' ->> 'b'),
   (
-    select length(rtrim(encode(decode(repeat('00', ceil(count(*) / 8.0)::int), 'hex'), 'base64'), '='))
+    select length(rtrim(replace(encode(decode(repeat('00', ceil(count(*) / 8.0)::int), 'hex'), 'base64'), E'\n', ''), '='))
     from better_supabase.permissions
   ),
   'the bitset has one bit per catalog key'

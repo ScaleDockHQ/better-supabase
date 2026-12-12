@@ -758,6 +758,7 @@ export const QUOTES: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "subjects"],
   integrates: [
     "outbox",
+    "promotions",
     "notifications",
     "numbering",
     "legal-entities",

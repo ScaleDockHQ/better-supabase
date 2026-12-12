@@ -1,0 +1,42 @@
+export {
+  createDocumentLinks,
+  type CopiedDocument,
+  type DocumentClosure,
+  type DocumentLine,
+  type DocumentLink,
+  type DocumentLinkListOptions,
+  type DocumentLinks,
+  type DocumentLinksOptions,
+  type DocumentRef,
+  type LineStatus,
+  type LinkLineInput,
+} from "./document-links.ts";
+
+export {
+  extendBlock,
+  withBlockHooks,
+  wrapTransport,
+} from "../../core/block-hooks.ts";
+
+export type {
+  BlockHooks,
+  BlockTransportMiddleware,
+} from "../../core/block-hooks.ts";
+
+export {
+  dbTransport,
+  rpcTransport,
+  sqlTransport,
+} from "../../core/block-transport.ts";
+
+export type { BlockTransport, RpcClient } from "../../core/block-transport.ts";
+
+export { documentLinksBlock } from "./manifest.ts";
+
+export { documentLinksEvents } from "./events.ts";
+
+export type {
+  DocumentClosureEventData,
+  DocumentLinkEventData,
+  DocumentLinksEvents,
+} from "./events.ts";

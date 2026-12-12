@@ -630,6 +630,104 @@ billing, revokes credentials or removes files. Placing and releasing a hold emit
 `legal_hold.placed` and `legal_hold.released`. When `data-lifecycle` isn't
 installed, each purge keeps its plain `older_than` and nothing is held.
 
+### Retention on a record
+
+Personal data about a person, such as a rejected candidate or a contact nobody
+spoke to for years, has to be anonymized or deleted once its period is over.
+`options.recordRetention` binds a rule to a record type of `config.recordTypes`,
+and `better_supabase.apply_record_retention(batch)` applies the rules:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  recordTypes: {
+    candidate: {
+      table: "candidates",
+      idType: "uuid",
+      held: "legal_hold_until",
+    },
+  },
+  blocks: [
+    { block: "hiring", options: { candidate: "candidate" } },
+    {
+      block: "data-lifecycle",
+      options: {
+        recordRetention: [
+          {
+            recordType: "candidate",
+            action: "anonymize",
+            set: { name: "Anonymized", email: null, phone: null },
+          },
+          { recordType: "person", action: "anonymize", keep: "3 years" },
+        ],
+      },
+    },
+  ],
+});
+```
+
+| Field        | Meaning                                                                                                  |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| `recordType` | a key of `config.recordTypes` whose table has a tenant column                                            |
+| `action`     | `anonymize` sets the `set` columns and keeps the row, `delete` removes it                                |
+| `from`       | the reference date: a timestamp column, `{ sql }` on `{row}`, `"applications"` or `"activity"`           |
+| `kind`       | the retention kind whose policy sets the period, by default the record type (hyphens become underscores) |
+| `keep`       | an interval for tenants no policy covers; without it such a tenant's records are kept                    |
+| `set`        | the new value per column, as in `options.anonymize`; a contacts person has a default                     |
+| `unless`     | a condition on the row `{row}` that keeps a due record as it is while it holds                           |
+
+The period is the tenant's retention policy for the kind, then its plan's, then
+the policy for every tenant, then `keep`, so one organization can keep its
+candidates longer than another:
+
+```ts title="app/api/cron/retention/route.ts"
+const retention = createRetention({ transport: sqlTransport(postgres.admin) });
+
+await retention
+  .setPolicy({ kind: "candidate", keep: "6 months", scope: { organizationId } })
+  .orThrow();
+
+const { applied, skipped } = await retention
+  .applyRecordRetention({ batch: 500 })
+  .orThrow();
+// applied: { candidate: 12, person: 3 }, skipped: {}
+```
+
+A record is due once its reference date is older than the period. Three things
+keep a due record as it is: an active legal hold on the kind (for its tenant or
+every tenant), a time in the record type's `held` column that is still in the
+future, and a [restriction of processing](#restricting-processing) on the
+record. A record without a reference date is never due.
+
+Two reference dates come with the blocks. `"applications"` is the default for
+the record type that `hiring`'s `options.candidate` names: the last change of
+the candidate's latest application, and none while an application is active or
+hired, so a candidate in a process or one you hired is never due. `"activity"`
+is the default for the contacts `person`: its own last change or the latest
+activity linked to it, whichever is later.
+
+What changes besides the record's own columns:
+
+- For a hiring candidate, `anonymize` clears the rejection reasons and the
+  scorecard notes of its applications, and `delete` removes the applications
+  with their scorecards and interviews first.
+- For a contacts person, both actions remove the person's identities, contact
+  methods, addresses and bank accounts. The default `set` names the person
+  `Anonymized` and clears the name parts, email, phone, title, avatar and
+  metadata.
+
+Each record the function changes gets a row in `retention_log`: the tenant, the
+kind, the record type and id, `anonymized` or `deleted`, the reference date, the
+period it was kept for, and in `details` the columns set and the rows cleared
+or removed per table. That row is the evidence, and a record with one is never
+processed again for the same kind, so a rerun changes nothing. The log has no
+export and goes with its organization when the organization is purged.
+
+The function is service-role only and handles at most `batch` (1000) records per
+rule and call. A record a constraint stops, such as a deletion a foreign key
+refuses, is counted under `skipped` and stays due; anonymize such a record
+instead. Files in Storage that belong to the record stay where they are, as
+with `options.anonymize`.
+
 ## Fiscal retention
 
 Tax law makes an organization keep its invoices, ledger entries and payments for

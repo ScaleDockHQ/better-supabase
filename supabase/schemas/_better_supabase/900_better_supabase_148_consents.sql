@@ -1,6 +1,6 @@
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:4bf1813cdd34c131fb71bca7b105e5f4dadc8eb1777ff73191fb7319a2197e4d
+-- @bsb-hash sha256:a696da581529e6e033d2e87d4b120c02a40748b0047386a7683b554f5fa7a13e
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -751,6 +751,8 @@ begin
       when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (record_consent.subject_id)::uuid)
       when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = (record_consent.subject_id)::uuid)
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (record_consent.subject_id)::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (record_consent.subject_id)::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (record_consent.subject_id)::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (record_consent.subject_id)::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (record_consent.subject_id)::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (record_consent.subject_id)::uuid)
@@ -1118,6 +1120,8 @@ declare
       when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (consent_active.subject_id)::uuid)
       when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = (consent_active.subject_id)::uuid)
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (consent_active.subject_id)::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (consent_active.subject_id)::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (consent_active.subject_id)::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (consent_active.subject_id)::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (consent_active.subject_id)::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (consent_active.subject_id)::uuid)
@@ -1234,6 +1238,8 @@ declare
       when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (list_consents.subject_id)::uuid)
       when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = (list_consents.subject_id)::uuid)
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (list_consents.subject_id)::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (list_consents.subject_id)::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (list_consents.subject_id)::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (list_consents.subject_id)::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (list_consents.subject_id)::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (list_consents.subject_id)::uuid)
@@ -1481,6 +1487,8 @@ declare
       when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (record_consent_signal.subject_id)::uuid)
       when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = (record_consent_signal.subject_id)::uuid)
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (record_consent_signal.subject_id)::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (record_consent_signal.subject_id)::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (record_consent_signal.subject_id)::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (record_consent_signal.subject_id)::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (record_consent_signal.subject_id)::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (record_consent_signal.subject_id)::uuid)
@@ -1637,6 +1645,8 @@ declare
       when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (list_consent_signals.subject_id)::uuid)
       when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = (list_consent_signals.subject_id)::uuid)
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (list_consent_signals.subject_id)::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (list_consent_signals.subject_id)::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (list_consent_signals.subject_id)::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (list_consent_signals.subject_id)::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (list_consent_signals.subject_id)::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (list_consent_signals.subject_id)::uuid)
@@ -1815,6 +1825,8 @@ declare
       when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (list_consent_receipts.subject_id)::uuid)
       when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = (list_consent_receipts.subject_id)::uuid)
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (list_consent_receipts.subject_id)::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (list_consent_receipts.subject_id)::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (list_consent_receipts.subject_id)::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (list_consent_receipts.subject_id)::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (list_consent_receipts.subject_id)::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (list_consent_receipts.subject_id)::uuid)
@@ -1966,6 +1978,8 @@ declare
       when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (requires_consent.subject_id)::uuid)
       when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = (requires_consent.subject_id)::uuid)
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (requires_consent.subject_id)::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (requires_consent.subject_id)::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (requires_consent.subject_id)::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (requires_consent.subject_id)::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (requires_consent.subject_id)::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (requires_consent.subject_id)::uuid)

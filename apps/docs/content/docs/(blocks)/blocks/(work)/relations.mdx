@@ -47,7 +47,7 @@ blocks: [
 | `acyclic`     | Refuses a link whose target already reaches its source through links of the same kind            |
 | `cardinality` | `one`: a source has at most one target; a new link replaces the old one                          |
 | `symmetric`   | The link reads the same from both ends and is stored once                                        |
-| `types`       | `{ source, target }`: the subject types each end accepts. A left-out end accepts any type        |
+| `types`       | `{ source, target }`, or a list of them: the subject types each end accepts                      |
 
 `types` names the ends in the stored direction, so `link` checks them after
 an inverse name has swapped the ends. A symmetric kind accepts either order.
@@ -61,6 +61,73 @@ kinds: {
   },
 },
 ```
+
+A left-out end accepts any type. A list of pairs allows each pair on its
+own, so a kind can join contacts to events and tasks to events without
+joining contacts to tasks.
+
+## Roles between records
+
+A kind with `types` is a role one record plays for another: the site contact
+of a job, the participants of an event, the order that created a task. Declare
+each role as a kind and list the pairs of record types it accepts:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "relations",
+    options: {
+      kinds: {
+        site_contact: {
+          inverse: "site_contact_for",
+          types: { source: ["task"], target: ["contact"] },
+        },
+        billing_contact: {
+          inverse: "billing_contact_for",
+          types: { source: ["task", "order"], target: ["contact"] },
+        },
+        participant: {
+          inverse: "participates_in",
+          types: [
+            { source: ["calendar_event"], target: ["contact", "employee"] },
+            { source: ["task"], target: ["employee"] },
+          ],
+        },
+        created_from: { inverse: "converted_to", cardinality: "one", acyclic: true },
+      },
+    },
+  },
+],
+```
+
+A record holds a role for another record once: linking the same pair with
+the same kind again returns `created: false` and stores nothing. A role the
+config doesn't declare fails with `RELATION_KIND_UNKNOWN`, and a pair of
+types the role doesn't list fails with `RELATION_TYPE_NOT_ALLOWED`. A note
+goes in the link's `data`:
+
+```ts
+await db.relations
+  .link(
+    { type: "task", id: taskId },
+    { type: "contact", id: contactId },
+    { kind: "site_contact", data: { note: "Has the gate key" } },
+  )
+  .orThrow();
+
+// The task's site contact, and every job a contact is the site contact for.
+const contacts = await db.relations
+  .of({ type: "task", id: taskId }, "site_contact")
+  .orThrow();
+const jobs = await db.relations
+  .of({ type: "contact", id: contactId }, "site_contact_for")
+  .orThrow();
+```
+
+Roles are tenant scoped like every link, and a contact or task whose record
+type sets `cascade: true` takes its roles with it when its row is deleted.
+
+## Read the link direction
 
 A link reads "source kind target": `link("parent", issue, epic)` makes the
 epic the issue's parent, and `link("blocks", design, build)` means design

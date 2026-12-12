@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
@@ -1072,5 +1073,138 @@ describe("createAiChat", () => {
       },
     });
     expect(second?.native).toEqual({ id: "m2", role: "user", parts: [] });
+  });
+});
+
+describe("ai-chat chats about a record", () => {
+  const region = v.object({ region: v.picklist(["eu", "us"]) });
+
+  const bound = {
+    ...chatRow,
+    subject_type: "contact",
+    subject_id: "p1",
+    fields: { region: "eu" },
+  };
+
+  it("creates a chat about a record and reads its subject back", async () => {
+    const { chat, user } = fake({ create_ai_chat: bound });
+
+    const created = await chat.chats
+      .create({
+        organizationId: "o1",
+        input: { subject: { type: "contact", id: "p1" } },
+      })
+      .orThrow();
+
+    expect(lastArgs(user)).toEqual({
+      tenant: "o1",
+      fields: { subject_type: "contact", subject_id: "p1" },
+    });
+    expect(created.subject).toEqual({ type: "contact", id: "p1" });
+  });
+
+  it("reads a chat with half a subject as one about no record", async () => {
+    const { chat } = fake({
+      get_ai_chat: { ...chatRow, subject_type: "contact", subject_id: null },
+    });
+
+    expect((await chat.chats.get("c1").orThrow()).subject).toBeUndefined();
+  });
+
+  it("lists the chats about a record, with their extra fields", async () => {
+    const user = vi.fn(
+      async (_schema: string, _fn: string, _args: Record<string, unknown>) => [
+        bound,
+      ],
+    );
+
+    const chat = createAiChat({ transport: { call: user }, fields: region });
+
+    const chats = await chat.chats
+      .listForSubject({
+        organizationId: "o1",
+        subject: { type: "contact", id: "p1" },
+        limit: 5,
+      })
+      .orThrow();
+
+    expect(user.mock.calls.at(-1)?.[1]).toBe("list_ai_chats_for_subject");
+    expect(lastArgs(user)).toEqual({
+      tenant: "o1",
+      subject_type: "contact",
+      subject_id: "p1",
+      size: 5,
+    });
+    expect(chats[0]).toMatchObject({ id: "c1", region: "eu" });
+  });
+
+  it("fails the list when a chat's extra fields do not parse", async () => {
+    const user = vi.fn(async () => [{ ...bound, fields: { region: "mars" } }]);
+    const chat = createAiChat({ transport: { call: user }, fields: region });
+
+    const listed = await chat.chats.listForSubject({
+      organizationId: "o1",
+      subject: { type: "contact", id: "p1" },
+    });
+
+    expect(listed.ok).toBe(false);
+  });
+
+  it("adds and removes a contact as a participant", async () => {
+    const { chat, user } = fake({
+      create_ai_chat_party: {
+        chat_id: "c1",
+        kind: "contact",
+        contact_id: "p1",
+        role: "viewer",
+      },
+      delete_ai_chat_party: true,
+    });
+
+    const party = { kind: "contact", contactId: "p1" } as const;
+
+    const added = await chat.participants
+      .addParty({ chatId: "c1", party })
+      .orThrow();
+
+    expect(lastArgs(user)).toMatchObject({
+      party_kind: "contact",
+      party: "p1",
+    });
+    expect(added).toMatchObject({ kind: "contact", contactId: "p1" });
+
+    await chat.participants.removeParty({ chatId: "c1", party }).orThrow();
+    expect(lastArgs(user)).toEqual({
+      chat: "c1",
+      party_kind: "contact",
+      party: "p1",
+    });
+  });
+
+  it("sets a run's cost by its id and uses an approval once", async () => {
+    const { chat, server } = fake({
+      set_ai_run_cost: true,
+      consume_ai_tool_approval: approvalRow,
+    });
+
+    expect(
+      await chat.runs.setCost({ runId: "r1", costMicroUsd: 9 }).orThrow(),
+    ).toBe(true);
+    expect(lastArgs(server)).toEqual({
+      generation_id: null,
+      cost_micro_usd: 9,
+      usage: undefined,
+      run: "r1",
+    });
+
+    await chat.approvals
+      .consume({ approvalId: "ap1", input: undefined })
+      .orThrow();
+    expect(lastArgs(server)).toEqual({ approval_id: "ap1", input: null });
+
+    await chat.approvals
+      .consume({ approvalId: "ap1", input: { q: "x" } })
+      .orThrow();
+    expect(lastArgs(server)).toEqual({ approval_id: "ap1", input: { q: "x" } });
   });
 });

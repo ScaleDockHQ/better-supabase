@@ -1,0 +1,81 @@
+---
+title: Sick leave
+description: Sick leave cases with a share of work out, expected and actual return dates, and calendar and working day counts net of public holidays. No diagnosis is stored.
+---
+
+`sick-leave` records that a person is out through illness, how much of their
+work is out, and when they come back. It stores no diagnosis and no medical
+detail: the optional note is for logistics such as how to reach the person.
+It does not replace [leave](/docs/blocks/leave) balances; use that block for
+vacation and other tracked leave.
+
+```bash
+better-supabase add sick-leave
+```
+
+```ts
+import { createSickLeave } from "better-supabase/blocks/sick-leave";
+```
+
+The module requires `tenant` and `access`, and reads
+[public holidays](/docs/blocks/public-holidays) when that block is installed.
+With `outbox` it records the `sick_leave.*` events, and with `audit` every
+change is audited.
+
+## Tables
+
+| Table                | Holds                                                               |
+| -------------------- | ------------------------------------------------------------------- |
+| `sick_leave_cases`   | One case per absence: the person, start, expected and actual return |
+| `sick_leave_updates` | Each change of the share out and the expected return, as of a day   |
+
+## Permissions
+
+| Key                 | Lets the caller                              |
+| ------------------- | -------------------------------------------- |
+| `sick_leave.read`   | read every person's cases                    |
+| `sick_leave.report` | report oneself sick and read one's own cases |
+| `sick_leave.manage` | report, update and close cases for others    |
+
+The default `member` role holds `sick_leave.report`.
+
+## Report, update and recover
+
+```ts
+const sick = createSickLeave({ transport, tenant: organizationId });
+
+const absence = await sick
+  .report({ expectedReturnOn: Temporal.PlainDate.from("2026-12-30") })
+  .orThrow();
+
+await sick
+  .update({
+    caseId: absence.id,
+    percent: 50,
+    on: Temporal.PlainDate.from("2026-12-28"),
+  })
+  .orThrow();
+
+await sick
+  .recover({
+    caseId: absence.id,
+    returnedOn: Temporal.PlainDate.from("2026-12-31"),
+  })
+  .orThrow();
+```
+
+A person has one open case. `percent` is the share of the person's work that
+is out, 1 to 100, so a phased return is a series of updates. Each update is
+kept with the day it took effect.
+
+## Count the days
+
+```ts
+const days = await sick
+  .days({ caseId: absence.id, country: "DE", region: "BY" })
+  .orThrow();
+```
+
+`calendarDays` counts from the start to the day before the return, or to
+today for an open case. `workingDays` counts Monday to Friday less the public
+holidays of the country and region you pass.

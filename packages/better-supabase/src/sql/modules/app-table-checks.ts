@@ -3,6 +3,7 @@ import type { AppColumnConfig } from "../../config/types/app-tables.ts";
 import { FIELD_FORMATS } from "../../core/contracts/field-formats.ts";
 import { sqlString } from "../../core/template.ts";
 import { formatConditions } from "../format-checks.ts";
+import { translationConditions } from "../translations-sql.ts";
 
 /** A value of each checked text format that passes its check. */
 const TEXT_SAMPLES: Partial<Record<string, string>> = {
@@ -32,6 +33,8 @@ export function constraintChecks(
   if (format !== undefined && column.format !== undefined) {
     conditions.push(...formatConditions(column.format, ident, "public"));
   }
+
+  conditions.push(...translationConditions(column, ident));
 
   if (column.options !== undefined) {
     const list = column.options.map((option) => sqlString(option)).join(", ");

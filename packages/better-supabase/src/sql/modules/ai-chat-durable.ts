@@ -9,7 +9,7 @@ import {
   pageSize,
 } from "../shared.ts";
 import { moderationPurge, usageCount } from "./ai-chat-evidence.ts";
-import { approvalJson } from "./ai-chat-extras.ts";
+import { runAgentName } from "./ai-chat-run-evidence.ts";
 import { harnessSandbox, harnessSandboxSave } from "./ai-chat-sandboxes.ts";
 import {
   asText,
@@ -18,33 +18,44 @@ import {
   variableConflict,
   writtenPairs,
 } from "./ai-chat-tables.ts";
+import { approvalJson } from "./ai-chat-tool-approvals.ts";
 
 function runJson(ctx: BlockSqlContext, row: string): string {
-  return rowJson(ctx, "runs", row, [
-    ["id", "id"],
-    ["chat_id", "chat"],
-    ["owner_id", "owner"],
-    ["assistant_message_id", "message"],
-    ["stream_id", "stream"],
-    ["engine", "engine"],
-    ["external_run_id", "externalRun"],
-    ["organization_id", "tenant"],
-    ["model", "model"],
-    ["status", "status"],
-    ["usage", "usage"],
-    ["provider", "provider"],
-    ["response_model", "responseModel"],
-    ["finish_reason", "finishReason"],
-    ["input_tokens", "inputTokens"],
-    ["output_tokens", "outputTokens"],
-    ["cache_read_tokens", "cacheReadTokens"],
-    ["cache_write_tokens", "cacheWriteTokens"],
-    ["reasoning_tokens", "reasoningTokens"],
-    ["cost_micro_usd", "cost"],
-    ["error", "error"],
-    ["started_at", "startedAt"],
-    ["ended_at", "endedAt"],
-  ]);
+  return rowJson(
+    ctx,
+    "runs",
+    row,
+    [
+      ["id", "id"],
+      ["chat_id", "chat"],
+      ["owner_id", "owner"],
+      ["assistant_message_id", "message"],
+      ["stream_id", "stream"],
+      ["engine", "engine"],
+      ["external_run_id", "externalRun"],
+      ["organization_id", "tenant"],
+      ["model", "model"],
+      ["status", "status"],
+      ["usage", "usage"],
+      ["provider", "provider"],
+      ["response_model", "responseModel"],
+      ["finish_reason", "finishReason"],
+      ["input_tokens", "inputTokens"],
+      ["output_tokens", "outputTokens"],
+      ["cache_read_tokens", "cacheReadTokens"],
+      ["cache_write_tokens", "cacheWriteTokens"],
+      ["reasoning_tokens", "reasoningTokens"],
+      ["cost_micro_usd", "cost"],
+      ["error", "error"],
+      ["started_at", "startedAt"],
+      ["ended_at", "endedAt"],
+      ["parent_run_id", "parent"],
+      ["actor_kind", "actorKind"],
+      ["actor_id", "actor"],
+      ["agent_id", "agent"],
+    ],
+    runAgentName(ctx, row),
+  );
 }
 
 function stepJson(ctx: BlockSqlContext, row: string): string {

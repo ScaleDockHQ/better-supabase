@@ -16,12 +16,14 @@ const schemaFile = (name: string, api: NonNullable<BlockConfig["api"]>) =>
   )!.contents;
 
 // list_roles and set_permission_override exist only under the catalog model,
-// and the approval policy functions only with tenant policies.
+// the approval policy functions only with tenant policies, and the document
+// discount functions of promotions only once options.documents names a document type.
 const MODULE_OPTIONS: Readonly<Record<string, Record<string, unknown>>> = {
   permissions: { model: "catalog" },
   approvals: { options: { tenantPolicies: true } },
   "legal-entities": { options: { on: ["invoices"] } },
   profiles: { options: { emailReadPermission: "members.read_emails" } },
+  promotions: { options: { documents: ["quote", "invoice"] } },
 };
 
 // Record access requests exist only next to a subject with a team, project
@@ -38,6 +40,7 @@ const MODULE_BLOCKS: Readonly<Record<string, readonly string[]>> = {
   orders: ["catalog", "inventory"],
   shipments: ["inventory"],
   "legal-entities": ["invoices"],
+  promotions: ["quotes", "invoices"],
 };
 
 const TEAM_SUBJECT = {
@@ -160,16 +163,19 @@ function clientCalls(): Record<string, string[]> {
 }
 
 describe("blocks.<module>.api", () => {
-  it("wraps every function a module grants to anon, authenticated or service_role", () => {
-    for (const module of Object.values(SQL_MODULES)) {
-      if (module.target !== "schema") {
-        continue;
-      }
-
+  // One test per module: rendering every module in one test grew with each
+  // block and passed the timeout on a loaded shard.
+  it.each(
+    Object.values(SQL_MODULES)
+      .filter((module) => module.target === "schema")
+      .map((module) => [module.name, module] as const),
+  )(
+    "wraps every function %s grants to anon, authenticated or service_role",
+    (_name, module) => {
       try {
         renderBlocks([module.name]);
       } catch {
-        continue;
+        return;
       }
 
       const file = schemaFile(module.name, "api");
@@ -192,10 +198,8 @@ describe("blocks.<module>.api", () => {
         module: module.name,
         wrapped: granted,
       });
-    }
-    // Renders every module on its own; the count grows with each block, and a
-    // shard under load took 20 s.
-  }, 90_000);
+    },
+  );
 
   it("drops the wrappers of signatures the module itself drops", () => {
     const dropping = `create or replace function better_supabase.counts(tenant uuid)

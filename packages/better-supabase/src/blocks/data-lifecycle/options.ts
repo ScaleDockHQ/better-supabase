@@ -31,6 +31,16 @@ export type DataLifecycleSqlOptions = {
    * tables it left out to `skipped.json`.
    */
   readonly exportRequires?: Readonly<Record<string, string>>;
+  /**
+   * Retention bound to a record type of `config.recordTypes`: per rule, the
+   * `recordType`, the `action` (`anonymize` or `delete`), the reference date
+   * `from` (a timestamp column, `{ sql }`, `"applications"` for a hiring
+   * candidate or `"activity"` for the latest linked activity), the retention
+   * `kind` (default the record type), a fallback `keep` interval, the `set`
+   * values of an anonymization and an `unless` condition on `{row}`.
+   * `apply_record_retention` applies them.
+   */
+  readonly recordRetention?: unknown;
 };
 
 export const dataLifecycleSqlOptions: BlockOptionsSchema<DataLifecycleSqlOptions> =
@@ -46,4 +56,5 @@ export const dataLifecycleSqlOptions: BlockOptionsSchema<DataLifecycleSqlOptions
     restoreExclude: option.strings(),
     fiscalYearEnd: option.number({ default: 12 }),
     exportRequires: option.unknown<Readonly<Record<string, string>>>(),
+    recordRetention: option.unknown(),
   });

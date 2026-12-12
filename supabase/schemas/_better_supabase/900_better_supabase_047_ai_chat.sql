@@ -1,6 +1,6 @@
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@7 managed
--- @bsb-hash sha256:ec4f3d92dd9e766b04273862abfd954e43eaac2cc3da257ed7aac3a551d3baf3
+-- @bsb-block ai-chat@8 managed
+-- @bsb-hash sha256:71194c67ce45b814579b2b5fc2a5f4c1d78bad5924483e3301bd850317ae5005
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -39,6 +39,8 @@ create table "better_supabase"."ai_chats" (
   "model" text constraint bsb_ai_chats_model_check check (length("model") <= 200),
   "visibility" text not null default 'private' constraint bsb_ai_chats_visibility_check check ("visibility" in ('private', 'organization', 'shared')),
   "mode" text constraint bsb_ai_chats_mode_check check (length("mode") <= 100),
+  "subject_type" text constraint bsb_ai_chats_subject_type_check check (length("subject_type") <= 100),
+  "subject_id" text constraint bsb_ai_chats_subject_id_check check (length("subject_id") <= 200),
   "pinned" boolean not null default false,
   "archived_at" timestamptz,
   "is_temporary" boolean not null default false,
@@ -50,13 +52,15 @@ create table "better_supabase"."ai_chats" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   "search_tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "title")) stored,
-  constraint bsb_ai_chats_check check (not "is_temporary" or "expires_at" is not null)
+  constraint bsb_ai_chats_check check (not "is_temporary" or "expires_at" is not null),
+  constraint bsb_ai_chats_subject_check check (("subject_type" is null) = ("subject_id" is null))
 );
 create index ai_chats_owner_idx on "better_supabase"."ai_chats" ("owner_id", "last_message_at" desc, "id" desc);
 create index ai_chats_tenant_idx on "better_supabase"."ai_chats" ("tenant_id");
 create index ai_chats_project_idx on "better_supabase"."ai_chats" ("project_id");
 create index ai_chats_expires_idx on "better_supabase"."ai_chats" ("expires_at") where "is_temporary";
 create index ai_chats_search_idx on "better_supabase"."ai_chats" using gin ("search_tsv");
+create index ai_chats_subject_idx on "better_supabase"."ai_chats" ("tenant_id", "subject_type", "subject_id") where "subject_type" is not null;
 alter table "better_supabase"."ai_chats" enable row level security;
 revoke all on "better_supabase"."ai_chats" from public, anon, authenticated;
 grant all on "better_supabase"."ai_chats" to service_role;
@@ -70,8 +74,9 @@ create table "better_supabase"."ai_chat_participants" (
   "id" uuid primary key default gen_random_uuid(),
   "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
   "user_id" uuid references auth.users (id) on delete cascade,
-  "kind" text not null default 'user' constraint bsb_ai_chat_participants_kind_check check ("kind" in ('user', 'team', 'customer', 'external')),
+  "kind" text not null default 'user' constraint bsb_ai_chat_participants_kind_check check ("kind" in ('user', 'team', 'customer', 'external', 'contact')),
   "team_id" uuid,
+  "contact_id" uuid,
   "customer_id" uuid references auth.users (id) on delete cascade,
   "email" text constraint bsb_ai_chat_participants_email_check check (length("email") <= 320),
   "role" text not null default 'viewer' constraint bsb_ai_chat_participants_role_check check ("role" in ('viewer', 'editor')),
@@ -82,12 +87,14 @@ create table "better_supabase"."ai_chat_participants" (
     or ("kind" = 'team' and "team_id" is not null)
     or ("kind" = 'customer' and "customer_id" is not null)
     or ("kind" = 'external' and "email" is not null)
+    or ("kind" = 'contact' and "contact_id" is not null)
   )
 );
 create unique index ai_chat_participants_user_key on "better_supabase"."ai_chat_participants" ("chat_id", "user_id") where "kind" = 'user';
 create unique index ai_chat_participants_team_key on "better_supabase"."ai_chat_participants" ("chat_id", "team_id") where "kind" = 'team';
 create unique index ai_chat_participants_customer_key on "better_supabase"."ai_chat_participants" ("chat_id", "customer_id") where "kind" = 'customer';
 create unique index ai_chat_participants_email_key on "better_supabase"."ai_chat_participants" ("chat_id", lower("email")) where "kind" = 'external';
+create unique index ai_chat_participants_contact_key on "better_supabase"."ai_chat_participants" ("chat_id", "contact_id") where "kind" = 'contact';
 create index ai_chat_participants_chat_idx on "better_supabase"."ai_chat_participants" ("chat_id");
 create index ai_chat_participants_user_idx on "better_supabase"."ai_chat_participants" ("user_id");
 create index ai_chat_participants_customer_user_idx on "better_supabase"."ai_chat_participants" ("customer_id");
@@ -170,6 +177,10 @@ create table "better_supabase"."ai_runs" (
   "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
+  "parent_run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
+  "actor_kind" text constraint bsb_ai_runs_actor_kind_check check ("actor_kind" in ('user', 'agent', 'service', 'workflow', 'schedule')),
+  "actor_id" text constraint bsb_ai_runs_actor_id_check check (length("actor_id") <= 200),
+  "agent_id" text constraint bsb_ai_runs_agent_id_check check (length("agent_id") <= 200),
   "started_at" timestamptz not null default now(),
   "ended_at" timestamptz
 );
@@ -178,6 +189,8 @@ create index ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
 create index ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
 create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
+create index ai_runs_parent_idx on "better_supabase"."ai_runs" ("parent_run_id") where "parent_run_id" is not null;
+create index ai_runs_agent_idx on "better_supabase"."ai_runs" ("agent_id", "started_at" desc) where "agent_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
 revoke all on "better_supabase"."ai_runs" from public, anon, authenticated;
 grant all on "better_supabase"."ai_runs" to service_role;
@@ -222,12 +235,15 @@ create table "better_supabase"."ai_tool_approvals" (
   "reason" text constraint bsb_ai_tool_approvals_reason_check check (length("reason") <= 2000),
   "signature" text,
   "decided_by" uuid,
+  "request_id" uuid,
+  "consumed_at" timestamptz,
   "decided_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
 create index ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_request_idx on "better_supabase"."ai_tool_approvals" ("request_id") where "request_id" is not null;
 create index ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
 revoke all on "better_supabase"."ai_tool_approvals" from public, anon, authenticated;
@@ -455,6 +471,62 @@ grant all on "better_supabase"."ai_harness_sessions" to service_role;
 -- service role reads it, through get_ai_harness_session.
 
 
+-- What a run did, in order: tool calls, their results, errors, status
+-- changes and handoffs, one row per event with a sequence per run. Only the
+-- server records events; event_key makes a retried record a no-op.
+create table "better_supabase"."ai_run_events" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
+  "owner_id" uuid not null,
+  "seq" integer not null constraint bsb_ai_run_events_seq_check check ("seq" > 0),
+  "kind" text not null constraint bsb_ai_run_events_kind_check check ("kind" ~ '^[a-z][a-z0-9_.-]{0,99}$'),
+  "event_key" text constraint bsb_ai_run_events_event_key_check check (length("event_key") >= 1 and length("event_key") <= 200),
+  "agent_id" text constraint bsb_ai_run_events_agent_id_check check (length("agent_id") <= 200),
+  "tool" text constraint bsb_ai_run_events_tool_check check (length("tool") <= 200),
+  "tool_call_id" text constraint bsb_ai_run_events_tool_call_id_check check (length("tool_call_id") <= 200),
+  "payload" jsonb not null default '{}' constraint bsb_ai_run_events_payload_check check (jsonb_typeof("payload") = 'object'),
+  "created_at" timestamptz not null default now(),
+  unique ("run_id", "seq")
+);
+create unique index ai_run_events_key_idx on "better_supabase"."ai_run_events" ("run_id", "event_key") where "event_key" is not null;
+create index ai_run_events_owner_idx on "better_supabase"."ai_run_events" ("owner_id");
+create index ai_run_events_tenant_idx on "better_supabase"."ai_run_events" ("tenant_id", "created_at" desc);
+create index ai_run_events_chat_idx on "better_supabase"."ai_run_events" ("chat_id");
+create index ai_run_events_tool_call_idx on "better_supabase"."ai_run_events" ("run_id", "tool_call_id");
+alter table "better_supabase"."ai_run_events" enable row level security;
+revoke all on "better_supabase"."ai_run_events" from public, anon, authenticated;
+grant all on "better_supabase"."ai_run_events" to service_role;
+grant select on "better_supabase"."ai_run_events" to authenticated;
+create policy bsb_ai_run_events_owner_read on "better_supabase"."ai_run_events"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
+
+-- An agent handing a run over to another agent. record_ai_run_handoff also
+-- records a handoff event, so the handoff has its place in the run's order.
+create table "better_supabase"."ai_run_handoffs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "owner_id" uuid not null,
+  "from_agent_id" text constraint bsb_ai_run_handoffs_from_agent_id_check check (length("from_agent_id") <= 200),
+  "to_agent_id" text not null constraint bsb_ai_run_handoffs_to_agent_id_check check (length("to_agent_id") >= 1 and length("to_agent_id") <= 200),
+  "reason" text constraint bsb_ai_run_handoffs_reason_check check (length("reason") <= 2000),
+  "metadata" jsonb not null default '{}' constraint bsb_ai_run_handoffs_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "created_at" timestamptz not null default now()
+);
+create index ai_run_handoffs_run_idx on "better_supabase"."ai_run_handoffs" ("run_id", "created_at");
+create index ai_run_handoffs_owner_idx on "better_supabase"."ai_run_handoffs" ("owner_id");
+create index ai_run_handoffs_tenant_idx on "better_supabase"."ai_run_handoffs" ("tenant_id", "created_at" desc);
+alter table "better_supabase"."ai_run_handoffs" enable row level security;
+revoke all on "better_supabase"."ai_run_handoffs" from public, anon, authenticated;
+grant all on "better_supabase"."ai_run_handoffs" to service_role;
+grant select on "better_supabase"."ai_run_handoffs" to authenticated;
+create policy bsb_ai_run_handoffs_owner_read on "better_supabase"."ai_run_handoffs"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
+
 -- Whether the caller may read a chat: its owner, the service role, a member
 -- with 'ai_chat.read' when the chat is visible to the organization, or someone
 -- who takes part in a shared chat: a participant, a member of a participating
@@ -523,6 +595,8 @@ declare
   v_project uuid := (v_fields ->> 'project_id')::uuid;
   v_temporary boolean := coalesce((v_fields ->> 'is_temporary')::boolean, false);
   v_visibility text := coalesce(v_fields ->> 'visibility', 'private');
+  v_subject_type text := nullif(v_fields ->> 'subject_type', '');
+  v_subject_id text := nullif(v_fields ->> 'subject_id', '');
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -547,14 +621,96 @@ begin
     if v_row."owner_id" <> v_owner then
       raise exception 'Chat % exists', v_id using errcode = '23505', hint = 'AI_CHAT_EXISTS';
     end if;
-    return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+    return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
   end if;
   if v_project is not null and not exists (select 1 from "better_supabase"."ai_projects" pr where pr."id" = v_project and pr."owner_id" = v_owner and pr."tenant_id" is not distinct from create_ai_chat.tenant) then
     raise exception 'No project %', v_project using errcode = 'P0002', hint = 'AI_PROJECT_NOT_FOUND';
   end if;
-  insert into "better_supabase"."ai_chats" ("id", "tenant_id", "owner_id", "project_id", "agent_id", "title", "model", "visibility", "mode", "is_temporary", "expires_at")
+  if (v_subject_type is null) <> (v_subject_id is null) then
+    raise exception 'A chat about a record names both subject_type and subject_id' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  end if;
+  if v_subject_type is not null then
+    if create_ai_chat.tenant is null then
+      raise exception 'A chat about a record belongs to an organization' using errcode = '22023', hint = 'AI_CHAT_NO_TENANT';
+    end if;
+    if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and v_subject_type in ('message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'rfq', 'till', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'rental', 'financing_agreement', 'subscription', 'value_wallet', 'expense_report', 'expense_line', 'donation_fund', 'warranty_claim', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'inspection', 'inspection_program', 'inspection_finding', 'form', 'meeting', 'meeting_decision', 'maintenance_plan', 'dam_usage_right', 'lims_sample', 'tax_code', 'production_order', 'work_center', 'bank_account', 'care_plan', 'incident', 'advisory', 'advisory_product', 'vulnerability', 'content_entry', 'document', 'customer', 'drive_node', 'organization', 'application', 'change_request', 'project', 'task')
+      and not (case v_subject_type
+    when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'messages.read'), false)
+    when 'conversation' then exists (select 1 from "better_supabase"."conversations" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'messages.read'), false)
+    when 'channel' then exists (select 1 from "better_supabase"."channels" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'messages.read'), false)
+    when 'company' then exists (select 1 from "better_supabase"."companies" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'contacts.read'), false)
+    when 'person' then exists (select 1 from "better_supabase"."people" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'contacts.read'), false)
+    when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'deals.read'), false)
+    when 'course' then exists (select 1 from "better_supabase"."courses" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'courses.read'), false)
+    when 'post' then exists (select 1 from "better_supabase"."posts" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'posts.read'), false)
+    when 'activity' then exists (select 1 from "better_supabase"."activities" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'activities.read'), false)
+    when 'quote' then exists (select 1 from "better_supabase"."quotes" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'quotes.read'), false)
+    when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'tasks.read'), false)
+    when 'work_project' then exists (select 1 from "better_supabase"."work_projects" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'tasks.read'), false)
+    when 'employee' then exists (select 1 from "better_supabase"."employees" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'employees.read'), false)
+    when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'ledger.read'), false)
+    when 'invoice' then exists (select 1 from "better_supabase"."invoices" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'invoices.read'), false)
+    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'catalog.read'), false)
+    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'catalog.read'), false)
+    when 'rfq' then exists (select 1 from "better_supabase"."rfqs" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'rfqs.read'), false)
+    when 'till' then exists (select 1 from "better_supabase"."tills" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'tills.read'), false)
+    when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'orders.read'), false)
+    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'calendar.read'), false)
+    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'bookings.read'), false)
+    when 'asset' then exists (select 1 from "better_supabase"."assets" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'assets.read'), false)
+    when 'asset_location' then exists (select 1 from "better_supabase"."asset_locations" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'assets.read'), false)
+    when 'lease' then exists (select 1 from "better_supabase"."leases" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'leases.read'), false)
+    when 'rental' then exists (select 1 from "better_supabase"."rentals" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'rentals.read'), false)
+    when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'financing.read'), false)
+    when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'subscriptions.read'), false)
+    when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'stored_value.read'), false)
+    when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'expenses.read'), false)
+    when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'expenses.read'), false)
+    when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'donations.read'), false)
+    when 'warranty_claim' then exists (select 1 from "better_supabase"."warranty_claims" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'warranty.read'), false)
+    when 'work_order' then exists (select 1 from "better_supabase"."work_orders" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'dispatch.read'), false)
+    when 'shipment' then exists (select 1 from "better_supabase"."shipments" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'shipments.read'), false)
+    when 'contract' then exists (select 1 from "better_supabase"."contracts" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'contracts.read'), false)
+    when 'control' then exists (select 1 from "better_supabase"."controls" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'compliance.read'), false)
+    when 'compliance_policy' then exists (select 1 from "better_supabase"."compliance_policies" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'compliance.read'), false)
+    when 'qualification_type' then exists (select 1 from "better_supabase"."qualification_types" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'qualifications.read'), false)
+    when 'risk' then exists (select 1 from "better_supabase"."risks" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'risks.read'), false)
+    when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'cases.read'), false)
+    when 'inspection' then exists (select 1 from "better_supabase"."inspections" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'inspections.read'), false)
+    when 'inspection_program' then exists (select 1 from "better_supabase"."inspection_programs" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'inspections.read'), false)
+    when 'inspection_finding' then exists (select 1 from "better_supabase"."inspection_findings" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'inspections.read'), false)
+    when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'forms.read'), false)
+    when 'meeting' then exists (select 1 from "better_supabase"."meetings" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'meetings.read'), false)
+    when 'meeting_decision' then exists (select 1 from "better_supabase"."meeting_decisions" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'meetings.read'), false)
+    when 'maintenance_plan' then exists (select 1 from "better_supabase"."maintenance_plans" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'maintenance.read'), false)
+    when 'dam_usage_right' then exists (select 1 from "better_supabase"."dam_usage_rights" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'dam.read'), false)
+    when 'lims_sample' then exists (select 1 from "better_supabase"."lims_samples" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'lims.read'), false)
+    when 'tax_code' then exists (select 1 from "better_supabase"."tax_codes" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'tax.read'), false)
+    when 'production_order' then exists (select 1 from "better_supabase"."production_orders" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'manufacturing.read'), false)
+    when 'work_center' then exists (select 1 from "better_supabase"."work_centers" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'manufacturing.read'), false)
+    when 'bank_account' then exists (select 1 from "better_supabase"."bank_accounts" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'banking.read'), false)
+    when 'care_plan' then exists (select 1 from "better_supabase"."care_plans" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'care_plans.read'), false)
+    when 'incident' then exists (select 1 from "better_supabase"."incidents" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'incidents.read'), false)
+    when 'advisory' then exists (select 1 from "better_supabase"."advisories" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'advisories.read'), false)
+    when 'advisory_product' then exists (select 1 from "better_supabase"."advisory_products" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'advisories.read'), false)
+    when 'vulnerability' then exists (select 1 from "better_supabase"."vulnerabilities" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'advisories.read'), false)
+    when 'content_entry' then exists (select 1 from "better_supabase"."content_entries" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'content.read'), false)
+    when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'documents.read'), false)
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (v_subject_id)::uuid and s."organization_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'customers.read'), false)
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant and (coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'drive.read'), false) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
+    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = (v_subject_id)::uuid and s."id" = create_ai_chat.tenant)
+    when 'application' then exists (select 1 from "better_supabase"."applications" s where s."id" = (v_subject_id)::uuid and s."tenant_id" = create_ai_chat.tenant) and coalesce(better_supabase.can('tenant', create_ai_chat.tenant, 'hiring.read'), false)
+    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = (v_subject_id)::uuid and s."organization_id" = create_ai_chat.tenant)
+    when 'project' then exists (select 1 from "public"."projects" s where s."id" = (v_subject_id)::uuid and s."organization_id" = create_ai_chat.tenant)
+    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = (v_subject_id)::uuid and s."organization_id" = create_ai_chat.tenant)
+    else false
+  end) then
+      raise exception 'No record % % in this organization', v_subject_type, v_subject_id using errcode = 'P0002', hint = 'AI_CHAT_SUBJECT_NOT_FOUND';
+    end if;
+  end if;
+  insert into "better_supabase"."ai_chats" ("id", "tenant_id", "owner_id", "project_id", "agent_id", "subject_type", "subject_id", "title", "model", "visibility", "mode", "is_temporary", "expires_at")
   values (
-    v_id, create_ai_chat.tenant, v_owner, v_project, v_fields ->> 'agent_id',
+    v_id, create_ai_chat.tenant, v_owner, v_project, v_fields ->> 'agent_id', v_subject_type, v_subject_id,
     coalesce(v_fields ->> 'title', ''), v_fields ->> 'model', v_visibility, v_fields ->> 'mode', v_temporary,
     case when v_temporary then now() + interval '1 day' end
   )
@@ -562,7 +718,7 @@ begin
   if not v_temporary then
     perform "better_supabase"."ai_chat_notify"(v_id, v_owner, 'chat.created', '{}'::jsonb, true);
   end if;
-  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."create_ai_chat"(uuid, jsonb) from public, anon;
@@ -618,7 +774,7 @@ begin
   where x."id" = update_ai_chat.chat
   returning * into v_row;
   perform "better_supabase"."ai_chat_notify"(v_row."id", v_row."owner_id", 'chat.updated', '{}'::jsonb, not v_row."is_temporary");
-  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."update_ai_chat"(uuid, jsonb) from public, anon;
@@ -666,7 +822,7 @@ begin
     raise exception 'No chat %', get_ai_chat.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."ai_chats" x where x."id" = get_ai_chat.chat;
-  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_chat"(uuid) from public, anon;
@@ -702,7 +858,7 @@ begin
     v_at := split_part(list_ai_chats.after, '|', 1)::timestamptz;
     v_id := split_part(list_ai_chats.after, '|', 2)::uuid;
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', page."id", 'organization_id', page."tenant_id", 'owner_id', page."owner_id", 'project_id', page."project_id", 'agent_id', page."agent_id", 'title', page."title", 'model', page."model", 'visibility', page."visibility", 'mode', page."mode", 'pinned', page."pinned", 'archived_at', page."archived_at", 'is_temporary', page."is_temporary", 'expires_at', page."expires_at", 'current_leaf_id', page."current_leaf_id", 'active_stream_id', page."active_stream_id", 'active_run_id', page."active_run_id", 'last_message_at', page."last_message_at", 'created_at', page."created_at", 'updated_at', page."updated_at") order by page."last_message_at" desc, page."id" desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', page."id", 'organization_id', page."tenant_id", 'owner_id', page."owner_id", 'project_id', page."project_id", 'agent_id', page."agent_id", 'subject_type', page."subject_type", 'subject_id', page."subject_id", 'title', page."title", 'model', page."model", 'visibility', page."visibility", 'mode', page."mode", 'pinned', page."pinned", 'archived_at', page."archived_at", 'is_temporary', page."is_temporary", 'expires_at', page."expires_at", 'current_leaf_id', page."current_leaf_id", 'active_stream_id', page."active_stream_id", 'active_run_id', page."active_run_id", 'last_message_at', page."last_message_at", 'created_at', page."created_at", 'updated_at', page."updated_at") order by page."last_message_at" desc, page."id" desc), '[]'::jsonb)
   into v_items
   from (
     select x.* from "better_supabase"."ai_chats" x
@@ -915,7 +1071,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -940,7 +1096,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -965,7 +1121,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -990,7 +1146,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1015,7 +1171,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1040,7 +1196,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1065,7 +1221,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(coalesce(x."title", '')))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(coalesce(x."title", '')))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1090,7 +1246,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(coalesce(x."title", '')))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(coalesce(x."title", '')))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1379,6 +1535,60 @@ $$;
 revoke execute on function "better_supabase"."get_ai_project"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_ai_project"(uuid) to authenticated, service_role;
 
+
+-- The chats about one record that the caller reads, most recent first, at
+-- most size (50 by default, 200 at most). Temporary chats stay out.
+create or replace function "better_supabase"."list_ai_chats_for_subject"(tenant uuid, subject_type text, subject_id text, size integer default 50)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organization_id', y."tenant_id", 'owner_id', y."owner_id", 'project_id', y."project_id", 'agent_id', y."agent_id", 'subject_type', y."subject_type", 'subject_id', y."subject_id", 'title', y."title", 'model', y."model", 'visibility', y."visibility", 'mode', y."mode", 'pinned', y."pinned", 'archived_at', y."archived_at", 'is_temporary', y."is_temporary", 'expires_at', y."expires_at", 'current_leaf_id', y."current_leaf_id", 'active_stream_id', y."active_stream_id", 'active_run_id', y."active_run_id", 'last_message_at', y."last_message_at", 'created_at', y."created_at", 'updated_at', y."updated_at") order by y."last_message_at" desc, y."id" desc), '[]'::jsonb)
+  from (
+    select * from "better_supabase"."ai_chats" x
+    where x."tenant_id" = list_ai_chats_for_subject.tenant
+      and x."subject_type" = list_ai_chats_for_subject.subject_type
+      and x."subject_id" = list_ai_chats_for_subject.subject_id
+      and not x."is_temporary"
+      and "better_supabase"."ai_chat_can_read"(x."id")
+    order by x."last_message_at" desc, x."id" desc
+    limit least(greatest(coalesce(list_ai_chats_for_subject.size, 50), 1), 200)
+  ) y;
+$$;
+revoke execute on function "better_supabase"."list_ai_chats_for_subject"(uuid, text, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_ai_chats_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+
+-- Moves this module's rows from one subject record to another when
+-- better_supabase.merge_subject_refs merges them.
+create or replace function "better_supabase"."ai_chat_subject_merge"(subject_table text, keep text, drop text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_type text;
+  v_keep text := keep;
+  v_drop text := drop;
+begin
+  for v_type in select unnest(case subject_table when 'better_supabase.messages' then array['message'] when 'better_supabase.conversations' then array['conversation'] when 'better_supabase.channels' then array['channel'] when 'better_supabase.companies' then array['company'] when 'better_supabase.people' then array['person'] when 'better_supabase.deals' then array['deal'] when 'better_supabase.courses' then array['course'] when 'better_supabase.posts' then array['post'] when 'better_supabase.activities' then array['activity'] when 'better_supabase.quotes' then array['quote'] when 'better_supabase.work_items' then array['work_item'] when 'better_supabase.work_projects' then array['work_project'] when 'better_supabase.employees' then array['employee'] when 'better_supabase.ledger_accounts' then array['ledger_account'] when 'better_supabase.invoices' then array['invoice'] when 'better_supabase.products' then array['product'] when 'better_supabase.product_variants' then array['product_variant'] when 'better_supabase.rfqs' then array['rfq'] when 'better_supabase.tills' then array['till'] when 'better_supabase.orders' then array['order'] when 'better_supabase.calendar_events' then array['calendar_event'] when 'better_supabase.bookings' then array['booking'] when 'better_supabase.assets' then array['asset'] when 'better_supabase.asset_locations' then array['asset_location'] when 'better_supabase.leases' then array['lease'] when 'better_supabase.rentals' then array['rental'] when 'better_supabase.financing_agreements' then array['financing_agreement'] when 'better_supabase.subscriptions' then array['subscription'] when 'better_supabase.value_wallets' then array['value_wallet'] when 'better_supabase.expense_reports' then array['expense_report'] when 'better_supabase.expense_lines' then array['expense_line'] when 'better_supabase.donation_funds' then array['donation_fund'] when 'better_supabase.warranty_claims' then array['warranty_claim'] when 'better_supabase.work_orders' then array['work_order'] when 'better_supabase.shipments' then array['shipment'] when 'better_supabase.contracts' then array['contract'] when 'better_supabase.controls' then array['control'] when 'better_supabase.compliance_policies' then array['compliance_policy'] when 'better_supabase.qualification_types' then array['qualification_type'] when 'better_supabase.risks' then array['risk'] when 'better_supabase.cases' then array['case'] when 'better_supabase.inspections' then array['inspection'] when 'better_supabase.inspection_programs' then array['inspection_program'] when 'better_supabase.inspection_findings' then array['inspection_finding'] when 'better_supabase.forms' then array['form'] when 'better_supabase.meetings' then array['meeting'] when 'better_supabase.meeting_decisions' then array['meeting_decision'] when 'better_supabase.maintenance_plans' then array['maintenance_plan'] when 'better_supabase.dam_usage_rights' then array['dam_usage_right'] when 'better_supabase.lims_samples' then array['lims_sample'] when 'better_supabase.tax_codes' then array['tax_code'] when 'better_supabase.production_orders' then array['production_order'] when 'better_supabase.work_centers' then array['work_center'] when 'better_supabase.bank_accounts' then array['bank_account'] when 'better_supabase.care_plans' then array['care_plan'] when 'better_supabase.incidents' then array['incident'] when 'better_supabase.advisories' then array['advisory'] when 'better_supabase.advisory_products' then array['advisory_product'] when 'better_supabase.vulnerabilities' then array['vulnerability'] when 'better_supabase.content_entries' then array['content_entry'] when 'better_supabase.documents' then array['document'] when 'public.customers' then array['customer'] when 'better_supabase.drive_nodes' then array['drive_node'] when 'public.organizations' then array['organization'] when 'better_supabase.applications' then array['application'] when 'public.change_requests' then array['change_request'] when 'public.projects' then array['project'] when 'public.tasks' then array['task'] else '{}'::text[] end) loop
+    update "better_supabase"."ai_chats" x set "subject_id" = v_keep where x."subject_type" = v_type and x."subject_id" = v_drop;
+    if subject_table = 'better_supabase.people' then
+      delete from "better_supabase"."ai_chat_participants" x
+      where x."contact_id" = v_drop::uuid and exists (
+        select 1 from "better_supabase"."ai_chat_participants" y where y."chat_id" = x."chat_id" and y."contact_id" = v_keep::uuid
+      );
+      update "better_supabase"."ai_chat_participants" x set "contact_id" = v_keep::uuid where x."contact_id" = v_drop::uuid;
+    end if;
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."ai_chat_subject_merge"(text, text, text) from public, anon, authenticated;
+comment on function "better_supabase"."ai_chat_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+
 -- Adds someone to a chat, or changes their role: viewer or editor. The
 -- chat's owner with 'ai_chat.share', or the service role.
 create or replace function "better_supabase"."create_ai_chat_participant"(chat uuid, participant uuid, participant_role text default 'viewer', fields jsonb default '{}')
@@ -1420,7 +1630,7 @@ begin
   update "better_supabase"."ai_chats" c set "visibility" = 'shared', "updated_at" = now()
   where c."id" = v_chat.id and c."visibility" = 'private';
   perform "better_supabase"."ai_chat_notify"(v_chat.id, create_ai_chat_participant.participant, 'participant.added', jsonb_build_object('userId', create_ai_chat_participant.participant, 'role', v_role), true);
-  return jsonb_build_object('id', v_row."id", 'chat_id', v_row."chat_id", 'user_id', v_row."user_id", 'kind', v_row."kind", 'team_id', v_row."team_id", 'customer_id', v_row."customer_id", 'email', v_row."email", 'role', v_row."role", 'added_by', v_row."added_by", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'chat_id', v_row."chat_id", 'user_id', v_row."user_id", 'kind', v_row."kind", 'team_id', v_row."team_id", 'customer_id', v_row."customer_id", 'email', v_row."email", 'contact_id', v_row."contact_id", 'role', v_row."role", 'added_by', v_row."added_by", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."create_ai_chat_participant"(uuid, uuid, text, jsonb) from public, anon;
@@ -1478,7 +1688,7 @@ begin
   return (
     select jsonb_build_array(jsonb_build_object('id', null, 'chat_id', c."id", 'user_id', c."owner_id", 'kind', 'user', 'team_id', null, 'customer_id', null, 'email', null, 'role', 'owner', 'added_by', null, 'created_at', c."created_at"))
       || coalesce((
-        select jsonb_agg(jsonb_build_object('id', x."id", 'chat_id', x."chat_id", 'user_id', x."user_id", 'kind', x."kind", 'team_id', x."team_id", 'customer_id', x."customer_id", 'email', x."email", 'role', x."role", 'added_by', x."added_by", 'created_at', x."created_at") order by x."created_at", x."id")
+        select jsonb_agg(jsonb_build_object('id', x."id", 'chat_id', x."chat_id", 'user_id', x."user_id", 'kind', x."kind", 'team_id', x."team_id", 'customer_id', x."customer_id", 'email', x."email", 'contact_id', x."contact_id", 'role', x."role", 'added_by', x."added_by", 'created_at', x."created_at") order by x."created_at", x."id")
         from "better_supabase"."ai_chat_participants" x
         where x."chat_id" = list_ai_chat_participants.chat
       ), '[]'::jsonb)
@@ -1490,10 +1700,12 @@ revoke execute on function "better_supabase"."list_ai_chat_participants"(uuid) f
 grant execute on function "better_supabase"."list_ai_chat_participants"(uuid) to authenticated, service_role;
 
 -- Adds a team (every member reads the chat), a customer (a user with guest
--- access to the chat) or an external email (reads only through the live
--- link) to a chat, or changes its role. party_kind is team, customer or
--- external; party is the team id, the customer's user id or the email. The
--- chat becomes shared.
+-- access to the chat), an external email (reads only through the live link)
+-- or a contact (a person of the contacts block, who reads nothing by it)
+-- to a chat, or changes its role. party_kind is team, customer,
+-- external or contact; party is the team id, the customer's user id, the
+-- email or the contact's id. A chat with a team, customer or external email
+-- becomes shared.
 create or replace function "better_supabase"."create_ai_chat_party"(chat uuid, party_kind text, party text, participant_role text default 'viewer')
 returns jsonb
 language plpgsql
@@ -1521,8 +1733,8 @@ begin
   if v_role not in ('viewer', 'editor') then
     raise exception 'A participant is a viewer or an editor, not %', v_role using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
-  if create_ai_chat_party.party_kind not in ('team', 'customer', 'external') or create_ai_chat_party.party is null then
-    raise exception 'A party is a team, a customer or an external email, not %', create_ai_chat_party.party_kind using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if create_ai_chat_party.party_kind not in ('team', 'customer', 'external', 'contact') or create_ai_chat_party.party is null then
+    raise exception 'A party is a team, a customer, an external email or a contact, not %', create_ai_chat_party.party_kind using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if create_ai_chat_party.party_kind = 'team' then
     v_team := create_ai_chat_party.party::uuid;
@@ -1535,6 +1747,14 @@ begin
     end if;
     if create_ai_chat_party.party::uuid = v_chat.owner then
       raise exception 'The owner already takes part in chat %', create_ai_chat_party.chat using errcode = '22023', hint = 'AI_CHAT_INVALID';
+    end if;
+  elsif create_ai_chat_party.party_kind = 'contact' then
+    if v_chat.tenant is null or not exists (
+      select 1 from "better_supabase"."people" c
+      where c."id" = create_ai_chat_party.party::uuid
+        and c."tenant_id" = v_chat.tenant
+    ) then
+      raise exception 'No contact % in the chat''s organization', create_ai_chat_party.party using errcode = 'P0002', hint = 'AI_CHAT_CONTACT_NOT_FOUND';
     end if;
   elsif create_ai_chat_party.party !~* '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
     raise exception '% is not an email address', create_ai_chat_party.party using errcode = '22023', hint = 'AI_CHAT_INVALID';
@@ -1554,11 +1774,18 @@ begin
     values (v_chat.id, 'external', lower(btrim(create_ai_chat_party.party)), v_role, auth.uid())
     on conflict ("chat_id", lower("email")) where "kind" = 'external' do update set "role" = excluded."role"
     returning * into v_row;
+  elsif create_ai_chat_party.party_kind = 'contact' then
+    insert into "better_supabase"."ai_chat_participants" ("chat_id", "kind", "contact_id", "role", "added_by")
+    values (v_chat.id, 'contact', create_ai_chat_party.party::uuid, v_role, auth.uid())
+    on conflict ("chat_id", "contact_id") where "kind" = 'contact' do update set "role" = excluded."role"
+    returning * into v_row;
   end if;
-  update "better_supabase"."ai_chats" c set "visibility" = 'shared', "updated_at" = now()
+  if create_ai_chat_party.party_kind <> 'contact' then
+    update "better_supabase"."ai_chats" c set "visibility" = 'shared', "updated_at" = now()
   where c."id" = v_chat.id and c."visibility" = 'private';
+  end if;
   perform "better_supabase"."ai_chat_notify"(v_chat.id, v_chat.owner, 'participant.added', jsonb_build_object('kind', create_ai_chat_party.party_kind, 'role', v_role), true);
-  return jsonb_build_object('id', v_row."id", 'chat_id', v_row."chat_id", 'user_id', v_row."user_id", 'kind', v_row."kind", 'team_id', v_row."team_id", 'customer_id', v_row."customer_id", 'email', v_row."email", 'role', v_row."role", 'added_by', v_row."added_by", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'chat_id', v_row."chat_id", 'user_id', v_row."user_id", 'kind', v_row."kind", 'team_id', v_row."team_id", 'customer_id', v_row."customer_id", 'email', v_row."email", 'contact_id', v_row."contact_id", 'role', v_row."role", 'added_by', v_row."added_by", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."create_ai_chat_party"(uuid, text, text, text) from public, anon;
@@ -1587,7 +1814,7 @@ begin
   end if;
   delete from "better_supabase"."ai_chat_participants" x
   where x."chat_id" = v_chat.id and x."kind"::text = delete_ai_chat_party.party_kind
-    and ((delete_ai_chat_party.party_kind = 'team' and x."team_id" = delete_ai_chat_party.party::uuid) or (delete_ai_chat_party.party_kind = 'customer' and x."customer_id" = delete_ai_chat_party.party::uuid) or (delete_ai_chat_party.party_kind = 'external' and lower(x."email") = lower(btrim(delete_ai_chat_party.party))));
+    and ((delete_ai_chat_party.party_kind = 'team' and x."team_id" = delete_ai_chat_party.party::uuid) or (delete_ai_chat_party.party_kind = 'customer' and x."customer_id" = delete_ai_chat_party.party::uuid) or (delete_ai_chat_party.party_kind = 'external' and lower(x."email") = lower(btrim(delete_ai_chat_party.party))) or (delete_ai_chat_party.party_kind = 'contact' and x."contact_id" = delete_ai_chat_party.party::uuid));
   get diagnostics v_count = row_count;
   if v_count > 0 then
     perform "better_supabase"."ai_chat_notify"(v_chat.id, v_chat.owner, 'participant.removed', jsonb_build_object('kind', delete_ai_chat_party.party_kind), true);
@@ -2136,15 +2363,20 @@ begin
     "ended_at" = coalesce(x."ended_at", now())
   where x."chat_id" = release_ai_chat_stream.chat and x."stream_id" = release_ai_chat_stream.stream
   returning x."id", x."usage", x."owner_id" into v_run, v_usage, v_owner;
-  if v_run is not null and jsonb_typeof(v_usage) = 'object' then
+  if v_run is not null then
     select x."tenant_id" into v_tenant from "better_supabase"."ai_chats" x where x."id" = release_ai_chat_stream.chat;
+    if v_tenant is not null and jsonb_typeof(v_usage) = 'object' then
+      if jsonb_typeof(v_usage -> 'inputTokens') = 'number' and (v_usage -> 'inputTokens')::numeric > 0 then
+        perform "better_supabase"."record_usage"(v_tenant, 'ai.input_tokens', (v_usage -> 'inputTokens')::numeric, 'ai_run:' || v_run || ':' || 'inputTokens', 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
+      end if;
+      if jsonb_typeof(v_usage -> 'outputTokens') = 'number' and (v_usage -> 'outputTokens')::numeric > 0 then
+        perform "better_supabase"."record_usage"(v_tenant, 'ai.output_tokens', (v_usage -> 'outputTokens')::numeric, 'ai_run:' || v_run || ':' || 'outputTokens', 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
+      end if;
+    end if;
     if v_tenant is not null then
-    if jsonb_typeof(v_usage -> 'inputTokens') = 'number' and (v_usage -> 'inputTokens')::numeric > 0 then
-      perform "better_supabase"."record_usage"(v_tenant, 'ai.input_tokens', (v_usage -> 'inputTokens')::numeric, 'ai_run:' || v_run || ':' || 'inputTokens', 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
-    end if;
-    if jsonb_typeof(v_usage -> 'outputTokens') = 'number' and (v_usage -> 'outputTokens')::numeric > 0 then
-      perform "better_supabase"."record_usage"(v_tenant, 'ai.output_tokens', (v_usage -> 'outputTokens')::numeric, 'ai_run:' || v_run || ':' || 'outputTokens', 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
-    end if;
+      if coalesce(release_ai_chat_stream.cost_micro_usd, 0) > 0 then
+        perform "better_supabase"."record_usage"(v_tenant, 'ai.cost_micro_usd', coalesce(release_ai_chat_stream.cost_micro_usd, 0), 'ai_run:' || v_run || ':' || 'cost', 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
+      end if;
     end if;
   end if;
   update "better_supabase"."ai_chats" x set "active_stream_id" = null, "active_run_id" = null, "updated_at" = now()
@@ -2191,38 +2423,57 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id, and copies
--- the typed usage columns from the usage keys it carries.
-create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
+-- Records the cost the gateway reported later, on the run run or else on the
+-- runs of the generation id, and copies the typed usage columns from the usage
+-- keys it carries. With the usage block it meters the cost once per run.
+create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_count integer;
+  v_run "better_supabase"."ai_runs";
+  v_found boolean := false;
+  v_tenant uuid;
 begin
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     raise exception 'Only the server saves replies' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
-  update "better_supabase"."ai_runs" x set
-    "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
-    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
-    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
-    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
-    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
-    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
-    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
-    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
-    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
-    "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
-  where x."provider_generation_id" = set_ai_run_cost.generation_id;
-  get diagnostics v_count = row_count;
-  return v_count > 0;
+  if set_ai_run_cost.cost_micro_usd < 0 then
+    raise exception 'A cost is not negative' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  for v_run in
+    update "better_supabase"."ai_runs" x set
+      "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+      "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+      "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+      "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+      "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+      "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+      "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+      "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+      "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
+      "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
+    where case
+      when set_ai_run_cost.run is not null then x."id" = set_ai_run_cost.run
+      else x."provider_generation_id" = set_ai_run_cost.generation_id
+    end
+    returning x.*
+  loop
+    v_found := true;
+    v_tenant := coalesce(v_run."tenant_id", (select c."tenant_id" from "better_supabase"."ai_chats" c where c."id" = v_run."chat_id"));
+    if v_tenant is not null then
+      if coalesce(set_ai_run_cost.cost_micro_usd, 0) > 0 then
+        perform "better_supabase"."record_usage"(v_tenant, 'ai.cost_micro_usd', coalesce(set_ai_run_cost.cost_micro_usd, 0), 'ai_run:' || v_run."id" || ':' || 'cost', 'ai-chat', jsonb_build_object('chatId', v_run."chat_id", 'runId', v_run."id"), v_run."owner_id");
+      end if;
+    end if;
+  end loop;
+  return v_found;
 end;
 $$;
-revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) to service_role;
+revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
 
 -- Records a tool call that waits for approval (the service role only).
 -- approval holds approval_id, tool, tool_call_id and optionally input,
@@ -2267,7 +2518,7 @@ begin
       jsonb_build_object('chatId', v_chat."id", 'tool', v_row."tool", 'toolCallId', v_row."tool_call_id", 'input', v_row."input")
     );
   end if;
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
@@ -2295,7 +2546,7 @@ begin
   end if;
   if v_row."decision" is not null then
     if v_row."decision" = v_decision then
-      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
     end if;
     raise exception 'Approval % was already %', v_row."approval_id", v_row."decision" using errcode = 'P0001', hint = 'AI_APPROVAL_DECIDED';
   end if;
@@ -2320,7 +2571,7 @@ begin
   );
   perform "better_supabase"."approval_settle"('ai_tool_approval', v_row."approval_id", 'run',
     case when apply_ai_tool_approval.approved then 'approved' else 'rejected' end, auth.uid(), apply_ai_tool_approval.reason);
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."apply_ai_tool_approval"(text, boolean, text) from public, anon, authenticated;
@@ -2382,7 +2633,7 @@ begin
     raise exception 'No chat %', get_ai_tool_approvals.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
     from "better_supabase"."ai_tool_approvals" x
     where x."chat_id" = get_ai_tool_approvals.chat
       and (get_ai_tool_approvals.ids is null or x."approval_id" = any (get_ai_tool_approvals.ids))
@@ -2391,6 +2642,46 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
+
+-- Uses an approved tool call once, right before the tool runs (the service
+-- role only). input is the input the tool is about to run with: its
+-- fingerprint must match the approved one, so an approval never covers a call
+-- whose input changed.
+create or replace function "better_supabase"."consume_ai_tool_approval"(approval_id text, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."ai_tool_approvals";
+  v_fingerprint text;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = consume_ai_tool_approval.approval_id for update;
+  if not found then
+    raise exception 'No approval %', consume_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
+  end if;
+  if v_row."decision" is distinct from 'approved' then
+    raise exception 'Approval % is not approved', v_row."approval_id" using errcode = '22023', hint = 'AI_APPROVAL_NOT_APPROVED';
+  end if;
+  if v_row."consumed_at" is not null then
+    raise exception 'This approval was already used' using errcode = 'PT409', hint = 'AI_APPROVAL_CONSUMED';
+  end if;
+  v_fingerprint := encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(consume_ai_tool_approval.input, 'null'::jsonb))::text, 'utf8')), 'hex');
+  if v_fingerprint is distinct from encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(v_row."input", 'null'::jsonb))::text, 'utf8')), 'hex') then
+    raise exception 'The tool input changed after it was approved; ask for approval again' using errcode = '22023', hint = 'AI_APPROVAL_INPUT_CHANGED';
+  end if;
+  update "better_supabase"."ai_tool_approvals" x set "consumed_at" = now() where x."approval_id" = v_row."approval_id"
+  returning * into v_row;
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) to service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
 -- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
@@ -2412,6 +2703,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
+
   if set_ai_tool_policy.policy is null then
     delete from "better_supabase"."ai_tool_policies" x where x."tenant_id" = set_ai_tool_policy.tenant and x."tool" = set_ai_tool_policy.tool;
     perform "better_supabase".emit_event('ai_tool_policy.updated', jsonb_build_object('organizationId', set_ai_tool_policy.tenant::text, 'tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy), 'organizations/' || set_ai_tool_policy.tenant::text || '/ai-tool-policies/' || set_ai_tool_policy.tool, (set_ai_tool_policy.tenant)::text, null, 'better-supabase/ai-chat');
@@ -2423,7 +2715,7 @@ begin
     tenant => (set_ai_tool_policy.tenant)::uuid,
     metadata => jsonb_build_object('organizationId', set_ai_tool_policy.tenant::text, 'tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy)
   );
-    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', null);
+    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy);
   end if;
   insert into "better_supabase"."ai_tool_policies" ("tenant_id", "tool", "policy")
   values (set_ai_tool_policy.tenant, set_ai_tool_policy.tool, set_ai_tool_policy.policy)
@@ -2947,7 +3239,7 @@ begin
   ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id", 'agent_name', (select ag."name" from "better_supabase"."agents" ag where ag."id" = (case when v_run."agent_id" ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then v_run."agent_id"::uuid end) and ag."tenant_id" = v_run."tenant_id"));
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -2967,7 +3259,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at", 'parent_run_id', y."parent_run_id", 'actor_kind', y."actor_kind", 'actor_id', y."actor_id", 'agent_id', y."agent_id", 'agent_name', (select ag."name" from "better_supabase"."agents" ag where ag."id" = (case when y."agent_id" ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then y."agent_id"::uuid end) and ag."tenant_id" = y."tenant_id")) order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -3077,7 +3369,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(y.approval order by y.created desc), '[]'::jsonb)
   from (
-    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
+    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
     from "better_supabase"."ai_tool_approvals" x
     join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
     where x."owner_id" = (select auth.uid()) and x."decision" is null
@@ -3400,6 +3692,229 @@ $$;
 revoke execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) to service_role;
 
+-- Sets a run's parent run (a run an agent started from another), who started
+-- it (actor_kind and actor_id) and the agent that runs it (agent_id), the
+-- service role only. A key left out of fields keeps its value; null clears it.
+create or replace function "better_supabase"."update_ai_run"(run uuid, fields jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_parent "better_supabase"."ai_runs";
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = update_ai_run.run for update;
+  if not found then
+    raise exception 'No run %', update_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if jsonb_typeof(update_ai_run.fields) is distinct from 'object' then
+    raise exception 'fields must be an object' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  if update_ai_run.fields ->> 'parent_run_id' is not null then
+    select * into v_parent from "better_supabase"."ai_runs" x where x."id" = (update_ai_run.fields ->> 'parent_run_id')::uuid;
+    if not found then
+      raise exception 'No run %', update_ai_run.fields ->> 'parent_run_id' using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+    end if;
+    if v_parent."tenant_id" is distinct from v_run."tenant_id" then
+      raise exception 'A parent run belongs to the run''s organization' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+    if exists (
+      with recursive up (id, parent, depth) as (
+        select v_parent."id", v_parent."parent_run_id", 1
+        union all
+        select x."id", x."parent_run_id", up.depth + 1
+        from "better_supabase"."ai_runs" x join up on x."id" = up.parent
+        where up.depth < 100
+      )
+      select 1 from up where up.id = v_run."id"
+    ) then
+      raise exception 'A run can''t be its own ancestor' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+  end if;
+  if update_ai_run.fields ->> 'actor_kind' is not null and update_ai_run.fields ->> 'actor_kind' not in ('user', 'agent', 'service', 'workflow', 'schedule') then
+    raise exception 'An actor kind is user, agent, service, workflow or schedule, not %', update_ai_run.fields ->> 'actor_kind' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  update "better_supabase"."ai_runs" x set
+    "parent_run_id" = case when update_ai_run.fields ? 'parent_run_id' then (update_ai_run.fields ->> 'parent_run_id')::uuid else x."parent_run_id" end,
+    "actor_kind" = case when update_ai_run.fields ? 'actor_kind' then (update_ai_run.fields ->> 'actor_kind') else x."actor_kind" end,
+    "actor_id" = case when update_ai_run.fields ? 'actor_id' then (update_ai_run.fields ->> 'actor_id') else x."actor_id" end,
+    "agent_id" = case when update_ai_run.fields ? 'agent_id' then (update_ai_run.fields ->> 'agent_id') else x."agent_id" end,
+    "id" = x."id"
+  where x."id" = v_run."id"
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
+end;
+$$;
+revoke execute on function "better_supabase"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."update_ai_run"(uuid, jsonb) to service_role;
+
+-- Appends one event to a run (the service role only). event holds kind (such
+-- as tool_call, tool_result, error, status or handoff), payload, and
+-- optionally key, agent_id, tool and tool_call_id. The event gets the run's
+-- next sequence; a retry with the same key returns the stored event.
+create or replace function "better_supabase"."record_ai_run_event"(run uuid, event jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_events";
+  v_seq integer;
+  v_kind text := record_ai_run_event.event ->> 'kind';
+  v_payload jsonb := coalesce(record_ai_run_event.event -> 'payload', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  -- The lock on the run orders its events.
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_event.run for update;
+  if not found then
+    raise exception 'No run %', record_ai_run_event.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if v_kind is null or v_kind !~ '^[a-z][a-z0-9_.-]{0,99}$' or jsonb_typeof(v_payload) <> 'object' then
+    raise exception 'An event needs a lowercase kind and an object payload' using errcode = '22023', hint = 'AI_RUN_EVENT_INVALID';
+  end if;
+  if record_ai_run_event.event ->> 'key' is not null then
+    select * into v_row from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id" and x."event_key" = record_ai_run_event.event ->> 'key';
+    if found then
+      return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+    end if;
+  end if;
+  select coalesce(max(x."seq"), 0) + 1 into v_seq from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id";
+  insert into "better_supabase"."ai_run_events" ("run_id", "tenant_id", "chat_id", "owner_id", "seq", "kind", "event_key", "agent_id", "tool", "tool_call_id", "payload")
+  values (
+    v_run."id", v_run."tenant_id", v_run."chat_id", v_run."owner_id", v_seq, v_kind,
+    record_ai_run_event.event ->> 'key', record_ai_run_event.event ->> 'agent_id', record_ai_run_event.event ->> 'tool', record_ai_run_event.event ->> 'tool_call_id',
+    v_payload
+  )
+  returning * into v_row;
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.event', jsonb_build_object('runId', v_run."id", 'seq', v_row."seq", 'kind', v_row."kind"), false);
+  end if;
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) to service_role;
+
+-- A run's events in sequence order, after the sequence after (exclusive),
+-- at most size (200 by default, 1000 at most).
+create or replace function "better_supabase"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_events.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_events.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'run_id', y."run_id", 'chat_id', y."chat_id", 'seq', y."seq", 'kind', y."kind", 'event_key', y."event_key", 'agent_id', y."agent_id", 'tool', y."tool", 'tool_call_id', y."tool_call_id", 'payload', y."payload", 'created_at', y."created_at") order by y."seq"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."ai_run_events" x
+      where x."run_id" = v_run."id"
+        and (list_ai_run_events.after is null or x."seq" > list_ai_run_events.after)
+      order by x."seq"
+      limit least(greatest(coalesce(list_ai_run_events.size, 200), 1), 1000)
+    ) y
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the run's agent handed it to another agent (the service role
+-- only): handoff holds to_agent_id, and optionally from_agent_id (the run's
+-- agent by default), reason and metadata. The run's agent becomes the target,
+-- and a handoff event takes the next sequence.
+create or replace function "better_supabase"."record_ai_run_handoff"(run uuid, handoff jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_handoffs";
+  v_from text;
+  v_metadata jsonb := coalesce(record_ai_run_handoff.handoff -> 'metadata', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_handoff.run;
+  if not found then
+    raise exception 'No run %', record_ai_run_handoff.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  v_from := coalesce(record_ai_run_handoff.handoff ->> 'from_agent_id', v_run."agent_id");
+  if nullif(record_ai_run_handoff.handoff ->> 'to_agent_id', '') is null or jsonb_typeof(v_metadata) <> 'object'
+    or record_ai_run_handoff.handoff ->> 'to_agent_id' is not distinct from v_from then
+    raise exception 'A handoff needs a to_agent_id other than the agent handing over, and an object metadata' using errcode = '22023', hint = 'AI_RUN_HANDOFF_INVALID';
+  end if;
+  insert into "better_supabase"."ai_run_handoffs" ("run_id", "tenant_id", "owner_id", "from_agent_id", "to_agent_id", "reason", "metadata")
+  values (
+    v_run."id", v_run."tenant_id", v_run."owner_id", v_from,
+    record_ai_run_handoff.handoff ->> 'to_agent_id', record_ai_run_handoff.handoff ->> 'reason', v_metadata
+  )
+  returning * into v_row;
+  update "better_supabase"."ai_runs" x set "agent_id" = v_row."to_agent_id" where x."id" = v_run."id";
+  perform "better_supabase"."record_ai_run_event"(v_run."id", jsonb_build_object(
+    'kind', 'handoff', 'agent_id', v_from,
+    'payload', jsonb_build_object('handoffId', v_row."id", 'fromAgentId', v_from, 'toAgentId', v_row."to_agent_id")
+  ));
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'from_agent_id', v_row."from_agent_id", 'to_agent_id', v_row."to_agent_id", 'reason', v_row."reason", 'metadata', v_row."metadata", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) to service_role;
+
+-- A run's handoffs, oldest first.
+create or replace function "better_supabase"."list_ai_run_handoffs"(run uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_handoffs.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_handoffs.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'run_id', x."run_id", 'from_agent_id', x."from_agent_id", 'to_agent_id', x."to_agent_id", 'reason', x."reason", 'metadata', x."metadata", 'created_at', x."created_at") order by x."created_at", x."id"), '[]'::jsonb)
+    from "better_supabase"."ai_run_handoffs" x where x."run_id" = v_run."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_handoffs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_handoffs"(uuid) to authenticated, service_role;
+
 -- A chat's readers join ai-chat:{chatId}; each user joins
 -- ai-chats:{userId} for their sidebar. Payloads carry ids only.
 create policy bsb_ai_chat_receive on realtime.messages
@@ -3480,6 +3995,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" a
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_events" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_events" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_events" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_events" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_handoffs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_handoffs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_handoffs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_handoffs" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
@@ -3644,6 +4191,16 @@ set search_path = ''
 as $$ select "better_supabase"."get_ai_project"($1) $$;
 revoke execute on function "api"."get_ai_project"(uuid) from public, anon;
 grant execute on function "api"."get_ai_project"(uuid) to authenticated, service_role;
+
+create or replace function "api"."list_ai_chats_for_subject"(tenant uuid, subject_type text, subject_id text, size integer default 50)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_ai_chats_for_subject"($1, $2, $3, $4) $$;
+revoke execute on function "api"."list_ai_chats_for_subject"(uuid, text, text, integer) from public, anon;
+grant execute on function "api"."list_ai_chats_for_subject"(uuid, text, text, integer) to authenticated, service_role;
 
 create or replace function "api"."create_ai_chat_participant"(chat uuid, participant uuid, participant_role text default 'viewer', fields jsonb default '{}')
 returns jsonb
@@ -3812,14 +4369,14 @@ as $$ select "better_supabase"."request_ai_chat_stop"($1) $$;
 revoke execute on function "api"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "api"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
+create or replace function "api"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
 returns boolean
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."set_ai_run_cost"($1, $2, $3) $$;
-revoke execute on function "api"."set_ai_run_cost"(text, bigint, jsonb) from public, anon, authenticated;
-grant execute on function "api"."set_ai_run_cost"(text, bigint, jsonb) to service_role;
+as $$ select "better_supabase"."set_ai_run_cost"($1, $2, $3, $4) $$;
+revoke execute on function "api"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "api"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
 
 create or replace function "api"."record_ai_tool_approval"(chat uuid, approval jsonb)
 returns jsonb
@@ -3848,6 +4405,15 @@ set search_path = ''
 as $$ select "better_supabase"."get_ai_tool_approvals"($1, $2) $$;
 revoke execute on function "api"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
 grant execute on function "api"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
+
+create or replace function "api"."consume_ai_tool_approval"(approval_id text, input jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."consume_ai_tool_approval"($1, $2) $$;
+revoke execute on function "api"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+grant execute on function "api"."consume_ai_tool_approval"(text, jsonb) to service_role;
 
 create or replace function "api"."set_ai_tool_policy"(tenant uuid, tool text, policy text)
 returns jsonb
@@ -4121,3 +4687,50 @@ set search_path = ''
 as $$ select "better_supabase"."unlock_ai_harness_session"($1, $2, $3) $$;
 revoke execute on function "api"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."unlock_ai_harness_session"(uuid, text, text) to service_role;
+
+create or replace function "api"."update_ai_run"(run uuid, fields jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."update_ai_run"($1, $2) $$;
+revoke execute on function "api"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "api"."update_ai_run"(uuid, jsonb) to service_role;
+
+create or replace function "api"."record_ai_run_event"(run uuid, event jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_ai_run_event"($1, $2) $$;
+revoke execute on function "api"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "api"."record_ai_run_event"(uuid, jsonb) to service_role;
+
+create or replace function "api"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_ai_run_events"($1, $2, $3) $$;
+revoke execute on function "api"."list_ai_run_events"(uuid, integer, integer) from public, anon;
+grant execute on function "api"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+
+create or replace function "api"."record_ai_run_handoff"(run uuid, handoff jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_ai_run_handoff"($1, $2) $$;
+revoke execute on function "api"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "api"."record_ai_run_handoff"(uuid, jsonb) to service_role;
+
+create or replace function "api"."list_ai_run_handoffs"(run uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_ai_run_handoffs"($1) $$;
+revoke execute on function "api"."list_ai_run_handoffs"(uuid) from public, anon;
+grant execute on function "api"."list_ai_run_handoffs"(uuid) to authenticated, service_role;

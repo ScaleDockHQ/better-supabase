@@ -13,6 +13,12 @@ import {
   accountingCloseFunctions,
   accountingReportFunctions,
 } from "./accounting-close.ts";
+import {
+  accountingConsolidation,
+  CONSOLIDATION_TABLES,
+  consolidationContract,
+  consolidationOn,
+} from "./accounting-consolidation.ts";
 import { accountingData } from "./accounting-data.ts";
 import {
   accountingDimensionRules,
@@ -142,6 +148,19 @@ const EVENTS: BlockSqlEvents<AccountingEvents> = {
     subject: "accounting-budgets",
     payload: ["organizationId", "id", "name", "fiscalYear", "status"],
   },
+  "accounting_interentity.posted": {
+    subject: "accounting-interentities",
+    payload: [
+      "organizationId",
+      "id",
+      "fromEntity",
+      "toEntity",
+      "fromEntryId",
+      "toEntryId",
+      "amount",
+      "currency",
+    ],
+  },
 };
 
 const tenantTable = { tenant: "tenant", export: true } as const;
@@ -165,6 +184,11 @@ const NAMES: BlockSqlNames = {
       singular: "accounting_dimension",
     },
     accounting_budget: { table: "budgets", singular: "accounting_budget" },
+    accounting_entity: { table: "entities", singular: "accounting_entity" },
+    accounting_interentity: {
+      table: "interentityLinks",
+      singular: "accounting_interentity",
+    },
   },
   events: EVENTS,
   hooks: [
@@ -475,6 +499,7 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
     },
+    ...CONSOLIDATION_TABLES,
     fxRates: {
       name: "accounting_fx_rates",
       app: {},
@@ -551,7 +576,7 @@ function build(ctx: BlockSqlContext): string {
 -- currency, with dimensions, exchange rates, tax codes, reports and the
 -- period and year-end close, the documents other blocks book, tax reports
 -- and budgets.
-${accountingTables(ctx)}${accountingDimensionRules(ctx)}${postingSetupTables(ctx)}${accountingSetupFunctions(ctx)}${postingSetupFunctions(ctx)}${accountingEntryFunctions(ctx)}${accountingPostingFunctions(ctx)}${accountingCloseFunctions(ctx)}${accountingReportFunctions(ctx)}${accountingLedgerReports(ctx)}${accountingOpeningFunctions(ctx)}${accountingImportFunctions(ctx)}${accountingTaxReport(ctx)}${accountingBudgets(ctx)}${accountingFxFunctions(ctx)}${recognitionTables(ctx)}${recognitionFunctions(ctx)}`;
+${accountingTables(ctx)}${accountingDimensionRules(ctx)}${postingSetupTables(ctx)}${accountingSetupFunctions(ctx)}${postingSetupFunctions(ctx)}${accountingEntryFunctions(ctx)}${accountingPostingFunctions(ctx)}${accountingCloseFunctions(ctx)}${accountingReportFunctions(ctx)}${accountingLedgerReports(ctx)}${accountingOpeningFunctions(ctx)}${accountingImportFunctions(ctx)}${accountingTaxReport(ctx)}${accountingBudgets(ctx)}${accountingFxFunctions(ctx)}${accountingConsolidation(ctx)}${recognitionTables(ctx)}${recognitionFunctions(ctx)}`;
 }
 
 const dimensionRulesContract: readonly BlockSqlContractFunction[] = [
@@ -882,6 +907,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     },
     ...(budgetsOn(ctx) ? budgetContract : []),
     ...(dimensionRulesOn(ctx) ? dimensionRulesContract : []),
+    ...(consolidationOn(ctx) ? consolidationContract : []),
   ];
 }
 
@@ -900,7 +926,11 @@ export const ACCOUNTING: BlockSqlDefinition = {
   build,
   data: accountingData,
   seeds: accountingSeeds,
-  internal: ["accounting_range_close_blockers", "accounting_close_range"],
+  internal: [
+    "accounting_range_close_blockers",
+    "accounting_close_range",
+    "accounting_interentity_entry",
+  ],
   contributes: {
     imports: accountingImportTargets,
     accounting: recognitionSources,

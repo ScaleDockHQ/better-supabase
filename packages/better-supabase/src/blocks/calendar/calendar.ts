@@ -27,6 +27,7 @@ import type {
   WorkingHoursInput,
 } from "./availability.ts";
 import type { CalendarBootstrap } from "./bootstrap.ts";
+import type { CalendarEventTarget } from "./calendar-items.ts";
 import type {
   AttendeeResponse,
   AttendeeRole,
@@ -303,12 +304,13 @@ export interface Calendar<F extends object = Record<never, never>> {
   ): AsyncResult<CalendarBootstrap>;
   /**
    * Inserts an event, or updates the one with `id`. Keys besides the input's
-   * own are the event's extra columns.
+   * own are the event's extra columns. A new event with `recurrenceId` and
+   * `originalStart` overrides that occurrence of the series.
    */
   upsert(
     input: {
       calendarId: string;
-      input: CalendarEventInput & Partial<F> & { readonly id?: string };
+      input: CalendarEventInput & Partial<F> & CalendarEventTarget;
     } & CalendarSaveOptions,
   ): AsyncResult<SavedCalendarEvent>;
   /** With `options.defaultAlarms`: the alarms a new event of the calendar gets. */

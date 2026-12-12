@@ -22,34 +22,18 @@ import {
   variableConflict,
   writtenPairs,
 } from "./ai-chat-tables.ts";
+import {
+  AI_TOOL_SUBJECT,
+  approvalJson,
+  askRules,
+  blockFiling,
+  consumeToolApproval,
+  ruleSync,
+  toolApprovalsBlock,
+} from "./ai-chat-tool-approvals.ts";
 import { linkedPolicy } from "./approvals.ts";
 import { AI_TOOL_APPROVAL, approverCheck } from "./approver.ts";
 import { READ_ONLY_GUARD } from "./drive-kit.ts";
-
-/**
- * Tool calls the ai-chat block files with approvals; their subject is its
- * approval row, action `run`.
- */
-export const AI_TOOL_SUBJECT = "ai_tool_approval";
-
-/** `jsonb_build_object` of an approval row, with stable keys. */
-export function approvalJson(ctx: BlockSqlContext, row: string): string {
-  return rowJson(ctx, "approvals", row, [
-    ["approval_id", "id"],
-    ["chat_id", "chat"],
-    ["run_id", "run"],
-    ["message_id", "message"],
-    ["tool", "tool"],
-    ["tool_call_id", "toolCall"],
-    ["input", "input"],
-    ["decision", "decision"],
-    ["reason", "reason"],
-    ["signature", "signature"],
-    ["decided_by", "decidedBy"],
-    ["decided_at", "decidedAt"],
-    ["created_at", "createdAt"],
-  ]);
-}
 
 function inputJson(ctx: BlockSqlContext, row: string): string {
   return rowJson(ctx, "inputs", row, [
@@ -180,8 +164,12 @@ function approvals(
     ["schema", "\n    open_ai_pending_input.input -> 'schema'"],
   ]);
 
+  const block = toolApprovalsBlock(ctx);
+
   const linked =
-    ctx.installed("approvals") && ctx.of("approvals").mode !== "custom"
+    block === undefined &&
+    ctx.installed("approvals") &&
+    ctx.of("approvals").mode !== "custom"
       ? ctx.of("approvals")
       : undefined;
 
@@ -234,7 +222,14 @@ as $$
 ${variableConflict(ctx, "approvals")}
 declare
   v_chat ${t.chats};
-  v_row ${t.approvals};
+  v_row ${t.approvals};${
+    block === undefined
+      ? ""
+      : `
+  v_payload jsonb;
+  v_policy jsonb;
+  v_request jsonb;`
+  }
 begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
@@ -264,7 +259,7 @@ begin
       jsonb_build_object('chatId', v_chat.${ch.id}, 'tool', v_row.${a.tool}, 'toolCallId', v_row.${a.toolCall}, 'input', ${columnOr(ctx, "approvals", "v_row", "input")})
     );
   end if;`
-  }
+  }${block === undefined ? "" : blockFiling(ctx, names, block)}
   return ${approvalJson(ctx, "v_row")};
 end;
 $$;
@@ -353,10 +348,29 @@ declare
 begin
   ${READ_ONLY_GUARD}
   ${actorApprovalForbidden()}
-  select * into v_row from ${t.approvals} x where x.${a.id} = decide_ai_tool_approval.approval_id for update;
+  select * into v_row from ${t.approvals} x where x.${a.id} = decide_ai_tool_approval.approval_id for update;${
+    block === undefined
+      ? `
   if not found or not (${SERVICE_CALLER} or ${approver(names, provider)}) then
     ${raise("No approval %", "P0002", "AI_APPROVAL_NOT_FOUND", "decide_ai_tool_approval.approval_id")}
+  end if;`
+      : `
+  if not found or not (${SERVICE_CALLER}
+    or (v_row.${a.request} is not null and ${block.approvals.fn("approval_eligible")}(v_row.${a.request}))
+    or (v_row.${a.request} is null and ${approver(names, provider)})) then
+    ${raise("No approval %", "P0002", "AI_APPROVAL_NOT_FOUND", "decide_ai_tool_approval.approval_id")}
   end if;
+  if v_row.${a.request} is not null then
+    if decide_ai_tool_approval.approved is null then
+      ${raise("Approve or deny", "22023", "AI_APPROVAL_INVALID")}
+    end if;
+    -- The approvals block decides; its final decision applies it here. The
+    -- service role decides for the chat's owner, who filed the call.
+    perform ${block.approvals.fn("decide_approval")}(v_row.${a.request}, case when decide_ai_tool_approval.approved then 'approved' else 'rejected' end, decide_ai_tool_approval.reason, case when ${SERVICE_CALLER} then v_row.${a.owner} end);
+    select * into v_row from ${t.approvals} x where x.${a.id} = decide_ai_tool_approval.approval_id;
+    return ${approvalJson(ctx, "v_row")};
+  end if;`
+  }
   return ${fn("apply_ai_tool_approval")}(decide_ai_tool_approval.approval_id, decide_ai_tool_approval.approved, decide_ai_tool_approval.reason);
 end;
 $$;
@@ -384,6 +398,8 @@ end;
 $$;
 ${userGrant(`${fn("get_ai_tool_approvals")}(uuid, text[])`)}
 
+${consumeToolApproval(ctx, names, block)}
+
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
 -- tenant (${perm.admin}); policy null removes the rule. Only the user sets it,
 -- so an agent can't turn its own approvals off.
@@ -393,16 +409,23 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-#variable_conflict use_column
+#variable_conflict use_column${
+    block === undefined
+      ? ""
+      : `
+declare
+  v_rule uuid;`
+  }
 begin
   ${actorApprovalForbidden()}
   if not (${SERVICE_CALLER} or ${can("set_ai_tool_policy.tenant", perm.admin)}) then
     ${raise("You may not change tool policies here", "42501", "AI_CHAT_FORBIDDEN")}
   end if;
-  if set_ai_tool_policy.policy is null then
+${block === undefined ? "" : ruleSync(block)}
+  if set_ai_tool_policy.policy is null${block === undefined ? "" : " or set_ai_tool_policy.policy = 'ask'"} then
     delete from ${t.policies} x where x.${po.tenant} = set_ai_tool_policy.tenant and x.${po.tool} = set_ai_tool_policy.tool;
     ${policyEvent}
-    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', null);
+    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy);
   end if;
   insert into ${t.policies} (${po.tenant}, ${po.tool}, ${po.policy})
   values (set_ai_tool_policy.tenant, set_ai_tool_policy.tool, ${ctx.cast("policies", "policy", "set_ai_tool_policy.policy")})
@@ -425,7 +448,7 @@ begin
   if not (${SERVICE_CALLER} or ${can("ai_tool_policies_for.tenant", perm.read)}) then
     return '{}'::jsonb;
   end if;
-  return (
+  return ${block === undefined ? "" : `${askRules(block, "ai_tool_policies_for.tenant")} || `}(
     select coalesce(jsonb_object_agg(x.${po.tool}, x.${po.policy}), '{}'::jsonb)
     from ${t.policies} x where x.${po.tenant} = ai_tool_policies_for.tenant
   );

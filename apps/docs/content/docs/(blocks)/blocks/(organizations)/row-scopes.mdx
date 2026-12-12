@@ -1,0 +1,154 @@
+---
+title: Row scopes
+description: Limit what a user sees inside a tenant by a link value such as a branch, by ownership, or through a linked record.
+---
+
+The `row-scopes` block narrows the rows a user sees inside an organization.
+Row level security already keeps tenants apart. Row scopes handle the next
+request: a branch manager sees only the customers of the Utrecht branch and
+their invoices and tasks, a salesperson only their own deals, a finance user
+only one legal entity.
+
+```bash
+better-supabase add row-scopes   # adds tenant, access and subjects as well
+```
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "row-scopes",
+    on: {
+      customer: {
+        scopes: {
+          branch: { column: "branch_id" },
+          mine: { column: "owner_id", relation: "owner" },
+        },
+      },
+      invoice: {
+        scopes: { customer: { column: "customer_id", via: "customer" } },
+      },
+    },
+  },
+],
+```
+
+The block has no options. `on` names the scopes per record type, and each type
+needs a tenant column. A scope is keyed by its kind and takes:
+
+| Key           | Meaning                                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `column`      | The column of the table the scope compares.                                                                                           |
+| `relation`    | `link` (the default): the column holds one of the user's assigned values. `owner`: the column is the user's own id. `via`: see below. |
+| `via`         | A record type. The row is visible only when the record its `column` points at is visible.                                             |
+| `nullVisible` | Whether a row with no value in the column stays visible. Default `true`, so rows without an owner or branch stay open.                |
+
+## Assign scopes
+
+A user with no assignment of a kind sees every row, as before. An assignment
+restricts them to its values. Members with `row_scopes.manage` assign:
+
+```ts
+await db.rowScopes
+  .assign({
+    organizationId,
+    userId: manager.id,
+    kind: "branch",
+    valueId: utrecht.id,
+    isDefault: true,
+  })
+  .orThrow();
+
+await db.rowScopes
+  .assign({ organizationId, userId: rep.id, kind: "mine" })
+  .orThrow();
+
+await db.rowScopes
+  .assign({
+    organizationId,
+    userId: rep.id,
+    kind: "branch",
+    valueId: utrecht.id,
+    idempotencyKey: crypto.randomUUID(),
+  })
+  .orThrow();
+
+const own = await db.rowScopes.list({ organizationId }).orThrow();
+await db.rowScopes.revoke({ id: own[0].id }).orThrow();
+```
+
+Outside `db`, for example in a script or an edge function, create the client
+over a transport:
+
+```ts
+import {
+  createRowScopes,
+  rpcTransport,
+} from "better-supabase/blocks/row-scopes";
+
+const rowScopes = createRowScopes({ transport: rpcTransport(supabase) });
+```
+
+A `link` assignment needs a `valueId` (a uuid). An `owner` assignment has none.
+`assign` takes an `idempotencyKey` when `createRowScopes` gets the `idempotency`
+option (`createIdempotency(...)` from `better-supabase/blocks/queue`). An
+assignment has no version: it is replaced by the next `assign` for the same
+user, kind and value, and removed by `revoke`.
+Assigning the same value again changes `appliesTo` and `isDefault`. A user may
+hold several values of a kind and sees the rows of all of them. `appliesTo`
+limits an assignment to some record types of the config. Without it the
+assignment applies to every type that declares the kind, and to the types that
+follow them through `via`. A user reads their own assignments with `list`
+without a `userId`, and anyone's with `row_scopes.manage`.
+
+With `isDefault`, a new row of a scoped type that names no value in the column
+takes the user's default, so a branch manager creates Utrecht customers without
+setting the branch.
+
+| Permission          | Lets a member                           | Default roles |
+| ------------------- | --------------------------------------- | ------------- |
+| `row_scopes.manage` | assign and revoke scopes, read anyone's | `admin`       |
+
+## What it renders
+
+For each type, `sql sync` renders a restrictive policy `bsb_row_scopes` for
+`authenticated`, on top of the table's own policies, for every command, with the
+same expression as `using` and `with check`. A link scope reads:
+
+```sql
+(not ("organization_id" = any(array(select better_supabase.row_scope_tenants('branch', 'customer'))))
+  or "branch_id" is null
+  or "branch_id" = any(array(select better_supabase.row_scope_values('branch', 'customer'))))
+```
+
+Both subqueries are uncorrelated, so Postgres evaluates them once per
+statement and the comparison with the column stays an index condition. A user
+who writes a row outside their scope gets a policy violation, and the service
+role is not restricted.
+
+The restriction follows `with check`, so a branch manager can't move a row out
+of their branch or insert one into another. Scopes are per tenant: an
+assignment in one organization does not restrict the user in another.
+
+## Events
+
+| Event               | Payload keys                                                |
+| ------------------- | ----------------------------------------------------------- |
+| `row_scope.created` | `organizationId`, `rowScopeId`, `userId`, `kind`, `valueId` |
+| `row_scope.updated` | the same                                                    |
+| `row_scope.deleted` | the same                                                    |
+
+## With an authorization provider
+
+The block reads the caller from `auth.uid()` and the tenant from the row, and
+asks the permission check only for `row_scopes.manage`. It works with the
+built-in roles and with a provider, whose scopes (a branch scope, say) can be
+used instead when it offers them.
+
+## Limits
+
+- Link values are uuids, so a table that keys its branches by `bigint` is not
+  supported.
+- A scope does not follow a tree: a manager of a parent branch needs an
+  assignment for each child branch.
+- Restricted callers pay one more condition per row. Index the scope column
+  with the tenant first (`organization_id, branch_id`).

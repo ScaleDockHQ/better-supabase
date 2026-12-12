@@ -24,6 +24,7 @@ export function participantJson(ctx: BlockSqlContext, row: string): string {
     ["team_id", "team"],
     ["customer_id", "customerUser"],
     ["email", "email"],
+    ["contact_id", "contact"],
     ["role", "role"],
     ["added_by", "addedBy"],
     ["created_at", "createdAt"],

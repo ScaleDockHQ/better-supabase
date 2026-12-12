@@ -116,6 +116,20 @@ export interface AppColumnConfig {
    * without decrypting any. Needs `encrypted: true`.
    */
   readonly lookup?: boolean;
+  /**
+   * Stores the column as one text per locale, a `jsonb` object keyed by BCP 47
+   * tag (`{ "en": "Chair", "nl-BE": "Stoel" }`, ADR 1381). A check keeps the
+   * shape, `public.bsb_translate` reads it with a locale fallback chain, the
+   * table's `<table>_view` adds `<column>_localized` for the caller's locale,
+   * and `search` indexes every locale. Needs `type: "jsonb"`.
+   */
+  readonly translatable?: boolean;
+  /**
+   * The locales a `translatable` column accepts, in canonical BCP 47 form. The
+   * first is the default locale `<column>_localized` falls back to. Without the
+   * list any well-formed tag is accepted and the default is `en`.
+   */
+  readonly locales?: readonly string[];
 }
 
 export const APP_COLUMN_ACCESS = ["read", "server"] as const;

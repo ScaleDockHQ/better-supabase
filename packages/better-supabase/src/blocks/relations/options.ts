@@ -20,8 +20,12 @@ export interface RelationKindOptions {
   readonly cardinality?: "one" | "many";
   /** The link reads the same from both ends; it is stored once. */
   readonly symmetric?: boolean;
-  /** The subject types `link` accepts, in the stored direction. */
-  readonly types?: RelationKindTypes;
+  /**
+   * The subject types `link` accepts, in the stored direction. A list allows
+   * each pair on its own, such as contact to task and employee to event,
+   * without allowing contact to event.
+   */
+  readonly types?: RelationKindTypes | readonly RelationKindTypes[];
 }
 
 /** `blocks.relations.options`. */

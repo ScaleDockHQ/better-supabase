@@ -337,10 +337,134 @@ describe("forms client", () => {
     expect(fake.calls.slice(1)).toEqual([
       [
         "submit_public_form",
-        { token: "tok", answers: { name: "Ada" }, bot_token: "t" },
+        {
+          token: "tok",
+          answers: { name: "Ada" },
+          bot_token: "t",
+          submission_id: null,
+        },
       ],
-      ["submit_public_form", { token: "tok", answers: {}, bot_token: null }],
+      [
+        "submit_public_form",
+        { token: "tok", answers: {}, bot_token: null, submission_id: null },
+      ],
     ]);
+  });
+
+  it("starts a timed attempt and submits from it", async () => {
+    const fake = transport({
+      start_public_form: () => ({ id: "s9", startedAt: AT, timeLimit: 600 }),
+      submit_public_form: () => ({ id: "s9", status: "submitted" }),
+    });
+
+    const forms = createForms({ transport: fake, schema: "app" });
+    const attempt = await forms.startPublic("tok").orThrow();
+    expect(attempt).toMatchObject({ id: "s9", timeLimit: 600 });
+    expect(attempt.startedAt.toString()).toBe(AT);
+
+    await forms
+      .submitPublic({ token: "tok", answers: {}, submissionId: attempt.id })
+      .orThrow();
+
+    expect(fake.calls).toEqual([
+      ["start_public_form", { token: "tok" }],
+      [
+        "submit_public_form",
+        { token: "tok", answers: {}, bot_token: null, submission_id: "s9" },
+      ],
+    ]);
+  });
+
+  it("leaves the time limit out of an untimed attempt", async () => {
+    const fake = transport({
+      start_public_form: () => ({ id: "s9", startedAt: AT, timeLimit: null }),
+    });
+
+    const forms = createForms({ transport: fake, schema: "app" });
+    const attempt = await forms.startPublic("tok").orThrow();
+    expect(attempt.timeLimit).toBeUndefined();
+  });
+
+  it("reads the survey results", async () => {
+    const fake = transport({
+      form_results: () => ({
+        submissions: 4,
+        passed: 3,
+        averagePercent: "72.5",
+        fields: [
+          {
+            key: "food",
+            label: "Food",
+            type: "scale",
+            responses: 4,
+            counts: { "4": 3, "5": 1 },
+            average: "4.25",
+            min: 4,
+            max: 5,
+          },
+          {
+            key: "grid",
+            label: "Grid",
+            type: "matrix",
+            responses: 2,
+            rows: { staff: { good: 2 } },
+          },
+          { key: "note", label: "Note", type: "text", responses: 1 },
+        ],
+      }),
+    });
+
+    const forms = createForms({ transport: fake, schema: "app" });
+
+    const results = await forms
+      .results({ formId: "f1", since: Temporal.Instant.from(AT) })
+      .orThrow();
+
+    expect(results).toEqual({
+      submissions: 4,
+      passed: 3,
+      averagePercent: 72.5,
+      fields: [
+        {
+          key: "food",
+          label: "Food",
+          type: "scale",
+          responses: 4,
+          counts: { "4": 3, "5": 1 },
+          average: 4.25,
+          min: 4,
+          max: 5,
+        },
+        {
+          key: "grid",
+          label: "Grid",
+          type: "matrix",
+          responses: 2,
+          rows: { staff: { good: 2 } },
+        },
+        { key: "note", label: "Note", type: "text", responses: 1 },
+      ],
+    });
+
+    expect(fake.calls).toEqual([
+      ["form_results", { form_id: "f1", since: AT, until: null }],
+    ]);
+  });
+
+  it("reads results of an unscored form with no averages", async () => {
+    const fake = transport({
+      form_results: () => ({
+        submissions: 0,
+        passed: 0,
+        averagePercent: null,
+        fields: [],
+      }),
+    });
+
+    const forms = createForms({ transport: fake, schema: "app" });
+    const results = await forms.results({ formId: "f1" }).orThrow();
+    expect(results.averagePercent).toBeUndefined();
+    expect(results.fields).toEqual([]);
   });
 
   it("rejects a version whose definition has no steps", async () => {

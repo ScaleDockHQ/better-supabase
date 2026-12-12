@@ -35,12 +35,14 @@ const { file } = await db["payroll-export"]
 
 ## Options
 
-| Option     | Default                    | Meaning                                                                                   |
-| ---------- | -------------------------- | ----------------------------------------------------------------------------------------- |
-| `timeZone` | `UTC`                      | The zone that decides which day a time entry or shift belongs to.                         |
-| `sources`  | `time-entries` and `leave` | What a run collects: any of `time-entries`, `leave` and `shifts`. Each must be installed. |
+| Option     | Default                    | Meaning                                                                                                 |
+| ---------- | -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `timeZone` | `UTC`                      | The zone that decides which day a time entry or shift belongs to.                                       |
+| `sources`  | `time-entries` and `leave` | What a run collects: any of `time-entries`, `leave`, `shifts` and `time-rules`. Each must be installed. |
 
 Shifts are not collected by default: scheduled hours overlap the hours people track, so adding both would pay the same time twice. Name `shifts` when the roster is what you pay, and leave `time-entries` out.
+
+Name `time-rules` to pay hours by hour type. It takes the place of `time-entries`: the run collects the lines of the [time rules](/docs/blocks/time-rules) runs that are applied and cover the period, as worked lines coded by the rule's wage component, or by its hour type when it has none. Breaks are not paid. A period with no applied run has no worked lines, so apply a run before you create the payroll run, and reverse a run and refresh the payroll run to drop it again.
 
 ## Tables
 

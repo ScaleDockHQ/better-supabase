@@ -15,6 +15,12 @@ import { schemaPreamble } from "../shared.ts";
 import { aiChatDurable } from "./ai-chat-durable.ts";
 import { aiChatEvidenceUpgrade } from "./ai-chat-evidence.ts";
 import { aiChatFunctions } from "./ai-chat-functions.ts";
+import {
+  HANDOFFS,
+  RUN_EVENTS,
+  runEvidenceFunctions,
+  runEvidenceTables,
+} from "./ai-chat-run-evidence.ts";
 import { sandboxFunctions, sandboxTable } from "./ai-chat-sandboxes.ts";
 import { AI_CHAT_CONTRIBUTES } from "./ai-chat-shares.ts";
 import {
@@ -22,6 +28,7 @@ import {
   aiChatTables,
   isAiChatTable,
 } from "./ai-chat-tables.ts";
+import { aiChatUpgradeFrom7 } from "./ai-chat-upgrades.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const PROJECTS = {
@@ -43,6 +50,8 @@ const CHATS = {
   owner: "owner_id",
   project: "project_id",
   agent: "agent_id",
+  subjectType: "subject_type",
+  subjectId: "subject_id",
   title: "title",
   model: "model",
   visibility: "visibility",
@@ -101,6 +110,10 @@ const RUNS = {
   reasoningTokens: "reasoning_tokens",
   cost: "cost_micro_usd",
   error: "error",
+  parent: "parent_run_id",
+  actorKind: "actor_kind",
+  actor: "actor_id",
+  agent: "agent_id",
   startedAt: "started_at",
   endedAt: "ended_at",
 } as const;
@@ -120,6 +133,8 @@ const APPROVALS = {
   signature: "signature",
   decidedBy: "decided_by",
   decidedAt: "decided_at",
+  request: "request_id",
+  consumedAt: "consumed_at",
   createdAt: "created_at",
 } as const;
 
@@ -253,6 +268,7 @@ const PARTICIPANTS = {
   team: "team_id",
   customerUser: "customer_id",
   email: "email",
+  contact: "contact_id",
   role: "role",
   addedBy: "added_by",
   createdAt: "created_at",
@@ -313,9 +329,12 @@ const NAMES: BlockSqlNames = {
     "meterUsage",
     "inputMeter",
     "outputMeter",
+    "costMeter",
     "tenant",
     "messages",
     "teamMembership",
+    "approvals",
+    "approvalSubject",
   ],
   tables: {
     projects: {
@@ -327,7 +346,15 @@ const NAMES: BlockSqlNames = {
     },
     chats: {
       app: {},
-      optional: ["agent", "mode", "pinned", "archivedAt", "createdAt"],
+      optional: [
+        "agent",
+        "subjectType",
+        "subjectId",
+        "mode",
+        "pinned",
+        "archivedAt",
+        "createdAt",
+      ],
       typed: ["visibility"],
       name: "ai_chats",
       columns: CHATS,
@@ -341,6 +368,7 @@ const NAMES: BlockSqlNames = {
         "team",
         "customerUser",
         "email",
+        "contact",
         "addedBy",
         "createdAt",
       ],
@@ -379,6 +407,10 @@ const NAMES: BlockSqlNames = {
         "reasoningTokens",
         "cost",
         "error",
+        "parent",
+        "actorKind",
+        "actor",
+        "agent",
       ],
       typed: ["status"],
       name: "ai_runs",
@@ -394,6 +426,8 @@ const NAMES: BlockSqlNames = {
         "reason",
         "signature",
         "decidedBy",
+        "request",
+        "consumedAt",
       ],
       typed: ["decision"],
       name: "ai_tool_approvals",
@@ -457,6 +491,20 @@ const NAMES: BlockSqlNames = {
       columns: STEPS,
       lifecycle: { user: "owner" },
     },
+    events: {
+      app: {},
+      optional: ["tenant", "chat", "key", "agent", "tool", "toolCall"],
+      name: "ai_run_events",
+      columns: RUN_EVENTS,
+      lifecycle: { user: "owner", tenant: "tenant" },
+    },
+    handoffs: {
+      app: {},
+      optional: ["tenant", "from", "reason", "metadata"],
+      name: "ai_run_handoffs",
+      columns: HANDOFFS,
+      lifecycle: { user: "owner", tenant: "tenant" },
+    },
     sandboxes: {
       app: {},
       optional: ["container", "metadata", "error"],
@@ -519,6 +567,8 @@ export interface AiChatColumns {
   readonly steps: Columns<typeof STEPS>;
   readonly harness: Columns<typeof HARNESS>;
   readonly sandboxes: Columns<typeof SANDBOXES>;
+  readonly events: Columns<typeof RUN_EVENTS>;
+  readonly handoffs: Columns<typeof HANDOFFS>;
 }
 
 /** What the function builders read: names, permissions and topics. */
@@ -786,6 +836,8 @@ function namesOf(ctx: BlockSqlContext): AiChatNames {
       steps: columnsOf(ctx, "steps", STEPS),
       harness: columnsOf(ctx, "harness", HARNESS),
       sandboxes: columnsOf(ctx, "sandboxes", SANDBOXES),
+      events: columnsOf(ctx, "events", RUN_EVENTS),
+      handoffs: columnsOf(ctx, "handoffs", HANDOFFS),
     },
     t: {
       projects: ctx.table("projects"),
@@ -805,6 +857,8 @@ function namesOf(ctx: BlockSqlContext): AiChatNames {
       steps: ctx.table("steps"),
       harness: ctx.table("harness"),
       sandboxes: ctx.table("sandboxes"),
+      events: ctx.table("events"),
+      handoffs: ctx.table("handoffs"),
     },
     perm: {
       read: ctx.permission("read", permissions.read),
@@ -876,6 +930,8 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   return `${schemaPreamble(ctx)}
 ${aiChatTables(ctx, names)}
 
+${runEvidenceTables(ctx, names)}
+
 ${aiChatFunctions(ctx, names, layout)}
 
 ${sandboxTable(ctx, names)}
@@ -883,6 +939,8 @@ ${sandboxTable(ctx, names)}
 ${sandboxFunctions(ctx, names)}
 
 ${aiChatDurable(ctx, names)}
+
+${runEvidenceFunctions(ctx, names)}
 
 ${realtime(ctx, names)}`;
 }
@@ -909,6 +967,7 @@ function contract(): readonly BlockSqlContractFunction[] {
       "text",
       "integer",
     ]),
+    fn("list_ai_chats_for_subject", ["{id}", "text", "text", "integer"]),
     fn("upsert_ai_project", ["uuid", "{id}", "jsonb"]),
     fn("delete_ai_project", ["uuid"], "boolean"),
     fn("list_ai_projects", ["{id}"]),
@@ -950,9 +1009,10 @@ function contract(): readonly BlockSqlContractFunction[] {
       "boolean",
     ),
     fn("request_ai_chat_stop", ["uuid"]),
-    fn("set_ai_run_cost", ["text", "bigint", "jsonb"], "boolean"),
+    fn("set_ai_run_cost", ["text", "bigint", "jsonb", "uuid"], "boolean"),
     fn("record_ai_tool_approval", ["uuid", "jsonb"]),
     fn("decide_ai_tool_approval", ["text", "boolean", "text"]),
+    fn("consume_ai_tool_approval", ["text", "jsonb"]),
     fn("get_ai_tool_approvals", ["uuid", "text[]"]),
     fn("set_ai_tool_policy", ["{id}", "text", "text"]),
     fn("ai_tool_policies_for", ["{id}"]),
@@ -977,6 +1037,11 @@ function contract(): readonly BlockSqlContractFunction[] {
     fn("record_ai_run_step", ["uuid", "jsonb"]),
     fn("list_ai_run_steps", ["uuid"]),
     fn("list_ai_run_steps_for", ["uuid[]", "integer"]),
+    fn("update_ai_run", ["uuid", "jsonb"]),
+    fn("record_ai_run_event", ["uuid", "jsonb"]),
+    fn("list_ai_run_events", ["uuid", "integer", "integer"]),
+    fn("record_ai_run_handoff", ["uuid", "jsonb"]),
+    fn("list_ai_run_handoffs", ["uuid"]),
     fn("get_ai_harness_session", ["uuid", "text"]),
     fn("upsert_ai_harness_session", ["uuid", "text", "jsonb", "text"]),
     fn(
@@ -1010,13 +1075,21 @@ export const AI_CHAT: BlockSqlDefinition = {
     "data-lifecycle",
     "teams",
     "usage",
+    "agents",
+    "contacts",
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 7,
+  version: 8,
   names: NAMES,
   contract,
   upgrades: [
+    {
+      from: 7,
+      description:
+        'options.approvals: "block" files each waiting tool call as an approval request (subject type options.approvalSubject, default ai_tool_approval, subject id the approval id, action the tool name) under the tenant\'s approval rules, and set_ai_tool_policy keeps an ask rule per tool there. ai_tool_approvals gains request_id, the request it was filed as, and consumed_at: consume_ai_tool_approval uses an approved call once, against the fingerprint of the tool input, in either mode. ai_run_events and ai_run_handoffs record what a run did and its agent handoffs, and ai_runs gains parent_run_id, actor_kind, actor_id and agent_id (update_ai_run). ai_chats gains subject_type and subject_id for the record a chat is about (list_ai_chats_for_subject), and ai_chat_participants gains contact_id with the kind contact. set_ai_run_cost takes the run as a fourth argument (the upgrade drops the three-argument function) and, like release_ai_chat_stream, meters the cost on options.costMeter (ai.cost_micro_usd) once per run when the usage block is installed.',
+      sql: (ctx) => aiChatUpgradeFrom7(ctx),
+    },
     {
       from: 6,
       description:

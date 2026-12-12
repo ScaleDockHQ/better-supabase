@@ -13,6 +13,8 @@ import {
 import { int8Text } from "../money-sql.ts";
 import { columnsObject, fail } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
+import { documentDiscountsField } from "./promotions-documents.ts";
+import { quoteOpenStatuses, workingCopyOn } from "./quotes-status.ts";
 
 /**
  * How the quotes table holds a company or contact: a type and an id column
@@ -52,10 +54,6 @@ export function quoteOrigin(ctx: BlockSqlContext): boolean {
   return ctx.has("quotes", "originType") && ctx.has("quotes", "originId");
 }
 
-/**
- * `blocks.quotes.options.versionLines`: each published version keeps its lines
- * as rows with their own ids in `quote_version_lines`.
- */
 /** Template rows are on for quotes (ADR 0244). */
 export function quoteTemplatesOn(ctx: BlockSqlContext): boolean {
   if (!ctx.flag("templates", false)) {
@@ -71,25 +69,12 @@ export function quoteTemplatesOn(ctx: BlockSqlContext): boolean {
   return ctx.has("quotes", "template");
 }
 
+/**
+ * `blocks.quotes.options.versionLines`: each published version keeps its lines
+ * as rows with their own ids in `quote_version_lines`.
+ */
 export function versionLinesOn(ctx: BlockSqlContext): boolean {
   return ctx.flag("versionLines", false) && ctx.hasTable("versionLines");
-}
-
-/**
- * `blocks.quotes.options.workingCopy`: staff edit a sent quote while the
- * customer keeps seeing its last published version, and sending publishes the
- * next one on the same link.
- */
-function workingCopyOn(ctx: BlockSqlContext): boolean {
-  const on = ctx.flag("workingCopy", false);
-
-  if (on && !ctx.has("quotes", "unpublishedChanges")) {
-    throw new TypeError(
-      "blocks.quotes.options.workingCopy needs the quotes table's unpublishedChanges column",
-    );
-  }
-
-  return on;
 }
 
 /**
@@ -288,10 +273,7 @@ export function quoteKit(ctx: BlockSqlContext, n: QuoteNames): QuoteKit {
   const versionLines = versionLinesOn(ctx);
 
   const declined = n.resend ? ["rejected", "withdrawn", "expired"] : [];
-
-  const openStatuses = workingCopy
-    ? ["draft", "changes_requested", "sent", "viewed", ...declined]
-    : ["draft", "changes_requested"];
+  const openStatuses = quoteOpenStatuses(ctx, n.resend);
 
   const open = (alias: string): string =>
     st(`${alias}.${q("status")}`, openStatuses);
@@ -517,6 +499,7 @@ export function quoteKit(ctx: BlockSqlContext, n: QuoteNames): QuoteKit {
     lines: "lines",
     parent: "quotes",
     taxLines: "taxLines",
+    ...documentDiscountsField(ctx, "quote"),
   })
     ? "v_total"
     : "(v_list - v_discount + v_tax)";

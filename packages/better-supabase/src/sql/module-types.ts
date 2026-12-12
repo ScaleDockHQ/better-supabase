@@ -1,6 +1,7 @@
 import type {
   AuthorizationActionKeys,
   AuthorizationApproval,
+  AuthorizationFieldView,
   AuthorizationFieldWrite,
   AuthorizationFunctions,
   AuthorizationMembership,
@@ -615,6 +616,8 @@ export interface BlockSqlAccessProvider {
   readonly wildcards?: "all" | "prefix" | "none";
   /** The provider's `fieldWrites`, by table name. */
   readonly fieldWrites?: Readonly<Record<string, AuthorizationFieldWrite>>;
+  /** The provider's `fieldViews`, by table name. */
+  readonly fieldViews?: Readonly<Record<string, AuthorizationFieldView>>;
   /**
    * The tables the provider's `readLogged` lists. A `subjects` record type on
    * one of them does not log its reads a second time.

@@ -773,6 +773,9 @@ export default defineConfig({
     "memory",
     "agents",
     "connectors",
+    // Google accounts the calendar syncs from, their sync state and the map
+    // from Google event ids to calendar events.
+    "connections",
     "ai-schedules",
     // Device push tokens for the Expo example's push registration.
     "push",
@@ -1029,7 +1032,8 @@ export default defineConfig({
       options: { kitchen: true },
       names: { order: { url: "/shop/orders/{id}" } },
     },
-    "promotions",
+    // Promotion codes and labeled discounts on whole quotes and invoices.
+    { block: "promotions", options: { documents: ["quote", "invoice"] } },
     "calendar",
     // Weekly or daily rules book a series one occurrence at a time.
     {
@@ -1048,6 +1052,31 @@ export default defineConfig({
     "rentals",
     // Loans, hire purchase and leases with schedules on the ledger.
     "financing",
+    // Provider payments over invoices, orders and other payable records.
+    "payments",
+    // Plans billed every period to the organization's own customers.
+    "subscriptions",
+    "stored-value",
+    // Letterheads and print formats, submit, cancel and amend, and copy-to links.
+    "print-formats",
+    "document-lifecycle",
+    "document-links",
+    // Report definitions, dashboards and exports, and outbound sync.
+    "reports",
+    "sync",
+    // Campaigns to segments, calls on phone numbers, and duplicate merges.
+    "campaigns",
+    "telephony",
+    "duplicates",
+    // Column and row access inside a tenant.
+    "field-access",
+    "row-scopes",
+    // Holidays, attendance, sick leave, time rules and project budgets.
+    "public-holidays",
+    "attendance",
+    "sick-leave",
+    "time-rules",
+    { block: "project-budgets", uses: { tasks: "tasks" } },
     "expenses",
     "donations",
     // Product reviews with pre-moderation, public replies and a rating summary.

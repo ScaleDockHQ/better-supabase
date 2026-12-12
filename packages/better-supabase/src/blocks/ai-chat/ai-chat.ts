@@ -52,6 +52,7 @@ import type {
   AiChatParticipant,
   AiChatParty,
   AiChatShareSummary,
+  AiChatSubject,
   AiUserMessageOptions,
 } from "./records.ts";
 import type { AiSandboxes } from "./sandboxes.ts";
@@ -151,6 +152,7 @@ export type {
   AiChatParticipant,
   AiChatParty,
   AiChatShareSummary,
+  AiChatSubject,
   AiUserMessageOptions,
 } from "./records.ts";
 
@@ -231,6 +233,15 @@ export interface AiChat<
     count(options: CountOptions & RequiredTenantOption): AsyncResult<Count>;
     /** A capped convenience; `page` pages by keyset (ADR 1077). */
     list(query?: AiChatQuery): AsyncResult<AiChatPage<F>>;
+    /**
+     * The chats about one record that the caller reads, most recent first: at
+     * most `limit` (50 by default, 200 at most). Temporary chats stay out.
+     */
+    listForSubject(input: {
+      readonly organizationId: string;
+      readonly subject: AiChatSubject;
+      readonly limit?: number;
+    }): AsyncResult<readonly (AiChatRecord<M> & F)[]>;
     update(input: {
       chatId: string;
       patch: AiChatPatch<M> & Partial<F>;
@@ -377,12 +388,20 @@ export interface AiChat<
     ): AsyncResult<
       { readonly streamId: string; readonly runId: string } | undefined
     >;
-    /** Writes the gateway's cost for a generation, once it is known. */
-    setCost(input: {
-      generationId: string;
-      costMicroUsd: number;
-      usage?: Readonly<Record<string, unknown>> | undefined;
-    }): AsyncResult<boolean>;
+    /**
+     * Writes the gateway's cost once it is known: on the run `runId`, or else
+     * on the runs of `generationId`. With the usage block installed it also
+     * meters the cost on `options.costMeter`, once per run.
+     */
+    setCost(
+      input: (
+        | { readonly generationId: string; readonly runId?: string }
+        | { readonly runId: string; readonly generationId?: string }
+      ) & {
+        readonly costMicroUsd: number;
+        readonly usage?: Readonly<Record<string, unknown>> | undefined;
+      },
+    ): AsyncResult<boolean>;
   };
   readonly approvals: {
     request(input: {
@@ -398,6 +417,16 @@ export interface AiChat<
       chatId: string;
       approvalIds?: readonly string[] | undefined;
     }): AsyncResult<readonly AiToolApproval[]>;
+    /**
+     * Uses an approved call once, right before the tool runs (service role).
+     * `input` is what the tool runs with; it must match the approved input,
+     * else `AI_APPROVAL_INPUT_CHANGED`. A second use is
+     * `AI_APPROVAL_CONSUMED`.
+     */
+    consume(input: {
+      approvalId: string;
+      input: unknown;
+    }): AsyncResult<AiToolApproval>;
     /** Sets a tool's policy for a tenant (`ai_chat.manage`); `null` removes it. */
     setPolicy(input: {
       organizationId: string;
@@ -476,6 +505,10 @@ function partyValue(party: AiChatParty): string {
     return party.userId;
   }
 
+  if (party.kind === "contact") {
+    return party.contactId;
+  }
+
   return party.email;
 }
 
@@ -485,6 +518,7 @@ const CHAT_INPUT: ReadonlySet<string> = new Set([
   "model",
   "projectId",
   "agentId",
+  "subject",
   "visibility",
   "mode",
   "pinned",
@@ -611,6 +645,28 @@ export function createAiChat<
           const parsed = await allWithFields(fields, items);
 
           return parsed.ok ? ok({ items: parsed.data, next }) : parsed;
+        }),
+      listForSubject: ({ organizationId, subject, limit }) =>
+        call(
+          "list_ai_chats_for_subject",
+          {
+            tenant: organizationId,
+            subject_type: subject.type,
+            subject_id: subject.id,
+            size: limit,
+          },
+          (value) =>
+            recordsOf(value, "list_ai_chats_for_subject").map(
+              (item) => [item, chatOf(item)] as const,
+            ),
+        ).andThen(async (items) => {
+          const parsed = await allWithFields(fields, items);
+
+          // SAFETY: options.modes' check constraint limits the stored mode
+          // to M.
+          return parsed.ok
+            ? ok(parsed.data as (AiChatRecord<M> & F)[])
+            : parsed;
         }),
       update: ({ chatId, patch }) =>
         checked(patch).andThen((extra) =>
@@ -828,10 +884,15 @@ export function createAiChat<
 
           return streamId && runId ? { streamId, runId } : undefined;
         }),
-      setCost: ({ generationId, costMicroUsd, usage }) =>
+      setCost: ({ generationId, runId, costMicroUsd, usage }) =>
         service(
           "set_ai_run_cost",
-          { generation_id: generationId, cost_micro_usd: costMicroUsd, usage },
+          {
+            generation_id: generationId ?? null,
+            cost_micro_usd: costMicroUsd,
+            usage,
+            run: runId,
+          },
           isTrue,
         ),
     },
@@ -864,6 +925,12 @@ export function createAiChat<
           "get_ai_tool_approvals",
           { chat: chatId, ids: approvalIds },
           (value) => recordsOf(value, "get_ai_tool_approvals").map(approvalOf),
+        ),
+      consume: ({ approvalId, input }) =>
+        service(
+          "consume_ai_tool_approval",
+          { approval_id: approvalId, input: input ?? null },
+          approvalOf,
         ),
       setPolicy: ({ organizationId, tool, policy }) =>
         call(

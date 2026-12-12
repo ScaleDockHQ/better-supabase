@@ -1,5 +1,7 @@
 export type { CalendarBootstrap } from "./bootstrap.ts";
 
+export type { CalendarEventTarget } from "./calendar-items.ts";
+
 export {
   calendarEventOf,
   createCalendar,

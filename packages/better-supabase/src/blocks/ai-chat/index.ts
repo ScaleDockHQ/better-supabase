@@ -19,6 +19,7 @@ export {
   type AiChatParty,
   type AiChatShare,
   type AiChatShareSummary,
+  type AiChatSubject,
   type AiChatVisibility,
   type AiFeedback,
   type AiMessageSibling,
@@ -63,6 +64,17 @@ export {
   type AiRunStepInput,
   type AiRunStepStatus,
 } from "./durable.ts";
+
+export type {
+  AiRunActorKind,
+  AiRunEvent,
+  AiRunEventInput,
+  AiRunEvidence,
+  AiRunHandoff,
+  AiRunHandoffInput,
+  AiRunLinks,
+  AiRunLinksPatch,
+} from "./run-evidence.ts";
 
 export type {
   AiSandbox,

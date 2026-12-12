@@ -255,6 +255,35 @@ const sender = await parties
 
 `identities(personId)` lists a person's addresses. `addIdentity(personId, { channel, address, verified })` adds one, or marks it verified with `verified: true`; an address another person of the organization holds fails with `PARTY_IDENTITY_TAKEN`. `removeIdentity(identityId)` removes one and returns `false` when there was none. `findByIdentity(organizationId, channel, address)` returns the person or `undefined`. Merging two people moves the dropped person's identities and inbox conversations to the kept one.
 
+## Retention
+
+To anonymize people nobody has been in touch with for a set period, bind a
+[record retention rule](/docs/blocks/data-lifecycle#retention-on-a-record) of
+`data-lifecycle` to the `person` record type:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [
+    { block: "contacts" },
+    {
+      block: "data-lifecycle",
+      options: {
+        recordRetention: [
+          { recordType: "person", action: "anonymize", keep: "3 years" },
+        ],
+      },
+    },
+  ],
+});
+```
+
+The period counts from the person's last change or the latest activity linked
+to it, whichever is later. The default anonymization names the person
+`Anonymized`, clears the name parts, email, phone, title, avatar and metadata,
+and removes the person's identities, contact methods, addresses and bank
+accounts. Pass `set` to choose the columns yourself, or `action: "delete"` to
+remove the person; a person a foreign key still holds is skipped.
+
 ## Representatives
 
 With the [relations](/docs/blocks/relations) block installed, `contacts` contributes the relation kind `represents` (inverse `represented_by`): a person who speaks for a record, such as a client's guardian, a student's parent or a patient's emergency contact. The source is always a `person`; the target is any subject. Each link carries a `role` and an `authority` in its data, and optionally the dates it holds:

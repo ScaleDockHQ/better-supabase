@@ -104,6 +104,8 @@ export { testCacheAdapter } from "./kits/cache-adapter.ts";
 
 export { testEventSink } from "./kits/event-sink.ts";
 
+export { testOperationHooks } from "./kits/operation-hooks.ts";
+
 export { testExecutor } from "./kits/executor.ts";
 
 export { testPaymentProvider } from "./kits/payment-provider.ts";

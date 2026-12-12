@@ -65,3 +65,28 @@ export function catalogLineFallback(ctx: BlockSqlContext): {
     description: variant(title),
   };
 }
+
+/**
+ * The PL/pgSQL that adds a record's document discounts to `v_record_discount`.
+ * `select` is SQL over the record id `parent` that selects `kind` (`percentage`
+ * or `fixed`), `bps` and `amount` in the order they apply; each takes its share
+ * of what the record's own discount and the ones before it left of `v_net`,
+ * never more. Empty without document discounts.
+ */
+export function documentDiscountLoop(
+  select: ((parent: string) => string) | undefined,
+  parent: string,
+): string {
+  if (select === undefined) {
+    return "";
+  }
+
+  return `  for v_document in ${select(parent)} loop
+    exit when v_record_discount >= v_net;
+    v_record_discount := v_record_discount + least(v_net - v_record_discount, case v_document.kind
+      when 'percentage' then round((v_net - v_record_discount) * v_document.bps / 10000.0)::bigint
+      else v_document.amount
+    end);
+  end loop;
+`;
+}

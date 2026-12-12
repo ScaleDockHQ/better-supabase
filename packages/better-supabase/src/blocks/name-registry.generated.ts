@@ -36,13 +36,20 @@ export interface BlockNameRegistry {
       readonly "allocationRules": "id" | "tenant" | "name" | "sourceAccount" | "sourceDimensions" | "dimension" | "basis" | "active" | "createdAt" | "updatedAt";
       readonly "allocationTargets": "id" | "tenant" | "rule" | "value" | "weight";
       readonly "allocationRuns": "id" | "tenant" | "rule" | "period" | "entry" | "amount" | "createdBy" | "createdAt";
+      readonly "consolidationSettings": "tenant" | "presentationCurrency" | "translationAccount" | "rateTypes" | "createdAt" | "updatedAt";
+      readonly "entities": "id" | "tenant" | "code" | "name" | "currency" | "legalEntity" | "createdAt";
+      readonly "interentityAccounts": "id" | "tenant" | "entity" | "counterparty" | "dueFromAccount" | "dueToAccount" | "updatedAt";
+      readonly "interentityLinks": "id" | "tenant" | "fromEntity" | "toEntity" | "fromEntry" | "toEntry" | "amount" | "currency" | "createdBy" | "createdAt";
+      readonly "consolidationRates": "tenant" | "base" | "quote" | "asOf" | "rateType" | "rate" | "createdAt";
+      readonly "consolidationGroups": "id" | "tenant" | "code" | "name" | "createdAt";
+      readonly "consolidationMembers": "tenant" | "group" | "entity";
       readonly "fxRates": "tenant" | "base" | "quote" | "onDate" | "rate" | "createdAt";
       readonly "openingBalances": "id" | "tenant" | "fiscalYear" | "account" | "party" | "amount" | "source" | "createdAt" | "updatedAt";
       readonly "budgets": "id" | "tenant" | "name" | "fiscalYear" | "status" | "createdBy" | "createdAt" | "updatedAt";
       readonly "budgetLines": "id" | "tenant" | "budget" | "account" | "periodNumber" | "dimensions" | "amount";
     };
-    readonly functions: "accounting_account_level" | "accounting_account_level_children" | "accounting_apply_dimension_rules" | "accounting_balance_sheet" | "accounting_budget_vs_actual" | "accounting_close_range" | "accounting_column_balance" | "accounting_dimension_value_family" | "accounting_entry_guard" | "accounting_entry_line_guard" | "accounting_expand_dimension_filter" | "accounting_fx_rate" | "accounting_general_ledger" | "accounting_journal_listing" | "accounting_opening_posted" | "accounting_opening_write" | "accounting_period_close_blockers" | "accounting_period_trial_balance" | "accounting_post" | "accounting_post_source" | "accounting_posting_account" | "accounting_posting_gap" | "accounting_profit_and_loss" | "accounting_range_close_blockers" | "accounting_reverse" | "accounting_reverse_source" | "accounting_sync_dimension_value" | "accounting_tax_report" | "accounting_trial_balance" | "archive_accounting_account" | "close_accounting_period" | "close_accounting_period_if_clear" | "close_fiscal_year" | "delete_accounting_entry" | "delete_accounting_posting_setup" | "ensure_accounting_defaults" | "ensure_import_periods" | "get_accounting_budget" | "get_accounting_entry" | "get_accounting_settings" | "import_accounting_account" | "import_accounting_entry" | "import_accounting_journal" | "import_accounting_opening_balance" | "list_accounting_accounts" | "list_accounting_allocation_rules" | "list_accounting_allocation_runs" | "list_accounting_budgets" | "list_accounting_dimension_blocks" | "list_accounting_dimension_defaults" | "list_accounting_dimension_rules" | "list_accounting_dimensions" | "list_accounting_entries" | "list_accounting_fx_targets" | "list_accounting_journals" | "list_accounting_opening_balances" | "list_accounting_periods" | "list_accounting_posting_gaps" | "list_accounting_posting_setup" | "lock_accounting_period" | "open_fiscal_year" | "page_accounting_accounts" | "page_accounting_entries" | "post_accounting_entry" | "post_accounting_opening_balances" | "post_accounting_source" | "reopen_accounting_period" | "revalue_accounting_currencies" | "reverse_accounting_entry" | "run_accounting_allocation" | "seed_accounting_defaults" | "set_accounting_account_role" | "set_accounting_dimension_value_parent" | "set_accounting_fx_rate" | "set_accounting_fx_rates" | "set_accounting_lock_date" | "setup_accounting" | "tax_rate_on" | "unlock_accounting_period" | "upsert_accounting_account" | "upsert_accounting_allocation_rule" | "upsert_accounting_budget" | "upsert_accounting_dimension" | "upsert_accounting_dimension_block" | "upsert_accounting_dimension_default" | "upsert_accounting_dimension_rule" | "upsert_accounting_dimension_value" | "upsert_accounting_entry" | "upsert_accounting_journal" | "upsert_accounting_opening_balances" | "upsert_accounting_posting_setup";
-    readonly actions: "read" | "write" | "post" | "close" | "manage";
+    readonly functions: "accounting_account_level" | "accounting_account_level_children" | "accounting_apply_dimension_rules" | "accounting_balance_sheet" | "accounting_budget_vs_actual" | "accounting_close_range" | "accounting_column_balance" | "accounting_dimension_value_family" | "accounting_entry_guard" | "accounting_entry_line_guard" | "accounting_expand_dimension_filter" | "accounting_fx_rate" | "accounting_general_ledger" | "accounting_interentity_entry" | "accounting_journal_listing" | "accounting_opening_posted" | "accounting_opening_write" | "accounting_period_close_blockers" | "accounting_period_trial_balance" | "accounting_post" | "accounting_post_source" | "accounting_posting_account" | "accounting_posting_gap" | "accounting_profit_and_loss" | "accounting_range_close_blockers" | "accounting_reverse" | "accounting_reverse_source" | "accounting_sync_dimension_value" | "accounting_tax_report" | "accounting_trial_balance" | "archive_accounting_account" | "close_accounting_period" | "close_accounting_period_if_clear" | "close_fiscal_year" | "consolidate_accounting" | "delete_accounting_entry" | "delete_accounting_posting_setup" | "ensure_accounting_defaults" | "ensure_import_periods" | "get_accounting_budget" | "get_accounting_consolidation" | "get_accounting_entry" | "get_accounting_settings" | "import_accounting_account" | "import_accounting_entry" | "import_accounting_journal" | "import_accounting_opening_balance" | "list_accounting_accounts" | "list_accounting_allocation_rules" | "list_accounting_allocation_runs" | "list_accounting_budgets" | "list_accounting_consolidation_groups" | "list_accounting_consolidation_rates" | "list_accounting_dimension_blocks" | "list_accounting_dimension_defaults" | "list_accounting_dimension_rules" | "list_accounting_dimensions" | "list_accounting_entities" | "list_accounting_entries" | "list_accounting_fx_targets" | "list_accounting_interentity_accounts" | "list_accounting_interentity_links" | "list_accounting_journals" | "list_accounting_opening_balances" | "list_accounting_periods" | "list_accounting_posting_gaps" | "list_accounting_posting_setup" | "lock_accounting_period" | "open_fiscal_year" | "page_accounting_accounts" | "page_accounting_entries" | "post_accounting_entry" | "post_accounting_opening_balances" | "post_accounting_source" | "post_interentity" | "reopen_accounting_period" | "revalue_accounting_currencies" | "reverse_accounting_entry" | "run_accounting_allocation" | "seed_accounting_defaults" | "set_accounting_account_role" | "set_accounting_consolidation_rate" | "set_accounting_dimension_value_parent" | "set_accounting_fx_rate" | "set_accounting_fx_rates" | "set_accounting_interentity_accounts" | "set_accounting_lock_date" | "setup_accounting" | "setup_accounting_consolidation" | "tax_rate_on" | "unlock_accounting_period" | "upsert_accounting_account" | "upsert_accounting_allocation_rule" | "upsert_accounting_budget" | "upsert_accounting_consolidation_group" | "upsert_accounting_dimension" | "upsert_accounting_dimension_block" | "upsert_accounting_dimension_default" | "upsert_accounting_dimension_rule" | "upsert_accounting_dimension_value" | "upsert_accounting_entity" | "upsert_accounting_entry" | "upsert_accounting_journal" | "upsert_accounting_opening_balances" | "upsert_accounting_posting_setup";
+    readonly actions: "read" | "write" | "post" | "close" | "manage" | "consolidate";
     readonly hooks: "before_accounting_entry_post" | "after_accounting_entry_post" | "before_accounting_entry_reverse" | "after_accounting_entry_reverse";
     readonly entities: {
       readonly "accounting_account": "id" | "tenant_id" | "code" | "name" | "type" | "subtype" | "parent_id" | "currency" | "reconcilable" | "normal_side" | "level" | "default_tax_code_id" | "active" | "archived_at" | "created_at" | "updated_at";
@@ -51,6 +58,8 @@ export interface BlockNameRegistry {
       readonly "accounting_entry": "id" | "tenant_id" | "journal_id" | "fiscal_year" | "sequence" | "number" | "entry_date" | "period_id" | "status" | "reference" | "source_type" | "source_id" | "reverses_id" | "memo" | "memo_key" | "memo_params" | "posted_at" | "posted_by" | "created_by" | "created_at" | "updated_at";
       readonly "accounting_dimension": "id" | "tenant_id" | "key" | "name" | "created_at";
       readonly "accounting_budget": "id" | "tenant_id" | "name" | "fiscal_year" | "status" | "created_by" | "created_at" | "updated_at";
+      readonly "accounting_entity": "id" | "tenant_id" | "code" | "name" | "currency" | "legal_entity_id" | "created_at";
+      readonly "accounting_interentity": "id" | "tenant_id" | "from_entity" | "to_entity" | "from_entry_id" | "to_entry_id" | "amount" | "currency" | "created_by" | "created_at";
     };
     readonly primary: "accounting_account";
   };
@@ -155,12 +164,12 @@ export interface BlockNameRegistry {
   readonly "ai-chat": {
     readonly tables: {
       readonly "projects": "id" | "tenant" | "owner" | "name" | "instructions" | "model" | "pinned" | "archivedAt" | "createdAt" | "updatedAt";
-      readonly "chats": "id" | "tenant" | "owner" | "project" | "agent" | "title" | "model" | "visibility" | "mode" | "pinned" | "archivedAt" | "temporary" | "expiresAt" | "leaf" | "activeStream" | "activeRun" | "lastMessageAt" | "createdAt" | "updatedAt" | "search";
-      readonly "participants": "id" | "chat" | "user" | "kind" | "team" | "customerUser" | "email" | "role" | "addedBy" | "createdAt";
+      readonly "chats": "id" | "tenant" | "owner" | "project" | "agent" | "subjectType" | "subjectId" | "title" | "model" | "visibility" | "mode" | "pinned" | "archivedAt" | "temporary" | "expiresAt" | "leaf" | "activeStream" | "activeRun" | "lastMessageAt" | "createdAt" | "updatedAt" | "search";
+      readonly "participants": "id" | "chat" | "user" | "kind" | "team" | "customerUser" | "email" | "contact" | "role" | "addedBy" | "createdAt";
       readonly "links": "chat" | "salt" | "createdBy" | "rotatedAt";
       readonly "messages": "chat" | "id" | "parent" | "owner" | "author" | "role" | "parts" | "format" | "native" | "metadata" | "model" | "status" | "seq" | "createdAt" | "search";
-      readonly "runs": "id" | "tenant" | "chat" | "owner" | "message" | "stream" | "engine" | "externalRun" | "model" | "status" | "generation" | "usage" | "provider" | "responseModel" | "finishReason" | "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens" | "reasoningTokens" | "cost" | "error" | "startedAt" | "endedAt";
-      readonly "approvals": "id" | "tenant" | "chat" | "owner" | "run" | "message" | "tool" | "toolCall" | "input" | "decision" | "reason" | "signature" | "decidedBy" | "decidedAt" | "createdAt";
+      readonly "runs": "id" | "tenant" | "chat" | "owner" | "message" | "stream" | "engine" | "externalRun" | "model" | "status" | "generation" | "usage" | "provider" | "responseModel" | "finishReason" | "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens" | "reasoningTokens" | "cost" | "error" | "parent" | "actorKind" | "actor" | "agent" | "startedAt" | "endedAt";
+      readonly "approvals": "id" | "tenant" | "chat" | "owner" | "run" | "message" | "tool" | "toolCall" | "input" | "decision" | "reason" | "signature" | "decidedBy" | "decidedAt" | "request" | "consumedAt" | "createdAt";
       readonly "policies": "tenant" | "tool" | "policy" | "updatedAt";
       readonly "inputs": "id" | "chat" | "owner" | "run" | "toolCall" | "question" | "schema" | "answer" | "answeredAt" | "createdAt";
       readonly "sources": "chat" | "message" | "source" | "kind" | "url" | "title" | "metadata";
@@ -169,14 +178,16 @@ export interface BlockNameRegistry {
       readonly "models": "id" | "provider" | "name" | "pricing" | "capabilities" | "plans" | "enabled" | "refreshedAt";
       readonly "moderation": "id" | "tenant" | "chat" | "message" | "user" | "stage" | "category" | "score" | "action" | "createdAt";
       readonly "steps": "id" | "run" | "chat" | "owner" | "key" | "label" | "status" | "detail" | "startedAt" | "endedAt";
+      readonly "events": "id" | "run" | "tenant" | "chat" | "owner" | "seq" | "kind" | "key" | "agent" | "tool" | "toolCall" | "payload" | "createdAt";
+      readonly "handoffs": "id" | "run" | "tenant" | "owner" | "from" | "to" | "reason" | "metadata" | "createdAt";
       readonly "sandboxes": "id" | "tenant" | "user" | "chat" | "harness" | "provider" | "sandbox" | "container" | "status" | "metadata" | "idleSeconds" | "error" | "lastUsedAt" | "expiresAt" | "stoppedAt" | "createdAt" | "updatedAt";
       readonly "harness": "chat" | "harness" | "owner" | "resume" | "continue" | "status" | "holder" | "lockedUntil" | "lastActiveAt" | "createdAt" | "updatedAt";
     };
-    readonly functions: "ai_chat_can_read" | "ai_chat_notify" | "ai_chat_share_summaries" | "ai_message_path" | "ai_message_path_of" | "ai_message_siblings" | "ai_sandbox_for" | "ai_tool_approval_approvable" | "ai_tool_policies_for" | "ai_usage_by_user" | "allowed_ai_models" | "answer_ai_pending_input" | "append_ai_user_message" | "apply_ai_tool_approval" | "attach_ai_run" | "claim_ai_chat_stream" | "create_ai_chat" | "create_ai_chat_link" | "create_ai_chat_participant" | "create_ai_chat_party" | "decide_ai_tool_approval" | "delete_ai_chat" | "delete_ai_chat_participant" | "delete_ai_chat_party" | "delete_ai_project" | "fill_ai_run_tenant" | "fill_ai_tool_approval_tenant" | "finish_ai_sandbox_stop" | "get_ai_chat" | "get_ai_chat_by_link" | "get_ai_harness_session" | "get_ai_project" | "get_ai_run" | "get_ai_tool_approvals" | "get_shared_ai_chat" | "idle_ai_sandboxes" | "list_ai_chat_participants" | "list_ai_chat_shares" | "list_ai_chats" | "list_ai_moderation_events" | "list_ai_projects" | "list_ai_run_steps" | "list_ai_run_steps_for" | "list_ai_runs" | "list_ai_sandboxes" | "list_pending_ai_tool_approvals" | "lock_ai_harness_session" | "open_ai_pending_input" | "page_ai_chats" | "page_ai_projects" | "purge_ai_chats" | "purge_ai_moderation_events" | "rate_ai_message" | "record_ai_moderation_event" | "record_ai_run_step" | "record_ai_tool_approval" | "register_ai_sandbox" | "release_ai_chat_stream" | "request_ai_chat_stop" | "revoke_ai_chat_link" | "revoke_ai_chat_share" | "rotate_ai_chat_link" | "set_ai_run_cost" | "set_ai_tool_policy" | "share_ai_chat" | "switch_ai_branch" | "touch_ai_sandbox" | "unlock_ai_harness_session" | "update_ai_chat" | "upsert_ai_assistant_message" | "upsert_ai_harness_session" | "upsert_ai_models" | "upsert_ai_project";
+    readonly functions: "ai_chat_can_read" | "ai_chat_notify" | "ai_chat_share_summaries" | "ai_message_path" | "ai_message_path_of" | "ai_message_siblings" | "ai_sandbox_for" | "ai_tool_approval_approvable" | "ai_tool_policies_for" | "ai_usage_by_user" | "allowed_ai_models" | "answer_ai_pending_input" | "append_ai_user_message" | "apply_ai_tool_approval" | "attach_ai_run" | "claim_ai_chat_stream" | "consume_ai_tool_approval" | "create_ai_chat" | "create_ai_chat_link" | "create_ai_chat_participant" | "create_ai_chat_party" | "decide_ai_tool_approval" | "delete_ai_chat" | "delete_ai_chat_participant" | "delete_ai_chat_party" | "delete_ai_project" | "fill_ai_run_tenant" | "fill_ai_tool_approval_tenant" | "finish_ai_sandbox_stop" | "get_ai_chat" | "get_ai_chat_by_link" | "get_ai_harness_session" | "get_ai_project" | "get_ai_run" | "get_ai_tool_approvals" | "get_shared_ai_chat" | "idle_ai_sandboxes" | "list_ai_chat_participants" | "list_ai_chat_shares" | "list_ai_chats" | "list_ai_chats_for_subject" | "list_ai_moderation_events" | "list_ai_projects" | "list_ai_run_events" | "list_ai_run_handoffs" | "list_ai_run_steps" | "list_ai_run_steps_for" | "list_ai_runs" | "list_ai_sandboxes" | "list_pending_ai_tool_approvals" | "lock_ai_harness_session" | "open_ai_pending_input" | "page_ai_chats" | "page_ai_projects" | "purge_ai_chats" | "purge_ai_moderation_events" | "rate_ai_message" | "record_ai_moderation_event" | "record_ai_run_event" | "record_ai_run_handoff" | "record_ai_run_step" | "record_ai_tool_approval" | "register_ai_sandbox" | "release_ai_chat_stream" | "request_ai_chat_stop" | "revoke_ai_chat_link" | "revoke_ai_chat_share" | "rotate_ai_chat_link" | "set_ai_run_cost" | "set_ai_tool_policy" | "share_ai_chat" | "switch_ai_branch" | "touch_ai_sandbox" | "unlock_ai_harness_session" | "update_ai_chat" | "update_ai_run" | "upsert_ai_assistant_message" | "upsert_ai_harness_session" | "upsert_ai_models" | "upsert_ai_project";
     readonly actions: "read" | "create" | "share" | "moderate" | "manage";
     readonly hooks: never;
     readonly entities: {
-      readonly "ai_chat": "id" | "tenant_id" | "owner_id" | "project_id" | "agent_id" | "title" | "model" | "visibility" | "mode" | "pinned" | "archived_at" | "is_temporary" | "expires_at" | "current_leaf_id" | "active_stream_id" | "active_run_id" | "last_message_at" | "created_at" | "updated_at" | "search_tsv";
+      readonly "ai_chat": "id" | "tenant_id" | "owner_id" | "project_id" | "agent_id" | "subject_type" | "subject_id" | "title" | "model" | "visibility" | "mode" | "pinned" | "archived_at" | "is_temporary" | "expires_at" | "current_leaf_id" | "active_stream_id" | "active_run_id" | "last_message_at" | "created_at" | "updated_at" | "search_tsv";
       readonly "ai_project": "id" | "tenant_id" | "owner_id" | "name" | "instructions" | "default_model" | "pinned" | "archived_at" | "created_at" | "updated_at";
     };
     readonly primary: "ai_chat";
@@ -360,6 +371,18 @@ export interface BlockNameRegistry {
     };
     readonly primary: "attachment";
   };
+  readonly "attendance": {
+    readonly tables: {
+      readonly "records": "id" | "tenant" | "userId" | "clockIn" | "clockOut" | "breakSeconds" | "source" | "location" | "note" | "correctedAt" | "correctedBy" | "correctionReason" | "createdBy" | "createdAt";
+    };
+    readonly functions: "attendance_summary" | "clock_in" | "clock_out" | "correct_attendance" | "list_attendance";
+    readonly actions: "read" | "record" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "attendance_record": "id" | "tenant_id" | "user_id" | "clock_in_at" | "clock_out_at" | "break_seconds" | "source" | "location" | "note" | "corrected_at" | "corrected_by" | "correction_reason" | "created_by" | "created_at";
+    };
+    readonly primary: never;
+  };
   readonly "audit": {
     readonly tables: {
       readonly "log": "id" | "table" | "record" | "op" | "old" | "new" | "changed" | "actor" | "actorRole" | "tenant" | "occurredAt" | "impersonatedBy" | "impersonationReason" | "supportSession" | "supportKind" | "grantRef" | "eventType" | "category" | "outcome" | "source" | "targetType" | "metadata" | "idempotencyKey" | "actorKind" | "actorLabel" | "tenantLabel" | "targetLabel" | "summary" | "summaryKey" | "summaryParams" | "requestId" | "correlationId" | "scope";
@@ -495,6 +518,24 @@ export interface BlockNameRegistry {
       readonly "calendar": "id" | "tenant_id" | "name" | "tz" | "color" | "owner_type" | "owner_id" | "created_at" | "visibility" | "description" | "rank" | "is_default";
     };
     readonly primary: "calendar_event";
+  };
+  readonly "campaigns": {
+    readonly tables: {
+      readonly "campaigns": "id" | "tenant" | "key" | "name" | "channel" | "status" | "segment" | "subjectType" | "subjectLine" | "bodyText" | "bodyHtml" | "templateId" | "consentPurpose" | "throttle" | "scheduledAt" | "launchedAt" | "completedAt" | "recipientCount" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "recipients": "id" | "campaign" | "tenant" | "subjectType" | "subjectId" | "address" | "variables" | "status" | "reason" | "provider" | "providerMessageId" | "error" | "claimedAt" | "sentAt" | "openedAt" | "clickedAt" | "repliedAt" | "createdAt" | "updatedAt";
+      readonly "suppressions": "id" | "tenant" | "channel" | "address" | "reason" | "source" | "campaign" | "detail" | "createdBy" | "createdAt";
+      readonly "conversions": "id" | "campaign" | "recipient" | "tenant" | "subjectType" | "subjectId" | "reference" | "value" | "currency" | "occurredAt" | "detail";
+    };
+    readonly functions: "add_campaign_suppression" | "campaign_settle" | "campaign_stats" | "cancel_campaign" | "claim_campaign_batch" | "get_campaign" | "is_campaign_address_suppressed" | "launch_campaign" | "list_campaign_recipients" | "list_campaign_suppressions" | "page_campaigns" | "record_campaign_conversion" | "record_campaign_delivery" | "record_campaign_feedback" | "remove_campaign_suppression" | "unsubscribe_campaign_address" | "upsert_campaign";
+    readonly actions: "read" | "write" | "send" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "campaign": "id" | "tenant_id" | "key" | "name" | "channel" | "status" | "segment_id" | "subject_type" | "subject_line" | "body_text" | "body_html" | "template_id" | "consent_purpose" | "throttle_per_minute" | "scheduled_at" | "launched_at" | "completed_at" | "recipient_count" | "created_by" | "created_at" | "updated_at";
+      readonly "campaign_recipient": "id" | "campaign_id" | "tenant_id" | "subject_type" | "subject_id" | "address" | "variables" | "status" | "reason" | "provider" | "provider_message_id" | "error" | "claimed_at" | "sent_at" | "opened_at" | "clicked_at" | "replied_at" | "created_at" | "updated_at";
+      readonly "campaign_suppression": "id" | "tenant_id" | "channel" | "address" | "reason" | "source" | "campaign_id" | "detail" | "created_by" | "created_at";
+      readonly "campaign_conversion": "id" | "campaign_id" | "recipient_id" | "tenant_id" | "subject_type" | "subject_id" | "reference" | "value" | "currency" | "occurred_at" | "detail";
+    };
+    readonly primary: "campaign";
   };
   readonly "care-plans": {
     readonly tables: {
@@ -672,6 +713,20 @@ export interface BlockNameRegistry {
     };
     readonly primary: "control";
   };
+  readonly "connections": {
+    readonly tables: {
+      readonly "connections": "id" | "tenant" | "user" | "provider" | "accountId" | "label" | "scopes" | "status" | "credentialRef" | "tokenExpiresAt" | "refreshClaim" | "refreshLeaseUntil" | "lastRefreshedAt" | "lastError" | "lastErrorAt" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "syncs": "id" | "tenant" | "connection" | "resource" | "targetType" | "targetId" | "cursor" | "fullResync" | "status" | "claim" | "leaseUntil" | "lastRunAt" | "lastSuccessAt" | "lastError" | "lastErrorAt" | "failures" | "nextAttemptAt" | "disabledAt" | "createdAt" | "updatedAt";
+      readonly "mappings": "id" | "tenant" | "connection" | "resource" | "externalId" | "subjectType" | "subjectId" | "etag" | "lastSeenAt" | "removedAt" | "createdAt" | "updatedAt";
+    };
+    readonly functions: "changed_connection_mappings" | "claim_connection_refresh" | "claim_connection_sync" | "complete_connection_refresh" | "complete_connection_sync" | "delete_connection" | "due_connection_refreshes" | "due_connection_syncs" | "fail_connection_refresh" | "fail_connection_sync" | "find_connection_mappings" | "get_connection" | "list_connection_syncs" | "list_connections" | "reset_connection_sync" | "stale_connection_mappings" | "upsert_connection" | "upsert_connection_mappings";
+    readonly actions: "read" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "connection": "id" | "tenant_id" | "user_id" | "provider" | "account_id" | "label" | "scopes" | "status" | "credential_ref" | "expires_at" | "refresh_claim" | "refresh_lease_until" | "last_refreshed_at" | "last_error" | "last_error_at" | "metadata" | "created_by" | "created_at" | "updated_at";
+    };
+    readonly primary: "connection";
+  };
   readonly "connectors": {
     readonly tables: {
       readonly "servers": "id" | "tenant" | "name" | "url" | "transport" | "authType" | "credentialRef" | "scopes" | "clientMetadata" | "enabled" | "createdBy" | "createdAt" | "updatedAt";
@@ -824,12 +879,13 @@ export interface BlockNameRegistry {
       readonly "deletions": "tenant" | "requestedBy" | "requestedAt" | "purgeAfter" | "cancelledAt" | "purgedAt" | "previouslyDisabled";
       readonly "policies": "id" | "tenant" | "plan" | "kind" | "keep" | "updatedAt";
       readonly "holds": "id" | "tenant" | "kind" | "reason" | "placedBy" | "placedAt" | "releasedBy" | "releasedAt";
+      readonly "retentionLog": "id" | "tenant" | "kind" | "subjectType" | "subjectId" | "action" | "referenceAt" | "keep" | "details" | "appliedAt";
       readonly "requests": "id" | "tenant" | "kind" | "requester" | "subjectType" | "subjectId" | "details" | "status" | "receivedAt" | "receivedBy" | "dueAt" | "extendedAt" | "extensionReason" | "verifiedAt" | "verifiedBy" | "verificationMethod" | "exportId" | "resolution" | "closedAt" | "closedBy" | "restrictedAt" | "liftedAt" | "liftedBy" | "notifiedAt" | "liftReason";
       readonly "fiscalSettings": "tenant" | "extended" | "updatedAt";
       readonly "fiscalRetained": "tenant" | "table" | "rowKey" | "retainUntil" | "stampedAt";
       readonly "fiscalArchive": "id" | "tenant" | "table" | "rowKey" | "row" | "retainUntil" | "archivedAt";
     };
-    readonly functions: "anonymize_due" | "archive_fiscal_rows" | "cancel_organization_deletion" | "claim_data_export" | "complete_data_export" | "data_export_object_allowed" | "data_export_rows" | "data_lifecycle_credentials" | "data_lifecycle_tables" | "data_restore_tables" | "delete_retention_policy" | "due_organization_deletions" | "erase_data_subject" | "expired_data_exports" | "extend_data_subject_request" | "fail_data_export" | "fiscal_retain_until" | "fiscal_stamp" | "forget_data_exports" | "fulfil_data_subject_request" | "get_data_export" | "get_data_subject_request" | "get_fiscal_retention" | "is_held" | "is_held_memo" | "is_subject_restricted" | "lift_data_subject_restriction" | "list_data_exports" | "list_data_subject_requests" | "list_fiscal_archive" | "list_legal_holds" | "list_retention_policies" | "open_data_subject_request" | "organization_credential_refs" | "organization_deletion" | "organization_deletions_of" | "page_data_subject_requests" | "place_legal_hold" | "purge_expired_records" | "purge_fiscal_archive" | "purge_organization" | "refuse_data_subject_request" | "release_legal_hold" | "request_data_export" | "request_organization_deletion" | "request_subject_export" | "restore_data_row" | "retention_cutoff" | "retention_floor" | "retention_for" | "retention_for_memo" | "set_fiscal_retention" | "set_retention_policy" | "stamp_fiscal_retention" | "verify_data_subject_request";
+    readonly functions: "anonymize_due" | "apply_record_retention" | "archive_fiscal_rows" | "cancel_organization_deletion" | "claim_data_export" | "complete_data_export" | "data_export_object_allowed" | "data_export_rows" | "data_lifecycle_credentials" | "data_lifecycle_tables" | "data_restore_tables" | "delete_retention_policy" | "due_organization_deletions" | "erase_data_subject" | "expired_data_exports" | "extend_data_subject_request" | "fail_data_export" | "fiscal_retain_until" | "fiscal_stamp" | "forget_data_exports" | "fulfil_data_subject_request" | "get_data_export" | "get_data_subject_request" | "get_fiscal_retention" | "is_held" | "is_held_memo" | "is_subject_restricted" | "lift_data_subject_restriction" | "list_data_exports" | "list_data_subject_requests" | "list_fiscal_archive" | "list_legal_holds" | "list_retention_policies" | "open_data_subject_request" | "organization_credential_refs" | "organization_deletion" | "organization_deletions_of" | "page_data_subject_requests" | "place_legal_hold" | "purge_expired_records" | "purge_fiscal_archive" | "purge_organization" | "refuse_data_subject_request" | "release_legal_hold" | "request_data_export" | "request_organization_deletion" | "request_subject_export" | "restore_data_row" | "retention_cutoff" | "retention_floor" | "retention_for" | "retention_for_memo" | "set_fiscal_retention" | "set_retention_policy" | "stamp_fiscal_retention" | "verify_data_subject_request";
     readonly actions: "export" | "delete" | "cancelDelete" | "deletePlatform" | "restore";
     readonly hooks: "on_organization_purge";
     readonly entities: {};
@@ -883,6 +939,32 @@ export interface BlockNameRegistry {
       readonly "work_order_part": "id" | "tenant_id" | "work_order_id" | "name" | "quantity" | "unit" | "asset_id" | "variant_id" | "location_id" | "recorded_by" | "created_at";
     };
     readonly primary: "work_order";
+  };
+  readonly "document-lifecycle": {
+    readonly tables: {
+      readonly "states": "id" | "tenant" | "documentType" | "documentId" | "docstatus" | "name" | "rootName" | "amendment" | "amendedFrom" | "submittedAt" | "submittedBy" | "cancelledAt" | "cancelledBy" | "cancelReason" | "createdAt" | "updatedAt";
+    };
+    readonly functions: "amend_document" | "cancel_document" | "get_lifecycle_document" | "lifecycle_child_guard" | "lifecycle_guard" | "lifecycle_host" | "lifecycle_settings" | "list_lifecycle_documents" | "submit_document";
+    readonly actions: "read" | "submit" | "cancel" | "amend";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "lifecycle_document": "id" | "tenant_id" | "document_type" | "document_id" | "docstatus" | "name" | "root_name" | "amendment" | "amended_from" | "submitted_at" | "submitted_by" | "cancelled_at" | "cancelled_by" | "cancel_reason" | "created_at" | "updated_at";
+    };
+    readonly primary: "lifecycle_document";
+  };
+  readonly "document-links": {
+    readonly tables: {
+      readonly "links": "id" | "tenant" | "sourceType" | "sourceId" | "sourceLine" | "targetType" | "targetId" | "targetLine" | "quantity" | "amount" | "createdBy" | "createdAt" | "releasedAt" | "releasedBy" | "releaseReason";
+      readonly "closures": "id" | "tenant" | "documentType" | "documentId" | "closedAt" | "closedBy" | "closeReason" | "reopenedAt" | "reopenedBy";
+    };
+    readonly functions: "assert_document_cancellable" | "assert_document_not_pending" | "assert_document_openable" | "build_target" | "close_document" | "copy_document" | "document_links_cancel_guard" | "document_links_check" | "document_links_guard" | "get_document_closure" | "get_document_lines" | "link_documents" | "link_header_tenant" | "link_line_quantity" | "link_tolerance" | "list_document_links" | "release_document_links" | "release_links_for" | "reopen_document";
+    readonly actions: "read" | "link" | "close";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "document_link": "id" | "tenant_id" | "source_type" | "source_id" | "source_line_id" | "target_type" | "target_id" | "target_line_id" | "quantity" | "amount" | "created_by" | "created_at" | "released_at" | "released_by" | "release_reason";
+      readonly "document_closure": "id" | "tenant_id" | "document_type" | "document_id" | "closed_at" | "closed_by" | "close_reason" | "reopened_at" | "reopened_by";
+    };
+    readonly primary: "document_link";
   };
   readonly "document-templates": {
     readonly tables: {
@@ -969,6 +1051,20 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "duplicates": {
+    readonly tables: {
+      readonly "candidates": "id" | "tenant" | "subjectType" | "recordA" | "recordB" | "reasons" | "status" | "decidedBy" | "decidedAt" | "createdAt";
+      readonly "merges": "id" | "tenant" | "subjectType" | "survivor" | "merged" | "snapshot" | "mergedBy" | "mergedAt";
+    };
+    readonly functions: "dismiss_duplicate" | "list_duplicate_candidates" | "list_duplicate_merges" | "merge_duplicate_candidate" | "merge_duplicates" | "resolve_merged_record" | "scan_duplicates";
+    readonly actions: "read" | "manage" | "merge";
+    readonly hooks: "before_duplicate_merge_create" | "after_duplicate_merge_create";
+    readonly entities: {
+      readonly "duplicate_candidate": "id" | "tenant_id" | "subject_type" | "record_a" | "record_b" | "reasons" | "status" | "decided_by" | "decided_at" | "created_at";
+      readonly "duplicate_merge": "id" | "tenant_id" | "subject_type" | "survivor_id" | "merged_id" | "snapshot" | "merged_by" | "merged_at";
+    };
+    readonly primary: "duplicate_candidate";
+  };
   readonly "e-prescribing": {
     readonly tables: {
       readonly "prescriptions": "id" | "tenant" | "order" | "subjectType" | "subjectId" | "prescriber" | "prescriberName" | "status" | "snapshot" | "signedBy" | "signedAt" | "gateway" | "gatewayReference" | "sentAt" | "deliveryError" | "dispensedAt" | "cancelledAt" | "cancelReason" | "createdAt" | "updatedAt";
@@ -1047,6 +1143,14 @@ export interface BlockNameRegistry {
     };
     readonly primary: "expense_report";
   };
+  readonly "field-access": {
+    readonly tables: {};
+    readonly functions: "field_access_map" | "field_access_rules" | "field_mask_patch" | "field_permissions" | "masked_record";
+    readonly actions: never;
+    readonly hooks: never;
+    readonly entities: {};
+    readonly primary: never;
+  };
   readonly "field-encryption": {
     readonly tables: {};
     readonly functions: "drop_field_key" | "field_decrypt" | "field_encrypt" | "field_hash" | "field_key" | "field_key_status" | "field_lookup" | "field_lookup_key" | "field_open" | "field_seal" | "rotate_field_key";
@@ -1113,7 +1217,7 @@ export interface BlockNameRegistry {
       readonly "submissions": "id" | "tenant" | "form" | "version" | "subjectType" | "subjectId" | "respondent" | "answers" | "status" | "source" | "reviewedBy" | "reviewedAt" | "archivedAt" | "createdAt" | "submittedAt" | "updatedAt" | "score" | "maxScore" | "passed";
       readonly "answerKeys": "version" | "tenant" | "answers" | "createdAt";
     };
-    readonly functions: "archive_form_submission" | "create_form" | "delete_form_submission" | "form_answer_matches" | "form_answer_merge" | "form_answer_split" | "form_condition_holds" | "form_condition_schema" | "form_correct_fits" | "form_field_schema" | "form_nps" | "form_resolve" | "form_schema" | "form_score" | "form_submission_save" | "get_form" | "get_form_submission" | "get_form_version" | "list_form_submissions" | "list_forms" | "page_form_submissions" | "publish_form_version" | "purge_form_submission" | "restore_form_submission" | "review_form_submission" | "submit_form" | "update_form";
+    readonly functions: "archive_form_submission" | "create_form" | "delete_form_submission" | "form_answer_matches" | "form_answer_merge" | "form_answer_split" | "form_condition_holds" | "form_condition_schema" | "form_correct_fits" | "form_field_schema" | "form_nps" | "form_resolve" | "form_results" | "form_schema" | "form_score" | "form_submission_save" | "get_form" | "get_form_submission" | "get_form_version" | "list_form_submissions" | "list_forms" | "page_form_submissions" | "publish_form_version" | "purge_form_submission" | "restore_form_submission" | "review_form_submission" | "submit_form" | "update_form";
     readonly actions: "read" | "manage" | "submit" | "review" | "purge";
     readonly hooks: "before_form_publish" | "after_form_publish" | "before_form_submission" | "after_form_submission" | "before_public_form_submission";
     readonly entities: {
@@ -1379,7 +1483,7 @@ export interface BlockNameRegistry {
   readonly "invoices": {
     readonly tables: {
       readonly "invoices": "id" | "tenant" | "kind" | "number" | "identifier" | "original" | "title" | "companyType" | "companyId" | "contactType" | "contactId" | "currency" | "status" | "termsDays" | "issuedOn" | "suppliedOn" | "dueOn" | "paidTotal" | "creditedTotal" | "paidAt" | "voidedAt" | "voidReason" | "writeOffReason" | "note" | "originType" | "originId" | "depositBps" | "depositAmount" | "discountBps" | "discountAmount" | "pricesIncludeTax" | "archivedAt" | "direction" | "supplierReference" | "buyerReference" | "orderReference" | "purchaseOrder" | "dimensions" | "dunningLevel" | "dunningAt" | "dunningPausedUntil" | "buyer" | "paymentTermsId" | "discountDueOn" | "discountAmountEarly" | "collectionStatus" | "collectionAgencyId" | "collectionHandedAt" | "template" | "sourceTemplate" | "createdBy" | "createdAt" | "updatedAt" | "listTotal" | "discountTotal" | "subtotal" | "taxTotal" | "total";
-      readonly "lines": "id" | "tenant" | "parent" | "productType" | "productId" | "description" | "quantity" | "unitAmount" | "discountBps" | "taxRateBps" | "taxCode" | "position" | "createdAt" | "taxCodeId" | "unitCost" | "discountAmount" | "costSource" | "locationId" | "binId" | "billingParty" | "billingPartyId" | "billingAccountId" | "dimensions" | "fixedTax" | "unit";
+      readonly "lines": "id" | "tenant" | "parent" | "productType" | "productId" | "description" | "quantity" | "unitAmount" | "discountBps" | "taxRateBps" | "taxCode" | "position" | "createdAt" | "taxCodeId" | "unitCost" | "discountAmount" | "costSource" | "locationId" | "binId" | "billingParty" | "billingPartyId" | "billingAccountId" | "dimensions" | "fixedTax" | "discountKind" | "unit";
       readonly "charges": "id" | "tenant" | "invoice" | "amount" | "currency" | "description" | "createdBy" | "createdAt";
       readonly "dunningLevels": "id" | "tenant" | "level" | "daysAfterDue" | "templateKey" | "textKey" | "fee" | "final" | "createdAt" | "updatedAt";
       readonly "dunningRuns": "id" | "tenant" | "asOf" | "createdBy" | "createdAt";
@@ -1848,6 +1952,27 @@ export interface BlockNameRegistry {
     };
     readonly primary: "pass";
   };
+  readonly "payments": {
+    readonly tables: {
+      readonly "accounts": "id" | "tenant" | "provider" | "reference" | "status" | "capabilities" | "isDefault" | "credentialRef" | "createdAt" | "updatedAt";
+      readonly "payments": "id" | "tenant" | "subjectType" | "subjectId" | "account" | "provider" | "reference" | "idempotencyKey" | "amount" | "currency" | "captured" | "refunded" | "status" | "captureMethod" | "customer" | "failureCode" | "failureReason" | "description" | "metadata" | "settledAt" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "refunds": "id" | "tenant" | "payment" | "reference" | "idempotencyKey" | "amount" | "currency" | "status" | "reason" | "settledAt" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "disputes": "id" | "tenant" | "payment" | "reference" | "amount" | "currency" | "status" | "reason" | "evidenceDueAt" | "closedAt" | "createdAt" | "updatedAt";
+      readonly "methods": "id" | "tenant" | "payerType" | "payerId" | "provider" | "customer" | "reference" | "type" | "brand" | "last4" | "expires" | "mandateReference" | "mandateStatus" | "isDefault" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "providerEvents": "provider" | "eventId" | "type" | "payment" | "outcome" | "receivedAt";
+    };
+    readonly functions: "apply_payment_event" | "delete_payment_method" | "get_payment" | "list_payment_accounts" | "list_payment_disputes" | "list_payment_methods" | "list_payment_refunds" | "list_payments" | "open_payment" | "open_payment_refund" | "payment_apply" | "payment_refund_apply" | "save_payment_account" | "save_payment_method" | "sync_payment" | "sync_payment_refund";
+    readonly actions: "read" | "write" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "payment": "id" | "tenant_id" | "subject_type" | "subject_id" | "account_id" | "provider" | "reference" | "idempotency_key" | "amount" | "currency" | "captured" | "refunded" | "status" | "capture_method" | "customer" | "failure_code" | "failure_reason" | "description" | "metadata" | "settled_at" | "created_by" | "created_at" | "updated_at";
+      readonly "payment_refund": "id" | "tenant_id" | "payment_id" | "reference" | "idempotency_key" | "amount" | "currency" | "status" | "reason" | "settled_at" | "created_by" | "created_at" | "updated_at";
+      readonly "payment_dispute": "id" | "tenant_id" | "payment_id" | "reference" | "amount" | "currency" | "status" | "reason" | "evidence_due_at" | "closed_at" | "created_at" | "updated_at";
+      readonly "payment_account": "id" | "tenant_id" | "provider" | "reference" | "status" | "capabilities" | "is_default" | "credential_ref" | "created_at" | "updated_at";
+      readonly "payment_method": "id" | "tenant_id" | "payer_type" | "payer_id" | "provider" | "customer" | "reference" | "type" | "brand" | "last4" | "expires" | "mandate_reference" | "mandate_status" | "is_default" | "created_by" | "created_at" | "updated_at";
+    };
+    readonly primary: "payment";
+  };
   readonly "payroll-export": {
     readonly tables: {
       readonly "runs": "id" | "tenant" | "periodFrom" | "periodTo" | "label" | "status" | "format" | "checksum" | "exportedAt" | "exportedBy" | "createdBy" | "createdAt" | "updatedAt";
@@ -1925,6 +2050,22 @@ export interface BlockNameRegistry {
     };
     readonly primary: "post";
   };
+  readonly "print-formats": {
+    readonly tables: {
+      readonly "letterheads": "id" | "tenant" | "legalEntity" | "name" | "logoPath" | "senderName" | "address" | "registration" | "taxId" | "bank" | "footer" | "version" | "active" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "formats": "id" | "tenant" | "legalEntity" | "documentType" | "locale" | "name" | "letterhead" | "paper" | "orientation" | "margins" | "css" | "version" | "active" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "printed": "id" | "tenant" | "documentType" | "documentId" | "legalEntity" | "locale" | "formatId" | "formatVersion" | "format" | "letterhead" | "htmlHash" | "pdfHash" | "pdfPath" | "byteSize" | "renderer" | "printedBy" | "printedAt";
+    };
+    readonly functions: "list_letterheads" | "list_print_formats" | "list_printed_documents" | "printed_documents_guard" | "record_printed_document" | "resolve_print_format" | "upsert_letterhead" | "upsert_print_format";
+    readonly actions: "read" | "manage" | "print";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "letterhead": "id" | "tenant_id" | "legal_entity_id" | "name" | "logo_path" | "sender_name" | "address" | "registration" | "tax_id" | "bank" | "footer" | "version" | "active" | "created_by" | "created_at" | "updated_at";
+      readonly "print_format": "id" | "tenant_id" | "legal_entity_id" | "document_type" | "locale" | "name" | "letterhead_id" | "paper" | "orientation" | "margins" | "css" | "version" | "active" | "created_by" | "created_at" | "updated_at";
+      readonly "printed_document": "id" | "tenant_id" | "document_type" | "document_id" | "legal_entity_id" | "locale" | "format_id" | "format_version" | "format" | "letterhead" | "html_hash" | "pdf_hash" | "pdf_path" | "byte_size" | "renderer" | "printed_by" | "printed_at";
+    };
+    readonly primary: "letterhead";
+  };
   readonly "profiles": {
     readonly tables: {
       readonly "profiles": "key" | "email" | "username" | "fullName" | "firstName" | "lastName" | "avatar" | "avatarPath" | "locale" | "activeTenant" | "activeTeam" | "onboarding" | "disabledAt" | "createdAt" | "updatedAt";
@@ -1933,6 +2074,19 @@ export interface BlockNameRegistry {
     readonly actions: never;
     readonly hooks: "after_profile_sync" | "before_profile_update" | "after_profile_update";
     readonly entities: {};
+    readonly primary: never;
+  };
+  readonly "project-budgets": {
+    readonly tables: {
+      readonly "budgets": "id" | "tenant" | "project" | "name" | "currency" | "hoursBudget" | "amountBudget" | "warnBps" | "stopBps" | "mode" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "budgetLines": "id" | "tenant" | "budget" | "position" | "kind" | "label" | "task" | "user" | "hours" | "amount";
+    };
+    readonly functions: "check_project_budget" | "delete_project_budget" | "get_project_budget" | "list_project_budgets" | "project_billing_preview" | "project_budget_figures" | "project_profitability" | "project_unbilled_ageing" | "save_project_budget";
+    readonly actions: "read" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "project_budget": "id" | "tenant_id" | "project_id" | "name" | "currency" | "hours_budget" | "amount_budget" | "warn_bps" | "stop_bps" | "mode" | "created_by" | "created_at" | "updated_at";
+    };
     readonly primary: never;
   };
   readonly "projects": {
@@ -1955,7 +2109,8 @@ export interface BlockNameRegistry {
       readonly "promotions": "id" | "tenant" | "name" | "description" | "kind" | "discountBps" | "currency" | "amount" | "minSubtotal" | "scope" | "targets" | "startsAt" | "endsAt" | "usageLimit" | "perCustomerLimit" | "redemptions" | "stackable" | "priority" | "automatic" | "active" | "createdAt" | "updatedAt";
       readonly "codes": "id" | "tenant" | "promotion" | "code" | "usageLimit" | "redemptions" | "createdAt";
       readonly "cartCodes": "tenant" | "cart" | "code" | "createdAt";
-      readonly "redemptions": "id" | "tenant" | "promotion" | "code" | "order" | "customer" | "email" | "currency" | "amount" | "status" | "createdAt" | "releasedAt";
+      readonly "redemptions": "id" | "tenant" | "promotion" | "code" | "order" | "customer" | "email" | "currency" | "amount" | "status" | "createdAt" | "releasedAt" | "documentType" | "documentId";
+      readonly "documentDiscounts": "id" | "tenant" | "subjectType" | "subjectId" | "kind" | "discountBps" | "currency" | "amount" | "label" | "promotion" | "code" | "sequence" | "createdAt";
     };
     readonly functions: "apply_promotion_code" | "cart_discounts" | "create_promotion_codes" | "delete_promotion" | "delete_promotion_code" | "move_cart_codes" | "redeem_promotions" | "release_promotions" | "remove_promotion_code" | "round_half_even" | "set_promotion_active" | "upsert_promotion";
     readonly actions: "manage" | "read";
@@ -1974,6 +2129,19 @@ export interface BlockNameRegistry {
     readonly actions: never;
     readonly hooks: never;
     readonly entities: {};
+    readonly primary: never;
+  };
+  readonly "public-holidays": {
+    readonly tables: {
+      readonly "calendars": "id" | "tenant" | "country" | "region" | "name" | "createdAt";
+      readonly "holidays": "id" | "tenant" | "calendar" | "on" | "name";
+    };
+    readonly functions: "delete_public_holiday" | "holiday_calendar_for" | "list_holiday_calendars" | "list_public_holidays" | "public_holiday_name" | "public_holiday_on" | "save_holiday_calendar" | "seed_public_holidays" | "upsert_public_holiday";
+    readonly actions: "read" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "holiday_calendar": "id" | "tenant_id" | "country" | "region" | "name" | "created_at";
+    };
     readonly primary: never;
   };
   readonly "push": {
@@ -2155,6 +2323,24 @@ export interface BlockNameRegistry {
     };
     readonly primary: "rental";
   };
+  readonly "reports": {
+    readonly tables: {
+      readonly "reports": "id" | "tenant" | "name" | "description" | "entity" | "definition" | "visibility" | "owner" | "createdAt" | "updatedAt";
+      readonly "dashboards": "id" | "tenant" | "name" | "description" | "visibility" | "owner" | "createdAt" | "updatedAt";
+      readonly "panels": "id" | "tenant" | "dashboard" | "position" | "kind" | "title" | "report" | "definition" | "options" | "width";
+      readonly "exports": "id" | "tenant" | "report" | "definition" | "extraFilter" | "format" | "status" | "requestedBy" | "rowCount" | "filePath" | "error" | "createdAt" | "finishedAt";
+    };
+    readonly functions: "check_report_definition" | "compile_report" | "complete_report_export" | "delete_report" | "delete_report_dashboard" | "fail_report_export" | "get_report" | "get_report_dashboard" | "get_report_export" | "list_report_dashboards" | "list_reports" | "report_entities" | "report_filter_sql" | "report_literal" | "request_report_export" | "run_report" | "run_report_dashboard" | "run_report_export" | "run_saved_report" | "save_report" | "save_report_dashboard";
+    readonly actions: "read" | "write" | "manage" | "export";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "report": "id" | "tenant_id" | "name" | "description" | "entity" | "definition" | "visibility" | "owner_id" | "created_at" | "updated_at";
+      readonly "report_dashboard": "id" | "tenant_id" | "name" | "description" | "visibility" | "owner_id" | "created_at" | "updated_at";
+      readonly "report_panel": "id" | "tenant_id" | "dashboard_id" | "position" | "kind" | "title" | "report_id" | "definition" | "options" | "width";
+      readonly "report_export": "id" | "tenant_id" | "report_id" | "definition" | "extra_filter" | "format" | "status" | "requested_by" | "row_count" | "file_path" | "error" | "created_at" | "finished_at";
+    };
+    readonly primary: "report";
+  };
   readonly "reserved-slugs": {
     readonly tables: {
       readonly "slugs": "slug" | "reason";
@@ -2221,6 +2407,18 @@ export interface BlockNameRegistry {
     readonly hooks: never;
     readonly entities: {};
     readonly primary: never;
+  };
+  readonly "row-scopes": {
+    readonly tables: {
+      readonly "scopes": "id" | "tenant" | "user" | "kind" | "value" | "appliesTo" | "isDefault" | "createdBy" | "createdAt";
+    };
+    readonly functions: "assign_row_scope" | "list_row_scopes" | "revoke_row_scope" | "row_scope_default" | "row_scope_kinds" | "row_scope_tenants" | "row_scope_values";
+    readonly actions: "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "row_scope": "id" | "tenant_id" | "user_id" | "kind" | "value_id" | "applies_to" | "is_default" | "created_by" | "created_at";
+    };
+    readonly primary: "row_scope";
   };
   readonly "saved-views": {
     readonly tables: {
@@ -2387,6 +2585,19 @@ export interface BlockNameRegistry {
     };
     readonly primary: "shipment";
   };
+  readonly "sick-leave": {
+    readonly tables: {
+      readonly "cases": "id" | "tenant" | "userId" | "startedOn" | "expectedReturnOn" | "returnedOn" | "status" | "percent" | "note" | "reportedBy" | "createdAt" | "updatedAt";
+      readonly "updates": "id" | "tenant" | "case" | "on" | "percent" | "expectedReturnOn" | "note" | "createdBy" | "createdAt";
+    };
+    readonly functions: "get_sick_leave_case" | "list_sick_leave" | "recover_sick_leave" | "report_sick" | "sick_leave_days" | "update_sick_leave";
+    readonly actions: "read" | "report" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "sick_leave_case": "id" | "tenant_id" | "user_id" | "started_on" | "expected_return_on" | "returned_on" | "status" | "percent" | "note" | "reported_by" | "created_at" | "updated_at";
+    };
+    readonly primary: never;
+  };
   readonly "signatures": {
     readonly tables: {
       readonly "requests": "id" | "tenant" | "subjectType" | "subjectId" | "version" | "contentHash" | "signers" | "order" | "status" | "approval" | "message" | "meaning" | "requestedBy" | "createdAt" | "completedAt";
@@ -2453,6 +2664,22 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "stored-value": {
+    readonly tables: {
+      readonly "wallets": "id" | "tenant" | "partyType" | "partyId" | "kind" | "unit" | "name" | "status" | "codeHash" | "codeHint" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "lots": "id" | "tenant" | "wallet" | "quantity" | "remaining" | "paid" | "fundingCurrency" | "released" | "refunded" | "expiresAt" | "status" | "source" | "referenceType" | "referenceId" | "note" | "createdBy" | "createdAt";
+      readonly "movements": "id" | "tenant" | "wallet" | "lot" | "kind" | "quantity" | "revenueAmount" | "refundAmount" | "currency" | "balanceAfter" | "referenceType" | "referenceId" | "restores" | "requestKey" | "slice" | "note" | "ledgerTransaction" | "actor" | "createdAt";
+    };
+    readonly functions: "close_value_wallet" | "consume_stored_value" | "expire_stored_value" | "find_gift_card" | "get_value_wallet" | "issue_stored_value" | "list_value_lots" | "list_value_movements" | "list_value_wallets" | "refund_stored_value" | "restore_stored_value" | "stored_value_liability" | "value_balances" | "value_lot_remove" | "value_wallet_for";
+    readonly actions: "read" | "manage" | "redeem";
+    readonly hooks: "before_stored_value_issue" | "after_stored_value_issue" | "before_stored_value_consume" | "after_stored_value_consume" | "after_stored_value_expire";
+    readonly entities: {
+      readonly "value_wallet": "id" | "tenant_id" | "party_type" | "party_id" | "kind" | "unit" | "name" | "status" | "code_hash" | "code_hint" | "metadata" | "created_by" | "created_at" | "updated_at";
+      readonly "value_lot": "id" | "tenant_id" | "wallet_id" | "quantity" | "remaining" | "paid" | "funding_currency" | "released" | "refunded" | "expires_at" | "status" | "source" | "reference_type" | "reference_id" | "note" | "created_by" | "created_at";
+      readonly "value_movement": "id" | "tenant_id" | "wallet_id" | "lot_id" | "kind" | "quantity" | "revenue_amount" | "refund_amount" | "currency" | "balance_after" | "reference_type" | "reference_id" | "restores_id" | "request_key" | "slice" | "note" | "ledger_transaction_id" | "actor_id" | "created_at";
+    };
+    readonly primary: "value_wallet";
+  };
   readonly "streams": {
     readonly tables: {
       readonly "streams": "id" | "tenant" | "owner" | "kind" | "wake" | "createdAt" | "closedAt" | "cancelRequestedAt" | "expiresAt";
@@ -2474,6 +2701,43 @@ export interface BlockNameRegistry {
     readonly hooks: never;
     readonly entities: {};
     readonly primary: never;
+  };
+  readonly "subscriptions": {
+    readonly tables: {
+      readonly "plans": "id" | "tenant" | "code" | "name" | "description" | "currency" | "price" | "intervalUnit" | "intervalCount" | "billingMode" | "alignToPeriodStart" | "graceDays" | "closeAfterDays" | "termsDays" | "active" | "metadata" | "createdAt" | "updatedAt";
+      readonly "planPrices": "tenant" | "plan" | "pricelist" | "currency" | "price" | "updatedAt";
+      readonly "subscriptions": "id" | "tenant" | "plan" | "partyType" | "partyId" | "partyRole" | "title" | "status" | "currency" | "pricelist" | "billingMode" | "intervalUnit" | "intervalCount" | "alignToPeriodStart" | "startDate" | "anchorDate" | "periodNo" | "resumeFrom" | "nextInvoiceDate" | "endDate" | "pausedAt" | "resumesOn" | "closedAt" | "closeReason" | "inException" | "exceptionReason" | "exceptionSince" | "autopay" | "customerRef" | "paymentMethodRef" | "mandateRef" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "lines": "id" | "tenant" | "subscription" | "kind" | "description" | "quantity" | "unitPrice" | "startsOn" | "endsOn" | "createdAt";
+      readonly "periods": "id" | "tenant" | "subscription" | "periodNo" | "periodStart" | "periodEnd" | "nominalDays" | "invoice" | "recurringAmount" | "amount" | "currency" | "invoicedOn" | "chargeStatus" | "attempts" | "nextAttemptAt" | "paymentRef" | "failureReason" | "paidAt" | "createdAt";
+      readonly "events": "id" | "tenant" | "subscription" | "type" | "data" | "actor" | "occurredAt";
+      readonly "changes": "id" | "tenant" | "subscription" | "kind" | "effectiveOn" | "status" | "payload" | "amount" | "invoice" | "billedPeriod" | "createdBy" | "createdAt" | "appliedAt";
+    };
+    readonly functions: "activate_subscription" | "cancel_subscription_termination" | "change_subscription" | "clear_subscription_exception" | "close_overdue_subscriptions" | "close_subscription" | "create_subscription" | "get_subscription" | "list_subscription_changes" | "list_subscription_charges_due" | "list_subscription_events" | "list_subscription_lines" | "list_subscription_periods" | "list_subscription_plans" | "list_subscriptions" | "pause_subscription" | "preview_subscription_schedule" | "record_subscription_charge" | "renew_subscription" | "resume_subscription" | "run_subscription_billing" | "save_subscription_plan" | "set_subscription_payment" | "set_subscription_plan_price" | "subscription_anchor" | "subscription_apply_change" | "subscription_bill_all" | "subscription_boundary" | "subscription_invoice" | "subscription_metrics" | "subscription_period_lines" | "subscription_refresh" | "subscription_window" | "terminate_subscription" | "upsell_subscription";
+    readonly actions: "read" | "manage" | "collect";
+    readonly hooks: "before_subscription_create" | "after_subscription_create" | "before_subscription_close" | "after_subscription_close" | "before_subscription_bill" | "after_subscription_bill" | "before_subscription_charge" | "after_subscription_charge" | "after_subscription_charge_failed";
+    readonly entities: {
+      readonly "subscription": "id" | "tenant_id" | "plan_id" | "party_type" | "party_id" | "party_role" | "title" | "status" | "currency" | "pricelist" | "billing_mode" | "interval_unit" | "interval_count" | "align_to_period_start" | "start_date" | "anchor_date" | "period_no" | "resume_from" | "next_invoice_date" | "end_date" | "paused_at" | "resumes_on" | "closed_at" | "close_reason" | "in_exception" | "exception_reason" | "exception_at" | "autopay" | "customer_ref" | "payment_method_ref" | "mandate_ref" | "metadata" | "created_by" | "created_at" | "updated_at";
+      readonly "subscription_plan": "id" | "tenant_id" | "code" | "name" | "description" | "currency" | "price" | "interval_unit" | "interval_count" | "billing_mode" | "align_to_period_start" | "grace_days" | "close_after_days" | "terms_days" | "active" | "metadata" | "created_at" | "updated_at";
+    };
+    readonly primary: "subscription";
+  };
+  readonly "sync": {
+    readonly tables: {
+      readonly "connections": "id" | "tenant" | "provider" | "name" | "status" | "credentialRef" | "scopes" | "settings" | "conflictPolicy" | "termsAcceptedAt" | "termsAcceptedBy" | "blockedUntil" | "lastSyncedAt" | "lastError" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "idMaps": "id" | "tenant" | "connection" | "entity" | "localId" | "remoteId" | "remoteVersion" | "contentHash" | "syncedAt";
+      readonly "states": "id" | "tenant" | "connection" | "entity" | "localId" | "direction" | "status" | "payloadHash" | "attempts" | "maxAttempts" | "nextAttemptAt" | "claim" | "leaseUntil" | "remoteId" | "lastError" | "lastErrorCode" | "syncedAt" | "createdAt" | "updatedAt";
+      readonly "cursors": "tenant" | "connection" | "stream" | "cursor" | "updatedAt";
+      readonly "webhookKeys": "tenant" | "connection" | "key" | "receivedAt";
+    };
+    readonly functions: "advance_sync_cursor" | "claim_sync_states" | "complete_sync_state" | "connect_sync" | "delete_sync_connection" | "due_sync_connections" | "fail_sync_state" | "get_sync_connection" | "get_sync_credential" | "get_sync_cursor" | "get_sync_state" | "link_sync_id" | "list_sync_connections" | "list_sync_states" | "lookup_sync_id" | "record_sync_webhook" | "report_sync_connection_error" | "request_sync" | "resolve_sync_state" | "set_sync_connection_status";
+    readonly actions: "read" | "request" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "sync_connection": "id" | "tenant_id" | "provider" | "name" | "status" | "credential_ref" | "scopes" | "settings" | "conflict_policy" | "terms_accepted_at" | "terms_accepted_by" | "blocked_until" | "last_synced_at" | "last_error" | "created_by" | "created_at" | "updated_at";
+      readonly "sync_id_map": "id" | "tenant_id" | "connection_id" | "entity" | "local_id" | "remote_id" | "remote_version" | "content_hash" | "synced_at";
+      readonly "sync_state": "id" | "tenant_id" | "connection_id" | "entity" | "local_id" | "direction" | "status" | "payload_hash" | "attempts" | "max_attempts" | "next_attempt_at" | "claim" | "lease_expires_at" | "remote_id" | "last_error" | "last_error_code" | "synced_at" | "created_at" | "updated_at";
+    };
+    readonly primary: "sync_connection";
   };
   readonly "tags": {
     readonly tables: {
@@ -2546,6 +2810,20 @@ export interface BlockNameRegistry {
     };
     readonly primary: "team";
   };
+  readonly "telephony": {
+    readonly tables: {
+      readonly "calls": "id" | "tenant" | "direction" | "status" | "fromNumber" | "toNumber" | "number" | "subjectType" | "subjectId" | "userId" | "startedAt" | "answeredAt" | "endedAt" | "durationSeconds" | "recordingPath" | "recordingConsent" | "transcript" | "summary" | "provider" | "providerCallId" | "createdAt" | "updatedAt";
+      readonly "numbers": "id" | "tenant" | "e164" | "label" | "provider" | "providerRef" | "forwardTo" | "recordingMode" | "status" | "createdAt" | "updatedAt";
+    };
+    readonly functions: "call_upsert" | "calls_of" | "delete_phone_number" | "get_call" | "list_phone_numbers" | "log_call" | "page_calls" | "record_call" | "update_call" | "upsert_phone_number";
+    readonly actions: "read" | "write" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "call": "id" | "tenant_id" | "direction" | "status" | "from_number" | "to_number" | "number_id" | "subject_type" | "subject_id" | "user_id" | "started_at" | "answered_at" | "ended_at" | "duration_seconds" | "recording_path" | "recording_consent" | "transcript" | "summary" | "provider" | "provider_call_id" | "created_at" | "updated_at";
+      readonly "phone_number": "id" | "tenant_id" | "e164" | "label" | "provider" | "provider_ref" | "forward_to" | "recording_mode" | "status" | "created_at" | "updated_at";
+    };
+    readonly primary: "call";
+  };
   readonly "templates": {
     readonly tables: {
       readonly "templates": "id" | "tenant" | "scope" | "brand" | "key" | "type" | "name" | "language" | "isDefault" | "settings" | "forkedFrom" | "forkedFromVersion" | "createdBy" | "createdAt" | "updatedAt";
@@ -2596,6 +2874,22 @@ export interface BlockNameRegistry {
       readonly "timesheet": "id" | "tenant_id" | "user_id" | "week" | "approval_id" | "note" | "submitted_at" | "approved_at" | "created_at" | "status" | "decided_by" | "decided_at" | "decision_note" | "employee_id";
     };
     readonly primary: "time_entry";
+  };
+  readonly "time-rules": {
+    readonly tables: {
+      readonly "profiles": "id" | "tenant" | "name" | "defaultType" | "breakAfterMinutes" | "breakMinutes" | "timeZone" | "country" | "region" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "rules": "id" | "tenant" | "profile" | "position" | "name" | "hourType" | "component" | "multiplierBps" | "conditions";
+      readonly "runs": "id" | "tenant" | "profile" | "userId" | "fromDate" | "toDate" | "status" | "minutes" | "createdBy" | "createdAt" | "reversedBy" | "reversedAt";
+      readonly "lines": "id" | "tenant" | "run" | "userId" | "entry" | "on" | "startsAt" | "endsAt" | "minutes" | "rule" | "ruleName" | "hourType" | "component" | "multiplierBps";
+    };
+    readonly functions: "delete_time_rule_profile" | "get_time_rule_profile" | "get_time_rule_run" | "list_time_rule_profiles" | "list_time_rule_runs" | "reverse_time_rule_run" | "save_time_rule_profile" | "time_rule_totals" | "time_rules_evaluate" | "unravel_time";
+    readonly actions: "read" | "manage" | "run";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "time_rule_profile": "id" | "tenant_id" | "name" | "default_type" | "break_after_minutes" | "break_minutes" | "time_zone" | "country" | "region" | "created_by" | "created_at" | "updated_at";
+      readonly "time_rule_run": "id" | "tenant_id" | "profile_id" | "user_id" | "from_date" | "to_date" | "status" | "minutes" | "created_by" | "created_at" | "reversed_by" | "reversed_at";
+    };
+    readonly primary: never;
   };
   readonly "timeline": {
     readonly tables: {

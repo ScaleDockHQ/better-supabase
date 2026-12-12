@@ -1,6 +1,6 @@
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:2f9af9eb395fe9ddd94e0210965c8a48fc876a9c3a5ce2ef6bf96eb74cca4b80
+-- @bsb-hash sha256:b7dbab8d85454e487ed64cdd5f5076e895cd9762ca4c551c97627b4c4196d23e
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -259,6 +259,18 @@ begin
       select s."tenant_id", s."title"::text, null, null, '{}'::jsonb
         into v_tenant, v_title, v_body, v_url, v_facets
         from "better_supabase"."financing_agreements" s
+        where s."id" = (search_refresh.subject_id)::uuid;
+      v_found := found;
+    when 'subscription' then
+      select s."tenant_id", s."title"::text, null, null, '{}'::jsonb
+        into v_tenant, v_title, v_body, v_url, v_facets
+        from "better_supabase"."subscriptions" s
+        where s."id" = (search_refresh.subject_id)::uuid;
+      v_found := found;
+    when 'value_wallet' then
+      select s."tenant_id", s."name"::text, null, null, '{}'::jsonb
+        into v_tenant, v_title, v_body, v_url, v_facets
+        from "better_supabase"."value_wallets" s
         where s."id" = (search_refresh.subject_id)::uuid;
       v_found := found;
     when 'expense_report' then
@@ -746,6 +758,20 @@ begin
   if search_reindex.subject_type is null or search_reindex.subject_type = 'financing_agreement' then
     for v_id in select s."id"::text from "better_supabase"."financing_agreements" s loop
       if "better_supabase"."search_refresh"('financing_agreement', v_id) then
+        v_count := v_count + 1;
+      end if;
+    end loop;
+  end if;
+  if search_reindex.subject_type is null or search_reindex.subject_type = 'subscription' then
+    for v_id in select s."id"::text from "better_supabase"."subscriptions" s loop
+      if "better_supabase"."search_refresh"('subscription', v_id) then
+        v_count := v_count + 1;
+      end if;
+    end loop;
+  end if;
+  if search_reindex.subject_type is null or search_reindex.subject_type = 'value_wallet' then
+    for v_id in select s."id"::text from "better_supabase"."value_wallets" s loop
+      if "better_supabase"."search_refresh"('value_wallet', v_id) then
         v_count := v_count + 1;
       end if;
     end loop;

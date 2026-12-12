@@ -1,0 +1,252 @@
+---
+title: Subscriptions
+description: Sell plans to your own customers on repeat, bill each period through invoices, charge saved methods and mandates with retries, prorate upsells, end a plan on a date, and read MRR and retention.
+---
+
+`subscriptions` is for a business that sells on repeat to its own customers: a
+gym membership, a maintenance contract, a software seat, a weekly box. A plan
+sets a price per period of N weeks, months or years. A subscription ties a
+customer to a plan, and a billing run creates one invoice per period through
+the [invoices](/docs/blocks/invoices) block. A customer who pays by saved card
+or SEPA mandate is charged through the payments provider, with retries.
+
+[billing](/docs/blocks/billing) is a different thing: it bills the plans of the
+SaaS you build, to the organizations that use it. `subscriptions` bills the
+customers of one organization on its behalf. Install both when your product is
+a SaaS whose customers sell subscriptions of their own.
+
+```bash
+better-supabase add subscriptions
+```
+
+```ts
+import { createSubscriptions } from "better-supabase/blocks/subscriptions";
+import { money } from "better-supabase/commerce";
+```
+
+The module requires `tenant`, `access`, `subjects`, `state-machine` and
+`invoices`, and it needs the invoices tables, so `invoices` cannot be in custom
+mode. With `outbox` it records the `subscription.*` and `subscription_plan.*`
+events, and with `audit` every change is audited. Amounts are bigint minor
+units ([ADR 0037](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0037-money-on-the-wire.md)).
+
+## Tables
+
+| Table                      | Holds                                                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `subscription_plans`       | A code, a name, a price per period, the period (`week`, `month` or `year` times a count), prepaid or postpaid, grace days  |
+| `subscription_plan_prices` | The same plan priced in another pricelist or currency                                                                      |
+| `subscriptions`            | The customer, the plan's terms copied at signup, the status, the billing cursor, the end date and the saved payment method |
+| `subscription_lines`       | The plan line and add-ons, each with a quantity, a unit price and the days it applies                                      |
+| `subscription_periods`     | One row per billed period: its dates, the invoice and the state of its charge                                              |
+| `subscription_events`      | The history of each subscription, oldest first                                                                             |
+| `subscription_changes`     | Dated changes: price, quantity, lines, plan, termination, upsell and index corrections                                     |
+
+Members with `subscriptions.read` read everything of the organization, and the
+default `member` role holds it. Writes go through the functions.
+
+## Permissions
+
+| Key                     | Lets the caller                                                |
+| ----------------------- | -------------------------------------------------------------- |
+| `subscriptions.read`    | read plans, subscriptions, periods and metrics                 |
+| `subscriptions.manage`  | save plans, create, change, pause, end and close subscriptions |
+| `subscriptions.collect` | run billing and record charge outcomes, which a cron job holds |
+
+## Plans and subscriptions
+
+```ts
+const subscriptions = createSubscriptions({
+  transport,
+  tenant: organizationId,
+});
+
+const plan = await subscriptions
+  .savePlan({
+    code: "gold",
+    name: "Gold",
+    price: money(3_000n, "EUR"),
+    intervalUnit: "month",
+    billingMode: "prepaid",
+    termsDays: 14,
+  })
+  .orThrow();
+
+const subscription = await subscriptions
+  .create({
+    planId: plan.id,
+    party: { type: "company", id: companyId },
+    startDate: Temporal.PlainDate.from("2027-01-01"),
+    addons: [{ description: "Extra seat", unitPrice: money(500n, "EUR") }],
+  })
+  .orThrow();
+
+await subscriptions.activate({ subscriptionId: subscription.id }).orThrow();
+```
+
+A subscription copies the plan's period, mode and price when it is made, so a
+later plan change leaves it alone. `prepaid` bills a period on its first day
+and `postpaid` on its last. With `alignToPeriodStart` on the plan, a
+subscription that starts mid-month first bills a stub up to the next period
+start. Use `setPlanPrice` to price a plan in another currency or pricelist,
+then pass `currency` or `pricelist` to `create`.
+
+`savePlan` takes an `expectedVersion`, the `updatedAt` of the plan as you read
+it. When the plan changed since, the write is refused with the hint
+`STALE_WRITE` (a `conflict` error, see
+[stale writes](/docs/concepts/results#stale-writes)). `create` and a `savePlan`
+that makes a plan take an `idempotencyKey` when `createSubscriptions` gets the
+`idempotency` option (`createIdempotency(...)`). A retry with the same key and
+input returns the first result.
+
+## Billing
+
+```ts
+const run = await subscriptions.bill().orThrow();
+```
+
+`bill` creates and issues the invoice of every period that is due, through the
+invoices block, so numbering, taxes and the ledger posting are the invoices
+block's. A period bills once: the `(subscription, period)` pair is unique, so
+running the job twice for the same day creates nothing new. A subscription that
+was left for years catches up over several runs, at most `maxCatchUp` periods
+(default 24) each. Set the option `issue` to `false` to leave the invoices as
+drafts for review.
+
+A pro forma run does everything and rolls it back:
+
+```ts
+const preview = await subscriptions
+  .bill({ asOf: Temporal.PlainDate.from("2027-04-01"), proForma: true })
+  .orThrow();
+```
+
+It returns the invoices a real run would create and changes nothing.
+`schedule({ subscriptionId, periods })` previews the next periods of one
+subscription the same way.
+
+## Change, upsell and end a plan
+
+| Method               | Does                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `upsell`             | adds a line now and bills the rest of the current period at once, by days left over days in the period |
+| `change`             | schedules a dated change: `price`, `quantity`, `add_line`, `remove_line`, `plan` or `index_correction` |
+| `pause` and `resume` | stops billing until a date, or until `resume`; the days in between are not billed                      |
+| `terminate`          | ends the plan on a date: the current period bills in full and the last one by the days it serves       |
+| `cancelTermination`  | takes the end date back                                                                                |
+| `renew`              | clears the end date or sets a later one, and `reprice: true` takes the plan's current price            |
+| `close`              | closes now; unbilled service needs `force: true`                                                       |
+
+Once a plan has an end date, every change except `remove_line` is refused with
+the hint `SUBSCRIPTION_TERMINATING`, so a price cannot move under a customer who
+already gave notice. An `index_correction` raises every open line by a
+percentage in basis points (`300` is 3 percent) and adds the difference for
+past periods the correction reaches as lines of the next invoice.
+
+## Saved methods and mandates
+
+Pass a payments provider with `apiVersion` 2, such as the Stripe provider:
+
+```ts
+const subscriptions = createSubscriptions({
+  transport,
+  tenant: organizationId,
+  service: serviceTransport,
+  payments: stripe,
+  retry: { afterDays: [3, 5, 7] },
+  onChargeFailed: async (failed) => {
+    await sendDunningEmail(failed.subscriptionId, failed.failure.reason);
+  },
+});
+
+await subscriptions
+  .createMandate({
+    subscriptionId: subscription.id,
+    mandate: {
+      customer: "cus_123",
+      scheme: "sepa_core",
+      iban,
+      accountHolder: "Acme BV",
+      acceptance: { ipAddress, userAgent },
+    },
+  })
+  .orThrow();
+```
+
+`createMandate` creates the mandate at the provider, then stores the customer,
+the saved method and the mandate reference on the subscription and turns
+autopay on. `setPayment` stores them without a provider call.
+
+`collect` lists the periods that wait for a charge, charges each invoice's open
+balance to the saved method, and records the outcome:
+
+| Outcome   | Means                                                                |
+| --------- | -------------------------------------------------------------------- |
+| `charged` | the payment succeeded and the invoice is paid                        |
+| `failed`  | the provider declined: the period goes on the retry schedule         |
+| `pending` | the provider has not settled it, and a webhook event does            |
+| `skipped` | the subscription has no customer at the provider                     |
+| `error`   | the provider or the database refused, and the period stays as it was |
+
+A decline that can work later, such as a short balance, waits for the next slot
+of `retry`. A decline that cannot, or a spent schedule, puts the subscription
+in exception: the billing run skips it until a person fixes the method and calls
+`clearException`. `onChargeFailed` runs after each recorded failure for the
+dunning email or task, and a throw from it is logged and changes nothing.
+
+Provider events keep the books right after the fact. `handlePaymentEvent`
+records `payment.succeeded`, `payment.failed` and `payment.reversed` for the
+period named by the event's `reference`. A reversal, such as a SEPA return,
+takes the invoice payment back and puts the subscription in exception.
+
+Charges use the service transport (`service`), because a cron job holds
+`subscriptions.collect` and runs without a user.
+
+## Reports
+
+```ts
+const metrics = await subscriptions.metrics().orThrow();
+```
+
+`metrics` returns monthly and annual recurring revenue per currency from the
+active subscriptions, the counts of active, paused and exception
+subscriptions, the subscriptions that started and closed in the last 30 days,
+and retention. Week and year plans are converted to a month. It reads the lines
+in force on the day, so a paused or closed subscription is out of the total.
+
+`closeOverdue` closes the subscriptions whose plan sets `closeAfterDays` and
+whose invoice has been unpaid that long past its due date.
+
+## Hooks and events
+
+The SQL hooks are `before_subscription_create`, `after_subscription_create`,
+`before_subscription_close`, `after_subscription_close`,
+`before_subscription_bill`, `after_subscription_bill`,
+`before_subscription_charge`, `after_subscription_charge` and
+`after_subscription_charge_failed`. A `before` hook can raise to refuse.
+
+| Event                            | When                                    |
+| -------------------------------- | --------------------------------------- |
+| `subscription.created`           | a draft was made                        |
+| `subscription.activated`         | billing started                         |
+| `subscription.paused`            | billing stopped for now                 |
+| `subscription.resumed`           | billing started again                   |
+| `subscription.renewed`           | a new term began                        |
+| `subscription.closed`            | the subscription ended                  |
+| `subscription.exception_cleared` | a person cleared the exception          |
+| `subscription.invoiced`          | a period was billed                     |
+| `subscription.charged`           | a charge succeeded                      |
+| `subscription.charge_failed`     | a charge failed or was reversed         |
+| `subscription.changed`           | a dated change was applied              |
+| `subscription.expanded`          | a line was added with a prorated charge |
+| `subscription.end_scheduled`     | an end date was set                     |
+| `subscription_plan.created`      | a plan was made                         |
+| `subscription_plan.updated`      | a plan was changed                      |
+
+## Limits
+
+- Days between the last billed period and the resume date of a paused
+  subscription are not billed.
+- Proration counts whole days, over the days of the period the line is in.
+- MRR comes from `metrics`, a SQL function. It is not a contribution to the
+  `metrics` block, whose definitions the app configures.

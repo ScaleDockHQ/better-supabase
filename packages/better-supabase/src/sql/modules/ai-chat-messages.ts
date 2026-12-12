@@ -18,6 +18,7 @@ import {
   messageKey,
   messagePaths,
 } from "./ai-chat-message-tree.ts";
+import { costMetering, runMetering } from "./ai-chat-metering.ts";
 import {
   asText,
   assignments,
@@ -27,7 +28,6 @@ import {
   variableConflict,
   writtenPairs,
 } from "./ai-chat-tables.ts";
-import { metersOf } from "./usage-meters.ts";
 
 const FINAL_RUN_STATES = FINAL.map(sqlString).join(", ");
 
@@ -77,48 +77,6 @@ function messageJson(
   );
 }
 
-const METER = /^[a-z][a-z0-9_.:-]{0,63}$/;
-
-/**
- * PL/pgSQL that records a released run's tokens on the usage meters
- * (`options.inputMeter`, `options.outputMeter`), once per run. Empty without
- * the usage block or with `options.meterUsage: false`. With a meter catalog
- * (`blocks.usage.options.meters`) a meter it lacks is skipped, not an error.
- */
-function runMetering(ctx: BlockSqlContext, names: AiChatNames): string {
-  if (!ctx.installed("usage") || !ctx.flag("meterUsage", true)) {
-    return "";
-  }
-
-  const usage = ctx.of("usage");
-  const catalog = metersOf(usage) !== undefined;
-  const ch = names.c.chats;
-
-  const meter = (option: string, fallback: string, key: string): string => {
-    const name = ctx.text(option, fallback);
-
-    if (!METER.test(name)) {
-      throw new TypeError(
-        `blocks.ai-chat.options.${option}: "${name}" is not a meter name`,
-      );
-    }
-
-    const quantity = `v_usage -> ${sqlString(key)}`;
-
-    return `
-    if jsonb_typeof(${quantity}) = 'number' and (${quantity})::numeric > 0${catalog ? ` and ${usage.fn("usage_meters")}() ? ${sqlString(name)}` : ""} then
-      perform ${usage.fn("record_usage")}(v_tenant, ${sqlString(name)}, (${quantity})::numeric, 'ai_run:' || v_run || ':' || ${sqlString(key)}, 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
-    end if;`;
-  };
-
-  return `
-  if v_run is not null and jsonb_typeof(v_usage) = 'object' then
-    select x.${ch.tenant} into v_tenant from ${names.t.chats} x where x.${ch.id} = release_ai_chat_stream.chat;
-    if v_tenant is not null then${meter("inputMeter", "ai.input_tokens", "inputTokens")}${meter("outputMeter", "ai.output_tokens", "outputTokens")}
-    end if;
-  end if;`;
-}
-
 /**
  * The message tree, the reply stream claim and run costs of the `ai-chat`
  * module.
@@ -146,6 +104,7 @@ export function aiChatMessages(
   end if;`;
 
   const metering = runMetering(ctx, names);
+  const metered = costMetering(ctx, names) !== "";
 
   const role = (row: string): string =>
     asText(ctx, "messages", `${row}.${m.role}`);
@@ -483,33 +442,50 @@ end;
 $$;
 ${userGrant(`${fn("request_ai_chat_stop")}(uuid)`)}
 
--- Records the cost the gateway reported later for a generation id, and copies
--- the typed usage columns from the usage keys it carries.
-create or replace function ${fn("set_ai_run_cost")}(generation_id text, cost_micro_usd bigint, usage jsonb default null)
+-- Records the cost the gateway reported later, on the run run or else on the
+-- runs of the generation id, and copies the typed usage columns from the usage
+-- keys it carries.${metered ? " With the usage block it meters the cost once per run." : ""}
+create or replace function ${fn("set_ai_run_cost")}(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_count integer;
+  v_run ${t.runs};
+  v_found boolean := false;${metered ? `\n  v_tenant ${ctx.idType};` : ""}
 begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
   end if;
-  update ${t.runs} x set${assignments(ctx, "runs", [
-    ["cost", () => "set_ai_run_cost.cost_micro_usd"],
-    ...runUsageAssignments(
-      "coalesce(set_ai_run_cost.usage, '{}'::jsonb)",
-      "x",
-      (column) => ctx.col("runs", column),
-    ),
-  ])}
-    ${r.usage} = x.${r.usage} || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
-  where ${ctx.has("runs", "generation") ? `x.${r.generation} = set_ai_run_cost.generation_id` : "false"};
-  get diagnostics v_count = row_count;
-  return v_count > 0;
+  if set_ai_run_cost.cost_micro_usd < 0 then
+    ${raise("A cost is not negative", "22023", "AI_RUN_INVALID")}
+  end if;
+  for v_run in
+    update ${t.runs} x set${assignments(
+      ctx,
+      "runs",
+      [
+        ["cost", () => "set_ai_run_cost.cost_micro_usd"],
+        ...runUsageAssignments(
+          "coalesce(set_ai_run_cost.usage, '{}'::jsonb)",
+          "x",
+          (column) => ctx.col("runs", column),
+        ),
+      ],
+      "      ",
+    )}
+      ${r.usage} = x.${r.usage} || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
+    where case
+      when set_ai_run_cost.run is not null then x.${r.id} = set_ai_run_cost.run
+      else ${ctx.has("runs", "generation") ? `x.${r.generation} = set_ai_run_cost.generation_id` : "false"}
+    end
+    returning x.*
+  loop
+    v_found := true;${costMetering(ctx, names)}
+  end loop;
+  return v_found;
 end;
 $$;
-${serviceGrant(`${fn("set_ai_run_cost")}(text, bigint, jsonb)`)}`;
+${serviceGrant(`${fn("set_ai_run_cost")}(text, bigint, jsonb, uuid)`)}`;
 }

@@ -2,7 +2,10 @@ import type { BlockSqlContext } from "../context.ts";
 import type { BlockContributes } from "../contributions.ts";
 
 import { fail, sha256HexSql, userGrant } from "../shared.ts";
-import { AI_TOOL_SUBJECT } from "./ai-chat-extras.ts";
+import {
+  AI_TOOL_SUBJECT,
+  toolApprovalsBlock,
+} from "./ai-chat-tool-approvals.ts";
 import { liveShareLink } from "./share-links.ts";
 
 /** The chats table as the share-links SQL in `target` reads it. */
@@ -204,16 +207,36 @@ export const AI_CHAT_CONTRIBUTES: BlockContributes = {
       },
     ];
   },
-  approvals: (own) => [
-    {
-      subject: AI_TOOL_SUBJECT,
-      access: "linked",
-      approve: ({ subjectId, comment }) =>
-        `perform ${own.fn("apply_ai_tool_approval")}(${subjectId}, true, ${comment});`,
-      reject: ({ subjectId, comment }) =>
-        `perform ${own.fn("apply_ai_tool_approval")}(${subjectId}, false, ${comment});`,
-      approvable: ({ subjectId }) =>
-        `${own.fn("ai_tool_approval_approvable")}(${subjectId})`,
-    },
-  ],
+  approvals: (own) => {
+    const block = toolApprovalsBlock(own);
+
+    if (block !== undefined) {
+      // Filed on the approvals block: its steps decide who approves, and its
+      // final decision applies here.
+      return [
+        {
+          subject: block.subject,
+          access: "declared",
+          filedBy: "block",
+          approve: ({ subjectId, comment }) =>
+            `perform ${own.fn("apply_ai_tool_approval")}(${subjectId}, true, ${comment});`,
+          reject: ({ subjectId, comment }) =>
+            `perform ${own.fn("apply_ai_tool_approval")}(${subjectId}, false, ${comment});`,
+        },
+      ];
+    }
+
+    return [
+      {
+        subject: AI_TOOL_SUBJECT,
+        access: "linked",
+        approve: ({ subjectId, comment }) =>
+          `perform ${own.fn("apply_ai_tool_approval")}(${subjectId}, true, ${comment});`,
+        reject: ({ subjectId, comment }) =>
+          `perform ${own.fn("apply_ai_tool_approval")}(${subjectId}, false, ${comment});`,
+        approvable: ({ subjectId }) =>
+          `${own.fn("ai_tool_approval_approvable")}(${subjectId})`,
+      },
+    ];
+  },
 };

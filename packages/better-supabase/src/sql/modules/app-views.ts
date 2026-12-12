@@ -5,13 +5,24 @@ import type {
 } from "../../config/types/app-tables.ts";
 
 import { hasComputed } from "../../config/app-computed.ts";
+import {
+  defaultLocale,
+  hasTranslations,
+  translatableColumns,
+} from "../../config/app-translations.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { revokeTable } from "../shared.ts";
+import { localizedColumnSql } from "../translations-sql.ts";
 
 const SCHEMA = "public";
 
 const qualified = (table: string): string =>
   `${sqlIdent(SCHEMA)}.${sqlIdent(table)}`;
+
+/** Whether a table has a view: a rollup, a lookup or a translatable column. */
+function hasView(config: AppTableConfig): boolean {
+  return hasComputed(config) || hasTranslations(config);
+}
 
 /** The view that holds the rollups and lookups of an app table. */
 const appViewName = (table: string): string => `${table}_view`;
@@ -57,14 +68,16 @@ function lookupJoin(
  * `gen` types it read-only. Dropped and created again, since `t.*` fixes the
  * column list when the view is created. `readable` lists the table's columns
  * instead of `t.*` when some have `access: "server"`, which the caller can't
- * select. Empty for a table without rollups or lookups.
+ * select. Translatable columns add `<column>_localized`, the text for the
+ * caller's locale (ADR 1381). Empty for a table without rollups, lookups or
+ * translatable columns.
  */
 export function appViewSql(
   name: string,
   config: AppTableConfig,
   readable?: readonly string[],
 ): string {
-  if (!hasComputed(config)) {
+  if (!hasView(config)) {
     return "";
   }
 
@@ -88,6 +101,19 @@ export function appViewSql(
     ...joins.map(
       ({ column, alias }) => `${alias}.value as ${sqlIdent(column)}`,
     ),
+    ...translatableColumns(config)
+      .filter(([name]) => readable === undefined || readable.includes(name))
+      .map(([name, column]) => {
+        const localized = `${name}_localized`;
+
+        if (config.columns?.[localized] !== undefined) {
+          throw new TypeError(
+            `${name}: the localized text goes in ${localized}, which is a column already; rename one`,
+          );
+        }
+
+        return localizedColumnSql(name, defaultLocale(column));
+      }),
   ];
 
   return `drop view if exists ${view};
@@ -106,7 +132,7 @@ comment on view ${view} is ${sqlString(`The rollups and lookups of ${SCHEMA}.${n
  * invoker, and only `authenticated` and `service_role` read it.
  */
 export function appViewChecks(name: string, config: AppTableConfig): string[] {
-  if (!hasComputed(config)) {
+  if (!hasView(config)) {
     return [];
   }
 
@@ -131,7 +157,7 @@ export function appViewBehaviour(
   config: AppTableConfig,
   scoped: boolean,
 ): string[] {
-  if (!hasComputed(config) || !scoped) {
+  if (!hasView(config) || !scoped) {
     return [];
   }
 

@@ -91,6 +91,11 @@ function run(over: Partial<AiRun> = {}): AiRun {
     error: undefined,
     startedAt: NOW,
     endedAt: undefined,
+    parentRunId: undefined,
+    actorKind: undefined,
+    actorId: undefined,
+    agentId: undefined,
+    agentName: undefined,
     ...over,
   };
 }
@@ -109,6 +114,8 @@ function approval(over: Partial<AiToolApproval> = {}): AiToolApproval {
     signature: undefined,
     decidedBy: "user",
     decidedAt: NOW,
+    requestId: undefined,
+    consumedAt: undefined,
     createdAt: NOW,
     ...over,
   };

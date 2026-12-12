@@ -19,15 +19,16 @@ better-supabase add accounting
 The module needs `memberships` and `permissions`, and records its events
 through `outbox` and `audit` when they are installed.
 
-| Permission          | Grants                                                                 |
-| ------------------- | ---------------------------------------------------------------------- |
-| `accounting.read`   | the chart, journals, periods, entries and reports                      |
-| `accounting.write`  | saving and deleting draft entries                                      |
-| `accounting.post`   | posting and reversing entries                                          |
-| `accounting.close`  | closing and reopening periods and closing fiscal years                 |
-| `accounting.manage` | setup, accounts, account roles, journals, dimensions, tax codes and FX |
+| Permission               | Grants                                                                 |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `accounting.read`        | the chart, journals, periods, entries and reports                      |
+| `accounting.write`       | saving and deleting draft entries                                      |
+| `accounting.post`        | posting and reversing entries                                          |
+| `accounting.close`       | closing and reopening periods and closing fiscal years                 |
+| `accounting.manage`      | setup, accounts, account roles, journals, dimensions, tax codes and FX |
+| `accounting.consolidate` | the consolidated report across entities                                |
 
-Owners and admins hold all five. Members hold none by default, since the
+Owners and admins hold all six. Members hold none by default, since the
 books show every amount the organization earns and spends.
 
 Server code calls the `accounting` instance on `db`:
@@ -495,6 +496,72 @@ result.adjustments; // [{ accountId, currency: "USD", rate: "0.97", adjustment: 
 
 Consolidation and intercompany eliminations aren't part of this.
 
+## Entities, intercompany and consolidation
+
+A holding with operating companies, a property group or an accountant's client
+group keeps several entities in one organization's books. An entity is a code
+that lines carry in two dimensions: `entity` (whose books the line belongs to)
+and `affiliate` (the counterparty, on an intercompany line). `setupConsolidation`
+adds both dimensions, sets the presentation currency, the equity account that
+takes the translation difference and the rate type per account type (income and
+expenses at the average rate, assets and liabilities at the closing rate and
+equity at the historical rate, unless you change it).
+
+```ts
+await db.accounting.setupConsolidation({
+  organizationId,
+  presentationCurrency: "EUR",
+  translationAccountId: reserveAccountId,
+});
+await db.accounting.saveEntity({
+  organizationId,
+  code: "A",
+  name: "Alpha BV",
+  currency: "EUR",
+});
+await db.accounting.saveEntity({
+  organizationId,
+  code: "B",
+  name: "Beta Ltd",
+  currency: "GBP",
+});
+await db.accounting.setInterentityAccounts({
+  organizationId,
+  entity: "A",
+  dueFromAccountId,
+  dueToAccountId,
+});
+```
+
+`setInterentityAccounts` sets the accounts an entity books what it is owed and
+what it owes. Leave out `counterparty` for the entity's default, or name one to
+override it for that pair. An entity that keeps its books outside the functional
+currency books its lines in its own currency.
+
+`postInterentity` books a charge between two entities in one transaction: the
+charging entity debits its due-from account and credits `fromAccountId` (such as
+intercompany revenue), the charged entity debits `toAccountId` (such as
+intercompany expense) and credits its due-to account. Every line carries the
+entity and affiliate dimensions, both entries post, and one link ties them. It
+needs `accounting.post` and `accounting.write`, and records
+`accounting_interentity.posted`.
+
+`setConsolidationRate` stores an average, closing or historical rate per
+currency pair and date. `consolidate` translates each entity's balances at the
+latest rate of the account type's rate type on or before `until`, removes the
+lines that carry an affiliate and returns the consolidated balances, the
+translation difference per entity and the net of the removed lines. It posts
+nothing: your accounting package stays the book of record. A missing rate fails
+with `ACCOUNTING_CONSOLIDATION_RATE_NOT_FOUND`. Lines of an entity in a currency
+other than its own books are counted in `skippedLines`. A charge of 100 GBP
+between a EUR and a GBP entity consolidates to zero intercompany revenue and
+expense, and the translation difference is the 100 GBP at the closing rate less
+the same at the average rate.
+
+`consolidate` needs `accounting.consolidate`, which is separate from
+`accounting.read`. Limiting an entity-restricted role to the consolidated report
+needs row scopes by dimension value, which better-supabase does not have yet.
+
 ## Periods and the close
 
 `openFiscalYear(organizationId, 2026)` creates twelve monthly periods from
@@ -697,13 +764,16 @@ the balance sheet totals, net income, net tax and the trial balance on a page.
 | `ACCOUNTING_OPENING_POSTED`        | the year's opening entry is posted                                             |
 | `PERIOD_CLOSED`                    | the fiscal year is already closed                                              |
 | `ACCOUNTING_POSTING_SETUP_*`       | a posting setup is not allowed, not found or names no account                  |
+| `ACCOUNTING_CONSOLIDATION_*`       | consolidation isn't set up, or the caller may not manage or run it             |
+| `ACCOUNTING_ENTITY_NOT_FOUND`      | an entity code isn't an entity of the organization                             |
+| `ACCOUNTING_INTERENTITY_*`         | an intercompany charge is invalid, or the inter-entity accounts are missing    |
 
 ## Events
 
 `accounting_entry.posted`, `accounting_entry.reversed`,
 `accounting_period.closed`, `accounting_period.reopened`,
 `accounting_period.locked`, `accounting_period.unlocked`, `fiscal_year.closed`, `accounting_budget.created` and
-`accounting_budget.updated`, `accounting_account.archived` and
+`accounting_budget.updated`, `accounting_interentity.posted`, `accounting_account.archived` and
 `accounting_account.restored`. The [events page](/docs/extending/events) lists their
 payloads.
 

@@ -392,6 +392,36 @@ With the column, `fromQuote` uses it for deposits:
 - `{date}` in the deduction description is the deposit's issue date (`YYYY-MM-DD`), next to `{identifier}`.
 - When the deductions take a tax rate's amount below zero, the call answers `INVOICE_DEPOSIT_EXCEEDS_RATE`.
 
+### Discount kind per line
+
+Map `columns.lines.discountKind` to keep how a line's discount was given,
+`percentage` or `fixed`, as a quote line does. On the block's own table, map it
+to `discount_kind` and the block adds the column with that check. Unmapped,
+nothing changes, and an app that keeps the kind in an extra column of the same
+name keeps it there.
+
+```ts
+blocks: [
+  { block: "invoices", columns: { lines: { discountKind: "discount_kind" } } },
+],
+```
+
+With the column, `set_invoice_lines` writes a line's `discountKind`, the
+invoice's `lines` return it, a credit note copies it and `fromQuote` carries it
+from the quote line. The kind only labels the line: the totals still count
+`discountBps` and `discountAmount`.
+
+### Promotion codes and document discounts
+
+With the [promotions block](/docs/blocks/promotions) and
+`options.documents: ["invoice"]` on it, a draft invoice takes labeled
+percentage or fixed discounts on the whole invoice and promotion codes
+(`setDocumentDiscounts` and `applyDocumentCode` on the promotions client).
+They apply after the invoice's own `discountBps` and `discountAmount`,
+before tax, and count in `discountTotal`; an issued invoice refuses them
+with `PROMOTIONS_DOCUMENT_LOCKED`. An invoice from a quote doesn't copy the
+quote's document discounts yet.
+
 ## Purchase bills
 
 The same table keeps the bills an organization receives from its suppliers.
@@ -1091,6 +1121,36 @@ result.skipped; // sources that were already invoiced
 | `INVOICE_SOURCE_QUANTITY`    | a line is invoiced for more than is delivered and not yet invoiced                              |
 | `INVOICE_SOURCE_PARTY`       | an order was placed by another buyer than the party                                             |
 | `INVOICE_SOURCES_IMPORTING`  | the call ran in import mode                                                                     |
+
+## Bill work item materials
+
+With the [tasks](/docs/blocks/tasks) block installed and its
+[priced materials](/docs/blocks/tasks#priced-materials) on, the invoices
+module adds `invoice_task_materials(invoice, task, line_ids)`. It copies a work
+item's billable, uninvoiced material lines that have a unit amount and a
+positive quantity onto a draft sales invoice, after its existing lines. Pass
+`line_ids` to bill only those lines, or `null` for all of them. Each material
+line becomes one invoice line with its description (`Material` when it has
+none), quantity, unit amount, VAT rate, unit cost and unit, and is marked
+invoiced with the new invoice line's id as its `invoice_ref`.
+
+```sql
+select better_supabase.invoice_task_materials(invoice_id, task_id, null);
+-- { "invoice": { ... }, "lines": [{ "materialLineId": ..., "invoiceLineId": ... }] }
+```
+
+The call is all or nothing. It needs the update permission on the invoice and
+`tasks.write` on the work item, and the work item must be in the invoice's
+organization. A material line has no currency, so its amounts are taken in the
+invoice's currency. The invoice's totals are recounted, and `invoice.updated` is
+recorded. A quote takes no materials this way: billing marks a line invoiced, and
+a quote that becomes an invoice goes through `fromQuote`.
+
+| Hint                        | Cause                                                                                                                                              |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVOICE_MATERIALS_INVALID` | not a sales invoice, no such work item in the invoice's organization, a listed line that isn't billable, uninvoiced and priced, or nothing to bill |
+| `INVOICE_NOT_DRAFT`         | the invoice was already issued                                                                                                                     |
+| `TASK_NOT_FOUND`            | the caller can't write the work item                                                                                                               |
 
 ## Invoice helpers
 

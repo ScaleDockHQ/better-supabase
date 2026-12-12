@@ -4,6 +4,7 @@ import type { AiChatNames } from "./ai-chat.ts";
 import { sqlString } from "../../core/template.ts";
 import { raise, sha256HexSql, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { markShared, participantJson } from "./ai-chat-participants.ts";
+import { contactParticipants } from "./ai-chat-subjects.ts";
 import {
   asText,
   columnOr,
@@ -21,6 +22,7 @@ const PARTIES = [
   { kind: "team", column: "team", cast: "uuid" },
   { kind: "customer", column: "customerUser", cast: "uuid" },
   { kind: "external", column: "email", cast: "text" },
+  { kind: "contact", column: "contact", cast: "uuid" },
 ] as const;
 
 /**
@@ -59,9 +61,26 @@ export function aiChatSharing(
       return "";
     }
 
-    const branches = PARTIES.filter(({ column }) =>
-      ctx.has("participants", column),
+    const branches = PARTIES.filter(
+      ({ kind, column }) =>
+        ctx.has("participants", column) &&
+        (kind !== "contact" || contactParticipants(ctx)),
     );
+
+    const contacts = contactParticipants(ctx) ? ctx.of("contacts") : undefined;
+
+    const contactCheck =
+      contacts === undefined
+        ? ""
+        : `
+  elsif create_ai_chat_party.party_kind = 'contact' then
+    if v_chat.tenant is null or not exists (
+      select 1 from ${contacts.table("people")} c
+      where c.${contacts.col("people", "id")} = create_ai_chat_party.party::uuid
+        and c.${contacts.col("people", "tenant")} = v_chat.tenant
+    ) then
+      ${raise("No contact % in the chat's organization", "P0002", "AI_CHAT_CONTACT_NOT_FOUND", "create_ai_chat_party.party")}
+    end if;`;
 
     const inserts = branches
       .map(({ kind, column, cast }, index) => {
@@ -91,10 +110,11 @@ export function aiChatSharing(
     const team = names.teamMember("v_team", "auth.uid()");
 
     return `-- Adds a team (every member reads the chat), a customer (a user with guest
--- access to the chat) or an external email (reads only through the live
--- link) to a chat, or changes its role. party_kind is team, customer or
--- external; party is the team id, the customer's user id or the email. The
--- chat becomes shared.
+-- access to the chat), an external email (reads only through the live link)${contacts === undefined ? "" : "\n-- or a contact (a person of the contacts block, who reads nothing by it)"}
+-- to a chat, or changes its role. party_kind is team, customer${contacts === undefined ? " or" : ","}
+-- external${contacts === undefined ? "" : " or contact"}; party is the team id, the customer's user id${contacts === undefined ? " or" : ","} the
+-- email${contacts === undefined ? "" : " or the contact's id"}. A chat with a team, customer or external email
+-- becomes shared.
 create or replace function ${fn("create_ai_chat_party")}(chat uuid, party_kind text, party text, participant_role text default 'viewer')
 returns jsonb
 language plpgsql
@@ -114,7 +134,7 @@ ${mayShare}
     ${raise("A participant is a viewer or an editor, not %", "22023", "AI_CHAT_INVALID", "v_role")}
   end if;
   if create_ai_chat_party.party_kind not in (${branches.map(({ kind }) => sqlString(kind)).join(", ")}) or create_ai_chat_party.party is null then
-    ${raise("A party is a team, a customer or an external email, not %", "22023", "AI_CHAT_INVALID", "create_ai_chat_party.party_kind")}
+    ${raise(contacts === undefined ? "A party is a team, a customer or an external email, not %" : "A party is a team, a customer, an external email or a contact, not %", "22023", "AI_CHAT_INVALID", "create_ai_chat_party.party_kind")}
   end if;
   if create_ai_chat_party.party_kind = 'team' then
 ${
@@ -131,13 +151,20 @@ ${
     end if;
     if create_ai_chat_party.party::uuid = v_chat.owner then
       ${raise("The owner already takes part in chat %", "22023", "AI_CHAT_INVALID", "create_ai_chat_party.chat")}
-    end if;
+    end if;${contactCheck}
   elsif create_ai_chat_party.party !~* '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$' then
     ${raise("% is not an email address", "22023", "AI_CHAT_INVALID", "create_ai_chat_party.party")}
   end if;
   ${inserts}
-  end if;
-  ${markShared(ctx, names, "v_chat.id")}
+  end if;${
+    contacts === undefined
+      ? `
+  ${markShared(ctx, names, "v_chat.id")}`
+      : `
+  if create_ai_chat_party.party_kind <> 'contact' then
+    ${markShared(ctx, names, "v_chat.id")}
+  end if;`
+  }
   perform ${fn("ai_chat_notify")}(v_chat.id, v_chat.owner, 'participant.added', jsonb_build_object('kind', create_ai_chat_party.party_kind, 'role', v_role), true);
   return ${participantJson(ctx, "v_row")};
 end;

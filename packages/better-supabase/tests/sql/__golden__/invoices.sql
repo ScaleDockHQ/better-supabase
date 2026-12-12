@@ -1,6 +1,6 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@5 managed
+-- @bsb-block invoices@6 managed
 -- @bsb-hash sha256:d3432b645cb57a2fdcc953698bcd93efb68b81cc20abea58c68584999526fa2f
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -5039,7 +5039,7 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deli
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:69803aec618fecf643c45baa194bfdacce621e4ef049417f4d3eb4e34ae11651
+-- @bsb-hash sha256:ba0e886a243bb25a66a0fb9f9c781c95259af5bc0da6821dddd5c03555a793b8
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -5053,14 +5053,14 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 5, 'managed')
+values ('invoices', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@5 managed
--- @bsb-hash sha256:24b4c264eb82dcb82d66a762ae08f1d005335642ef2abd382b806666cad8181f
+-- @bsb-block invoices@6 managed
+-- @bsb-hash sha256:812d012f660fe8def45ea27c3b05506add86904dbdab58d64732f0d2fa30b73e
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10024,6 +10024,93 @@ end;
 $$;
 revoke execute on function "better_supabase"."clone_invoice"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."clone_invoice"(uuid, jsonb) to authenticated, service_role;
+-- Bills a work item's materials on a draft sales invoice: each billable,
+-- uninvoiced material line with a unit amount and a positive quantity (or
+-- only those in line_ids) becomes an invoice line in the invoice's currency,
+-- and is marked invoiced with that line's id as its invoice_ref. Every line
+-- must qualify, or nothing changes. Needs the invoices update permission on
+-- the invoice and the tasks write permission on the work item, which must be
+-- in the invoice's organization. Returns the invoice and the pairs of
+-- { materialLineId, invoiceLineId }.
+create or replace function "better_supabase"."invoice_task_materials"(invoice uuid, task uuid, line_ids uuid[] default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."invoices";
+  v_material record;
+  v_position integer;
+  v_line uuid;
+  v_pairs jsonb := '[]'::jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = invoice_task_materials.invoice;
+  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
+    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
+      raise exception 'you may not edit this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
+    end if;
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = invoice_task_materials.invoice for update;
+  if not found then
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'draft' then
+    raise exception 'only a draft changes' using errcode = '55000', hint = 'INVOICE_NOT_DRAFT';
+  end if;
+  if v_row."kind" <> 'invoice' or v_row."direction" <> 'sales' then
+    raise exception 'materials are billed on a sales invoice' using errcode = '22023', hint = 'INVOICE_MATERIALS_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."tasks" x
+    where x."id" = invoice_task_materials.task and x."tenant_id" = v_row."tenant_id" and x."archived_at" is null) then
+    raise exception 'no such work item in this invoice''s organization' using errcode = '22023', hint = 'INVOICE_MATERIALS_INVALID';
+  end if;
+  if invoice_task_materials.line_ids is not null and (cardinality(invoice_task_materials.line_ids) = 0
+    or exists (select 1 from unnest(invoice_task_materials.line_ids) u(id) where not exists (
+      select 1 from "better_supabase"."task_material_lines" y
+      where y."id" = u.id and y."task_id" = invoice_task_materials.task and y."invoiced_at" is null and y."billable"
+        and y."unit_amount" is not null and y."quantity" > 0))) then
+    raise exception 'each line must be a billable, uninvoiced, priced material line of this work item' using errcode = '22023', hint = 'INVOICE_MATERIALS_INVALID';
+  end if;
+  select coalesce(max(z."position"), 0) into v_position from "better_supabase"."invoice_lines" z where z."parent_id" = v_row."id";
+  for v_material in
+    select y.* from "better_supabase"."task_material_lines" y
+    where y."task_id" = invoice_task_materials.task and y."invoiced_at" is null and y."billable"
+      and y."unit_amount" is not null and y."quantity" > 0
+      and (invoice_task_materials.line_ids is null or y."id" = any (invoice_task_materials.line_ids))
+    order by y."rank", y."id"
+    for update of y
+  loop
+    v_position := v_position + 1;
+    insert into "better_supabase"."invoice_lines" ("tenant_id", "parent_id", "description", "quantity", "unit_amount", "tax_rate_bps", "unit_cost", "unit", "position")
+    values (v_row."tenant_id", v_row."id", coalesce(nullif(btrim(v_material."description"), ''), 'Material'), v_material."quantity", v_material."unit_amount", coalesce(v_material."tax_rate_bps", 0), v_material."unit_cost", v_material."unit", v_position)
+    returning "id" into v_line;
+    perform "better_supabase"."mark_task_materials_invoiced"(invoice_task_materials.task, array[v_material."id"], v_line::text);
+    v_pairs := v_pairs || jsonb_build_array(jsonb_build_object('materialLineId', v_material."id", 'invoiceLineId', v_line));
+  end loop;
+  if jsonb_array_length(v_pairs) = 0 then
+    raise exception 'the work item has no billable, uninvoiced, priced material lines' using errcode = '22023', hint = 'INVOICE_MATERIALS_INVALID';
+  end if;
+  update "better_supabase"."invoices" x set "updated_at" = now() where x."id" = v_row."id" returning * into v_row;
+  perform "better_supabase".emit_event('invoice.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
+  return jsonb_build_object('invoice', (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), '[]'::jsonb),
+      'overdue', x."status" in ('issued', 'partially_paid') and x."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = x."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), '[]'::jsonb)) from "better_supabase"."invoices" x where x."id" = v_row."id"), 'lines', v_pairs);
+end;
+$$;
+revoke execute on function "better_supabase"."invoice_task_materials"(uuid, uuid, uuid[]) from public, anon;
+grant execute on function "better_supabase"."invoice_task_materials"(uuid, uuid, uuid[]) to authenticated, service_role;
+
 -- Invoices several delivered sources for one billing party. party is { type, id }
 -- (the company or contact invoiced). source_refs is a list of
 --   { type: "order", id, lines?: [{ id, quantity }] }  the delivered, unreturned quantity of
@@ -11188,7 +11275,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:69803aec618fecf643c45baa194bfdacce621e4ef049417f4d3eb4e34ae11651
+-- @bsb-hash sha256:ba0e886a243bb25a66a0fb9f9c781c95259af5bc0da6821dddd5c03555a793b8
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -11202,13 +11289,13 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 5, 'managed')
+values ('invoices', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@5 managed
+-- @bsb-block invoices@6 managed
 -- @bsb-hash sha256:09a7472700ea030aefdc6369a6857f51ce555d5c9885e46264180ce0c58e1fe8
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -16252,7 +16339,7 @@ create trigger bsb_updated_at before update on "app_private"."e_invoice_deliveri
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:b75d0a4dc97a636dced1ba89fd73986d8bf0795662153e368c582cab6d9a6520
+-- @bsb-hash sha256:55ea4da243fdbe851541dfe9fbbf302549399e70d2c6dfdaaf6672801916445d
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -16266,13 +16353,13 @@ select "app_private"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 5, 'managed')
+values ('invoices', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@5 managed
+-- @bsb-block invoices@6 managed
 -- @bsb-hash sha256:e3881cbe473b743768d0803ed4cfe164b18174f4247322622ce1a3b783448a32
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -21917,7 +22004,7 @@ grant execute on function "api"."document_totals_by_billing_party"(uuid) to auth
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:69803aec618fecf643c45baa194bfdacce621e4ef049417f4d3eb4e34ae11651
+-- @bsb-hash sha256:ba0e886a243bb25a66a0fb9f9c781c95259af5bc0da6821dddd5c03555a793b8
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -21931,13 +22018,13 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 5, 'managed')
+values ('invoices', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@5 managed
+-- @bsb-block invoices@6 managed
 -- @bsb-hash sha256:4d83124ef4ff11bbb875cf8f7e4e8441bef7685344b9ca7a5acd5434946b73bd
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -26936,7 +27023,7 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deli
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:69803aec618fecf643c45baa194bfdacce621e4ef049417f4d3eb4e34ae11651
+-- @bsb-hash sha256:ba0e886a243bb25a66a0fb9f9c781c95259af5bc0da6821dddd5c03555a793b8
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -26950,13 +27037,13 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 5, 'managed')
+values ('invoices', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@5 managed
+-- @bsb-block invoices@6 managed
 -- @bsb-hash sha256:4acab62b8fc23d2b1efc0a7a54a31a68c91e73c30076478dc6a558c40f31803a
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -31995,7 +32082,7 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deli
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:cb85277d4f8b2235816815128936cad0fa3247bbd3079d245e2ef51fa9ffc847
+-- @bsb-hash sha256:6ee9b0b0b1bc9f63eaafb8ae9815a586793ddbb97fffb33cd4d80298693f2c3e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -32009,6 +32096,6 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 5, 'managed')
+values ('invoices', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

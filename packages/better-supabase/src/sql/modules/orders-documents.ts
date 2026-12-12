@@ -3,8 +3,8 @@ import type { OrdersNames } from "./orders-shared.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { tryColumnType } from "../column-type.ts";
+import { carriedLineValues } from "../line-items-carried-sql.ts";
 import {
-  carriedLineValues,
   countedLine,
   declared,
   lineColumn,

@@ -9,6 +9,7 @@
     "workflow-editor",
     "streams",
     "connectors",
+    "connections",
     "automations"
   ]
 }

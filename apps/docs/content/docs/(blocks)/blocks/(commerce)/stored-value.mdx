@@ -1,0 +1,178 @@
+---
+title: Stored value
+description: Sell store credit, prepaid packs of lessons or hours and gift cards to your own customers, spend them earliest expiry first, expire and refund them, and book what was paid as a liability that releases to revenue.
+---
+
+`stored-value` is for a business that takes money before it delivers: a studio
+that sells ten lessons, a shop with store credit, a gift card at the till. A
+wallet holds what a customer has bought and not used. Each purchase is a lot
+with its own expiry, and the block spends the lot that expires first. What the
+customer paid is a liability until the value is used, expires or is paid back.
+
+It differs from [passes](/docs/blocks/passes), which counts the uses of one
+benefit in a membership, and from [ledger](/docs/blocks/ledger), which it posts
+to but does not replace.
+
+```bash
+better-supabase add stored-value
+```
+
+```ts
+import { createStoredValue } from "better-supabase/blocks/stored-value";
+import { money } from "better-supabase/commerce";
+```
+
+The module requires `tenant`, `access`, `subjects` and `ledger`. With `outbox`
+it records the `value_wallet.*` and `value_movement.*` events, with `audit`
+every change is audited, and with `accounting` the sale, the release and the
+refund are booked. Amounts and quantities are bigint, in minor units for money
+and whole units for a pack ([ADR 0037](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0037-money-on-the-wire.md)).
+
+## Tables
+
+| Table             | Holds                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `value_wallets`   | One balance of a customer: its kind (`credit`, `pack`, `gift_card`), its unit, its status, and for a gift card the code's hash |
+| `value_lots`      | One issue of value: quantity, what remains, what was paid, what was released or refunded, the expiry                           |
+| `value_movements` | The history of a wallet: issue, consume, expire, refund and restore, with the paid share each moved and the ledger posting     |
+
+A wallet is one per customer, kind and unit. The unit is a currency such as
+`EUR`, or for a pack a lowercase key such as `lesson` or `hour`. A gift card
+belongs to nobody until it is spent and has a hashed code instead.
+
+Members with `stored_value.read` read everything of the organization, and the
+default `member` role holds it. Writes go through the functions.
+
+## Permissions
+
+| Key                   | Lets the caller                                                     |
+| --------------------- | ------------------------------------------------------------------- |
+| `stored_value.read`   | read wallets, lots, movements, balances and the liability           |
+| `stored_value.manage` | issue, refund, restore, expire and close                            |
+| `stored_value.redeem` | spend value and look up a gift card, which a till or checkout holds |
+
+## Issue and spend
+
+```ts
+const stored = createStoredValue({ transport, tenant: organizationId });
+
+const pack = await stored
+  .issue({
+    party: { type: "customer", id: customerId },
+    kind: "pack",
+    unit: "lesson",
+    quantity: 10n,
+    paid: money(20000n, "EUR"),
+    expiresAt: Temporal.Instant.from("2027-06-30T23:59:59Z"),
+    requestKey: `order:${orderId}`,
+  })
+  .orThrow();
+
+await stored
+  .consume({
+    walletId: pack.wallet.id,
+    quantity: 1n,
+    reference: { type: "booking", id: bookingId },
+    requestKey: `booking:${bookingId}`,
+  })
+  .orThrow();
+```
+
+`issue` opens the wallet when the customer has none for that kind and unit. A
+free grant leaves `paid` out and moves no liability. A repeat with the same
+`requestKey` returns the first result, so a retried webhook issues once.
+
+`consume` takes the lots that expire first. A quantity that spans two lots
+writes one movement per lot. When the balance is short it fails with
+`STORED_VALUE_INSUFFICIENT` and takes nothing. A lot past its expiry is never
+spent, even before the expiry job runs. `restore` gives back what a consume
+movement took, for a cancelled booking, and fails with
+`STORED_VALUE_NOT_RESTORABLE` when the lot expired or was refunded.
+
+## Gift cards
+
+```ts
+const card = await stored
+  .issue({
+    kind: "gift_card",
+    unit: "EUR",
+    quantity: 5000n,
+    paid: money(5000n, "EUR"),
+  })
+  .orThrow();
+
+card.code; // "K7QM-4TNX-R2PD-9WHB", shown once
+
+const found = await stored.findGiftCard("k7qm4tnxr2pd9whb").orThrow();
+
+await stored
+  .consume({ code: "K7QM-4TNX-R2PD-9WHB", quantity: 1200n })
+  .orThrow();
+```
+
+The table keeps the SHA-256 hash of the code and its last four characters, so
+a backup holds no code that can be spent. A lookup ignores case and dashes and
+returns `null` for an unknown code. A gift card has a currency unit, never a
+pack unit. Set the option `giftCardValidDays` to give new cards an expiry.
+
+## Expiry, refunds and the liability
+
+```ts
+await stored.expire().orThrow();
+await stored.refund({ walletId, lotId, quantity: 5n }).orThrow();
+await stored.close({ walletId }).orThrow();
+const owed = await stored.liability().orThrow();
+```
+
+`expire` takes what is left of every lot past its expiry out of its wallet, and
+the paid share of it goes to revenue. Run it from a cron job. `refund` pays
+back the paid share of the quantity it takes, and refuses free value with
+`STORED_VALUE_NOT_REFUNDABLE`. `close` needs an empty wallet.
+
+The paid share of a removal is the lot's paid amount times the cumulative
+quantity removed, rounded down, minus the same for the quantity removed before.
+The shares of a lot therefore add up to exactly what was paid.
+
+`liability` returns, per currency, what was paid in, what went to revenue,
+what was refunded and what is outstanding, and per unit what remains unspent.
+The outstanding amount is the balance of the deferred revenue that stored value
+accounts for.
+
+## Ledger and accounting
+
+Each movement posts on the ledger: the wallet's account against a pool account
+per unit, so the ledger balance of a wallet is its balance. With `accounting`
+installed three sources book the money:
+
+| Source                 | Books                                                                                         |
+| ---------------------- | --------------------------------------------------------------------------------------------- |
+| `stored_value_issue`   | bank against deferred revenue, for the amount paid                                            |
+| `stored_value_release` | deferred revenue against revenue, for the paid share used or expired; a restore books it back |
+| `stored_value_refund`  | deferred revenue against bank, for the paid share refunded                                    |
+
+There is no liability account role, so the `deferred_revenue` role carries it.
+
+## Hooks and events
+
+The SQL hooks are `before_stored_value_issue`, `after_stored_value_issue`,
+`before_stored_value_consume`, `after_stored_value_consume` and
+`after_stored_value_expire`. A `before` hook can raise to refuse.
+
+| Event                     | When                     |
+| ------------------------- | ------------------------ |
+| `value_wallet.opened`     | a wallet was opened      |
+| `value_wallet.closed`     | a wallet was closed      |
+| `value_movement.issued`   | value was added          |
+| `value_movement.consumed` | value was spent          |
+| `value_movement.expired`  | value expired            |
+| `value_movement.refunded` | paid value was paid back |
+| `value_movement.restored` | a spend was given back   |
+
+## Limits
+
+- A gift card cannot be moved to another wallet, and there are no negative
+  adjustments. Correct a balance with a refund or a new grant.
+- Money wallets are in one currency. A pack in a currency counts money, and a
+  pack in a unit counts whole units.
+- Breakage, value that never expires and is never claimed, is not recognized on
+  a schedule.

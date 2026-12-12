@@ -5,8 +5,11 @@ import type {
 } from "./context.ts";
 
 import { sqlIdent, sqlString } from "../core/template.ts";
-import { asColumnType, tryColumnType } from "./column-type.ts";
-import { discountMatrixSql } from "./line-items-pricing-sql.ts";
+import { asColumnType } from "./column-type.ts";
+import {
+  discountMatrixSql,
+  documentDiscountLoop,
+} from "./line-items-pricing-sql.ts";
 import {
   extraFieldsJson,
   fail,
@@ -146,6 +149,16 @@ const PURCHASE_LINE_COLUMNS = { dimensions: "dimensions" } as const;
  */
 const FIXED_TAX_COLUMNS = { fixedTax: "fixed_tax" } as const;
 
+/**
+ * The opt-in line columns of a table built with the `fixedTax` option: the
+ * fixed tax, and the discount kind a quote line has natively. Only a config
+ * that maps one in `blocks.<name>.columns.lines` has it.
+ */
+const OPT_IN_LINE_COLUMNS = {
+  ...FIXED_TAX_COLUMNS,
+  discountKind: "discount_kind",
+} as const;
+
 /** Who can pay a line: `billing_party` on a line takes one of these. */
 export const BILLING_PARTIES: readonly string[] = [
   "customer",
@@ -187,7 +200,7 @@ export function lineTableSpec(
         ? {}
         : {
             unused: (ctx) =>
-              Object.keys(FIXED_TAX_COLUMNS).filter(
+              Object.keys(OPT_IN_LINE_COLUMNS).filter(
                 (column) => !optedIn(ctx, options.fixedTax ?? "", column),
               ),
           },
@@ -198,7 +211,7 @@ export function lineTableSpec(
       ...(options.tax === true ? TAX_LINE_COLUMNS : {}),
       ...(options.sales === true ? SALES_LINE_COLUMNS : {}),
       ...(options.purchase === true ? PURCHASE_LINE_COLUMNS : {}),
-      ...(options.fixedTax === undefined ? {} : FIXED_TAX_COLUMNS),
+      ...(options.fixedTax === undefined ? {} : OPT_IN_LINE_COLUMNS),
     },
     optional: [
       ...OPTIONAL_LINE_COLUMNS,
@@ -206,11 +219,20 @@ export function lineTableSpec(
       ...(options.tax === true ? Object.keys(TAX_LINE_COLUMNS) : []),
       ...(options.sales === true ? Object.keys(SALES_LINE_COLUMNS) : []),
       ...(options.purchase === true ? Object.keys(PURCHASE_LINE_COLUMNS) : []),
-      ...(options.fixedTax === undefined ? [] : Object.keys(FIXED_TAX_COLUMNS)),
+      ...(options.fixedTax === undefined
+        ? []
+        : Object.keys(OPT_IN_LINE_COLUMNS)),
     ],
+    // An app that keeps the kind in an extra column of its own keeps it there
+    // until it opts in to the block's column.
+    ...(options.fixedTax === undefined
+      ? {}
+      : { yieldsToExtra: ["discountKind"] }),
     typed: [
       "productType",
-      ...(options.document === true ? ["discountKind"] : []),
+      ...(options.document === true || options.fixedTax !== undefined
+        ? ["discountKind"]
+        : []),
     ],
   };
 }
@@ -218,17 +240,22 @@ export function lineTableSpec(
 /**
  * Whether `table` declares logical `column` and has it. `ctx.has` throws for a
  * column the table doesn't declare, and shared SQL runs over tables that
- * declare different columns.
+ * declare different columns. An opt-in column counts only once the config maps
+ * it; a table built with the `fixedTax` option is the one with opt-in columns.
  */
 export function declared(
   ctx: BlockSqlContext,
   table: string,
   column: string,
 ): boolean {
+  const columns = ctx.names.tables[table]?.columns ?? {};
+
   return (
-    Object.hasOwn(ctx.names.tables[table]?.columns ?? {}, column) &&
+    Object.hasOwn(columns, column) &&
     ctx.has(table, column) &&
-    (!Object.hasOwn(FIXED_TAX_COLUMNS, column) || optedIn(ctx, table, column))
+    (!Object.hasOwn(OPT_IN_LINE_COLUMNS, column) ||
+      !Object.hasOwn(columns, "fixedTax") ||
+      optedIn(ctx, table, column))
   );
 }
 
@@ -407,65 +434,12 @@ export function lineExtraColumns(
   ctx: BlockSqlContext,
   lines = "lines",
 ): readonly ExtraColumn[] {
-  return ctx.extraColumns(lines, LINE_KEYS);
-}
+  // A discount kind the table declares is never an extra column.
+  const kind = declared(ctx, lines, "discountKind")
+    ? [ctx.colName(lines, "discountKind")]
+    : [];
 
-const CARRIED_LINE_COLUMNS = ["unit", "discountKind", "section"] as const;
-
-export interface CarriedLineTarget {
-  readonly has: (column: string) => boolean;
-  readonly table: string;
-  readonly extras: readonly ExtraColumn[];
-  readonly values?: Readonly<Record<string, Readonly<Record<string, string>>>>;
-}
-
-export interface CarriedLineValues {
-  readonly keys: readonly string[];
-  readonly fields: readonly string[];
-}
-
-export function carriedLineValues(
-  source: BlockSqlContext,
-  lines: string,
-  alias: string,
-  target: CarriedLineTarget,
-): CarriedLineValues {
-  const keys: string[] = [];
-  const fields: string[] = [];
-
-  for (const column of CARRIED_LINE_COLUMNS) {
-    if (!declared(source, lines, column)) {
-      continue;
-    }
-
-    const value = `${alias}.${source.col(lines, column)}`;
-
-    if (target.has(column)) {
-      keys.push(
-        `case when ${value} is null then '{}'::jsonb else jsonb_build_object(${sqlString(column)}, ${value}::text) end`,
-      );
-      continue;
-    }
-
-    const name = source.colName(lines, column);
-
-    if (!target.extras.some((extra) => extra.name === name)) {
-      continue;
-    }
-
-    const map = Object.entries(target.values?.[name] ?? {});
-
-    const text =
-      map.length === 0
-        ? `${value}::text`
-        : `case ${value}::text ${map.map(([from, to]) => `when ${sqlString(from)} then ${sqlString(to)}`).join(" ")} else ${value}::text end`;
-
-    fields.push(
-      `case when ${value} is not null and ${tryColumnType(target.table, name, text)} is not null then jsonb_build_object(${sqlString(name)}, ${text}) else '{}'::jsonb end`,
-    );
-  }
-
-  return { keys, fields };
+  return ctx.extraColumns(lines, [...LINE_KEYS, ...kind]);
 }
 
 export const lineFieldsJson = (
@@ -507,6 +481,8 @@ export interface LineItems {
    * lines by position and inserts the rest. Default `true`.
    */
   readonly positionKey?: boolean;
+  /** The promotions block's document discounts (`documentDiscountLoop`). */
+  readonly documentDiscounts?: (parent: string) => string;
 }
 
 /**
@@ -1013,7 +989,8 @@ export function documentTotals(
   return (
     ["pricesIncludeTax", "discountBps", "discountAmount"].some(parentHas) ||
     declared(ctx, items.lines, "optional") ||
-    (items.taxLines !== undefined && ctx.hasTable(items.taxLines))
+    (items.taxLines !== undefined && ctx.hasTable(items.taxLines)) ||
+    items.documentDiscounts !== undefined
   );
 }
 
@@ -1141,7 +1118,12 @@ function documentRecountSql(
   v_subtotal bigint;
   v_tax bigint;
   v_total bigint;
-`;
+${items.documentDiscounts === undefined ? "" : "  v_document record;\n"}`;
+
+  const documentDiscounts = documentDiscountLoop(
+    items.documentDiscounts,
+    parent,
+  );
 
   const computed = `  select x.${pc("tenant")}, ${recordValue("pricesIncludeTax", "false")}, ${recordValue("discountBps", "0")}, ${recordValue("discountAmount", "0")}, ${items.creditRestriction === undefined ? "0" : items.creditRestriction("x")}
     into v_tenant, v_inclusive, v_record_bps, v_record_amount, v_restriction
@@ -1153,7 +1135,7 @@ function documentRecountSql(
     when v_net > 0 then least(v_net, round(v_net * coalesce(v_record_bps, 0) / 10000.0)::bigint + coalesce(v_record_amount, 0))
     else 0
   end;
-  with grouped as (
+${documentDiscounts}  with grouped as (
     select ${rate} as rate, ${code} as code, sum(${amount} - ${discount}) as amount,
       sum(${fixed === undefined ? "" : `coalesce(${fixed}, `}${taxOn(`(${amount} - ${discount})`, rate)}${fixed === undefined ? "" : ")"}) as tax${base === undefined ? "" : `,\n      ${base} as base`}
     from ${t} l where l.${c("parent")} = ${parent} and ${counted}

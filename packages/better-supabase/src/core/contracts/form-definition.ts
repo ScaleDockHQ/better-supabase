@@ -31,7 +31,9 @@ export type FormFieldType =
   | "option"
   | "multi"
   | "json"
-  | "nps";
+  | "nps"
+  | "scale"
+  | "matrix";
 
 export const FORM_FIELD_TYPES: readonly FormFieldType[] = [
   "text",
@@ -47,6 +49,8 @@ export const FORM_FIELD_TYPES: readonly FormFieldType[] = [
   "multi",
   "json",
   "nps",
+  "scale",
+  "matrix",
 ];
 
 /** The field types that can't have a `correct` answer. */
@@ -54,7 +58,22 @@ export const UNSCORED_FIELD_TYPES: readonly FormFieldType[] = [
   "consent",
   "json",
   "nps",
+  "matrix",
 ];
+
+/** The bounds a `scale` field answers within unless it sets `min` and `max`. */
+export const SCALE_BOUNDS: readonly [min: number, max: number] = [1, 5];
+
+/** The shortest and longest `timeLimit` of a definition, in seconds. */
+export const TIME_LIMIT_BOUNDS: readonly [min: number, max: number] = [
+  10, 86_400,
+];
+
+/**
+ * Seconds a timed submission may run past its limit, for the request's own
+ * travel time.
+ */
+export const TIME_LIMIT_GRACE = 5;
 
 /** The highest answer to an `nps` field; the lowest is 0. */
 export const NPS_MAX = 10;
@@ -149,9 +168,20 @@ interface FormFieldBase {
   readonly required?: boolean;
   readonly help?: string;
   readonly placeholder?: string;
-  /** The choices of an `option` or `multi` field. */
+  /**
+   * The choices of an `option` or `multi` field, and the columns of a `matrix`
+   * field.
+   */
   readonly options?: readonly FormOption[];
-  /** The bounds of a number, or the number of choices of a `multi` field. */
+  /**
+   * The rows of a `matrix` field. The answer is an object from a row's value to
+   * the value of the column chosen for it.
+   */
+  readonly rows?: readonly FormOption[];
+  /**
+   * The bounds of a number or a `scale` (default 1 to 5), or the number of
+   * choices of a `multi` field.
+   */
   readonly min?: number;
   readonly max?: number;
   readonly minLength?: number;
@@ -220,6 +250,12 @@ export interface FormDefinition {
   readonly steps: readonly FormStep[];
   /** Needs a field with a `correct` answer. */
   readonly scoring?: FormScoring;
+  /**
+   * Seconds a respondent has from starting a draft to submitting it
+   * (`TIME_LIMIT_BOUNDS`). A timed form takes a submission only from a draft
+   * started within the limit.
+   */
+  readonly timeLimit?: number;
 }
 
 /**
@@ -275,6 +311,21 @@ const CONDITION = {
   },
 } as const;
 
+const CHOICES = {
+  type: "array",
+  minItems: 1,
+  maxItems: 500,
+  items: {
+    type: "object",
+    required: ["value", "label"],
+    additionalProperties: false,
+    properties: {
+      value: { type: "string", minLength: 1, maxLength: 200 },
+      label: { type: "string", minLength: 1, maxLength: 200 },
+    },
+  },
+} as const;
+
 const TEXT = (max: number) => ({ type: "string", maxLength: max }) as const;
 
 /**
@@ -320,20 +371,8 @@ export const FORM_DEFINITION_SCHEMA: FormJsonSchema = {
                 required: { type: "boolean" },
                 help: TEXT(1000),
                 placeholder: TEXT(200),
-                options: {
-                  type: "array",
-                  minItems: 1,
-                  maxItems: 500,
-                  items: {
-                    type: "object",
-                    required: ["value", "label"],
-                    additionalProperties: false,
-                    properties: {
-                      value: { type: "string", minLength: 1, maxLength: 200 },
-                      label: { type: "string", minLength: 1, maxLength: 200 },
-                    },
-                  },
-                },
+                options: CHOICES,
+                rows: CHOICES,
                 min: { type: "number" },
                 max: { type: "number" },
                 minLength: { type: "integer", minimum: 0 },
@@ -358,6 +397,11 @@ export const FORM_DEFINITION_SCHEMA: FormJsonSchema = {
       type: "object",
       additionalProperties: false,
       properties: { passMark: { type: "number", minimum: 0, maximum: 100 } },
+    },
+    timeLimit: {
+      type: "integer",
+      minimum: TIME_LIMIT_BOUNDS[0],
+      maximum: TIME_LIMIT_BOUNDS[1],
     },
   },
 };
@@ -483,6 +527,31 @@ export function fieldSchema(field: FormField): FormJsonSchema {
 
     case "nps": {
       return { type: "integer", minimum: 0, maximum: NPS_MAX, ...annotations };
+    }
+
+    case "scale": {
+      return {
+        type: "integer",
+        minimum: field.min ?? SCALE_BOUNDS[0],
+        maximum: field.max ?? SCALE_BOUNDS[1],
+        ...annotations,
+      };
+    }
+
+    case "matrix": {
+      const rows = (field.rows ?? []).map((row) => row.value);
+
+      return {
+        type: "object",
+        properties: Object.fromEntries(
+          rows.map((row) => [row, { type: "string", enum: values }]),
+        ),
+        additionalProperties: false,
+        ...(field.required === true && rows.length > 0
+          ? { required: rows }
+          : {}),
+        ...annotations,
+      };
     }
 
     default: {
@@ -613,6 +682,21 @@ export function formDefinitionProblems(
         problems.push(`field ${field.key} needs options`);
       }
 
+      if (
+        field.customField === undefined &&
+        field.type === "matrix" &&
+        ((field.options?.length ?? 0) === 0 || (field.rows?.length ?? 0) === 0)
+      ) {
+        problems.push(`field ${field.key} needs rows and options`);
+      }
+
+      if (
+        field.type === "scale" &&
+        (field.min ?? SCALE_BOUNDS[0]) >= (field.max ?? SCALE_BOUNDS[1])
+      ) {
+        problems.push(`field ${field.key}: min must be below max`);
+      }
+
       problems.push(...scoringProblems(field));
       scored ||= field.correct !== undefined;
     }
@@ -630,6 +714,7 @@ function correctFits(
   type: FormFieldType,
   correct: FormJson,
   values: readonly string[],
+  field: FormField,
 ): boolean {
   switch (type) {
     case "text":
@@ -646,6 +731,15 @@ function correctFits(
 
     case "integer": {
       return typeof correct === "number" && Number.isInteger(correct);
+    }
+
+    case "scale": {
+      return (
+        typeof correct === "number" &&
+        Number.isInteger(correct) &&
+        correct >= (field.min ?? SCALE_BOUNDS[0]) &&
+        correct <= (field.max ?? SCALE_BOUNDS[1])
+      );
     }
 
     case "bool": {
@@ -668,7 +762,8 @@ function correctFits(
 
     case "consent":
     case "json":
-    case "nps": {
+    case "nps":
+    case "matrix": {
       return false;
     }
 
@@ -703,7 +798,7 @@ function scoringProblems(field: FormField): readonly string[] {
 
   const values = (field.options ?? []).map((option) => option.value);
 
-  return correctFits(type, correct, values)
+  return correctFits(type, correct, values, field)
     ? []
     : [`field ${field.key}: correct isn't an answer the field takes`];
 }

@@ -28,6 +28,7 @@ import {
   userGrant,
   writeExtraColumns,
 } from "../shared.ts";
+import { documentDiscountsField } from "./promotions-documents.ts";
 import { cloneQuoteSql } from "./quotes-clone.ts";
 import { quoteDecisions } from "./quotes-decisions.ts";
 import { holdsDeclare, holdsOnSend, holdsSql } from "./quotes-holds.ts";
@@ -648,6 +649,7 @@ ${lineItemsSql(
     taxLines: "taxLines",
     totals: !n.appTotals,
     ...(k.depositDue === undefined ? {} : { afterTotals: k.depositDue }),
+    ...documentDiscountsField(ctx, "quote"),
   },
   {
     setter: "set_quote_lines",

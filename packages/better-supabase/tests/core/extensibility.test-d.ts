@@ -63,6 +63,7 @@ import type {
   BlockHooks,
   BlockTransportMiddleware,
 } from "../../src/core/block-hooks.ts";
+import type { OperationHooks } from "../../src/core/block-operations.ts";
 import type { BlockTransport } from "../../src/core/block-transport.ts";
 import type { CacheAdapter } from "../../src/core/cache.ts";
 import type { Compiler } from "../../src/core/compiler.ts";
@@ -596,6 +597,17 @@ describe("block extension", () => {
     expectTypeOf(withBlockHooks<Profiles>)
       .parameter(1)
       .toEqualTypeOf<BlockHooks<Profiles> | undefined>();
+  });
+});
+
+describe("operation hooks", () => {
+  it("are versioned and typed by hook name", () => {
+    expectTypeOf<
+      OperationHooks<{ placed: { id: string } }>["apiVersion"]
+    >().toEqualTypeOf<1 | undefined>();
+    expectTypeOf<OperationHooks<{ placed: { id: string } }>>().toHaveProperty(
+      "placed",
+    );
   });
 });
 

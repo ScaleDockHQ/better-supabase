@@ -149,6 +149,40 @@ return script === undefined ? null : (
 
 `interviewIcs(interview, { title, organizer, attendees })` writes the interview as an iTIP invitation (RFC 5546) for a mail attachment: `METHOD:REQUEST`, the start, end and location, the organizer and each attendee. The block stores interviewer user ids, so pass the candidate's and the interviewers' addresses. The UID follows the interview id; send the file again with a higher `sequence` when the interview moves, and with `status: "cancelled"` to call it off.
 
+## Retention
+
+A candidate's personal data may be kept only as long as the hiring process needs
+it. Bind a [record retention rule](/docs/blocks/data-lifecycle#retention-on-a-record)
+of `data-lifecycle` to the record type `options.candidate` names, and set the
+period per organization with a retention policy for its kind:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [
+    { block: "hiring", options: { candidate: "candidate" } },
+    {
+      block: "data-lifecycle",
+      options: {
+        recordRetention: [
+          {
+            recordType: "candidate",
+            action: "anonymize",
+            set: { name: "Anonymized", email: null },
+          },
+        ],
+      },
+    },
+  ],
+});
+```
+
+The period counts from the last change of the candidate's latest application,
+and a candidate with an active or hired application is never due. An
+anonymization also clears the rejection reasons and scorecard notes of the
+candidate's applications; a deletion removes the applications with their
+scorecards and interviews. `purge_expired_records` still deletes rejected and
+withdrawn applications on their own under the `applications` kind.
+
 ## Over your own tables
 
 Every option below is opt-in: a config without them renders the same SQL as before. Together they let the block run over an applicant tracker whose tables already exist (see [your own schemas](/docs/blocks/own-schemas)).

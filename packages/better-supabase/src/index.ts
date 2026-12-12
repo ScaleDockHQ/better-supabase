@@ -294,6 +294,17 @@ export type {
   ProblemResponseOptions,
 } from "./core/problem.ts";
 
+export {
+  exportTranslations,
+  importTranslations,
+  isLocaleTag,
+  localeChain,
+  translate,
+  translationColumns,
+} from "./core/translations.ts";
+
+export type { Translations } from "./core/translations.ts";
+
 export { validate } from "./core/standard.ts";
 
 export type { StandardSchemaV1 } from "./core/standard.ts";

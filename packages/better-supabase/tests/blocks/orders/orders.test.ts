@@ -579,6 +579,79 @@ describe("orders block", () => {
     });
   });
 
+  it("runs the checkout operation hooks with additional data and rolls back a refusal", async () => {
+    const seen: string[] = [];
+
+    const { orders: o, fns } = orders(
+      {
+        price_cart: () => cartRow(),
+        place_order: () => orderRow(),
+        cancel_order: () => true,
+        get_order: () => orderRow(),
+      },
+      {
+        additionalData: v.object({ note: v.string() }),
+        operationHooks: {
+          cartPriced: (data, { additionalData }) => {
+            seen.push(
+              `priced ${data.cart.total.amount} ${String(additionalData["note"])}`,
+            );
+          },
+          orderPlaced: () => dbError("forbidden", "blocked by the app"),
+        },
+      },
+    );
+
+    const refused = await o.checkout({
+      cartId: "c1",
+      input: { additionalData: { note: "gift" } },
+    });
+
+    expect(!refused.ok && refused.error.kind).toBe("forbidden");
+    expect(seen).toEqual(["priced 4095 gift"]);
+    expect(fns()).toEqual(["price_cart", "place_order", "cancel_order"]);
+
+    const invalid = await o.checkout({
+      cartId: "c1",
+      input: { additionalData: { note: 1 } },
+    });
+
+    expect(!invalid.ok && invalid.error.kind).toBe("validation");
+  });
+
+  it("rolls back when the paymentCreated hook refuses", async () => {
+    const { provider: payments } = paymentSpies();
+    const created = vi.fn();
+
+    const { orders: o, fns } = orders(
+      {
+        price_cart: () => cartRow(),
+        place_order: () => orderRow(),
+        record_payment: () => recordRow(false),
+        get_order: () => orderRow(),
+        cancel_order: () => true,
+      },
+      {
+        payments,
+        operationHooks: {
+          paymentCreated: {
+            run: (data) => {
+              created(data.payment.id);
+
+              return dbError("conflict", "no");
+            },
+          },
+        },
+      },
+    );
+
+    const result = await o.checkout({ cartId: "c1" });
+
+    expect(!result.ok && result.error.kind).toBe("conflict");
+    expect(created).toHaveBeenCalledOnce();
+    expect(fns()).toContain("cancel_order");
+  });
+
   it("quotes tax-inclusive prices from the billing address", async () => {
     const quote = vi.fn((...args: Parameters<TaxProvider["quote"]>) =>
       TAX.quote(...args),

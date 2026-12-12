@@ -79,4 +79,32 @@ describe("ai-chat participants", () => {
     expect(body()).toContain("You may not share chats here");
     expect(body({ tenant: false })).toContain("v_chat.tenant is not null and");
   });
+
+  it("keeps only the kinds whose column the app maps", () => {
+    const withContact = body();
+
+    const without = moduleBody("ai-chat", {
+      modules: {
+        "ai-chat": {
+          columns: {
+            participants: {
+              contact: null,
+              team: null,
+              customerUser: null,
+              email: null,
+            },
+          },
+        },
+      },
+    })!;
+
+    expect(withContact).toContain("ai_chat_participants_contact_key");
+    expect(withContact).toContain(
+      '"kind" = \'contact\' and "contact_id" is not null',
+    );
+    expect(without).not.toContain("ai_chat_participants_contact_key");
+    expect(without).not.toContain("ai_chat_participants_team_key");
+    expect(without).toContain("(\"kind\" = 'team' and false)");
+    expect(without).toContain("'user', 'team', 'customer', 'external')");
+  });
 });

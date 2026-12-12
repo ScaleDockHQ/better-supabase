@@ -1,0 +1,378 @@
+import { describe, expect, it } from "vitest";
+
+import type { BlockSqlLayout } from "../../../src/sql/module-types.ts";
+
+import { withBlockSubjects } from "../../../src/config/block-subjects.ts";
+import { renderBlocks } from "../../../src/sql/render.ts";
+import { liteStack } from "../../../src/testing/lite.ts";
+
+const TENANT = "11111111-1111-4111-8111-111111111111";
+const OTHER = "44444444-4444-4444-8444-444444444444";
+const ALICE = "22222222-2222-4222-8222-222222222222";
+const BOB = "33333333-3333-4333-8333-333333333333";
+
+const ROLES = `
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    create role supabase_auth_admin;
+  end if;
+end;
+$$;
+`;
+
+// Alice holds every key in TENANT, Bob every key in OTHER.
+const ALLOW = `
+create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$
+  select (scope_id = '${TENANT}'::uuid and auth.uid() = '${ALICE}'::uuid)
+    or (scope_id = '${OTHER}'::uuid and auth.uid() = '${BOB}'::uuid)
+$$;
+create or replace function better_supabase.tenant_ids_with(permission text)
+returns setof uuid language sql stable as $$
+  select '${TENANT}'::uuid where auth.uid() = '${ALICE}'::uuid
+  union all select '${OTHER}'::uuid where auth.uid() = '${BOB}'::uuid
+$$;
+grant usage on schema auth to authenticated;
+`;
+
+const as = (user: string): string =>
+  `perform set_config('request.jwt.claims', '{"sub":"${user}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.sub', '${user}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);`;
+
+const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  perform set_config('request.jwt.claim.sub', '', true);`;
+
+const layout = (names: readonly string[]): BlockSqlLayout => ({
+  subjects: withBlockSubjects({}, names, {}),
+});
+
+function render(names: readonly string[]): string {
+  return renderBlocks(["outbox", ...names, "payments"], layout(names))
+    .filter((file) => file.module === "payments")
+    .map((file) => file.contents)
+    .join("\n");
+}
+
+async function run(check: string): Promise<void> {
+  const files = renderBlocks(
+    ["outbox", "invoices", "payments"],
+    layout(["invoices"]),
+  );
+
+  await using stack = await liteStack({
+    driver: "pglite",
+    migrations: [
+      ROLES,
+      ...files
+        .filter((file) => file.kind === "schema")
+        .map((file) => file.contents),
+    ],
+    seed: [
+      ...files
+        .filter((file) => file.kind === "data")
+        .map((file) => file.contents),
+      ALLOW,
+      check,
+    ],
+  });
+
+  expect(stack.url).not.toBe("");
+}
+
+const invoice = (tenant: string, title: string): string =>
+  `(better_supabase.issue_invoice((better_supabase.create_invoice('${tenant}', '{"title": "${title}", "currency": "EUR"}'::jsonb,
+    '[{"description": "Work", "quantity": 1, "unitAmount": "10000"}]'::jsonb) ->> 'id')::uuid, current_date) ->> 'id')::uuid`;
+
+const events = (type: string): string =>
+  `(select count(*) from better_supabase.outbox_events e where e.type = '${type}')`;
+
+const event = (id: string, body: string): string =>
+  `better_supabase.apply_payment_event('stripe', '{"id": "${id}", ${body}}'::jsonb)`;
+
+describe("the payments SQL", () => {
+  it("settles invoices and orders only when those blocks are installed", () => {
+    const both = render(["invoices", "orders"]);
+
+    expect(both).toContain('"better_supabase"."record_invoice_payment"(');
+    expect(both).toContain('"better_supabase"."record_payment"(');
+    expect(both).toContain("\"subject_type\" = 'invoice'");
+    expect(both).toContain("\"subject_type\" = 'order'");
+
+    const bare = render([]);
+
+    expect(bare).not.toContain("record_invoice_payment");
+    expect(bare).not.toContain('"record_payment"(');
+  });
+
+  it("guards the service role null-safely and keeps reads security invoker", () => {
+    const sql = render([]);
+
+    expect(sql).not.toMatch(/auth\.role\(\) = 'service_role'/u);
+
+    for (const name of [
+      "get_payment",
+      "list_payments",
+      "list_payment_refunds",
+      "list_payment_disputes",
+      "list_payment_methods",
+      "list_payment_accounts",
+    ]) {
+      const start = sql.indexOf(
+        `create or replace function "better_supabase"."${name}"(`,
+      );
+
+      expect(sql.slice(start, sql.indexOf("as $$", start))).toContain(
+        "security invoker",
+      );
+    }
+  });
+});
+
+describe("payments over PGlite", { timeout: 180_000 }, () => {
+  it("runs a payment from intent to refund and dispute, once per event, and settles the invoice", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_invoice uuid;
+  v_payment jsonb;
+  v_again jsonb;
+  v_refund jsonb;
+  v_result jsonb;
+  v_failed boolean;
+begin
+  ${SERVICE}
+  v_invoice := ${invoice(TENANT, "Repair")};
+
+  ${as(ALICE)}
+  if (better_supabase.save_payment_account('${TENANT}', 'stripe', 'acct_A', 'active') ->> 'isDefault')::boolean is not true then
+    raise exception 'the first account is not the default';
+  end if;
+  v_payment := better_supabase.open_payment('${TENANT}', 'invoice', v_invoice::text, 10000, 'EUR', 'checkout-1', 'stripe');
+  if v_payment ->> 'status' <> 'requires_action' or v_payment ->> 'accountReference' <> 'acct_A' then
+    raise exception 'opened: %', v_payment;
+  end if;
+  v_again := better_supabase.open_payment('${TENANT}', 'invoice', v_invoice::text, 10000, 'EUR', 'checkout-1', 'stripe');
+  if v_again ->> 'id' <> v_payment ->> 'id' or ${events("payment.created")} <> 1 then
+    raise exception 'the same key opened a second payment';
+  end if;
+  v_failed := false;
+  begin
+    perform better_supabase.open_payment('${TENANT}', 'invoice', v_invoice::text, 500, 'EUR', 'checkout-1', 'stripe');
+  exception when sqlstate 'PT409' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'the same key took another amount';
+  end if;
+  v_failed := false;
+  begin
+    perform better_supabase.open_payment('${TENANT}', 'invoice', gen_random_uuid()::text, 500, 'EUR', 'checkout-2', 'stripe');
+  exception when sqlstate '22023' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'an unknown payable was accepted';
+  end if;
+  perform better_supabase.sync_payment((v_payment ->> 'id')::uuid, 'pi_1', 'requires_action');
+
+  -- Bob, in another organization, sees nothing of it.
+  ${as(BOB)}
+  execute 'set local role authenticated';
+  if (select count(*) from better_supabase.payments) <> 0 or (select count(*) from better_supabase.payment_accounts) <> 0 then
+    raise exception 'RLS showed another organization''s payments';
+  end if;
+  v_failed := false;
+  begin
+    perform better_supabase.get_payment((v_payment ->> 'id')::uuid);
+  exception when sqlstate 'P0002' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'Bob read the payment';
+  end if;
+  v_failed := false;
+  begin
+    perform better_supabase.sync_payment((v_payment ->> 'id')::uuid, 'pi_x', 'succeeded');
+  exception when sqlstate 'P0002' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'Bob changed the payment';
+  end if;
+  v_failed := false;
+  begin
+    perform ${event("evt_bob", '"type": "payment.succeeded", "paymentId": "pi_1"')};
+  exception when sqlstate '42501' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'a user applied a provider event';
+  end if;
+  execute 'reset role';
+
+  ${as(ALICE)}
+  execute 'set local role authenticated';
+  if (select count(*) from better_supabase.payments) <> 1
+    or jsonb_array_length(better_supabase.list_payments('${TENANT}')) <> 1 then
+    raise exception 'Alice could not read her payment';
+  end if;
+  execute 'reset role';
+
+  ${SERVICE}
+  v_result := ${event("evt_1", '"type": "payment.succeeded", "paymentId": "pi_1", "amount": "10000"')};
+  if v_result ->> 'outcome' <> 'applied' then
+    raise exception 'applied: %', v_result;
+  end if;
+  v_result := ${event("evt_1", '"type": "payment.succeeded", "paymentId": "pi_1", "amount": "10000"')};
+  if v_result ->> 'outcome' <> 'duplicate' or ${events("payment.succeeded")} <> 1 then
+    raise exception 'a redelivered event applied twice: %', v_result;
+  end if;
+  v_payment := better_supabase.get_payment((v_payment ->> 'id')::uuid);
+  if v_payment ->> 'status' <> 'succeeded' or v_payment ->> 'captured' <> '10000' or v_payment ->> 'settledAt' is null then
+    raise exception 'succeeded: %', v_payment;
+  end if;
+  if (select x.status from better_supabase.invoices x where x.id = v_invoice) <> 'paid' then
+    raise exception 'the invoice was not settled';
+  end if;
+  -- A late failure never moves a succeeded payment back.
+  perform ${event("evt_late", '"type": "payment.failed", "paymentId": "pi_1", "failureCode": "card_declined"')};
+  if better_supabase.get_payment((v_payment ->> 'id')::uuid) ->> 'status' <> 'succeeded' then
+    raise exception 'a late failure moved the payment back';
+  end if;
+
+  ${as(ALICE)}
+  v_refund := better_supabase.open_payment_refund((v_payment ->> 'id')::uuid, 4000, 'damaged', 'refund-1');
+  if v_refund ->> 'status' <> 'pending' or v_refund ->> 'paymentReference' <> 'pi_1' then
+    raise exception 'refund: %', v_refund;
+  end if;
+  v_failed := false;
+  begin
+    perform better_supabase.open_payment_refund((v_payment ->> 'id')::uuid, 7000);
+  exception when sqlstate '22023' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'a refund past what is left was accepted';
+  end if;
+  perform better_supabase.sync_payment_refund((v_refund ->> 'id')::uuid, 're_1', 'pending');
+
+  ${SERVICE}
+  perform ${event("evt_2", '"type": "refund.succeeded", "paymentId": "pi_1", "refundId": "re_1", "amount": "4000"')};
+  v_payment := better_supabase.get_payment((v_payment ->> 'id')::uuid);
+  if v_payment ->> 'refunded' <> '4000' or ${events("payment_refund.succeeded")} <> 1 then
+    raise exception 'refunded: %', v_payment;
+  end if;
+  if (select x.paid_total from better_supabase.invoices x where x.id = v_invoice) <> 6000 then
+    raise exception 'the refund was not recorded on the invoice';
+  end if;
+  -- A refund made in the provider's dashboard arrives only as an event.
+  perform ${event("evt_3", '"type": "refund.succeeded", "paymentId": "pi_1", "refundId": "re_2", "amount": "1000"')};
+  if better_supabase.get_payment((v_payment ->> 'id')::uuid) ->> 'refunded' <> '5000' then
+    raise exception 'a dashboard refund was lost';
+  end if;
+
+  perform ${event("evt_4", '"type": "dispute.created", "paymentId": "pi_1", "amount": "5000", "dispute": {"id": "dp_1", "status": "needs_response", "reason": "fraudulent"}')};
+  perform ${event("evt_5", '"type": "dispute.closed", "paymentId": "pi_1", "amount": "5000", "dispute": {"id": "dp_1", "status": "lost"}')};
+  v_result := better_supabase.list_payment_disputes('${TENANT}') -> 0;
+  if v_result ->> 'status' <> 'lost' or v_result ->> 'reason' <> 'fraudulent' or v_result ->> 'closedAt' is null
+    or ${events("payment_dispute.created")} <> 1 or ${events("payment_dispute.closed")} <> 1 then
+    raise exception 'dispute: %', v_result;
+  end if;
+
+  perform ${event("evt_6", '"type": "account.updated", "account": {"id": "acct_A", "status": "restricted", "capabilities": {"card_payments": "inactive"}}')};
+  if better_supabase.list_payment_accounts('${TENANT}') -> 0 ->> 'status' <> 'restricted' or ${events("payment_account.updated")} <> 1 then
+    raise exception 'the account update was lost';
+  end if;
+  if ${event("evt_7", '"type": "payment.succeeded", "paymentId": "pi_unknown"')} ->> 'outcome' <> 'ignored' then
+    raise exception 'an unknown payment was not ignored';
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("finds a payment by its id before the provider reference is stored, and saves methods per payer", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_invoice uuid;
+  v_payment jsonb;
+  v_method jsonb;
+  v_failed boolean;
+begin
+  ${SERVICE}
+  v_invoice := ${invoice(TENANT, "Visit")};
+
+  ${as(ALICE)}
+  v_payment := better_supabase.open_payment('${TENANT}', 'invoice', v_invoice::text, 2500, 'EUR', 'visit-1', 'stripe', capture_method => 'manual');
+  if v_payment ->> 'accountId' is not null then
+    raise exception 'a payment without an account took one';
+  end if;
+
+  ${SERVICE}
+  perform better_supabase.apply_payment_event('stripe', jsonb_build_object('id', 'evt_a', 'type', 'payment.authorized',
+    'paymentId', 'pi_9', 'reference', v_payment ->> 'id'));
+  v_payment := better_supabase.get_payment((v_payment ->> 'id')::uuid);
+  if v_payment ->> 'status' <> 'authorized' or v_payment ->> 'reference' <> 'pi_9' or v_payment ->> 'settledAt' is not null then
+    raise exception 'authorized: %', v_payment;
+  end if;
+  perform better_supabase.apply_payment_event('stripe', '{"id": "evt_b", "type": "payment.canceled", "paymentId": "pi_9"}'::jsonb);
+  if better_supabase.get_payment((v_payment ->> 'id')::uuid) ->> 'status' <> 'cancelled' or ${events("payment.cancelled")} <> 1 then
+    raise exception 'the cancellation was lost';
+  end if;
+
+  ${as(ALICE)}
+  v_method := better_supabase.save_payment_method('${TENANT}', 'invoice', v_invoice::text, 'stripe',
+    '{"reference": "pm_1", "type": "sepa_debit", "last4": "3000", "mandateReference": "MD-1", "mandateStatus": "active", "isDefault": true}');
+  perform better_supabase.save_payment_method('${TENANT}', 'invoice', v_invoice::text, 'stripe',
+    '{"reference": "pm_2", "type": "card", "brand": "visa", "last4": "4242", "expires": "2030-12", "isDefault": true}');
+  if jsonb_array_length(better_supabase.list_payment_methods('${TENANT}', 'invoice', v_invoice::text)) <> 2
+    or (select count(*) from better_supabase.payment_methods where is_default) <> 1
+    or ${events("payment_method.created")} <> 2 then
+    raise exception 'methods: %', better_supabase.list_payment_methods('${TENANT}');
+  end if;
+  v_failed := false;
+  begin
+    perform better_supabase.save_payment_method('${TENANT}', 'invoice', v_invoice::text, 'stripe',
+      '{"reference": "pm_3", "type": "card", "last4": "4242424242424242"}');
+  exception when sqlstate '22023' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'a card number was stored';
+  end if;
+  perform better_supabase.delete_payment_method((v_method ->> 'id')::uuid);
+  if ${events("payment_method.deleted")} <> 1 then
+    raise exception 'the deletion recorded no event';
+  end if;
+
+  ${as(BOB)}
+  v_failed := false;
+  begin
+    perform better_supabase.save_payment_account('${TENANT}', 'stripe', 'acct_B', 'active');
+  exception when sqlstate '42501' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'Bob connected an account to another organization';
+  end if;
+  perform better_supabase.save_payment_account('${OTHER}', 'stripe', 'acct_B', 'active');
+  v_failed := false;
+  begin
+    perform better_supabase.save_payment_account('${OTHER}', 'stripe', 'acct_A_taken', 'active');
+    ${as(ALICE)}
+    perform better_supabase.save_payment_account('${TENANT}', 'stripe', 'acct_A_taken', 'active');
+  exception when sqlstate 'PT409' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'two organizations share one provider account';
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+});

@@ -100,6 +100,7 @@ import {
   sourceContract,
   sourceFunctions,
 } from "./invoices-sources.ts";
+import { taskMaterialsContract } from "./invoices-task-materials.ts";
 import { invoiceTemplatesOn } from "./invoices-templates.ts";
 import {
   HANDOVER_COLUMNS,
@@ -915,6 +916,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     ...approvalContract(ctx),
     ...eDeliveryContract(ctx),
     ...repairContract(ctx),
+    ...taskMaterialsContract(ctx),
   ];
 }
 
@@ -927,6 +929,7 @@ export const INVOICES: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "subjects", "ledger"],
   integrates: [
     "outbox",
+    "promotions",
     "audit",
     "catalog",
     "notifications",
@@ -942,11 +945,20 @@ export const INVOICES: BlockSqlDefinition = {
     "shipments",
     "billable-time",
     "templates",
+    "tasks",
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 5,
-  upgrades: [openItemCurrencyUpgrade],
+  version: 6,
+  upgrades: [
+    openItemCurrencyUpgrade,
+    {
+      from: 5,
+      description:
+        "invoice_task_materials is new: with the tasks block's priced material lines, it bills a work item's billable, uninvoiced materials on a draft sales invoice and marks each line invoiced with its invoice line id. Invoice lines can opt in to discount_kind (percentage or fixed) through columns.lines.discountKind, which set_invoice_lines writes, invoice_from_quote carries from the quote line and the invoice row returns. Existing invoices and lines don't change.",
+      sql: () => "",
+    },
+  ],
   data: (ctx) => (openItemsEnabled(ctx) ? rebuildOpenItemsData(ctx) : ""),
   names: NAMES,
   contributes: {

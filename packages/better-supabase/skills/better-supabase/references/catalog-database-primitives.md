@@ -137,3 +137,18 @@ An event trigger that enables row level security on every table created outside 
 - Title: RLS on every new table
 - Docs: https://bettersupabase.com/docs/blocks/rls-guard
 - Modes: `managed`
+
+## duplicates
+
+Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
+
+- Title: Duplicates
+- Docs: https://bettersupabase.com/docs/blocks/duplicates
+- Client: `duplicatesBlock` from `better-supabase/blocks/duplicates`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `subjects`, `outbox`, `audit`
+- Entities: `duplicate_candidate`, `duplicate_merge`
+- Tables: `duplicate_candidates`, `duplicate_merges`
+- Permission keys: `duplicates.read`, `duplicates.manage`, `duplicates.merge`
+- Events (`DuplicatesEvents`): `duplicate_candidate.rejected`, `duplicate_merge.created`, `subject.merged`

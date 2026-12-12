@@ -21,6 +21,7 @@ import type { BillingSqlOptions } from "./billing/options.ts";
 import type { BookingsSqlOptions } from "./bookings/options.ts";
 import type { BulkActionsSqlOptions } from "./bulk-actions/options.ts";
 import type { CalendarSqlOptions } from "./calendar/options.ts";
+import type { CampaignsSqlOptions } from "./campaigns/options.ts";
 import type { CarePlansSqlOptions } from "./care-plans/options.ts";
 import type { CasesSqlOptions } from "./cases/options.ts";
 import type { CatalogSqlOptions } from "./catalog/options.ts";
@@ -95,6 +96,7 @@ import type { PipelinesSqlOptions } from "./pipelines/options.ts";
 import type { PostsSqlOptions } from "./posts/options.ts";
 import type { ProfilesSqlOptions } from "./profiles/options.ts";
 import type { ProjectsSqlOptions } from "./projects/options.ts";
+import type { PromotionsSqlOptions } from "./promotions/options.ts";
 import type { PromptsSqlOptions } from "./prompts/options.ts";
 import type { QualificationsSqlOptions } from "./qualifications/options.ts";
 import type { QueueSqlOptions, RateLimitSqlOptions } from "./queue/options.ts";
@@ -104,6 +106,7 @@ import type { ReferralsSqlOptions } from "./referrals/options.ts";
 import type { RelationsSqlOptions } from "./relations/options.ts";
 import type { RemindersSqlOptions } from "./reminders/options.ts";
 import type { RentalsSqlOptions } from "./rentals/options.ts";
+import type { ReportsSqlOptions } from "./reports/options.ts";
 import type { ReservedSlugsSqlOptions } from "./reserved-slugs/options.ts";
 import type { ReviewsSqlOptions } from "./reviews/options.ts";
 import type { RisksSqlOptions } from "./risks/options.ts";
@@ -121,11 +124,15 @@ import type { SigningKeysSqlOptions } from "./signing-keys/options.ts";
 import type { SlaSqlOptions } from "./sla/options.ts";
 import type { SsoSqlOptions } from "./sso/options.ts";
 import type { StateMachineSqlOptions } from "./state-machine/options.ts";
+import type { StoredValueSqlOptions } from "./stored-value/options.ts";
 import type { StreamsSqlOptions } from "./streams/options.ts";
 import type { SubjectsSqlOptions } from "./subjects/options.ts";
+import type { SubscriptionsSqlOptions } from "./subscriptions/options.ts";
+import type { SyncSqlOptions } from "./sync/options.ts";
 import type { TagsSqlOptions } from "./tags/options.ts";
 import type { TasksSqlOptions } from "./tasks/options.ts";
 import type { TeamsSqlOptions } from "./teams/options.ts";
+import type { TelephonySqlOptions } from "./telephony/options.ts";
 import type { TemplatesSqlOptions } from "./templates/options.ts";
 import type { TimeEntriesSqlOptions } from "./time-entries/options.ts";
 import type { TrashSqlOptions } from "./trash/options.ts";
@@ -164,6 +171,7 @@ import { billingSqlOptions } from "./billing/options.ts";
 import { bookingsSqlOptions } from "./bookings/options.ts";
 import { bulkActionsSqlOptions } from "./bulk-actions/options.ts";
 import { calendarSqlOptions } from "./calendar/options.ts";
+import { campaignsSqlOptions } from "./campaigns/options.ts";
 import { carePlansSqlOptions } from "./care-plans/options.ts";
 import { casesSqlOptions } from "./cases/options.ts";
 import { catalogSqlOptions } from "./catalog/options.ts";
@@ -239,6 +247,7 @@ import { pipelinesSqlOptions } from "./pipelines/options.ts";
 import { postsSqlOptions } from "./posts/options.ts";
 import { profilesSqlOptions } from "./profiles/options.ts";
 import { projectsSqlOptions } from "./projects/options.ts";
+import { promotionsSqlOptions } from "./promotions/options.ts";
 import { promptsSqlOptions } from "./prompts/options.ts";
 import { qualificationsSqlOptions } from "./qualifications/options.ts";
 import { queueSqlOptions, rateLimitSqlOptions } from "./queue/options.ts";
@@ -248,6 +257,7 @@ import { referralsSqlOptions } from "./referrals/options.ts";
 import { relationsSqlOptions } from "./relations/options.ts";
 import { remindersSqlOptions } from "./reminders/options.ts";
 import { rentalsSqlOptions } from "./rentals/options.ts";
+import { reportsSqlOptions } from "./reports/options.ts";
 import { reservedSlugsSqlOptions } from "./reserved-slugs/options.ts";
 import { reviewsSqlOptions } from "./reviews/options.ts";
 import { risksSqlOptions } from "./risks/options.ts";
@@ -265,11 +275,15 @@ import { signingKeysSqlOptions } from "./signing-keys/options.ts";
 import { slaSqlOptions } from "./sla/options.ts";
 import { ssoSqlOptions } from "./sso/options.ts";
 import { stateMachineSqlOptions } from "./state-machine/options.ts";
+import { storedValueSqlOptions } from "./stored-value/options.ts";
 import { streamsSqlOptions } from "./streams/options.ts";
 import { subjectsSqlOptions } from "./subjects/options.ts";
+import { subscriptionsSqlOptions } from "./subscriptions/options.ts";
+import { syncSqlOptions } from "./sync/options.ts";
 import { tagsSqlOptions } from "./tags/options.ts";
 import { tasksSqlOptions } from "./tasks/options.ts";
 import { teamsSqlOptions } from "./teams/options.ts";
+import { telephonySqlOptions } from "./telephony/options.ts";
 import { templatesSqlOptions } from "./templates/options.ts";
 import { timeEntriesSqlOptions } from "./time-entries/options.ts";
 import { trashSqlOptions } from "./trash/options.ts";
@@ -317,6 +331,10 @@ export interface BlockOptionsRegistry {
   readonly banking: BankingSqlOptions;
   readonly tax: Record<never, never>;
   readonly "document-templates": DocumentTemplatesSqlOptions;
+  readonly payments: None;
+  readonly "document-lifecycle": None;
+  readonly "document-links": None;
+  readonly "print-formats": None;
   readonly "payroll-export": PayrollExportSqlOptions;
   readonly "billable-time": None;
   readonly billing: BillingSqlOptions;
@@ -331,6 +349,7 @@ export interface BlockOptionsRegistry {
   readonly comments: CommentsSqlOptions;
   readonly commissions: CommissionsSqlOptions;
   readonly compliance: None;
+  readonly connections: None;
   readonly connectors: ConnectorsSqlOptions;
   readonly consents: None;
   readonly contacts: ContactsSqlOptions;
@@ -345,6 +364,7 @@ export interface BlockOptionsRegistry {
   readonly dispatch: DispatchSqlOptions;
   readonly documents: DocumentsSqlOptions;
   readonly domains: DomainsSqlOptions;
+  readonly duplicates: Record<never, never>;
   readonly donations: None;
   readonly drive: DriveSqlOptions;
   readonly "drive-files": None;
@@ -354,8 +374,14 @@ export interface BlockOptionsRegistry {
   readonly entitlements: None;
   readonly expenses: ExpensesSqlOptions;
   readonly "field-encryption": FieldEncryptionSqlOptions;
+  readonly "field-access": None;
   readonly "field-history": FieldHistorySqlOptions;
   readonly financing: None;
+  readonly "time-rules": None;
+  readonly "public-holidays": None;
+  readonly attendance: None;
+  readonly "sick-leave": None;
+  readonly "project-budgets": None;
   readonly forecasts: None;
   readonly forms: FormsSqlOptions;
   readonly goals: None;
@@ -395,6 +421,10 @@ export interface BlockOptionsRegistry {
   readonly "lead-scoring": LeadScoringSqlOptions;
   readonly leases: LeasesSqlOptions;
   readonly rentals: RentalsSqlOptions;
+  readonly subscriptions: SubscriptionsSqlOptions;
+  readonly "stored-value": StoredValueSqlOptions;
+  readonly reports: ReportsSqlOptions;
+  readonly "row-scopes": None;
   readonly leave: LeaveSqlOptions;
   readonly ledger: None;
   readonly "legal-entities": LegalEntitiesSqlOptions;
@@ -426,7 +456,7 @@ export interface BlockOptionsRegistry {
   readonly shifts: ShiftsSqlOptions;
   readonly medications: MedicationsSqlOptions;
   readonly profiles: ProfilesSqlOptions;
-  readonly promotions: None;
+  readonly promotions: PromotionsSqlOptions;
   readonly push: None;
   readonly queue: QueueSqlOptions;
   readonly quotes: QuotesSqlOptions;
@@ -451,6 +481,8 @@ export interface BlockOptionsRegistry {
   readonly search: SearchSqlOptions;
   readonly "security-events": SecurityEventsSqlOptions;
   readonly segments: SegmentsSqlOptions;
+  readonly telephony: TelephonySqlOptions;
+  readonly campaigns: CampaignsSqlOptions;
   readonly sequences: SequencesSqlOptions;
   readonly "service-accounts": None;
   readonly sessions: SessionsSqlOptions;
@@ -464,6 +496,7 @@ export interface BlockOptionsRegistry {
   readonly "state-machine": StateMachineSqlOptions;
   readonly streams: StreamsSqlOptions;
   readonly subjects: SubjectsSqlOptions;
+  readonly sync: SyncSqlOptions;
   readonly tags: TagsSqlOptions;
   readonly tasks: TasksSqlOptions;
   readonly teams: TeamsSqlOptions;
@@ -518,6 +551,10 @@ export const BLOCK_OPTION_SCHEMAS: {
   banking: bankingSqlOptions,
   tax: NO_OPTIONS,
   "document-templates": documentTemplatesSqlOptions,
+  payments: NO_OPTIONS,
+  "document-lifecycle": NO_OPTIONS,
+  "document-links": NO_OPTIONS,
+  "print-formats": NO_OPTIONS,
   "payroll-export": payrollExportSqlOptions,
   "billable-time": NO_OPTIONS,
   billing: billingSqlOptions,
@@ -532,6 +569,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   comments: commentsSqlOptions,
   commissions: commissionsSqlOptions,
   compliance: NO_OPTIONS,
+  connections: NO_OPTIONS,
   connectors: connectorsSqlOptions,
   consents: NO_OPTIONS,
   contacts: contactsSqlOptions,
@@ -545,6 +583,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   dispatch: dispatchSqlOptions,
   documents: documentsSqlOptions,
   domains: domainsSqlOptions,
+  duplicates: NO_OPTIONS,
   donations: NO_OPTIONS,
   drive: driveSqlOptions,
   grants: grantsSqlOptions,
@@ -556,8 +595,14 @@ export const BLOCK_OPTION_SCHEMAS: {
   expenses: expensesSqlOptions,
   flags: flagsSqlOptions,
   "field-encryption": fieldEncryptionSqlOptions,
+  "field-access": NO_OPTIONS,
   "field-history": fieldHistorySqlOptions,
   financing: NO_OPTIONS,
+  "time-rules": NO_OPTIONS,
+  "public-holidays": NO_OPTIONS,
+  attendance: NO_OPTIONS,
+  "sick-leave": NO_OPTIONS,
+  "project-budgets": NO_OPTIONS,
   forecasts: NO_OPTIONS,
   forms: formsSqlOptions,
   goals: NO_OPTIONS,
@@ -581,6 +626,10 @@ export const BLOCK_OPTION_SCHEMAS: {
   "lead-scoring": leadScoringSqlOptions,
   leases: leasesSqlOptions,
   rentals: rentalsSqlOptions,
+  subscriptions: subscriptionsSqlOptions,
+  "stored-value": storedValueSqlOptions,
+  reports: reportsSqlOptions,
+  "row-scopes": NO_OPTIONS,
   leave: leaveSqlOptions,
   ledger: NO_OPTIONS,
   identities: identitiesSqlOptions,
@@ -624,7 +673,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   shifts: shiftsSqlOptions,
   medications: medicationsSqlOptions,
   profiles: profilesSqlOptions,
-  promotions: NO_OPTIONS,
+  promotions: promotionsSqlOptions,
   push: NO_OPTIONS,
   queue: queueSqlOptions,
   quotes: quotesSqlOptions,
@@ -649,6 +698,8 @@ export const BLOCK_OPTION_SCHEMAS: {
   search: searchSqlOptions,
   "security-events": securityEventsSqlOptions,
   segments: segmentsSqlOptions,
+  telephony: telephonySqlOptions,
+  campaigns: campaignsSqlOptions,
   sequences: sequencesSqlOptions,
   "service-accounts": NO_OPTIONS,
   sessions: sessionsSqlOptions,
@@ -662,6 +713,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "state-machine": stateMachineSqlOptions,
   streams: streamsSqlOptions,
   subjects: subjectsSqlOptions,
+  sync: syncSqlOptions,
   tags: tagsSqlOptions,
   tasks: tasksSqlOptions,
   teams: teamsSqlOptions,

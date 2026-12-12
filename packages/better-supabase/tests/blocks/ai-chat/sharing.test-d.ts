@@ -18,7 +18,7 @@ describe("ai-chat sharing types", () => {
 
   it("names a party by its kind", () => {
     expectTypeOf<AiChatParty["kind"]>().toEqualTypeOf<
-      "team" | "customer" | "external"
+      "team" | "customer" | "external" | "contact"
     >();
     expectTypeOf<Extract<AiChatParty, { kind: "team" }>>().toEqualTypeOf<{
       readonly kind: "team";

@@ -26,11 +26,18 @@ import { byEmployee, entryEnded, entryLive } from "./time-entries-owner.ts";
 const WHERE = "blocks.payroll-export.options";
 
 /** The blocks a run can read lines from. */
-const PAYROLL_SOURCES = ["time-entries", "leave", "shifts"] as const;
+const PAYROLL_SOURCES = [
+  "time-entries",
+  "leave",
+  "shifts",
+  "time-rules",
+] as const;
 
 /**
  * `options.sources` when the app names none. Shifts are opt-in: scheduled hours
- * overlap worked hours.
+ * overlap worked hours. `time-rules` replaces `time-entries` as the source of
+ * worked hours: it pays the applied runs by hour type, so a period needs a run
+ * before it has worked lines.
  */
 const DEFAULT_PAYROLL_SOURCES: readonly string[] = ["time-entries", "leave"];
 
@@ -199,6 +206,31 @@ function timeSource(
   v_count := v_count + v_added;`;
 }
 
+/**
+ * The hours of worked time per person and hour type, from the applied runs of
+ * `time-rules`. A line's code is the run's wage component, or its hour type
+ * when it has none; breaks are not paid.
+ */
+function timeRulesSource(ctx: BlockSqlContext, rules: BlockSqlContext): string {
+  const n = (column: string): string => rules.col("lines", column);
+  const o = (column: string): string => rules.col("runs", column);
+  const l = (column: string): string => ctx.col("lines", column);
+
+  return `
+  insert into ${ctx.table("lines")} (${l("tenant")}, ${l("run")}, ${l("user")}, ${l("employee")}, ${l("kind")}, ${l("code")}, ${l("unit")}, ${l("quantity")}, ${l("sourceCount")})
+  select v_run.${ctx.col("runs", "tenant")}, v_run.${ctx.col("runs", "id")}, x.${n("userId")}, null::uuid,
+    'worked', coalesce(x.${n("component")}, x.${n("hourType")}), 'hours', round(sum(x.${n("minutes")})::numeric / 60, 2), count(*)
+  from ${rules.table("lines")} x
+  join ${rules.table("runs")} r on r.${o("id")} = x.${n("run")} and r.${o("status")} = 'applied'
+  where x.${n("tenant")} = v_run.${ctx.col("runs", "tenant")}
+    and x.${n("hourType")} <> 'break'
+    and x.${n("on")} between v_run.${ctx.col("runs", "periodFrom")} and v_run.${ctx.col("runs", "periodTo")}
+  group by x.${n("userId")}, coalesce(x.${n("component")}, x.${n("hourType")})
+  having sum(x.${n("minutes")}) > 0;
+  get diagnostics v_added = row_count;
+  v_count := v_count + v_added;`;
+}
+
 /** The days or hours of approved leave per person and type, from `leave`. */
 function leaveSource(ctx: BlockSqlContext, leave: BlockSqlContext): string {
   const q = (column: string): string => leave.col("requests", column);
@@ -301,8 +333,13 @@ function build(ctx: BlockSqlContext): string {
     OPERATIONS["payroll-export.export"],
   );
 
-  const time = sources.has("time-entries")
-    ? linked(ctx, "time-entries")
+  const time =
+    sources.has("time-entries") && !sources.has("time-rules")
+      ? linked(ctx, "time-entries")
+      : undefined;
+
+  const timeRules = sources.has("time-rules")
+    ? linked(ctx, "time-rules")
     : undefined;
 
   const leave = sources.has("leave") ? linked(ctx, "leave") : undefined;
@@ -492,7 +529,7 @@ declare
   v_count integer := 0;
 begin
   select * into v_run from ${runs} x where x.${r("id")} = collect_payroll_lines.run_id;
-  delete from ${lines} where ${l("run")} = v_run.${r("id")};${time ? timeSource(ctx, time, zone) : ""}${leave ? leaveSource(ctx, leave) : ""}${shifts ? shiftSource(ctx, shifts, zone) : ""}${employees ? employeeNames(ctx, employees) : ""}
+  delete from ${lines} where ${l("run")} = v_run.${r("id")};${time ? timeSource(ctx, time, zone) : ""}${timeRules ? timeRulesSource(ctx, timeRules) : ""}${leave ? leaveSource(ctx, leave) : ""}${shifts ? shiftSource(ctx, shifts, zone) : ""}${employees ? employeeNames(ctx, employees) : ""}
   return v_count;
 end;
 $$;
@@ -707,6 +744,7 @@ export const PAYROLL_EXPORT: BlockSqlDefinition = {
     "time-entries",
     "leave",
     "shifts",
+    "time-rules",
     "employees",
     "outbox",
     "audit",

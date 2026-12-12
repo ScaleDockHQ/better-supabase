@@ -16,6 +16,7 @@ import { aiChatMessages } from "./ai-chat-messages.ts";
 import { aiChatPagesSql } from "./ai-chat-pages.ts";
 import { aiChatParticipants } from "./ai-chat-participants.ts";
 import { aiChatSharing } from "./ai-chat-sharing.ts";
+import { chatSubjectCheck, chatSubjectFunctions } from "./ai-chat-subjects.ts";
 import {
   asText,
   assignments,
@@ -44,6 +45,8 @@ function chatJson(
       ["owner_id", "owner"],
       ["project_id", "project"],
       ["agent_id", "agent"],
+      ["subject_type", "subjectType"],
+      ["subject_id", "subjectId"],
       ["title", "title"],
       ["model", "model"],
       ["visibility", "visibility"],
@@ -125,6 +128,8 @@ function chats(ctx: BlockSqlContext, names: AiChatNames): string {
     ["owner", "v_owner"],
     ["project", "v_project"],
     ["agent", "v_fields ->> 'agent_id'"],
+    ["subjectType", "v_subject_type"],
+    ["subjectId", "v_subject_id"],
     ["title", "\n    coalesce(v_fields ->> 'title', '')"],
     ["model", "v_fields ->> 'model'"],
     ["visibility", ctx.cast("chats", "visibility", "v_visibility")],
@@ -226,7 +231,13 @@ declare
   v_id uuid;
   v_project uuid := (v_fields ->> 'project_id')::uuid;
   v_temporary boolean := coalesce((v_fields ->> 'is_temporary')::boolean, false);
-  v_visibility text := coalesce(v_fields ->> 'visibility', 'private');
+  v_visibility text := coalesce(v_fields ->> 'visibility', 'private');${
+    ctx.has("chats", "subjectType")
+      ? `
+  v_subject_type text := nullif(v_fields ->> 'subject_type', '');
+  v_subject_id text := nullif(v_fields ->> 'subject_id', '');`
+      : ""
+  }
 begin
   if ${SERVICE_CALLER} then
     v_owner := coalesce((v_fields ->> 'owner_id')::uuid, v_owner);
@@ -252,7 +263,7 @@ begin
   end if;
   if v_project is not null and not ${ownProject("v_project", "v_owner", "create_ai_chat.tenant")} then
     ${raise("No project %", "P0002", "AI_PROJECT_NOT_FOUND", "v_project")}
-  end if;
+  end if;${chatSubjectCheck(ctx, "create_ai_chat.tenant")}
   insert into ${t.chats} (${chatColumns})
   values (${chatValues}
   )
@@ -510,6 +521,8 @@ ${aiChatPagesSql(ctx, names, {
   chatJson: (row) => chatJson(ctx, names, row),
   projectJson: (row) => projectJson(ctx, row),
 })}
+
+${chatSubjectFunctions(ctx, names, (row) => chatJson(ctx, names, row))}
 
 ${aiChatParticipants(ctx, names)}
 

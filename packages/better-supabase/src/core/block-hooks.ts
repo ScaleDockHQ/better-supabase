@@ -77,7 +77,7 @@ const isPlainObject = (value: object): boolean => {
  * A copy of plain objects and arrays; class instances (Temporal values) are
  * immutable and stay shared.
  */
-function copyOf(value: unknown): unknown {
+export function copyOf(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(copyOf);
   }

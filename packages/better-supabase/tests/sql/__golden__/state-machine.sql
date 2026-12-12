@@ -345,7 +345,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@4 managed
--- @bsb-hash sha256:51c3c9f5983c8785d92ee1943401febdcf743b97a38d5b1f5d2dc3954b63c73e
+-- @bsb-hash sha256:beb0346a0f982e2b08bad8d9b437ed5ee7c866670bd2b14fedf4c1277aa97ca7
 -- Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -390,6 +390,7 @@ create policy bsb_status_history_read on "better_supabase"."status_history"
   for select to authenticated
   using (case "better_supabase"."status_history"."subject_type"
       when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."status_history"."subject_id")
       else false
     end);
 create table "better_supabase"."status_stages" (
@@ -412,6 +413,7 @@ create policy bsb_status_stages_read on "better_supabase"."status_stages"
   for select to authenticated
   using (case "better_supabase"."status_stages"."subject_type"
       when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."status_stages"."subject_id")
+      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."status_stages"."subject_id")
       else false
     end);
 create table "better_supabase"."subject_lifecycles" (
@@ -438,6 +440,7 @@ create policy bsb_subject_lifecycles_read on "better_supabase"."subject_lifecycl
   for select to authenticated
   using (case "better_supabase"."subject_lifecycles"."subject_type"
       when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."subject_lifecycles"."subject_id")
+      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."subject_lifecycles"."subject_id")
       else false
     end);
 
@@ -499,6 +502,64 @@ end;
 $$;
 revoke execute on function better_supabase.bsb_insert_status_warranty_claim() from public, anon, authenticated;
 
+
+create or replace function better_supabase.bsb_transition_subscription()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    if new."status" is null then
+      new."status" := 'draft';
+    end if;
+    -- An import run (ADR 0141) may insert a row in any status: one synthetic
+    -- imported history row stands for how it got there, and no event fires.
+    if better_supabase.import_run() is not null and new."status" is not null then
+      insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'subscription', new."id"::text, null::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), 'imported', nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+    end if;
+    
+    
+    return new;
+  end if;
+  if new."status" is not distinct from old."status" then
+    return new;
+  end if;
+  -- An import may set a status the state machine would refuse. The import
+  -- already checked the row.
+  if better_supabase.import_run() is not null then
+    return new;
+  end if;
+  if not (case old."status"::text when 'draft' then new."status"::text = any ('{active,closed}'::text[]) when 'active' then new."status"::text = any ('{paused,closed}'::text[]) when 'paused' then new."status"::text = any ('{active,closed}'::text[]) else false end) then
+    raise exception 'that status change is not allowed' using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'subscription', new."id"::text, old."status"::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  
+  perform "better_supabase".emit_event('status.changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'subscription', 'subjectId', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/subscription/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
+  return new;
+end;
+$$;
+
+create or replace function better_supabase.bsb_insert_status_subscription()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if current_user::text = any (array['anon', 'authenticated'])
+    and new."status"::text not in ('draft', 'active', 'closed')
+    and not (better_supabase.import_run() is not null) then
+    raise exception 'a new record can''t start in that status' using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function better_supabase.bsb_insert_status_subscription() from public, anon, authenticated;
+
 -- Sets the status as the caller, so the subject table's policies decide
 -- whether they may update the record; the trigger checks the edge. actor
 -- carries the name, email, ip and userAgent the history row keeps, e.g. for
@@ -536,6 +597,9 @@ begin
   case transition.subject_type
     when 'warranty_claim' then
       update "better_supabase"."warranty_claims" s set "status" = better_supabase.as_column_type(transition.to_status, (null::"better_supabase"."warranty_claims")."status")
+      where s."id" = (transition.subject_id)::uuid;
+    when 'subscription' then
+      update "better_supabase"."subscriptions" s set "status" = better_supabase.as_column_type(transition.to_status, (null::"better_supabase"."subscriptions")."status")
       where s."id" = (transition.subject_id)::uuid;
     else
       raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
@@ -577,6 +641,8 @@ begin
   case pause_lifecycle.subject_type
     when 'warranty_claim' then
       raise exception 'the machine has no lifecycle; set lifecycle: true' using errcode = '22023', hint = 'STATE_LIFECYCLE_DISABLED';
+    when 'subscription' then
+      raise exception 'the machine has no lifecycle; set lifecycle: true' using errcode = '22023', hint = 'STATE_LIFECYCLE_DISABLED';
     else
       raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
   end case;
@@ -608,6 +674,8 @@ begin
   perform set_config('better_supabase.lifecycle_op', (jsonb_build_object('machine', resume_lifecycle.subject_type, 'id', resume_lifecycle.subject_id, 'op', 'resume'))::text, true);
   case resume_lifecycle.subject_type
     when 'warranty_claim' then
+      raise exception 'the machine has no lifecycle; set lifecycle: true' using errcode = '22023', hint = 'STATE_LIFECYCLE_DISABLED';
+    when 'subscription' then
       raise exception 'the machine has no lifecycle; set lifecycle: true' using errcode = '22023', hint = 'STATE_LIFECYCLE_DISABLED';
     else
       raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
@@ -641,6 +709,8 @@ begin
   perform set_config('better_supabase.lifecycle_op', (jsonb_build_object('machine', set_lifecycle_flag.subject_type, 'id', set_lifecycle_flag.subject_id, 'op', 'flag', 'flag', set_lifecycle_flag.flag, 'enabled', coalesce(set_lifecycle_flag.enabled, false)))::text, true);
   case set_lifecycle_flag.subject_type
     when 'warranty_claim' then
+      raise exception 'the machine has no lifecycle; set lifecycle: true' using errcode = '22023', hint = 'STATE_LIFECYCLE_DISABLED';
+    when 'subscription' then
       raise exception 'the machine has no lifecycle; set lifecycle: true' using errcode = '22023', hint = 'STATE_LIFECYCLE_DISABLED';
     else
       raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
@@ -689,6 +759,19 @@ begin
         'organizationId', v_tenant, 'subjectType', 'warranty_claim', 'subjectId', status_state.subject_id,
         'status', v_status, 'next', to_jsonb(v_next), 'order', to_jsonb(null::text[]), 'step', v_step, 'steps', null, 'progress', null,
         'version', null, 'flags', '[]'::jsonb, 'paused', false, 'pausedAt', null, 'pausedUntil', null, 'pauseReason', null);
+    when 'subscription' then
+      select s."status"::text, s."tenant_id"::text into v_status, v_tenant
+      from "better_supabase"."subscriptions" s where s."id" = (status_state.subject_id)::uuid;
+      if not found then
+        raise exception 'no such record, or the caller can''t see it' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
+      end if;
+
+      v_next := case v_status when 'draft' then '{active,closed}'::text[] when 'active' then '{paused,closed}'::text[] when 'paused' then '{active,closed}'::text[] else '{}'::text[] end;
+      v_step := array_position(null::text[], v_status);
+      return jsonb_build_object(
+        'organizationId', v_tenant, 'subjectType', 'subscription', 'subjectId', status_state.subject_id,
+        'status', v_status, 'next', to_jsonb(v_next), 'order', to_jsonb(null::text[]), 'step', v_step, 'steps', null, 'progress', null,
+        'version', null, 'flags', '[]'::jsonb, 'paused', false, 'pausedAt', null, 'pausedUntil', null, 'pauseReason', null);
     else
       raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
   end case;
@@ -727,6 +810,23 @@ begin
         order by h."created_at" desc, h."id" desc
         limit least(greatest(coalesce(list_status_history.max_rows, 50), 1), 500)) r
       ), '[]'::jsonb);
+    when 'subscription' then
+      if not exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (list_status_history.subject_id)::uuid) then
+        raise exception 'no such record, or the caller can''t see it' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
+      end if;
+      return coalesce((
+        select jsonb_agg(jsonb_build_object('id', r.id, 'from', r.from_status, 'to', r.to_status,
+          'actorId', r.actor, 'actorName', r."actorName", 'actorEmail', r."actorEmail", 'ip', r.ip, 'userAgent', r."userAgent",
+          'reason', r.reason, 'createdAt', r.created_at) order by r.created_at desc, r.id collate "C" desc)
+        from (select h."id"::text as id, h."from_status" as from_status, h."to_status" as to_status,
+          h."actor_id"::text as actor, h."actor_name"::text as "actorName", h."actor_email"::text as "actorEmail", regexp_replace(h."ip_address"::text, '/(32|128)$', '') as "ip", h."user_agent"::text as "userAgent", h."reason" as reason, h."created_at" as created_at
+        from "better_supabase"."status_history" h
+        where h."subject_type" = 'subscription'
+          and h."subject_id" = list_status_history.subject_id
+          and (list_status_history.before is null or (h."created_at", h."id"::text collate "C") < (list_status_history.before, coalesce(list_status_history.before_id, '')))
+        order by h."created_at" desc, h."id" desc
+        limit least(greatest(coalesce(list_status_history.max_rows, 50), 1), 500)) r
+      ), '[]'::jsonb);
     else
       raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
   end case;
@@ -751,6 +851,11 @@ begin
         raise exception 'no such record, or the caller can''t see it' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
       end if;
       return '[]'::jsonb;
+    when 'subscription' then
+      if not exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (list_status_stages.subject_id)::uuid) then
+        raise exception 'no such record, or the caller can''t see it' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
+      end if;
+      return '[]'::jsonb;
     else
       raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
   end case;
@@ -768,6 +873,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."status_history" as r
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (case "better_supabase"."status_history"."subject_type"
       when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."status_history"."subject_id")
       else false
     end)
   );
@@ -787,6 +893,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."status_stages" as re
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (case "better_supabase"."status_stages"."subject_type"
       when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."status_stages"."subject_id")
+      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."status_stages"."subject_id")
       else false
     end)
   );
@@ -806,6 +913,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_lifecycles" 
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (case "better_supabase"."subject_lifecycles"."subject_type"
       when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."subject_lifecycles"."subject_id")
+      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."subject_lifecycles"."subject_id")
       else false
     end)
   );

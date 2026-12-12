@@ -139,3 +139,18 @@ One dispatcher for the recurring cleanups the installed blocks contribute (purge
 - Title: Housekeeping
 - Docs: https://bettersupabase.com/docs/blocks/sql
 - Modes: `managed`
+
+## connections
+
+Accounts at external providers per tenant or member with the token behind a credential_ref and a refresh lease, sync state per resource with a cursor, full resync, health and backoff, and a map from external ids to local records; ships an inbound Google Calendar sync for the calendar block.
+
+- Title: Connections
+- Docs: https://bettersupabase.com/docs/blocks/connections
+- Client: `connectionsBlock` from `better-supabase/blocks/connections`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`
+- Entities: `connection`
+- Tables: `connections`
+- Permission keys: `connections.read`, `connections.manage`
+- Events (`ConnectionsEvents`): `connection.created`, `connection.deleted`, `connection.updated`

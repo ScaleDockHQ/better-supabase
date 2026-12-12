@@ -32,10 +32,14 @@ describe("restore control modules", () => {
 
 // Tables whose name matches but that hold business data a restore may write.
 const RESTORABLE: ReadonlySet<string> = new Set<string>([
+  // The legal entities of a consolidation group.
+  "accounting.consolidationMembers",
   "accounting.roles",
   "assignment.members",
   "contacts.identities",
   "forms.answerKeys",
   "segments.members",
   "tills.sessions",
+  // Webhook delivery keys the sync block de-duplicates with; they grant nothing.
+  "sync.webhookKeys",
 ]);

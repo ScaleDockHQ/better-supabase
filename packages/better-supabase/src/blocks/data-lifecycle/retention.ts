@@ -71,6 +71,17 @@ export interface ExpiredPurge {
   }[];
 }
 
+/** What `applyRecordRetention` did, by record type. */
+export interface RecordRetentionRun {
+  /** Records anonymized or deleted per record type of `options.recordRetention`. */
+  readonly applied: Readonly<Record<string, number>>;
+  /**
+   * Records a constraint stopped per record type, such as a deletion a foreign
+   * key refused. They stay due and are tried again on the next run.
+   */
+  readonly skipped: Readonly<Record<string, number>>;
+}
+
 export interface RetentionOptions extends BlockTemporalOptions {
   /** A service-role transport: the functions are granted to `service_role` only. */
   readonly transport: BlockTransport;
@@ -119,6 +130,36 @@ export interface Retention {
   purgeExpired(options?: {
     readonly batch?: number;
   }): AsyncResult<ExpiredPurge>;
+  /**
+   * Applies `blocks.data-lifecycle.options.recordRetention`: anonymizes or
+   * deletes at most `batch` (default 1000) records per rule whose reference
+   * date is older than the tenant's retention policy for the rule's kind, and
+   * writes one `retention_log` row per record. A legal hold on the kind, the
+   * record type's `held` column and a restriction of processing keep a record.
+   * Run it from a cron until it returns zeros.
+   */
+  applyRecordRetention(options?: {
+    readonly batch?: number;
+  }): AsyncResult<RecordRetentionRun>;
+}
+
+function countsOf(value: unknown, at: string): Record<string, number> {
+  const counts: Record<string, number> = {};
+
+  for (const [key, item] of Object.entries(recordOf(value ?? {}, at))) {
+    counts[key] = Number(item);
+  }
+
+  return counts;
+}
+
+function recordRunOf(value: unknown): RecordRetentionRun {
+  const row = recordOf(value, "apply_record_retention");
+
+  return {
+    applied: countsOf(row["applied"], "apply_record_retention.applied"),
+    skipped: countsOf(row["skipped"], "apply_record_retention.skipped"),
+  };
 }
 
 function purgeOf(value: unknown): ExpiredPurge {
@@ -219,5 +260,11 @@ export function createRetention(options: RetentionOptions): Retention {
       ),
     purgeExpired: (request = {}) =>
       call("purge_expired_records", { batch: request.batch ?? 1000 }, purgeOf),
+    applyRecordRetention: (request = {}) =>
+      call(
+        "apply_record_retention",
+        { batch: request.batch ?? 1000 },
+        recordRunOf,
+      ),
   };
 }

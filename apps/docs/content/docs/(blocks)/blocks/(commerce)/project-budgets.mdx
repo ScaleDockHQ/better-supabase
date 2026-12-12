@@ -1,0 +1,126 @@
+---
+title: Project budgets
+description: A budget of hours and money per project with warn and stop thresholds, profitability from the rate card and invoices, unbilled time by age and a billing preview.
+---
+
+`project-budgets` gives each project a budget in hours and in money, and
+reads what the project has used from the time logged on it. It reports
+margin per currency, splits the budget over task and person lines, shows
+unbilled time by age and previews what billing the project now would charge.
+When a budget is in `stop` mode, a check refuses new work past the limit.
+
+```bash
+better-supabase add project-budgets
+```
+
+```ts
+import { createProjectBudgets } from "better-supabase/blocks/project-budgets";
+import { money } from "better-supabase/commerce";
+```
+
+The module requires `tenant`, `access`, `tasks`, `time-entries` and
+`billable-time`, and the tasks projects table must be installed.
+Cost needs the rate card's cost amount (`rates.cost`) from `billable-time`.
+With `outbox` it records the `project_budget.*` events, and with `audit`
+every change is audited. Amounts are bigint minor units
+([ADR 0037](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0037-money-on-the-wire.md)).
+
+## Tables
+
+| Table                  | Holds                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `project_budgets`      | One budget per project: hours, amount, currency, the warn and stop shares in basis points and the mode |
+| `project_budget_lines` | The lines of a budget: a work item or a person, with hours and an amount                               |
+
+The budget is separate from the single budget columns of the tasks
+projects table, which stay as they are.
+
+## Permissions
+
+| Key                      | Lets the caller                                                              |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `project_budgets.read`   | read budgets, profitability, ageing and the billing preview, and run `check` |
+| `project_budgets.manage` | save and delete budgets                                                      |
+
+The default `member` role holds read.
+
+## Save a budget
+
+```ts
+const budgets = createProjectBudgets({ transport, tenant: organizationId });
+
+await budgets
+  .upsert({
+    projectId,
+    name: "Website relaunch",
+    hours: 400,
+    amount: money(2_400_000n, "EUR"),
+    warnBps: 8000,
+    stopBps: 10_000,
+    mode: "stop",
+    lines: [
+      { kind: "task", label: "Build", taskId, hours: 250 },
+      { kind: "role", label: "Design", userId, hours: 80 },
+    ],
+  })
+  .orThrow();
+```
+
+`upsert` replaces the project's budget, and its lines when you pass `lines`.
+`warnBps` and `stopBps` are shares of the budget in basis points, so 8000 is
+80%. The mode is `ignore` (figures only), `warn` or `stop`.
+
+## Profitability
+
+```ts
+const figures = await budgets.profitability(projectId).orThrow();
+```
+
+Hours count all finished time on the project and on its work items. Cost is
+that time at the rate card's cost, in the budget's currency; time costed in
+another currency is counted in `otherCurrencyHours`. Billed is what invoices
+have billed for it, and unbilled is the billable time no invoice has billed,
+at its rate. `margin` is billed less cost, and `forecastMargin` adds the
+unbilled time. `status` is `ok`, `warn` or `stop` from the larger of the
+hours and amount shares, or `none` for a project with no budget. Hours with
+no cost or no rate are reported as `uncostedHours` and `unratedHours`
+instead of being counted as zero.
+
+## Check before more work
+
+```ts
+const result = await budgets.check({
+  projectId,
+  extraHours: 8,
+  extraCost: money(60_000n, "EUR"),
+});
+```
+
+`check` adds the work still to come to the figures. When the budget's mode is
+`stop` and the result reaches the stop share, it fails with the conflict hint
+`PROJECT_BUDGET_STOPPED`. In any other mode it returns the figures. Call it
+before you start a timer or accept a booking.
+
+## Unbilled time and billing
+
+```ts
+const ageing = await budgets.unbilledAgeing({ projectId }).orThrow();
+const preview = await budgets.billingPreview(projectId).orThrow();
+```
+
+`unbilledAgeing` puts the billable, unbilled time into the bands `0-30`,
+`31-60`, `61-90` and `90+` days, with hours and amount per currency.
+`billingPreview` lists the hours, rate and amount per person and the totals
+per currency. It creates no invoice: use [billable time](/docs/blocks/billable-time)
+for that.
+
+## Hint codes
+
+| Code                               | Meaning                                     |
+| ---------------------------------- | ------------------------------------------- |
+| `PROJECT_BUDGET_FORBIDDEN`         | the caller lacks the permission             |
+| `PROJECT_BUDGET_PROJECT_NOT_FOUND` | no such project the caller can read         |
+| `PROJECT_BUDGET_NOT_FOUND`         | the project has no budget                   |
+| `PROJECT_BUDGET_INVALID`           | the budget is malformed or mixes currencies |
+| `PROJECT_BUDGET_LINE_INVALID`      | a line does not fit its kind                |
+| `PROJECT_BUDGET_STOPPED`           | the budget is in `stop` mode and is used up |
