@@ -139,11 +139,91 @@ When another order took the last use in between, checkout fails with
 Cancelling an order, or letting its payment expire, releases its
 redemptions and gives the uses back.
 
+## Document discounts
+
+`options.documents` attaches discounts to whole documents: `quote` for the
+[quotes block](/docs/blocks/quotes) and `invoice` for the
+[invoices block](/docs/blocks/invoices). Each named block must be installed
+and keep its own totals.
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  { block: "promotions", options: { documents: ["quote", "invoice"] } },
+],
+```
+
+A document discount is a percentage in basis points or a fixed amount in the
+document's currency, with an optional label. Some are set by hand, and the
+others come from a promotion code. They live in `document_discounts`, keyed
+by the document's type and id, and apply in their `sequence`: first the
+document's own `discountBps` and `discountAmount`, then each document
+discount on what the ones before it left, never more than the net amount.
+The document's totals take them off before tax, spread over the tax rates
+the same way as the document's own discount, so `subtotal`, `taxTotal`,
+`total` and the tax per rate still add up.
+
+```ts
+const quote = { type: "quote", id: quoteId } as const;
+
+await promotions
+  .setDocumentDiscounts({
+    document: quote,
+    discounts: [
+      { kind: "percentage", discountBps: 1000, label: "Loyal customer" },
+      { kind: "fixed", amount: money(5_000n, "EUR") },
+    ],
+  })
+  .orThrow();
+
+const applied = await promotions
+  .applyDocumentCode({ document: quote, code: "spring" })
+  .orThrow();
+// applied.amount is what the code took off; applied.applied is false on a repeat
+
+await promotions
+  .removeDocumentCode({ document: quote, code: "spring" })
+  .orThrow();
+const discounts = await promotions.listDocumentDiscounts(quote).orThrow();
+```
+
+`setDocumentDiscounts` replaces the discounts set by hand, which apply first
+in list order; a code's discount stays and applies after them.
+`applyDocumentCode` takes an active, order-wide percentage or fixed promotion
+inside its dates, under its own and its code's usage limit, in the
+document's currency and at or above its `minSubtotal` (compared with the
+document's subtotal before the code). A promotion that isn't stackable never
+combines with another code on the same document. Applying the same promotion
+again changes nothing. The code writes a redemption bound to the document
+(`document_type` and `document_id` instead of `order_id`), counts one use of
+the promotion and the code, and records `promotion.redeemed` with
+`documentType` and `documentId` in place of `orderId`. `removeDocumentCode` takes
+the discount off, marks the redemption `released` and gives the use back.
+
+The same rules decide who may change them as the document's lines: the
+quote's `quotes.write` key or the invoice's `update` key, and only while the
+lines can change, a quote in `draft` or `changes_requested` (or any open
+status with `options.workingCopy`) and an invoice in `draft`. Anything else
+fails with `PROMOTIONS_DOCUMENT_LOCKED`. A caller who can't read the
+document gets `PROMOTIONS_DOCUMENT_NOT_FOUND`, and a reader gets
+`PROMOTIONS_DOCUMENT_FORBIDDEN`. Holders of `promotions.read` and readers of
+the document read its discounts.
+
+| Error                         | When                                                                                                        |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `PROMOTIONS_DISCOUNT_INVALID` | A discount that isn't a valid percentage or fixed amount, or more than 20 on one document                   |
+| `PROMOTIONS_CODE_INVALID`     | An unknown, inactive or expired code                                                                        |
+| `PROMOTIONS_LIMIT_REACHED`    | The promotion or the code has no uses left                                                                  |
+| `PROMOTIONS_NOT_APPLICABLE`   | Free shipping, a product scope, a per-customer limit, another currency, below the minimum or not combinable |
+| `PROMOTIONS_DOCUMENT_TYPE`    | A type `options.documents` doesn't name                                                                     |
+
+A promotion with a per-customer limit applies to carts only, because a
+document's customer is a record, not a signed-in user.
+
 ## Events
 
-| Event                | Payload                                                                        |
-| -------------------- | ------------------------------------------------------------------------------ |
-| `promotion.redeemed` | `organizationId`, `id`, `promotionId`, `code`, `orderId`, `currency`, `amount` |
+| Event                | Payload                                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `promotion.redeemed` | `organizationId`, `id`, `promotionId`, `code`, `orderId`, `currency`, `amount`; a document's redemption has `documentType` and `documentId` in place of `orderId` |
 
 ## Hooks
 

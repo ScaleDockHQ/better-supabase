@@ -7,6 +7,7 @@ import { booksAccounting } from "../accounting-sources-sql.ts";
 import { documentTotals } from "../line-items-sql.ts";
 import { fail, userGrant } from "../shared.ts";
 import { linked } from "./banking-sql.ts";
+import { documentDiscountsField } from "./promotions-documents.ts";
 
 /** The header totals the repair compares, as logical column names. */
 const TOTALS = [
@@ -26,6 +27,7 @@ function repairs(ctx: BlockSqlContext): boolean {
       lines: "lines",
       parent: "invoices",
       parentHas: (column) => ctx.has("invoices", column),
+      ...documentDiscountsField(ctx, "invoice"),
     })
   );
 }

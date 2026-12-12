@@ -1,6 +1,6 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@2 managed
+-- @bsb-block promotions@3 managed
 -- @bsb-hash sha256:29c98c4222739e4588fedc01f9dba5ad488f68b3f66b4164892564812dc38337
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -863,20 +863,20 @@ create trigger bsb_updated_at before update on "better_supabase"."promotions"
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
+-- @bsb-hash sha256:4d6f25b45b49f034e6fe61a1a6ed59be0c5a49b5a5fd95e3c3de973c215f6a64
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 2, 'managed')
+values ('promotions', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@2 managed
+-- @bsb-block promotions@3 managed
 -- @bsb-hash sha256:9f7a30fb80c0ad6992c1d6c63489604bb5a7ca1b2fab302b2700a7a77d9979e9
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -1742,20 +1742,20 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
+-- @bsb-hash sha256:4d6f25b45b49f034e6fe61a1a6ed59be0c5a49b5a5fd95e3c3de973c215f6a64
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 2, 'managed')
+values ('promotions', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@2 managed
+-- @bsb-block promotions@3 managed
 -- @bsb-hash sha256:3bfdfcc56b5020621d85fc7f681705c8579911c4649f7dde85ceaf43cf9cdbbd
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2623,20 +2623,20 @@ create trigger bsb_updated_at before update on "app_private"."promotions"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
+-- @bsb-hash sha256:4d6f25b45b49f034e6fe61a1a6ed59be0c5a49b5a5fd95e3c3de973c215f6a64
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 2, 'managed')
+values ('promotions', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@2 managed
+-- @bsb-block promotions@3 managed
 -- @bsb-hash sha256:32437b73679692bb127578fb493b2d25b3862be9b32be6414c666172a03887e7
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -3566,20 +3566,20 @@ grant execute on function "api"."remove_promotion_code"(uuid, text) to authentic
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
+-- @bsb-hash sha256:4d6f25b45b49f034e6fe61a1a6ed59be0c5a49b5a5fd95e3c3de973c215f6a64
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 2, 'managed')
+values ('promotions', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@2 managed
+-- @bsb-block promotions@3 managed
 -- @bsb-hash sha256:db7d6fd6d9709ea8ad1458d327a64fed7b968b6ff4254a9d274647cdbd35f18c
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -4428,20 +4428,20 @@ create trigger bsb_updated_at before update on "better_supabase"."promotions"
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
+-- @bsb-hash sha256:4d6f25b45b49f034e6fe61a1a6ed59be0c5a49b5a5fd95e3c3de973c215f6a64
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 2, 'managed')
+values ('promotions', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@2 managed
+-- @bsb-block promotions@3 managed
 -- @bsb-hash sha256:2176d8d5df9898179757e3e48422c1b029b8bcd0b082aee9b89ff3c88a85bd22
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -5304,13 +5304,13 @@ create trigger bsb_updated_at before update on "better_supabase"."promotions"
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
+-- @bsb-hash sha256:4d6f25b45b49f034e6fe61a1a6ed59be0c5a49b5a5fd95e3c3de973c215f6a64
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 2, 'managed')
+values ('promotions', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

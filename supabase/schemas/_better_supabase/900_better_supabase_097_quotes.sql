@@ -1,6 +1,6 @@
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:b1c3ffb23daa316a08cdefe013613ebde2f81c7e6071360faf5926210859e300
+-- @bsb-hash sha256:50c8114dad856d89c1dec816fc7765e412358f95f8a2967fbfda5c0262f9547d
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -652,6 +652,7 @@ declare
   v_subtotal bigint;
   v_tax bigint;
   v_total bigint;
+  v_document record;
 begin
   select x."tenant_id", x."prices_include_tax", x."discount_bps", x."discount_amount", 0
     into v_tenant, v_inclusive, v_record_bps, v_record_amount, v_restriction
@@ -664,6 +665,16 @@ begin
     when v_net > 0 then least(v_net, round(v_net * coalesce(v_record_bps, 0) / 10000.0)::bigint + coalesce(v_record_amount, 0))
     else 0
   end;
+  for v_document in select x."kind" as kind, coalesce(x."discount_bps", 0) as bps, coalesce(x."amount", 0) as amount
+    from "better_supabase"."document_discounts" x
+    where x."subject_id" = set_quote_lines_recount.parent and x."subject_type" = 'quote'
+    order by x."sequence", x."created_at", x."id" loop
+    exit when v_record_discount >= v_net;
+    v_record_discount := v_record_discount + least(v_net - v_record_discount, case v_document.kind
+      when 'percentage' then round((v_net - v_record_discount) * v_document.bps / 10000.0)::bigint
+      else v_document.amount
+    end);
+  end loop;
   with grouped as (
     select l."tax_rate_bps" as rate, l."tax_code" as code, sum(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") - (round(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") * l."discount_bps" / 10000.0) + least(coalesce(l."discount_amount", 0), greatest(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") - round(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") * l."discount_bps" / 10000.0), 0)))) as amount,
       sum(round((round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") - (round(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") * l."discount_bps" / 10000.0) + least(coalesce(l."discount_amount", 0), greatest(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") - round(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") * l."discount_bps" / 10000.0), 0)))) * (10000 - v_restriction) * l."tax_rate_bps" / (10000.0 * (case when v_inclusive then 10000.0 + l."tax_rate_bps" else 10000.0 end)))) as tax

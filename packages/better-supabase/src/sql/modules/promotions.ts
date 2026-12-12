@@ -15,6 +15,11 @@ import { columns } from "./orders-shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import {
+  documentFunctions,
+  documentTables,
+  documentTypes,
+} from "./promotions-documents.ts";
+import {
   codeFunctions,
   discountFunctions,
   promotionExtras,
@@ -48,7 +53,7 @@ const NAMES: BlockSqlNames = {
     "after_promotion_save",
     "before_promotion_activate",
   ],
-  options: [],
+  options: ["documents"],
   tables: {
     promotions: {
       name: "promotions",
@@ -109,7 +114,7 @@ const NAMES: BlockSqlNames = {
     redemptions: {
       name: "promotion_redemptions",
       app: {},
-      optional: ["email", "releasedAt"],
+      optional: ["email", "releasedAt", "documentType", "documentId"],
       typed: ["status"],
       lifecycle: tenantExport,
       columns: {
@@ -125,6 +130,32 @@ const NAMES: BlockSqlNames = {
         status: "status",
         createdAt: "created_at",
         releasedAt: "released_at",
+        documentType: "document_type",
+        documentId: "document_id",
+      },
+    },
+    documentDiscounts: {
+      name: "document_discounts",
+      app: {},
+      optionalTable: true,
+      omitUnlessSet: "documents",
+      optional: ["label"],
+      typed: ["kind"],
+      lifecycle: tenantExport,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        subjectType: "subject_type",
+        subjectId: "subject_id",
+        kind: "kind",
+        discountBps: "discount_bps",
+        currency: "currency",
+        amount: "amount",
+        label: "label",
+        promotion: "promotion_id",
+        code: "code_id",
+        sequence: "sequence",
+        createdAt: "created_at",
       },
     },
   },
@@ -290,7 +321,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Promotions (percentage, fixed or free shipping), automatic or by code,
 -- with usage limits and stacking rules; orders prices carts with them.
-${tables(ctx, names)}${promotionFunctions(ctx, names)}${codeFunctions(ctx, names)}${discountFunctions(ctx, names)}`;
+${tables(ctx, names)}${documentTables(ctx, names.read)}${promotionFunctions(ctx, names)}${codeFunctions(ctx, names)}${discountFunctions(ctx, names)}${documentFunctions(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -323,6 +354,30 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["uuid", "text"],
       returns: "boolean",
     },
+    ...(documentTypes(ctx).length === 0
+      ? []
+      : [
+          {
+            name: "list_document_discounts",
+            args: ["text", "uuid"],
+            returns: "jsonb",
+          },
+          {
+            name: "set_document_discounts",
+            args: ["text", "uuid", "jsonb"],
+            returns: "jsonb",
+          },
+          {
+            name: "apply_document_promotion",
+            args: ["text", "uuid", "text"],
+            returns: "jsonb",
+          },
+          {
+            name: "remove_document_promotion",
+            args: ["text", "uuid", "text"],
+            returns: "boolean",
+          },
+        ]),
   ];
 }
 
@@ -333,16 +388,22 @@ export const PROMOTIONS: BlockSqlDefinition = {
   description:
     "Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.",
   requires: ["memberships", "permissions", "catalog", "orders"],
-  integrates: ["outbox"],
+  integrates: ["outbox", "quotes", "invoices"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
   upgrades: [
     {
       from: 1,
       description:
         "promotions.percent numeric(5, 2) becomes discount_bps integer in basis points (10000 is 100 percent); the step converts each stored percentage. promotion_redemptions.email is stored in lower case and checked; the step lowercases stored emails.",
       sql: discountBpsUpgrade,
+    },
+    {
+      from: 2,
+      description:
+        "Document discounts are new and opt in through options.documents (quote, invoice): document_discounts holds percentage or fixed discounts on a whole quote or invoice, by hand or from a promotion code, which the document's totals take off before tax. promotion_redemptions gains document_type and document_id for a document's redemption, and its order_id becomes nullable. Without the option, nothing changes.",
+      sql: () => "",
     },
   ],
   names: NAMES,

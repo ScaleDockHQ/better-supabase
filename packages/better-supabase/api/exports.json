@@ -11036,6 +11036,7 @@
     "values": [
       "createPromotions",
       "dbTransport",
+      "DISCOUNT_DOCUMENT_TYPES",
       "extendBlock",
       "PROMOTION_KINDS",
       "PROMOTION_SCOPES",
@@ -11048,10 +11049,15 @@
     ],
     "types": [
       "AppliedCode",
+      "AppliedDocumentCode",
       "BlockHooks",
       "BlockTransport",
       "BlockTransportMiddleware",
       "CodesInput",
+      "DiscountDocument",
+      "DiscountDocumentType",
+      "DocumentDiscount",
+      "DocumentDiscountInput",
       "PromotionCode",
       "PromotionDiscount",
       "PromotionInput",

@@ -362,7 +362,7 @@
     "row-triggers": 6
   },
   "invoices": {
-    "security-definer-functions": 443,
+    "security-definer-functions": 444,
     "row-triggers": 42,
     "fractional-number-column": 3
   },
