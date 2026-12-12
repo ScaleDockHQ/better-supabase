@@ -163,16 +163,19 @@ function clientCalls(): Record<string, string[]> {
 }
 
 describe("blocks.<module>.api", () => {
-  it("wraps every function a module grants to anon, authenticated or service_role", () => {
-    for (const module of Object.values(SQL_MODULES)) {
-      if (module.target !== "schema") {
-        continue;
-      }
-
+  // One test per module: rendering every module in one test grew with each
+  // block and passed the timeout on a loaded shard.
+  it.each(
+    Object.values(SQL_MODULES)
+      .filter((module) => module.target === "schema")
+      .map((module) => [module.name, module] as const),
+  )(
+    "wraps every function %s grants to anon, authenticated or service_role",
+    (_name, module) => {
       try {
         renderBlocks([module.name]);
       } catch {
-        continue;
+        return;
       }
 
       const file = schemaFile(module.name, "api");
@@ -195,10 +198,8 @@ describe("blocks.<module>.api", () => {
         module: module.name,
         wrapped: granted,
       });
-    }
-    // Renders every module on its own; the count grows with each block, and a
-    // shard under load took 20 s.
-  }, 90_000);
+    },
+  );
 
   it("drops the wrappers of signatures the module itself drops", () => {
     const dropping = `create or replace function better_supabase.counts(tenant uuid)
