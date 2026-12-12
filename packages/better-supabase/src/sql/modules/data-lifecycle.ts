@@ -37,6 +37,11 @@ import {
   fiscalSql,
 } from "./data-lifecycle-fiscal.ts";
 import { LIMITS_CONTRACT, limitsSql } from "./data-lifecycle-limits.ts";
+import {
+  RECORD_RETENTION_CONTRACT,
+  RECORD_RETENTION_TABLES,
+  recordRetentionSql,
+} from "./data-lifecycle-records.ts";
 import { exportRequiresSql } from "./data-lifecycle-requires.ts";
 import {
   RESTORE_CONTRACT,
@@ -72,6 +77,7 @@ const NAMES: BlockSqlNames = {
     "restoreExclude",
     "fiscalYearEnd",
     "exportRequires",
+    "recordRetention",
   ],
   hooks: ["on_organization_purge"],
   tables: {
@@ -118,6 +124,7 @@ const NAMES: BlockSqlNames = {
       optional: ["requestedBy", "requestedAt"],
     },
     ...RETENTION_TABLES,
+    ...RECORD_RETENTION_TABLES,
     ...DSAR_TABLES,
     ...FISCAL_TABLES,
   },
@@ -840,7 +847,8 @@ grant execute on function ${fn("cancel_organization_deletion")}(${id}) to authen
 grant execute on function ${fn("organization_deletion")}(${id}) to authenticated, service_role;
 grant execute on function ${fn("organization_deletions_of")}(${id}[]) to authenticated, service_role;
 grant execute on function ${fn("due_organization_deletions")}(integer) to service_role;
-grant execute on function ${fn("purge_organization")}(${id}) to service_role;`;
+grant execute on function ${fn("purge_organization")}(${id}) to service_role;
+${recordRetentionSql(ctx)}`;
 }
 
 function data(ctx: BlockSqlContext): string {
@@ -897,6 +905,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     ...LIMITS_CONTRACT,
     ...FISCAL_CONTRACT,
     ...DSAR_CONTRACT,
+    ...RECORD_RETENTION_CONTRACT,
   ];
 }
 
@@ -911,7 +920,15 @@ export const DATA_LIFECYCLE: BlockSqlDefinition = {
   integrates: ["*"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 9,
+  version: 10,
+  upgrades: [
+    {
+      from: 9,
+      description:
+        "Adds retention bound to a record type: options.recordRetention, the retention_log evidence table and apply_record_retention",
+      sql: () => "",
+    },
+  ],
   names: NAMES,
   contract,
   contributes: { imports: (own) => restoreTargets(own) },
