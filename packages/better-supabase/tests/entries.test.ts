@@ -77,6 +77,7 @@ const PURE_BARRELS = [
   "blocks/sick-leave",
   "blocks/project-budgets",
   "blocks/rentals",
+  "blocks/connections",
   "blocks/stored-value",
   "blocks/subscriptions",
   "blocks/field-access",

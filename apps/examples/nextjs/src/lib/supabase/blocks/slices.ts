@@ -478,6 +478,13 @@ export const rentalsConfig = {
   options: {},
 } as const satisfies GeneratedBlock;
 
+/** The `connections` instance's config slice. */
+export const connectionsConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
 /** The `subscriptions` instance's config slice. */
 export const subscriptionsConfig = {
   schema: "better_supabase",

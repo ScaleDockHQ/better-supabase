@@ -42,6 +42,7 @@ import type { commentsBlock } from "../../src/blocks/comments/manifest.ts";
 import type { commerceBlock } from "../../src/blocks/commerce/manifest.ts";
 import type { commissionsBlock } from "../../src/blocks/commissions/manifest.ts";
 import type { complianceBlock } from "../../src/blocks/compliance/manifest.ts";
+import type { connectionsBlock } from "../../src/blocks/connections/manifest.ts";
 import type { connectorsBlock } from "../../src/blocks/connectors/manifest.ts";
 import type { consentsBlock } from "../../src/blocks/consents/manifest.ts";
 import type { contactsBlock } from "../../src/blocks/contacts/manifest.ts";
@@ -303,6 +304,7 @@ export type AllBlocks = {
   readonly "sick-leave": typeof sickLeaveBlock;
   readonly "project-budgets": typeof projectBudgetsBlock;
   readonly rentals: typeof rentalsBlock;
+  readonly connections: typeof connectionsBlock;
   readonly subscriptions: typeof subscriptionsBlock;
   readonly "stored-value": typeof storedValueBlock;
   readonly "field-access": typeof fieldAccessBlock;
