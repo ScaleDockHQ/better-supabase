@@ -113,3 +113,28 @@ Internal per-record shares: a member of the organization reads or changes one re
 - Entities: `record_share`
 - Tables: `record_shares`
 - Events: `record_share.created`, `record_share.revoked`
+
+## field-access
+
+Columns of a record type that only callers with a permission read or write: a masked read view with the caller's decisions per field, and a trigger that refuses a write to a guarded column.
+
+- Title: Field access
+- Docs: https://bettersupabase.com/docs/blocks/field-access
+- Client: `fieldAccessBlock` from `better-supabase/blocks/field-access`
+- Modes: `managed`
+- Requires: `memberships`, `permissions`, `subjects`
+
+## row-scopes
+
+Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
+
+- Title: Row scopes
+- Docs: https://bettersupabase.com/docs/blocks/row-scopes
+- Client: `rowScopesBlock` from `better-supabase/blocks/row-scopes`
+- Modes: `managed`
+- Requires: `memberships`, `permissions`, `subjects`
+- Works with: `outbox`, `audit`, `data-lifecycle`
+- Entities: `row_scope`
+- Tables: `row_scopes`
+- Permission keys: `row_scopes.manage`
+- Events: `row_scope.created`, `row_scope.deleted`, `row_scope.updated`

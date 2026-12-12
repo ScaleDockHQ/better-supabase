@@ -31,6 +31,7 @@ import { APPROVALS } from "./modules/approvals.ts";
 import { ASSETS } from "./modules/assets.ts";
 import { ASSIGNMENT } from "./modules/assignment.ts";
 import { ATTACHMENTS } from "./modules/attachments.ts";
+import { ATTENDANCE } from "./modules/attendance.ts";
 import { AUDIT } from "./modules/audit.ts";
 import { RULES } from "./modules/automations.ts";
 import { BANKING } from "./modules/banking.ts";
@@ -39,6 +40,7 @@ import { BILLING } from "./modules/billing.ts";
 import { BOOKINGS } from "./modules/bookings.ts";
 import { BULK } from "./modules/bulk-actions.ts";
 import { CALENDAR } from "./modules/calendar.ts";
+import { CAMPAIGNS } from "./modules/campaigns.ts";
 import { CARE_PLANS } from "./modules/care-plans.ts";
 import { CASES } from "./modules/cases.ts";
 import { CATALOG } from "./modules/catalog.ts";
@@ -64,17 +66,21 @@ import { DATA_LIFECYCLE } from "./modules/data-lifecycle.ts";
 import { DEADLINES } from "./modules/deadlines.ts";
 import { DEALS } from "./modules/deals.ts";
 import { DISPATCH } from "./modules/dispatch.ts";
+import { DOCUMENT_LIFECYCLE } from "./modules/document-lifecycle.ts";
+import { DOCUMENT_LINKS } from "./modules/document-links.ts";
 import { DOCUMENT_TEMPLATES } from "./modules/document-templates.ts";
 import { DOCUMENTS } from "./modules/documents.ts";
 import { DOMAINS } from "./modules/domains.ts";
 import { DONATIONS } from "./modules/donations.ts";
 import { DRIVE, DRIVE_FILES } from "./modules/drive.ts";
+import { DUPLICATES } from "./modules/duplicates.ts";
 import { E_PRESCRIBING } from "./modules/e-prescribing.ts";
 import { EMPLOYEES } from "./modules/employees.ts";
 import { ENRICHMENT } from "./modules/enrichment.ts";
 import { ENROLLMENTS } from "./modules/enrollments.ts";
 import { ENTITLEMENTS } from "./modules/entitlements.ts";
 import { EXPENSES } from "./modules/expenses.ts";
+import { FIELD_ACCESS } from "./modules/field-access.ts";
 import { FIELD_ENCRYPTION } from "./modules/field-encryption.ts";
 import { FIELD_HISTORY } from "./modules/field-history.ts";
 import { FINANCING } from "./modules/financing.ts";
@@ -133,10 +139,13 @@ import { ACCESS } from "./modules/permissions.ts";
 import { PGTAP } from "./modules/pgtap.ts";
 import { PIPELINES } from "./modules/pipelines.ts";
 import { POSTS } from "./modules/posts.ts";
+import { PRINT_FORMATS } from "./modules/print-formats.ts";
 import { PROFILES } from "./modules/profiles.ts";
+import { PROJECT_BUDGETS } from "./modules/project-budgets.ts";
 import { PROJECTS } from "./modules/projects.ts";
 import { PROMOTIONS } from "./modules/promotions.ts";
 import { PROMPTS } from "./modules/prompts.ts";
+import { PUBLIC_HOLIDAYS } from "./modules/public-holidays.ts";
 import { PUSH } from "./modules/push.ts";
 import { QUALIFICATIONS } from "./modules/qualifications.ts";
 import { JOBS } from "./modules/queue.ts";
@@ -152,11 +161,13 @@ import { REFERRALS } from "./modules/referrals.ts";
 import { RELATIONS } from "./modules/relations.ts";
 import { REMINDERS } from "./modules/reminders.ts";
 import { RENTALS } from "./modules/rentals.ts";
+import { REPORTS } from "./modules/reports.ts";
 import { RESERVED_SLUGS } from "./modules/reserved-slugs.ts";
 import { REVIEWS } from "./modules/reviews.ts";
 import { RFQS } from "./modules/rfqs.ts";
 import { RISKS } from "./modules/risks.ts";
 import { ENSURE_RLS } from "./modules/rls-guard.ts";
+import { ROW_SCOPES } from "./modules/row-scopes.ts";
 import { SAVED_VIEWS } from "./modules/saved-views.ts";
 import { SCORES } from "./modules/scores.ts";
 import { SEARCH } from "./modules/search.ts";
@@ -170,21 +181,27 @@ import { SETTINGS } from "./modules/settings.ts";
 import { SHARE_LINKS } from "./modules/share-links.ts";
 import { SHIFTS } from "./modules/shifts.ts";
 import { SHIPMENTS } from "./modules/shipments.ts";
+import { SICK_LEAVE } from "./modules/sick-leave.ts";
 import { SIGNATURES } from "./modules/signatures.ts";
 import { SIGNING_KEYS } from "./modules/signing-keys.ts";
 import { SLA } from "./modules/sla.ts";
 import { SSO } from "./modules/sso.ts";
 import { STATE_MACHINE } from "./modules/state-machine.ts";
+import { STORED_VALUE } from "./modules/stored-value.ts";
 import { STREAMS } from "./modules/streams.ts";
 import { SUBJECTS } from "./modules/subjects.ts";
+import { SUBSCRIPTIONS } from "./modules/subscriptions.ts";
 import { SUPPORT_SESSIONS } from "./modules/support.ts";
+import { SYNC } from "./modules/sync.ts";
 import { TAGS } from "./modules/tags.ts";
 import { WORK_ITEMS } from "./modules/tasks.ts";
 import { TAX } from "./modules/tax.ts";
 import { TEAMS } from "./modules/teams.ts";
+import { TELEPHONY } from "./modules/telephony.ts";
 import { TEMPLATES } from "./modules/templates.ts";
 import { TILLS } from "./modules/tills.ts";
 import { TIME_ENTRIES } from "./modules/time-entries.ts";
+import { TIME_RULES } from "./modules/time-rules.ts";
 import { ACTIVITY } from "./modules/timeline.ts";
 import { TRASH } from "./modules/trash.ts";
 import { UPDATED_AT } from "./modules/updated-at.ts";
@@ -489,6 +506,23 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(SUBSCRIPTIONS),
+      built(STORED_VALUE),
+      built(DOCUMENT_LIFECYCLE),
+      built(DOCUMENT_LINKS),
+      built(PRINT_FORMATS),
+      built(REPORTS),
+      built(SYNC),
+      built(CAMPAIGNS),
+      built(TELEPHONY),
+      built(FIELD_ACCESS),
+      built(ROW_SCOPES),
+      built(PUBLIC_HOLIDAYS),
+      built(ATTENDANCE),
+      built(SICK_LEAVE),
+      built(TIME_RULES),
+      built(PROJECT_BUDGETS),
+      built(DUPLICATES),
       built(CONNECTIONS),
     ].map((module) => [module.name, module]),
   );

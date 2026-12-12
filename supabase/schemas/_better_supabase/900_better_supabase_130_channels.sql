@@ -1,6 +1,6 @@
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:4a4224c1fc2ce9aa2277c372c1e0293d64d043c063f5e384302ba72eaac8d23d
+-- @bsb-hash sha256:2d5268d1b83af4e54c51acf23840ceabcbaece8a1cf604ded65723692c4a06da
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -102,6 +102,8 @@ begin
       when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
       when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)

@@ -292,6 +292,15 @@
                 },
                 "lookup": {
                   "type": "boolean"
+                },
+                "translatable": {
+                  "type": "boolean"
+                },
+                "locales": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": ["type"],

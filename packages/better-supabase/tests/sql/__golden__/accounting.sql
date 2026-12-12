@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:34444c2ffcd298ef29f6fb86ac216d8ad52329d9e07e14aa0076caa02fe150bc
+-- @bsb-hash sha256:11a50fb1dff5a5e15d02bf8e9ee8e2941286ba27155fdfd36871ad3363b72b74
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4864,6 +4864,727 @@ $$;
 revoke execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
 grant execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
 
+-- Entities, intercompany postings and consolidation. An entity is a legal
+-- entity (or any unit with its own books) kept in one organization's books
+-- through two dimensions, entity and affiliate, whose values are entity codes.
+create table "better_supabase"."accounting_consolidation_settings" (
+  "tenant_id" uuid primary key,
+  -- The currency the consolidated report is in.
+  "presentation_currency" text not null constraint bsb_accounting_consolidation_settings_presentation_cur_da56c8ef check ("presentation_currency" ~ '^[A-Z]{3}$'),
+  -- The equity account that takes the translation difference.
+  "translation_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  -- The rate type each account type translates at.
+  "rate_types" jsonb not null default '{}'::jsonb constraint bsb_accounting_consolidation_settings_rate_types_check check (jsonb_typeof("rate_types") = 'object'),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now()
+);
+create index "accounting_consolidation_settings_account_idx" on "better_supabase"."accounting_consolidation_settings" ("translation_account_id") where "translation_account_id" is not null;
+alter table "better_supabase"."accounting_consolidation_settings" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_settings" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_settings" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_settings" to service_role;
+create policy bsb_accounting_consolidation_settings_read on "better_supabase"."accounting_consolidation_settings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_entities" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- The value of the entity and affiliate dimensions.
+  "code" text not null constraint bsb_accounting_entities_code_check check ("code" ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$'),
+  "name" text not null constraint bsb_accounting_entities_name_check check (length("name") >= 1 and length("name") <= 200),
+  -- The currency the entity keeps its books in.
+  "currency" text not null constraint bsb_accounting_entities_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  -- The legal entity (legal-entities block) it stands for, when there is one.
+  "legal_entity_id" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "code")
+);
+alter table "better_supabase"."accounting_entities" enable row level security;
+revoke all on "better_supabase"."accounting_entities" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_entities" to authenticated;
+grant all on "better_supabase"."accounting_entities" to service_role;
+create policy bsb_accounting_entities_read on "better_supabase"."accounting_entities"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_interentity_accounts" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "entity_code" text not null,
+  -- Null is the default of the entity for every counterparty.
+  "counterparty_code" text,
+  -- What the entity is owed by the counterparty, and what it owes.
+  "due_from_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "due_to_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "updated_at" timestamptz not null default now()
+);
+create unique index "accounting_interentity_accounts_key_idx" on "better_supabase"."accounting_interentity_accounts" ("tenant_id", "entity_code", coalesce("counterparty_code", ''));
+create index "accounting_interentity_accounts_due_from_idx" on "better_supabase"."accounting_interentity_accounts" ("due_from_account_id");
+create index "accounting_interentity_accounts_due_to_idx" on "better_supabase"."accounting_interentity_accounts" ("due_to_account_id");
+alter table "better_supabase"."accounting_interentity_accounts" enable row level security;
+revoke all on "better_supabase"."accounting_interentity_accounts" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_interentity_accounts" to authenticated;
+grant all on "better_supabase"."accounting_interentity_accounts" to service_role;
+create policy bsb_accounting_interentity_accounts_read on "better_supabase"."accounting_interentity_accounts"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_interentity_links" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "from_entity" text not null,
+  "to_entity" text not null,
+  "from_entry_id" uuid not null references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  "to_entry_id" uuid not null references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  -- Minor units of currency, the amount the first entity charged the second.
+  "amount" bigint not null constraint bsb_accounting_interentity_links_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_accounting_interentity_links_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_interentity_links_check check ("from_entity" <> "to_entity")
+);
+create index "accounting_interentity_links_tenant_idx" on "better_supabase"."accounting_interentity_links" ("tenant_id", "created_at" desc);
+create index "accounting_interentity_links_from_entry_idx" on "better_supabase"."accounting_interentity_links" ("from_entry_id");
+create index "accounting_interentity_links_to_entry_idx" on "better_supabase"."accounting_interentity_links" ("to_entry_id");
+alter table "better_supabase"."accounting_interentity_links" enable row level security;
+revoke all on "better_supabase"."accounting_interentity_links" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_interentity_links" to authenticated;
+grant all on "better_supabase"."accounting_interentity_links" to service_role;
+create policy bsb_accounting_interentity_links_read on "better_supabase"."accounting_interentity_links"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_rates" (
+  "tenant_id" uuid not null,
+  "base" text not null constraint bsb_accounting_consolidation_rates_base_check check ("base" ~ '^[A-Z]{3}$'),
+  "quote" text not null constraint bsb_accounting_consolidation_rates_quote_check check ("quote" ~ '^[A-Z]{3}$'),
+  -- The date the rate holds from: the period end for average and closing rates.
+  "as_of" date not null,
+  "rate_type" text not null constraint bsb_accounting_consolidation_rates_rate_type_check check ("rate_type" in ('average', 'closing', 'historical')),
+  -- One unit of base costs rate units of quote.
+  "rate" numeric not null constraint bsb_accounting_consolidation_rates_rate_check check ("rate" > 0),
+  "created_at" timestamptz not null default now(),
+  primary key ("tenant_id", "base", "quote", "rate_type", "as_of"),
+  constraint bsb_accounting_consolidation_rates_check check ("base" <> "quote")
+);
+alter table "better_supabase"."accounting_consolidation_rates" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_rates" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_rates" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_rates" to service_role;
+create policy bsb_accounting_consolidation_rates_read on "better_supabase"."accounting_consolidation_rates"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_groups" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "code" text not null constraint bsb_accounting_consolidation_groups_code_check check ("code" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "name" text not null constraint bsb_accounting_consolidation_groups_name_check check (length("name") >= 1 and length("name") <= 200),
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "code")
+);
+alter table "better_supabase"."accounting_consolidation_groups" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_groups" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_groups" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_groups" to service_role;
+create policy bsb_accounting_consolidation_groups_read on "better_supabase"."accounting_consolidation_groups"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_members" (
+  "tenant_id" uuid not null,
+  "group_id" uuid not null references "better_supabase"."accounting_consolidation_groups" ("id") on delete cascade,
+  "entity_code" text not null,
+  primary key ("group_id", "entity_code")
+);
+create index "accounting_consolidation_members_tenant_idx" on "better_supabase"."accounting_consolidation_members" ("tenant_id", "entity_code");
+alter table "better_supabase"."accounting_consolidation_members" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_members" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_members" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_members" to service_role;
+create policy bsb_accounting_consolidation_members_read on "better_supabase"."accounting_consolidation_members"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Sets how the organization consolidates: the presentation currency, the
+-- equity account that takes the translation difference and the rate type per
+-- account type (average, closing or historical; default: income and expenses
+-- at average, assets and liabilities at closing, equity at historical). Adds
+-- the entity and affiliate dimensions. Needs accounting.manage.
+create or replace function "better_supabase"."setup_accounting_consolidation"(tenant uuid, presentation_currency text, translation_account_id uuid default null, rate_types jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_currency text := upper(trim(setup_accounting_consolidation.presentation_currency));
+  v_types jsonb := '{"asset":"closing","liability":"closing","equity":"historical","income":"average","expense":"average"}'::jsonb || coalesce(setup_accounting_consolidation.rate_types, '{}'::jsonb);
+  v_item record;
+  v_row "better_supabase"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', setup_accounting_consolidation.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_settings" z where z."tenant_id" = setup_accounting_consolidation.tenant) then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  if coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'the presentation currency is an ISO 4217 code such as EUR' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  if jsonb_typeof(v_types) <> 'object' then
+    raise exception 'rate types is an object of account types to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(v_types) q loop
+    if v_item.key not in ('asset', 'liability', 'equity', 'income', 'expense') or (v_item.value #>> '{}') not in ('average', 'closing', 'historical') then
+      raise exception 'rate types maps asset, liability, equity, income and expense to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+    end if;
+  end loop;
+  if setup_accounting_consolidation.translation_account_id is not null and not exists (
+    select 1 from "better_supabase"."accounting_accounts" z where z."id" = setup_accounting_consolidation.translation_account_id
+      and z."tenant_id" = setup_accounting_consolidation.tenant and z."type" = 'equity'
+  ) then
+    raise exception 'the translation account is an equity account of this organization' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_consolidation_settings" ("tenant_id", "presentation_currency", "translation_account_id", "rate_types")
+  values (setup_accounting_consolidation.tenant, v_currency, setup_accounting_consolidation.translation_account_id, v_types)
+  on conflict ("tenant_id") do update set "presentation_currency" = excluded."presentation_currency",
+    "translation_account_id" = excluded."translation_account_id", "rate_types" = excluded."rate_types", "updated_at" = now()
+  returning * into v_row;
+  insert into "better_supabase"."accounting_dimensions" ("tenant_id", "key", "name")
+  values (v_row."tenant_id", 'entity', 'Entity'), (v_row."tenant_id", 'affiliate', 'Affiliate entity')
+  on conflict ("tenant_id", "key") do nothing;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) to authenticated, service_role;
+
+-- The consolidation settings, or null before setup_accounting_consolidation.
+create or replace function "better_supabase"."get_accounting_consolidation"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_accounting_consolidation.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = get_accounting_consolidation.tenant;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_accounting_consolidation"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_accounting_consolidation"(uuid) to authenticated, service_role;
+
+-- Adds or changes an entity and makes its code a value of the entity and
+-- affiliate dimensions. The currency is the one the entity keeps its books in;
+-- an entity outside the functional currency books in it. Needs
+-- accounting.manage and setup_accounting_consolidation.
+create or replace function "better_supabase"."upsert_accounting_entity"(tenant uuid, code text, name text, currency text, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_entities"%rowtype;
+  v_currency text := upper(trim(upsert_accounting_entity.currency));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_entity.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage entities' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = upsert_accounting_entity.tenant) then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_entity.code, '') !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' or length(coalesce(trim(upsert_accounting_entity.name), '')) not between 1 and 200
+    or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an entity needs a code, a name and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_entities" ("tenant_id", "code", "name", "currency", "legal_entity_id")
+  values (upsert_accounting_entity.tenant, upsert_accounting_entity.code, trim(upsert_accounting_entity.name), v_currency, upsert_accounting_entity.legal_entity_id)
+  on conflict ("tenant_id", "code") do update set "name" = excluded."name", "currency" = excluded."currency", "legal_entity_id" = excluded."legal_entity_id"
+  returning * into v_row;
+  insert into "better_supabase"."accounting_dimension_values" ("tenant_id", "dimension_id", "code", "name")
+  select v_row."tenant_id", z."id", v_row."code", v_row."name"
+  from "better_supabase"."accounting_dimensions" z where z."tenant_id" = v_row."tenant_id" and z."key" in ('entity', 'affiliate')
+  on conflict ("dimension_id", "code") do update set "name" = excluded."name", "archived_at" = null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'currency', v_row."currency", 'legalEntityId', v_row."legal_entity_id", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_entity"(uuid, text, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_entity"(uuid, text, text, text, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_entities"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_entities.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'code', z."code", 'name', z."name", 'currency', z."currency", 'legalEntityId', z."legal_entity_id", 'createdAt', z."created_at") order by z."code"), '[]'::jsonb)
+    from "better_supabase"."accounting_entities" z where z."tenant_id" = list_accounting_entities.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_entities"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_entities"(uuid) to authenticated, service_role;
+
+-- Sets the accounts an entity books what it is owed by (due from) and what it
+-- owes (due to) another entity on. counterparty null is the entity's default
+-- for every counterparty; a row for a pair wins. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_interentity_accounts"(tenant uuid, entity text, counterparty text, due_from_account_id uuid, due_to_account_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_interentity_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_interentity_accounts.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage inter-entity accounts' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.entity)
+    or (set_accounting_interentity_accounts.counterparty is not null and not exists (
+      select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.counterparty)) then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if (select count(*) from "better_supabase"."accounting_accounts" z where z."tenant_id" = set_accounting_interentity_accounts.tenant
+    and z."id" in (set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    and z."archived_at" is null) <> (case when set_accounting_interentity_accounts.due_from_account_id = set_accounting_interentity_accounts.due_to_account_id then 1 else 2 end) then
+    raise exception 'an inter-entity account doesn''t exist here or is archived' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  update "better_supabase"."accounting_interentity_accounts" z set "due_from_account_id" = set_accounting_interentity_accounts.due_from_account_id,
+    "due_to_account_id" = set_accounting_interentity_accounts.due_to_account_id, "updated_at" = now()
+  where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."entity_code" = set_accounting_interentity_accounts.entity
+    and z."counterparty_code" is not distinct from set_accounting_interentity_accounts.counterparty
+  returning * into v_row;
+  if not found then
+    insert into "better_supabase"."accounting_interentity_accounts" ("tenant_id", "entity_code", "counterparty_code", "due_from_account_id", "due_to_account_id")
+    values (set_accounting_interentity_accounts.tenant, set_accounting_interentity_accounts.entity, set_accounting_interentity_accounts.counterparty,
+      set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    returning * into v_row;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'entity', v_row."entity_code", 'counterparty', v_row."counterparty_code",
+    'dueFromAccountId', v_row."due_from_account_id", 'dueToAccountId', v_row."due_to_account_id");
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_interentity_accounts"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_accounts.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'entity', z."entity_code", 'counterparty', z."counterparty_code",
+      'dueFromAccountId', z."due_from_account_id", 'dueToAccountId', z."due_to_account_id") order by z."entity_code", z."counterparty_code" nulls first), '[]'::jsonb)
+    from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = list_accounting_interentity_accounts.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_interentity_accounts"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_interentity_accounts"(uuid) to authenticated, service_role;
+
+-- Books an intercompany charge in one transaction: an entry for from_entity
+-- (debit its due-from account for to_entity, credit from_account, such as
+-- intercompany revenue) and the mirror entry for to_entity (debit to_account,
+-- such as intercompany expense, credit its due-to account for from_entity).
+-- Every line carries the entity and affiliate dimensions, both entries post,
+-- and a link row ties them together. The amount is in minor units of
+-- currency, which an entity outside the functional currency must use. Needs
+-- accounting.post and accounting.write.
+create or replace function "better_supabase"."post_interentity"(tenant uuid, journal_id uuid, entry_date date, from_entity text, to_entity text, amount bigint, currency text, from_account_id uuid, to_account_id uuid, memo text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from "better_supabase"."accounting_entities"%rowtype;
+  v_to "better_supabase"."accounting_entities"%rowtype;
+  v_functional text;
+  v_currency text := upper(trim(post_interentity.currency));
+  v_link uuid := gen_random_uuid();
+  v_due_from uuid;
+  v_due_to uuid;
+  v_first "better_supabase"."accounting_entries"%rowtype;
+  v_second "better_supabase"."accounting_entries"%rowtype;
+  v_row "better_supabase"."accounting_interentity_links"%rowtype;
+  v_signed bigint;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_interentity.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_INTERENTITY_FORBIDDEN';
+  end if;
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = post_interentity.tenant;
+  if v_functional is null then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  select * into v_from from "better_supabase"."accounting_entities" z where z."tenant_id" = post_interentity.tenant and z."code" = post_interentity.from_entity;
+  select * into v_to from "better_supabase"."accounting_entities" z where z."tenant_id" = post_interentity.tenant and z."code" = post_interentity.to_entity;
+  if v_from."id" is null or v_to."id" is null then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if v_from."id" = v_to."id" or post_interentity.amount is null or post_interentity.amount <= 0 or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an intercompany charge is between two entities, with an amount above zero and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  if (v_from."currency" <> v_functional and v_from."currency" <> v_currency) or (v_to."currency" <> v_functional and v_to."currency" <> v_currency) then
+    raise exception 'an entity outside the functional currency books in its own currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  v_due_from := (select z."due_from_account_id" from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = post_interentity.tenant and z."entity_code" = post_interentity.from_entity
+      and (z."counterparty_code" = post_interentity.to_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  v_due_to := (select z."due_to_account_id" from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = post_interentity.tenant and z."entity_code" = post_interentity.to_entity
+      and (z."counterparty_code" = post_interentity.from_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  if v_due_from is null or v_due_to is null then
+    raise exception 'set the inter-entity accounts of both entities first' using errcode = 'P0002', hint = 'ACCOUNTING_INTERENTITY_NOT_FOUND';
+  end if;
+  v_signed := case when v_currency = v_functional then 0 else post_interentity.amount end;
+  v_first := "better_supabase"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_from."code", v_to."code",
+    v_due_from, post_interentity.from_account_id, true, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  v_second := "better_supabase"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_to."code", v_from."code",
+    post_interentity.to_account_id, v_due_to, false, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  insert into "better_supabase"."accounting_interentity_links" ("id", "tenant_id", "from_entity", "to_entity", "from_entry_id", "to_entry_id", "amount", "currency", "created_by")
+  values (v_link, post_interentity.tenant, v_from."code", v_to."code", v_first."id", v_second."id", post_interentity.amount, v_currency, auth.uid())
+  returning * into v_row;
+  null;
+  return jsonb_build_object('linkId', v_row."id", 'fromEntryId', v_first."id", 'toEntryId', v_second."id",
+    'fromEntity', v_row."from_entity", 'toEntity', v_row."to_entity", 'amount', v_row."amount"::text, 'currency', v_row."currency");
+end;
+$$;
+revoke execute on function "better_supabase"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) to authenticated, service_role;
+
+-- One side of an intercompany charge: a draft entry for entity, with the
+-- counterparty as affiliate, posted at once. The debit side comes first when
+-- debit_first. Called by post_interentity.
+create or replace function "better_supabase"."accounting_interentity_entry"(tenant uuid, journal_id uuid, entry_date date, link_id uuid, entity text, affiliate text, debit_account_id uuid, credit_account_id uuid, due_first boolean, amount bigint, currency text, memo text, reference text)
+returns "better_supabase"."accounting_entries"
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_functional text;
+  v_dims jsonb := jsonb_build_object('entity', accounting_interentity_entry.entity, 'affiliate', accounting_interentity_entry.affiliate);
+  v_lines jsonb;
+  v_draft jsonb;
+  v_row "better_supabase"."accounting_entries"%rowtype;
+begin
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = accounting_interentity_entry.tenant;
+  v_lines := jsonb_build_array(
+    jsonb_build_object('accountId', accounting_interentity_entry.debit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('debit', accounting_interentity_entry.amount) else '{}'::jsonb end,
+    jsonb_build_object('accountId', accounting_interentity_entry.credit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', -accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('credit', accounting_interentity_entry.amount) else '{}'::jsonb end);
+  v_draft := "better_supabase"."upsert_accounting_entry"(accounting_interentity_entry.journal_id, accounting_interentity_entry.entry_date, v_lines,
+    accounting_interentity_entry.memo, accounting_interentity_entry.reference, 'interentity',
+    accounting_interentity_entry.link_id::text || ':' || accounting_interentity_entry.entity);
+  v_row := "better_supabase"."accounting_post"((v_draft ->> 'id')::uuid);
+  return v_row;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_interentity_entry"(uuid, uuid, date, uuid, text, text, uuid, uuid, boolean, bigint, text, text, text) from public, anon, authenticated;
+
+-- The intercompany charges, newest first; entity narrows to those it sent or
+-- received.
+create or replace function "better_supabase"."list_accounting_interentity_links"(tenant uuid, entity text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_links.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'id', z."id", 'fromEntity', z."from_entity", 'toEntity', z."to_entity", 'fromEntryId', z."from_entry_id", 'toEntryId', z."to_entry_id", 'amount', z."amount"::text, 'currency', z."currency") || jsonb_build_object('createdAt', z."created_at") order by z."created_at" desc, z."id"), '[]'::jsonb)
+    from "better_supabase"."accounting_interentity_links" z where z."tenant_id" = list_accounting_interentity_links.tenant
+      and (list_accounting_interentity_links.entity is null or list_accounting_interentity_links.entity in (z."from_entity", z."to_entity")));
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_interentity_links"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_accounting_interentity_links"(uuid, text) to authenticated, service_role;
+
+-- Stores a consolidation rate: one unit of base costs rate units of quote on
+-- the date, as an average, closing or historical rate. A rate stored again for
+-- the same pair, type and date is replaced. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_consolidation_rate"(tenant uuid, base text, quote text, as_of date, rate_type text, rate numeric)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_base text := upper(trim(set_accounting_consolidation_rate.base));
+  v_quote text := upper(trim(set_accounting_consolidation_rate.quote));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_consolidation_rate.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation rates' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+    or set_accounting_consolidation_rate.as_of is null or set_accounting_consolidation_rate.rate is null or set_accounting_consolidation_rate.rate <= 0
+    or coalesce(set_accounting_consolidation_rate.rate_type, '') not in ('average', 'closing', 'historical') then
+    raise exception 'a rate needs two different ISO 4217 codes, a date, an average, closing or historical type and a positive rate' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_consolidation_rates" ("tenant_id", "base", "quote", "as_of", "rate_type", "rate")
+  values (set_accounting_consolidation_rate.tenant, v_base, v_quote, set_accounting_consolidation_rate.as_of, set_accounting_consolidation_rate.rate_type, set_accounting_consolidation_rate.rate)
+  on conflict ("tenant_id", "base", "quote", "rate_type", "as_of") do update set "rate" = excluded."rate";
+  return jsonb_build_object('organizationId', set_accounting_consolidation_rate.tenant, 'base', v_base, 'quote', v_quote,
+    'asOf', set_accounting_consolidation_rate.as_of, 'rateType', set_accounting_consolidation_rate.rate_type, 'rate', set_accounting_consolidation_rate.rate::text);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) from public, anon;
+grant execute on function "better_supabase"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_consolidation_rates"(tenant uuid, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_rates.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'base', z."base", 'quote', z."quote",
+      'asOf', z."as_of", 'rateType', z."rate_type", 'rate', z."rate"::text)
+      order by z."as_of" desc, z."base", z."quote", z."rate_type"), '[]'::jsonb)
+    from "better_supabase"."accounting_consolidation_rates" z where z."tenant_id" = list_accounting_consolidation_rates.tenant
+      and (list_accounting_consolidation_rates.since is null or z."as_of" >= list_accounting_consolidation_rates.since)
+      and (list_accounting_consolidation_rates.until is null or z."as_of" <= list_accounting_consolidation_rates.until));
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_consolidation_rates"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."list_accounting_consolidation_rates"(uuid, date, date) to authenticated, service_role;
+
+-- Saves a consolidation group: the entities whose books consolidate together,
+-- as an array of entity codes that replaces the members. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_consolidation_group"(tenant uuid, code text, name text, members jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_consolidation_groups"%rowtype;
+  v_member text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_consolidation_group.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation groups' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(upsert_accounting_consolidation_group.code, '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or length(coalesce(trim(upsert_accounting_consolidation_group.name), '')) not between 1 and 200
+    or jsonb_typeof(upsert_accounting_consolidation_group.members) is distinct from 'array' then
+    raise exception 'a group needs a lower-case code, a name and an array of entity codes' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_member in select q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q loop
+    if not exists (select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = upsert_accounting_consolidation_group.tenant and z."code" = v_member) then
+      raise exception 'a member isn''t an entity of this organization' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "better_supabase"."accounting_consolidation_groups" ("tenant_id", "code", "name")
+  values (upsert_accounting_consolidation_group.tenant, upsert_accounting_consolidation_group.code, trim(upsert_accounting_consolidation_group.name))
+  on conflict ("tenant_id", "code") do update set "name" = excluded."name"
+  returning * into v_row;
+  delete from "better_supabase"."accounting_consolidation_members" z where z."group_id" = v_row."id";
+  insert into "better_supabase"."accounting_consolidation_members" ("tenant_id", "group_id", "entity_code")
+  select v_row."tenant_id", v_row."id", q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q
+  on conflict do nothing;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name",
+    'members', (select coalesce(jsonb_agg(z."entity_code" order by z."entity_code"), '[]'::jsonb) from "better_supabase"."accounting_consolidation_members" z where z."group_id" = v_row."id"));
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_consolidation_groups"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_groups.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'code', z."code", 'name', z."name",
+      'members', (select coalesce(jsonb_agg(q."entity_code" order by q."entity_code"), '[]'::jsonb) from "better_supabase"."accounting_consolidation_members" q where q."group_id" = z."id")) order by z."code"), '[]'::jsonb)
+    from "better_supabase"."accounting_consolidation_groups" z where z."tenant_id" = list_accounting_consolidation_groups.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_consolidation_groups"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_consolidation_groups"(uuid) to authenticated, service_role;
+
+-- The consolidated report of a group (every entity when group_code is null)
+-- for the period since through until, with the balance sheet accounts as of
+-- until. Each entity's balances are taken in its own currency (the functional
+-- amounts for an entity in the functional currency, the line amounts in the
+-- entity's currency otherwise) and translated to the presentation currency at
+-- the average, closing or historical rate of the account's type, the latest
+-- rate of that type on or before until. The lines that carry an affiliate
+-- dimension are intercompany and are removed. The translation difference is
+-- the amount that restates each entity's balanced books at those rates: the
+-- difference between the average and the closing rate on what an entity
+-- earned. It posts nothing. Needs accounting.consolidate.
+create or replace function "better_supabase"."consolidate_accounting"(tenant uuid, group_code text default null, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "better_supabase"."accounting_consolidation_settings"%rowtype;
+  v_functional text;
+  v_until date := coalesce(consolidate_accounting.until, current_date);
+  v_group uuid;
+  v_result jsonb;
+  v_missing jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consolidate_accounting.tenant, 'accounting.consolidate'), false)) then
+    raise exception 'not allowed to consolidate accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_settings from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = consolidate_accounting.tenant;
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = consolidate_accounting.tenant;
+  if v_settings."tenant_id" is null or v_functional is null then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if consolidate_accounting.group_code is not null then
+    select z."id" into v_group from "better_supabase"."accounting_consolidation_groups" z where z."tenant_id" = consolidate_accounting.tenant and z."code" = consolidate_accounting.group_code;
+    if v_group is null then
+      raise exception 'consolidation group not found' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+    end if;
+  end if;
+  with scope as (
+    select en."code" as entity, en."currency" as ecur
+    from "better_supabase"."accounting_entities" en
+    where en."tenant_id" = consolidate_accounting.tenant
+      and (v_group is null or exists (select 1 from "better_supabase"."accounting_consolidation_members" mm where mm."group_id" = v_group and mm."entity_code" = en."code"))
+  ),
+  raw as (
+    select sc.entity, sc.ecur, ln."account_id" as account_id, nullif(ln."dimensions" ->> 'affiliate', '') as affiliate,
+      ac."type" as type, ac."code" as code, ac."name" as name,
+      case when sc.ecur = v_functional then ln."debit" - ln."credit"
+        when ln."currency" = sc.ecur then ln."amount_currency" else null end as local_amount
+    from "better_supabase"."accounting_entry_lines" ln
+    join "better_supabase"."accounting_entries" en2 on en2."id" = ln."entry_id"
+    join "better_supabase"."accounting_accounts" ac on ac."id" = ln."account_id"
+    join scope sc on sc.entity = ln."dimensions" ->> 'entity'
+    where ln."tenant_id" = consolidate_accounting.tenant and en2."status" in ('posted', 'reversed')
+      and en2."entry_date" <= v_until
+      and (ac."type" not in ('income', 'expense') or consolidate_accounting.since is null or en2."entry_date" >= consolidate_accounting.since)
+  ),
+  agg as (
+    select r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name, sum(r.local_amount)::bigint as local
+    from raw r where r.local_amount is not null
+    group by r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name
+  ),
+  priced as (
+    select q.*, v_settings."rate_types" ->> q.type as rate_type,
+      case when q.ecur = v_settings."presentation_currency" then 1::numeric else (
+        select z."rate" from "better_supabase"."accounting_consolidation_rates" z
+        where z."tenant_id" = consolidate_accounting.tenant and z."base" = q.ecur and z."quote" = v_settings."presentation_currency"
+          and z."rate_type" = v_settings."rate_types" ->> q.type and z."as_of" <= v_until
+        order by z."as_of" desc limit 1) end as rate
+    from agg q
+  ),
+  translated as (
+    select p.*, case when p.rate is null then null else round(p.local * p.rate)::bigint end as translated
+    from priced p
+  ),
+  totals as (
+    select coalesce(sum(t.translated), 0) as everything,
+      coalesce(sum(t.translated) filter (where t.affiliate is not null), 0) as intercompany,
+      coalesce(sum(t.translated) filter (where t.affiliate is null), 0) as remaining
+    from translated t
+  )
+  select jsonb_build_object(
+    'groupCode', consolidate_accounting.group_code,
+    'presentationCurrency', v_settings."presentation_currency",
+    'since', consolidate_accounting.since,
+    'until', v_until,
+    'missingRates', coalesce((select jsonb_agg(distinct jsonb_build_object('base', t.ecur, 'quote', v_settings."presentation_currency", 'rateType', t.rate_type)) from translated t where t.rate is null), '[]'::jsonb),
+    'skippedLines', (select count(*) from raw where local_amount is null),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'currency', t.ecur, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'affiliate', t.affiliate, 'rateType', t.rate_type, 'rate', t.rate::text, 'local', t.local::text, 'translated', t.translated::text)
+        order by t.entity, t.code, t.affiliate nulls first) from translated t where t.rate is not null), '[]'::jsonb),
+    'eliminated', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'affiliate', t.affiliate, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'translated', t.translated::text) order by t.code, t.entity, t.affiliate) from translated t where t.rate is not null and t.affiliate is not null), '[]'::jsonb),
+    'pairs', coalesce((select jsonb_agg(jsonb_build_object('entities', jsonb_build_array(p.a, p.b), 'residual', p.net::text) order by p.a, p.b)
+      from (select least(t.entity, t.affiliate) as a, greatest(t.entity, t.affiliate) as b, sum(t.translated) as net
+        from translated t where t.rate is not null and t.affiliate is not null group by 1, 2) p), '[]'::jsonb),
+    'consolidated', coalesce((select jsonb_agg(jsonb_build_object('accountId', c.account_id, 'code', c.code, 'name', c.name, 'type', c.type, 'amount', c.amount::text) order by c.code)
+      from (select t.account_id, t.code, t.name, t.type, sum(t.translated) as amount from translated t
+        where t.rate is not null and t.affiliate is null group by t.account_id, t.code, t.name, t.type having sum(t.translated) <> 0) c), '[]'::jsonb),
+    'translationDifference', jsonb_build_object(
+      'accountId', v_settings."translation_account_id",
+      'amount', (-(select everything from totals))::text,
+      'entities', coalesce((select jsonb_agg(jsonb_build_object('entity', e2.entity, 'amount', (-e2.sum)::text) order by e2.entity)
+        from (select t.entity, sum(t.translated) as sum from translated t where t.rate is not null group by t.entity having sum(t.translated) <> 0) e2), '[]'::jsonb)),
+    'eliminationResidual', (select intercompany from totals)::text,
+    'translationAccountAmount', (-(select remaining from totals))::text
+  ) into v_result;
+  v_missing := v_result -> 'missingRates';
+  if jsonb_array_length(v_missing) > 0 then
+    raise exception 'a consolidation rate is missing; see the base, quote and type of the missing rates' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_RATE_NOT_FOUND';
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."consolidate_accounting"(uuid, text, date, date) from public, anon;
+grant execute on function "better_supabase"."consolidate_accounting"(uuid, text, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 create table "better_supabase"."accounting_recognition_schedules" (
@@ -5492,6 +6213,118 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocatio
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_runs" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_entities" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entities" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_entities" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entities" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_interentity_links" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_interentity_links" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_interentity_links" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_interentity_links" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_members" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_members" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_members" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_members" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -5585,6 +6418,12 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_ent
 create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_consolidation_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_interentity_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -5626,7 +6465,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:351eb99608e43d60403160129bcbad6b7cb70559295123955c89e56979722c44
+-- @bsb-hash sha256:27a0949b05e440aa3a4e1b5093036fbf5fa0fdd8f45a0b9a66a5aa37b1fbe4af
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8726,7 +9565,7 @@ declare
   v_descriptions text[] := '{}';
 begin
   if accounting_post_source.source_type is null or accounting_post_source.source_id is null
-    or accounting_post_source.source_type not in ('stock_movement', 'invoice', 'invoice_payment', 'invoice_charge', 'invoice_discount', 'invoice_write_off', 'invoice_party_payment', 'invoice_credit_application', 'invoice_payment_reversal', 'asset_depreciation', 'asset_disposal', 'lease_rent', 'lease_payment', 'expense_report', 'expense_reimbursement', 'gift', 'production_order', 'bank_transaction', 'till_count', 'till_deposit') then
+    or accounting_post_source.source_type not in ('stock_movement', 'invoice', 'invoice_payment', 'invoice_charge', 'invoice_discount', 'invoice_write_off', 'invoice_party_payment', 'invoice_credit_application', 'invoice_payment_reversal', 'asset_depreciation', 'asset_disposal', 'lease_rent', 'lease_payment', 'expense_report', 'expense_reimbursement', 'gift', 'production_order', 'bank_transaction', 'till_count', 'till_deposit', 'stored_value_issue', 'stored_value_release', 'stored_value_refund') then
     raise exception 'no installed block books this source type' using errcode = '22023', hint = 'ACCOUNTING_SOURCE_INVALID';
   end if;
   v_doc := case accounting_post_source.source_type
@@ -8750,6 +9589,9 @@ begin
     when 'bank_transaction' then "better_supabase"."accounting_bank_transaction_lines"(accounting_post_source.source_id)
     when 'till_count' then "better_supabase"."accounting_till_count_lines"(accounting_post_source.source_id)
     when 'till_deposit' then "better_supabase"."accounting_till_deposit_lines"(accounting_post_source.source_id)
+    when 'stored_value_issue' then "better_supabase"."accounting_stored_value_issue_lines"(accounting_post_source.source_id)
+    when 'stored_value_release' then "better_supabase"."accounting_stored_value_release_lines"(accounting_post_source.source_id)
+    when 'stored_value_refund' then "better_supabase"."accounting_stored_value_refund_lines"(accounting_post_source.source_id)
   end;
   v_kind := case accounting_post_source.source_type
     when 'stock_movement' then 'general'
@@ -8772,6 +9614,9 @@ begin
     when 'bank_transaction' then 'bank'
     when 'till_count' then 'cash'
     when 'till_deposit' then 'bank'
+    when 'stored_value_issue' then 'bank'
+    when 'stored_value_release' then 'general'
+    when 'stored_value_refund' then 'bank'
   end;
   if v_doc is null or jsonb_typeof(v_doc -> 'lines') is distinct from 'array' then
     return null;
@@ -10706,6 +11551,737 @@ $$;
 revoke execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
 grant execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
 
+-- Entities, intercompany postings and consolidation. An entity is a legal
+-- entity (or any unit with its own books) kept in one organization's books
+-- through two dimensions, entity and affiliate, whose values are entity codes.
+create table "better_supabase"."accounting_consolidation_settings" (
+  "tenant_id" uuid primary key,
+  -- The currency the consolidated report is in.
+  "presentation_currency" text not null constraint bsb_accounting_consolidation_settings_presentation_cur_da56c8ef check ("presentation_currency" ~ '^[A-Z]{3}$'),
+  -- The equity account that takes the translation difference.
+  "translation_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  -- The rate type each account type translates at.
+  "rate_types" jsonb not null default '{}'::jsonb constraint bsb_accounting_consolidation_settings_rate_types_check check (jsonb_typeof("rate_types") = 'object'),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now()
+);
+create index "accounting_consolidation_settings_account_idx" on "better_supabase"."accounting_consolidation_settings" ("translation_account_id") where "translation_account_id" is not null;
+alter table "better_supabase"."accounting_consolidation_settings" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_settings" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_settings" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_settings" to service_role;
+create policy bsb_accounting_consolidation_settings_read on "better_supabase"."accounting_consolidation_settings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_entities" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- The value of the entity and affiliate dimensions.
+  "code" text not null constraint bsb_accounting_entities_code_check check ("code" ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$'),
+  "name" text not null constraint bsb_accounting_entities_name_check check (length("name") >= 1 and length("name") <= 200),
+  -- The currency the entity keeps its books in.
+  "currency" text not null constraint bsb_accounting_entities_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  -- The legal entity (legal-entities block) it stands for, when there is one.
+  "legal_entity_id" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "code")
+);
+alter table "better_supabase"."accounting_entities" enable row level security;
+revoke all on "better_supabase"."accounting_entities" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_entities" to authenticated;
+grant all on "better_supabase"."accounting_entities" to service_role;
+create policy bsb_accounting_entities_read on "better_supabase"."accounting_entities"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_interentity_accounts" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "entity_code" text not null,
+  -- Null is the default of the entity for every counterparty.
+  "counterparty_code" text,
+  -- What the entity is owed by the counterparty, and what it owes.
+  "due_from_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "due_to_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "updated_at" timestamptz not null default now()
+);
+create unique index "accounting_interentity_accounts_key_idx" on "better_supabase"."accounting_interentity_accounts" ("tenant_id", "entity_code", coalesce("counterparty_code", ''));
+create index "accounting_interentity_accounts_due_from_idx" on "better_supabase"."accounting_interentity_accounts" ("due_from_account_id");
+create index "accounting_interentity_accounts_due_to_idx" on "better_supabase"."accounting_interentity_accounts" ("due_to_account_id");
+alter table "better_supabase"."accounting_interentity_accounts" enable row level security;
+revoke all on "better_supabase"."accounting_interentity_accounts" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_interentity_accounts" to authenticated;
+grant all on "better_supabase"."accounting_interentity_accounts" to service_role;
+create policy bsb_accounting_interentity_accounts_read on "better_supabase"."accounting_interentity_accounts"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_interentity_links" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "from_entity" text not null,
+  "to_entity" text not null,
+  "from_entry_id" uuid not null references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  "to_entry_id" uuid not null references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  -- Minor units of currency, the amount the first entity charged the second.
+  "amount" bigint not null constraint bsb_accounting_interentity_links_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_accounting_interentity_links_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_interentity_links_check check ("from_entity" <> "to_entity")
+);
+create index "accounting_interentity_links_tenant_idx" on "better_supabase"."accounting_interentity_links" ("tenant_id", "created_at" desc);
+create index "accounting_interentity_links_from_entry_idx" on "better_supabase"."accounting_interentity_links" ("from_entry_id");
+create index "accounting_interentity_links_to_entry_idx" on "better_supabase"."accounting_interentity_links" ("to_entry_id");
+alter table "better_supabase"."accounting_interentity_links" enable row level security;
+revoke all on "better_supabase"."accounting_interentity_links" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_interentity_links" to authenticated;
+grant all on "better_supabase"."accounting_interentity_links" to service_role;
+create policy bsb_accounting_interentity_links_read on "better_supabase"."accounting_interentity_links"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_rates" (
+  "tenant_id" uuid not null,
+  "base" text not null constraint bsb_accounting_consolidation_rates_base_check check ("base" ~ '^[A-Z]{3}$'),
+  "quote" text not null constraint bsb_accounting_consolidation_rates_quote_check check ("quote" ~ '^[A-Z]{3}$'),
+  -- The date the rate holds from: the period end for average and closing rates.
+  "as_of" date not null,
+  "rate_type" text not null constraint bsb_accounting_consolidation_rates_rate_type_check check ("rate_type" in ('average', 'closing', 'historical')),
+  -- One unit of base costs rate units of quote.
+  "rate" numeric not null constraint bsb_accounting_consolidation_rates_rate_check check ("rate" > 0),
+  "created_at" timestamptz not null default now(),
+  primary key ("tenant_id", "base", "quote", "rate_type", "as_of"),
+  constraint bsb_accounting_consolidation_rates_check check ("base" <> "quote")
+);
+alter table "better_supabase"."accounting_consolidation_rates" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_rates" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_rates" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_rates" to service_role;
+create policy bsb_accounting_consolidation_rates_read on "better_supabase"."accounting_consolidation_rates"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_groups" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "code" text not null constraint bsb_accounting_consolidation_groups_code_check check ("code" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "name" text not null constraint bsb_accounting_consolidation_groups_name_check check (length("name") >= 1 and length("name") <= 200),
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "code")
+);
+alter table "better_supabase"."accounting_consolidation_groups" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_groups" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_groups" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_groups" to service_role;
+create policy bsb_accounting_consolidation_groups_read on "better_supabase"."accounting_consolidation_groups"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_members" (
+  "tenant_id" uuid not null,
+  "group_id" uuid not null references "better_supabase"."accounting_consolidation_groups" ("id") on delete cascade,
+  "entity_code" text not null,
+  primary key ("group_id", "entity_code")
+);
+create index "accounting_consolidation_members_tenant_idx" on "better_supabase"."accounting_consolidation_members" ("tenant_id", "entity_code");
+alter table "better_supabase"."accounting_consolidation_members" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_members" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_members" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_members" to service_role;
+create policy bsb_accounting_consolidation_members_read on "better_supabase"."accounting_consolidation_members"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Sets how the organization consolidates: the presentation currency, the
+-- equity account that takes the translation difference and the rate type per
+-- account type (average, closing or historical; default: income and expenses
+-- at average, assets and liabilities at closing, equity at historical). Adds
+-- the entity and affiliate dimensions. Needs accounting.manage.
+create or replace function "better_supabase"."setup_accounting_consolidation"(tenant uuid, presentation_currency text, translation_account_id uuid default null, rate_types jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_currency text := upper(trim(setup_accounting_consolidation.presentation_currency));
+  v_types jsonb := '{"asset":"closing","liability":"closing","equity":"historical","income":"average","expense":"average"}'::jsonb || coalesce(setup_accounting_consolidation.rate_types, '{}'::jsonb);
+  v_item record;
+  v_row "better_supabase"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', setup_accounting_consolidation.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_settings" z where z."tenant_id" = setup_accounting_consolidation.tenant) then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  if coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'the presentation currency is an ISO 4217 code such as EUR' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  if jsonb_typeof(v_types) <> 'object' then
+    raise exception 'rate types is an object of account types to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(v_types) q loop
+    if v_item.key not in ('asset', 'liability', 'equity', 'income', 'expense') or (v_item.value #>> '{}') not in ('average', 'closing', 'historical') then
+      raise exception 'rate types maps asset, liability, equity, income and expense to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+    end if;
+  end loop;
+  if setup_accounting_consolidation.translation_account_id is not null and not exists (
+    select 1 from "better_supabase"."accounting_accounts" z where z."id" = setup_accounting_consolidation.translation_account_id
+      and z."tenant_id" = setup_accounting_consolidation.tenant and z."type" = 'equity'
+  ) then
+    raise exception 'the translation account is an equity account of this organization' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_consolidation_settings" ("tenant_id", "presentation_currency", "translation_account_id", "rate_types")
+  values (setup_accounting_consolidation.tenant, v_currency, setup_accounting_consolidation.translation_account_id, v_types)
+  on conflict ("tenant_id") do update set "presentation_currency" = excluded."presentation_currency",
+    "translation_account_id" = excluded."translation_account_id", "rate_types" = excluded."rate_types", "updated_at" = now()
+  returning * into v_row;
+  insert into "better_supabase"."accounting_dimensions" ("tenant_id", "key", "name")
+  values (v_row."tenant_id", 'entity', 'Entity'), (v_row."tenant_id", 'affiliate', 'Affiliate entity')
+  on conflict ("tenant_id", "key") do nothing;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) to authenticated, service_role;
+
+-- The consolidation settings, or null before setup_accounting_consolidation.
+create or replace function "better_supabase"."get_accounting_consolidation"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_accounting_consolidation.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = get_accounting_consolidation.tenant;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_accounting_consolidation"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_accounting_consolidation"(uuid) to authenticated, service_role;
+
+-- Adds or changes an entity and makes its code a value of the entity and
+-- affiliate dimensions. The currency is the one the entity keeps its books in;
+-- an entity outside the functional currency books in it. Needs
+-- accounting.manage and setup_accounting_consolidation.
+create or replace function "better_supabase"."upsert_accounting_entity"(tenant uuid, code text, name text, currency text, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_entities"%rowtype;
+  v_currency text := upper(trim(upsert_accounting_entity.currency));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_entity.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage entities' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = upsert_accounting_entity.tenant) then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_entity.code, '') !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' or length(coalesce(trim(upsert_accounting_entity.name), '')) not between 1 and 200
+    or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an entity needs a code, a name and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_entities" ("tenant_id", "code", "name", "currency", "legal_entity_id")
+  values (upsert_accounting_entity.tenant, upsert_accounting_entity.code, trim(upsert_accounting_entity.name), v_currency, upsert_accounting_entity.legal_entity_id)
+  on conflict ("tenant_id", "code") do update set "name" = excluded."name", "currency" = excluded."currency", "legal_entity_id" = excluded."legal_entity_id"
+  returning * into v_row;
+  insert into "better_supabase"."accounting_dimension_values" ("tenant_id", "dimension_id", "code", "name")
+  select v_row."tenant_id", z."id", v_row."code", v_row."name"
+  from "better_supabase"."accounting_dimensions" z where z."tenant_id" = v_row."tenant_id" and z."key" in ('entity', 'affiliate')
+  on conflict ("dimension_id", "code") do update set "name" = excluded."name", "archived_at" = null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'currency', v_row."currency", 'legalEntityId', v_row."legal_entity_id", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_entity"(uuid, text, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_entity"(uuid, text, text, text, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_entities"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_entities.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'code', z."code", 'name', z."name", 'currency', z."currency", 'legalEntityId', z."legal_entity_id", 'createdAt', z."created_at") order by z."code"), '[]'::jsonb)
+    from "better_supabase"."accounting_entities" z where z."tenant_id" = list_accounting_entities.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_entities"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_entities"(uuid) to authenticated, service_role;
+
+-- Sets the accounts an entity books what it is owed by (due from) and what it
+-- owes (due to) another entity on. counterparty null is the entity's default
+-- for every counterparty; a row for a pair wins. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_interentity_accounts"(tenant uuid, entity text, counterparty text, due_from_account_id uuid, due_to_account_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_interentity_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_interentity_accounts.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage inter-entity accounts' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.entity)
+    or (set_accounting_interentity_accounts.counterparty is not null and not exists (
+      select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.counterparty)) then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if (select count(*) from "better_supabase"."accounting_accounts" z where z."tenant_id" = set_accounting_interentity_accounts.tenant
+    and z."id" in (set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    and z."archived_at" is null) <> (case when set_accounting_interentity_accounts.due_from_account_id = set_accounting_interentity_accounts.due_to_account_id then 1 else 2 end) then
+    raise exception 'an inter-entity account doesn''t exist here or is archived' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  update "better_supabase"."accounting_interentity_accounts" z set "due_from_account_id" = set_accounting_interentity_accounts.due_from_account_id,
+    "due_to_account_id" = set_accounting_interentity_accounts.due_to_account_id, "updated_at" = now()
+  where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."entity_code" = set_accounting_interentity_accounts.entity
+    and z."counterparty_code" is not distinct from set_accounting_interentity_accounts.counterparty
+  returning * into v_row;
+  if not found then
+    insert into "better_supabase"."accounting_interentity_accounts" ("tenant_id", "entity_code", "counterparty_code", "due_from_account_id", "due_to_account_id")
+    values (set_accounting_interentity_accounts.tenant, set_accounting_interentity_accounts.entity, set_accounting_interentity_accounts.counterparty,
+      set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    returning * into v_row;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'entity', v_row."entity_code", 'counterparty', v_row."counterparty_code",
+    'dueFromAccountId', v_row."due_from_account_id", 'dueToAccountId', v_row."due_to_account_id");
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_interentity_accounts"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_accounts.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'entity', z."entity_code", 'counterparty', z."counterparty_code",
+      'dueFromAccountId', z."due_from_account_id", 'dueToAccountId', z."due_to_account_id") order by z."entity_code", z."counterparty_code" nulls first), '[]'::jsonb)
+    from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = list_accounting_interentity_accounts.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_interentity_accounts"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_interentity_accounts"(uuid) to authenticated, service_role;
+
+-- Books an intercompany charge in one transaction: an entry for from_entity
+-- (debit its due-from account for to_entity, credit from_account, such as
+-- intercompany revenue) and the mirror entry for to_entity (debit to_account,
+-- such as intercompany expense, credit its due-to account for from_entity).
+-- Every line carries the entity and affiliate dimensions, both entries post,
+-- and a link row ties them together. The amount is in minor units of
+-- currency, which an entity outside the functional currency must use. Needs
+-- accounting.post and accounting.write.
+create or replace function "better_supabase"."post_interentity"(tenant uuid, journal_id uuid, entry_date date, from_entity text, to_entity text, amount bigint, currency text, from_account_id uuid, to_account_id uuid, memo text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from "better_supabase"."accounting_entities"%rowtype;
+  v_to "better_supabase"."accounting_entities"%rowtype;
+  v_functional text;
+  v_currency text := upper(trim(post_interentity.currency));
+  v_link uuid := gen_random_uuid();
+  v_due_from uuid;
+  v_due_to uuid;
+  v_first "better_supabase"."accounting_entries"%rowtype;
+  v_second "better_supabase"."accounting_entries"%rowtype;
+  v_row "better_supabase"."accounting_interentity_links"%rowtype;
+  v_signed bigint;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_interentity.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_INTERENTITY_FORBIDDEN';
+  end if;
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = post_interentity.tenant;
+  if v_functional is null then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  select * into v_from from "better_supabase"."accounting_entities" z where z."tenant_id" = post_interentity.tenant and z."code" = post_interentity.from_entity;
+  select * into v_to from "better_supabase"."accounting_entities" z where z."tenant_id" = post_interentity.tenant and z."code" = post_interentity.to_entity;
+  if v_from."id" is null or v_to."id" is null then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if v_from."id" = v_to."id" or post_interentity.amount is null or post_interentity.amount <= 0 or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an intercompany charge is between two entities, with an amount above zero and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  if (v_from."currency" <> v_functional and v_from."currency" <> v_currency) or (v_to."currency" <> v_functional and v_to."currency" <> v_currency) then
+    raise exception 'an entity outside the functional currency books in its own currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  v_due_from := (select z."due_from_account_id" from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = post_interentity.tenant and z."entity_code" = post_interentity.from_entity
+      and (z."counterparty_code" = post_interentity.to_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  v_due_to := (select z."due_to_account_id" from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = post_interentity.tenant and z."entity_code" = post_interentity.to_entity
+      and (z."counterparty_code" = post_interentity.from_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  if v_due_from is null or v_due_to is null then
+    raise exception 'set the inter-entity accounts of both entities first' using errcode = 'P0002', hint = 'ACCOUNTING_INTERENTITY_NOT_FOUND';
+  end if;
+  v_signed := case when v_currency = v_functional then 0 else post_interentity.amount end;
+  v_first := "better_supabase"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_from."code", v_to."code",
+    v_due_from, post_interentity.from_account_id, true, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  v_second := "better_supabase"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_to."code", v_from."code",
+    post_interentity.to_account_id, v_due_to, false, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  insert into "better_supabase"."accounting_interentity_links" ("id", "tenant_id", "from_entity", "to_entity", "from_entry_id", "to_entry_id", "amount", "currency", "created_by")
+  values (v_link, post_interentity.tenant, v_from."code", v_to."code", v_first."id", v_second."id", post_interentity.amount, v_currency, auth.uid())
+  returning * into v_row;
+  perform "better_supabase".emit_event('accounting_interentity.posted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'fromEntity', v_row."from_entity", 'toEntity', v_row."to_entity", 'fromEntryId', v_row."from_entry_id", 'toEntryId', v_row."to_entry_id", 'amount', v_row."amount"::text, 'currency', v_row."currency"), 'accounting-interentities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/accounting');
+  perform better_supabase.audit_event(
+    event_type => 'accounting_interentity.posted',
+    category => 'data',
+    target_type => 'accounting_interentity',
+    record_id => v_row."id"::text,
+    target_label => v_row."from_entity" || ' to ' || v_row."to_entity",
+    summary => 'posted an intercompany charge',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'fromEntity', v_row."from_entity", 'toEntity', v_row."to_entity", 'fromEntryId', v_row."from_entry_id", 'toEntryId', v_row."to_entry_id", 'amount', v_row."amount"::text, 'currency', v_row."currency")
+  );
+  return jsonb_build_object('linkId', v_row."id", 'fromEntryId', v_first."id", 'toEntryId', v_second."id",
+    'fromEntity', v_row."from_entity", 'toEntity', v_row."to_entity", 'amount', v_row."amount"::text, 'currency', v_row."currency");
+end;
+$$;
+revoke execute on function "better_supabase"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) to authenticated, service_role;
+
+-- One side of an intercompany charge: a draft entry for entity, with the
+-- counterparty as affiliate, posted at once. The debit side comes first when
+-- debit_first. Called by post_interentity.
+create or replace function "better_supabase"."accounting_interentity_entry"(tenant uuid, journal_id uuid, entry_date date, link_id uuid, entity text, affiliate text, debit_account_id uuid, credit_account_id uuid, due_first boolean, amount bigint, currency text, memo text, reference text)
+returns "better_supabase"."accounting_entries"
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_functional text;
+  v_dims jsonb := jsonb_build_object('entity', accounting_interentity_entry.entity, 'affiliate', accounting_interentity_entry.affiliate);
+  v_lines jsonb;
+  v_draft jsonb;
+  v_row "better_supabase"."accounting_entries"%rowtype;
+begin
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = accounting_interentity_entry.tenant;
+  v_lines := jsonb_build_array(
+    jsonb_build_object('accountId', accounting_interentity_entry.debit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('debit', accounting_interentity_entry.amount) else '{}'::jsonb end,
+    jsonb_build_object('accountId', accounting_interentity_entry.credit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', -accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('credit', accounting_interentity_entry.amount) else '{}'::jsonb end);
+  v_draft := "better_supabase"."upsert_accounting_entry"(accounting_interentity_entry.journal_id, accounting_interentity_entry.entry_date, v_lines,
+    accounting_interentity_entry.memo, accounting_interentity_entry.reference, 'interentity',
+    accounting_interentity_entry.link_id::text || ':' || accounting_interentity_entry.entity);
+  v_row := "better_supabase"."accounting_post"((v_draft ->> 'id')::uuid);
+  return v_row;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_interentity_entry"(uuid, uuid, date, uuid, text, text, uuid, uuid, boolean, bigint, text, text, text) from public, anon, authenticated;
+
+-- The intercompany charges, newest first; entity narrows to those it sent or
+-- received.
+create or replace function "better_supabase"."list_accounting_interentity_links"(tenant uuid, entity text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_links.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'id', z."id", 'fromEntity', z."from_entity", 'toEntity', z."to_entity", 'fromEntryId', z."from_entry_id", 'toEntryId', z."to_entry_id", 'amount', z."amount"::text, 'currency', z."currency") || jsonb_build_object('createdAt', z."created_at") order by z."created_at" desc, z."id"), '[]'::jsonb)
+    from "better_supabase"."accounting_interentity_links" z where z."tenant_id" = list_accounting_interentity_links.tenant
+      and (list_accounting_interentity_links.entity is null or list_accounting_interentity_links.entity in (z."from_entity", z."to_entity")));
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_interentity_links"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_accounting_interentity_links"(uuid, text) to authenticated, service_role;
+
+-- Stores a consolidation rate: one unit of base costs rate units of quote on
+-- the date, as an average, closing or historical rate. A rate stored again for
+-- the same pair, type and date is replaced. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_consolidation_rate"(tenant uuid, base text, quote text, as_of date, rate_type text, rate numeric)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_base text := upper(trim(set_accounting_consolidation_rate.base));
+  v_quote text := upper(trim(set_accounting_consolidation_rate.quote));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_consolidation_rate.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation rates' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+    or set_accounting_consolidation_rate.as_of is null or set_accounting_consolidation_rate.rate is null or set_accounting_consolidation_rate.rate <= 0
+    or coalesce(set_accounting_consolidation_rate.rate_type, '') not in ('average', 'closing', 'historical') then
+    raise exception 'a rate needs two different ISO 4217 codes, a date, an average, closing or historical type and a positive rate' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_consolidation_rates" ("tenant_id", "base", "quote", "as_of", "rate_type", "rate")
+  values (set_accounting_consolidation_rate.tenant, v_base, v_quote, set_accounting_consolidation_rate.as_of, set_accounting_consolidation_rate.rate_type, set_accounting_consolidation_rate.rate)
+  on conflict ("tenant_id", "base", "quote", "rate_type", "as_of") do update set "rate" = excluded."rate";
+  return jsonb_build_object('organizationId', set_accounting_consolidation_rate.tenant, 'base', v_base, 'quote', v_quote,
+    'asOf', set_accounting_consolidation_rate.as_of, 'rateType', set_accounting_consolidation_rate.rate_type, 'rate', set_accounting_consolidation_rate.rate::text);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) from public, anon;
+grant execute on function "better_supabase"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_consolidation_rates"(tenant uuid, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_rates.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'base', z."base", 'quote', z."quote",
+      'asOf', z."as_of", 'rateType', z."rate_type", 'rate', z."rate"::text)
+      order by z."as_of" desc, z."base", z."quote", z."rate_type"), '[]'::jsonb)
+    from "better_supabase"."accounting_consolidation_rates" z where z."tenant_id" = list_accounting_consolidation_rates.tenant
+      and (list_accounting_consolidation_rates.since is null or z."as_of" >= list_accounting_consolidation_rates.since)
+      and (list_accounting_consolidation_rates.until is null or z."as_of" <= list_accounting_consolidation_rates.until));
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_consolidation_rates"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."list_accounting_consolidation_rates"(uuid, date, date) to authenticated, service_role;
+
+-- Saves a consolidation group: the entities whose books consolidate together,
+-- as an array of entity codes that replaces the members. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_consolidation_group"(tenant uuid, code text, name text, members jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_consolidation_groups"%rowtype;
+  v_member text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_consolidation_group.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation groups' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(upsert_accounting_consolidation_group.code, '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or length(coalesce(trim(upsert_accounting_consolidation_group.name), '')) not between 1 and 200
+    or jsonb_typeof(upsert_accounting_consolidation_group.members) is distinct from 'array' then
+    raise exception 'a group needs a lower-case code, a name and an array of entity codes' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_member in select q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q loop
+    if not exists (select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = upsert_accounting_consolidation_group.tenant and z."code" = v_member) then
+      raise exception 'a member isn''t an entity of this organization' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "better_supabase"."accounting_consolidation_groups" ("tenant_id", "code", "name")
+  values (upsert_accounting_consolidation_group.tenant, upsert_accounting_consolidation_group.code, trim(upsert_accounting_consolidation_group.name))
+  on conflict ("tenant_id", "code") do update set "name" = excluded."name"
+  returning * into v_row;
+  delete from "better_supabase"."accounting_consolidation_members" z where z."group_id" = v_row."id";
+  insert into "better_supabase"."accounting_consolidation_members" ("tenant_id", "group_id", "entity_code")
+  select v_row."tenant_id", v_row."id", q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q
+  on conflict do nothing;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name",
+    'members', (select coalesce(jsonb_agg(z."entity_code" order by z."entity_code"), '[]'::jsonb) from "better_supabase"."accounting_consolidation_members" z where z."group_id" = v_row."id"));
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_consolidation_groups"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_groups.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'code', z."code", 'name', z."name",
+      'members', (select coalesce(jsonb_agg(q."entity_code" order by q."entity_code"), '[]'::jsonb) from "better_supabase"."accounting_consolidation_members" q where q."group_id" = z."id")) order by z."code"), '[]'::jsonb)
+    from "better_supabase"."accounting_consolidation_groups" z where z."tenant_id" = list_accounting_consolidation_groups.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_consolidation_groups"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_consolidation_groups"(uuid) to authenticated, service_role;
+
+-- The consolidated report of a group (every entity when group_code is null)
+-- for the period since through until, with the balance sheet accounts as of
+-- until. Each entity's balances are taken in its own currency (the functional
+-- amounts for an entity in the functional currency, the line amounts in the
+-- entity's currency otherwise) and translated to the presentation currency at
+-- the average, closing or historical rate of the account's type, the latest
+-- rate of that type on or before until. The lines that carry an affiliate
+-- dimension are intercompany and are removed. The translation difference is
+-- the amount that restates each entity's balanced books at those rates: the
+-- difference between the average and the closing rate on what an entity
+-- earned. It posts nothing. Needs accounting.consolidate.
+create or replace function "better_supabase"."consolidate_accounting"(tenant uuid, group_code text default null, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "better_supabase"."accounting_consolidation_settings"%rowtype;
+  v_functional text;
+  v_until date := coalesce(consolidate_accounting.until, current_date);
+  v_group uuid;
+  v_result jsonb;
+  v_missing jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consolidate_accounting.tenant, 'accounting.consolidate'), false)) then
+    raise exception 'not allowed to consolidate accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_settings from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = consolidate_accounting.tenant;
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = consolidate_accounting.tenant;
+  if v_settings."tenant_id" is null or v_functional is null then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if consolidate_accounting.group_code is not null then
+    select z."id" into v_group from "better_supabase"."accounting_consolidation_groups" z where z."tenant_id" = consolidate_accounting.tenant and z."code" = consolidate_accounting.group_code;
+    if v_group is null then
+      raise exception 'consolidation group not found' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+    end if;
+  end if;
+  with scope as (
+    select en."code" as entity, en."currency" as ecur
+    from "better_supabase"."accounting_entities" en
+    where en."tenant_id" = consolidate_accounting.tenant
+      and (v_group is null or exists (select 1 from "better_supabase"."accounting_consolidation_members" mm where mm."group_id" = v_group and mm."entity_code" = en."code"))
+  ),
+  raw as (
+    select sc.entity, sc.ecur, ln."account_id" as account_id, nullif(ln."dimensions" ->> 'affiliate', '') as affiliate,
+      ac."type" as type, ac."code" as code, ac."name" as name,
+      case when sc.ecur = v_functional then ln."debit" - ln."credit"
+        when ln."currency" = sc.ecur then ln."amount_currency" else null end as local_amount
+    from "better_supabase"."accounting_entry_lines" ln
+    join "better_supabase"."accounting_entries" en2 on en2."id" = ln."entry_id"
+    join "better_supabase"."accounting_accounts" ac on ac."id" = ln."account_id"
+    join scope sc on sc.entity = ln."dimensions" ->> 'entity'
+    where ln."tenant_id" = consolidate_accounting.tenant and en2."status" in ('posted', 'reversed')
+      and en2."entry_date" <= v_until
+      and (ac."type" not in ('income', 'expense') or consolidate_accounting.since is null or en2."entry_date" >= consolidate_accounting.since)
+  ),
+  agg as (
+    select r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name, sum(r.local_amount)::bigint as local
+    from raw r where r.local_amount is not null
+    group by r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name
+  ),
+  priced as (
+    select q.*, v_settings."rate_types" ->> q.type as rate_type,
+      case when q.ecur = v_settings."presentation_currency" then 1::numeric else (
+        select z."rate" from "better_supabase"."accounting_consolidation_rates" z
+        where z."tenant_id" = consolidate_accounting.tenant and z."base" = q.ecur and z."quote" = v_settings."presentation_currency"
+          and z."rate_type" = v_settings."rate_types" ->> q.type and z."as_of" <= v_until
+        order by z."as_of" desc limit 1) end as rate
+    from agg q
+  ),
+  translated as (
+    select p.*, case when p.rate is null then null else round(p.local * p.rate)::bigint end as translated
+    from priced p
+  ),
+  totals as (
+    select coalesce(sum(t.translated), 0) as everything,
+      coalesce(sum(t.translated) filter (where t.affiliate is not null), 0) as intercompany,
+      coalesce(sum(t.translated) filter (where t.affiliate is null), 0) as remaining
+    from translated t
+  )
+  select jsonb_build_object(
+    'groupCode', consolidate_accounting.group_code,
+    'presentationCurrency', v_settings."presentation_currency",
+    'since', consolidate_accounting.since,
+    'until', v_until,
+    'missingRates', coalesce((select jsonb_agg(distinct jsonb_build_object('base', t.ecur, 'quote', v_settings."presentation_currency", 'rateType', t.rate_type)) from translated t where t.rate is null), '[]'::jsonb),
+    'skippedLines', (select count(*) from raw where local_amount is null),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'currency', t.ecur, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'affiliate', t.affiliate, 'rateType', t.rate_type, 'rate', t.rate::text, 'local', t.local::text, 'translated', t.translated::text)
+        order by t.entity, t.code, t.affiliate nulls first) from translated t where t.rate is not null), '[]'::jsonb),
+    'eliminated', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'affiliate', t.affiliate, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'translated', t.translated::text) order by t.code, t.entity, t.affiliate) from translated t where t.rate is not null and t.affiliate is not null), '[]'::jsonb),
+    'pairs', coalesce((select jsonb_agg(jsonb_build_object('entities', jsonb_build_array(p.a, p.b), 'residual', p.net::text) order by p.a, p.b)
+      from (select least(t.entity, t.affiliate) as a, greatest(t.entity, t.affiliate) as b, sum(t.translated) as net
+        from translated t where t.rate is not null and t.affiliate is not null group by 1, 2) p), '[]'::jsonb),
+    'consolidated', coalesce((select jsonb_agg(jsonb_build_object('accountId', c.account_id, 'code', c.code, 'name', c.name, 'type', c.type, 'amount', c.amount::text) order by c.code)
+      from (select t.account_id, t.code, t.name, t.type, sum(t.translated) as amount from translated t
+        where t.rate is not null and t.affiliate is null group by t.account_id, t.code, t.name, t.type having sum(t.translated) <> 0) c), '[]'::jsonb),
+    'translationDifference', jsonb_build_object(
+      'accountId', v_settings."translation_account_id",
+      'amount', (-(select everything from totals))::text,
+      'entities', coalesce((select jsonb_agg(jsonb_build_object('entity', e2.entity, 'amount', (-e2.sum)::text) order by e2.entity)
+        from (select t.entity, sum(t.translated) as sum from translated t where t.rate is not null group by t.entity having sum(t.translated) <> 0) e2), '[]'::jsonb)),
+    'eliminationResidual', (select intercompany from totals)::text,
+    'translationAccountAmount', (-(select remaining from totals))::text
+  ) into v_result;
+  v_missing := v_result -> 'missingRates';
+  if jsonb_array_length(v_missing) > 0 then
+    raise exception 'a consolidation rate is missing; see the base, quote and type of the missing rates' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_RATE_NOT_FOUND';
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."consolidate_accounting"(uuid, text, date, date) from public, anon;
+grant execute on function "better_supabase"."consolidate_accounting"(uuid, text, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 create table "better_supabase"."accounting_recognition_schedules" (
@@ -11334,6 +12910,118 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocatio
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_runs" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_entities" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entities" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_entities" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entities" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_interentity_links" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_interentity_links" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_interentity_links" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_interentity_links" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_members" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_members" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_members" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_members" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -11427,6 +13115,12 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_ent
 create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_consolidation_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_interentity_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -11441,6 +13135,8 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_entry","event_prefix":"accounting_entry"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_dimensions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_dimension","event_prefix":"accounting_dimension"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_budgets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_budget","event_prefix":"accounting_budget"}');
+create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_entities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_entity","event_prefix":"accounting_entity"}');
+create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_interentity_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_interentity","event_prefix":"accounting_interentity"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
@@ -11476,7 +13172,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:1652a3954f2133301f45d3c96777d28522a5858462330b24c133b6c740aa5110
+-- @bsb-hash sha256:eb84ac9ae900ca4c45542824092931a1f7b8eee3fb9f00e614ee438f311db668
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16344,6 +18040,727 @@ $$;
 revoke execute on function "app_private"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
 grant execute on function "app_private"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
 
+-- Entities, intercompany postings and consolidation. An entity is a legal
+-- entity (or any unit with its own books) kept in one organization's books
+-- through two dimensions, entity and affiliate, whose values are entity codes.
+create table "app_private"."accounting_consolidation_settings" (
+  "tenant_id" uuid primary key,
+  -- The currency the consolidated report is in.
+  "presentation_currency" text not null constraint bsb_accounting_consolidation_settings_presentation_cur_da56c8ef check ("presentation_currency" ~ '^[A-Z]{3}$'),
+  -- The equity account that takes the translation difference.
+  "translation_account_id" uuid references "app_private"."accounting_accounts" ("id") on delete restrict,
+  -- The rate type each account type translates at.
+  "rate_types" jsonb not null default '{}'::jsonb constraint bsb_accounting_consolidation_settings_rate_types_check check (jsonb_typeof("rate_types") = 'object'),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now()
+);
+create index "accounting_consolidation_settings_account_idx" on "app_private"."accounting_consolidation_settings" ("translation_account_id") where "translation_account_id" is not null;
+alter table "app_private"."accounting_consolidation_settings" enable row level security;
+revoke all on "app_private"."accounting_consolidation_settings" from public, anon, authenticated;
+grant select on "app_private"."accounting_consolidation_settings" to authenticated;
+grant all on "app_private"."accounting_consolidation_settings" to service_role;
+create policy bsb_accounting_consolidation_settings_read on "app_private"."accounting_consolidation_settings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_entities" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- The value of the entity and affiliate dimensions.
+  "code" text not null constraint bsb_accounting_entities_code_check check ("code" ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$'),
+  "name" text not null constraint bsb_accounting_entities_name_check check (length("name") >= 1 and length("name") <= 200),
+  -- The currency the entity keeps its books in.
+  "currency" text not null constraint bsb_accounting_entities_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  -- The legal entity (legal-entities block) it stands for, when there is one.
+  "legal_entity_id" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "code")
+);
+alter table "app_private"."accounting_entities" enable row level security;
+revoke all on "app_private"."accounting_entities" from public, anon, authenticated;
+grant select on "app_private"."accounting_entities" to authenticated;
+grant all on "app_private"."accounting_entities" to service_role;
+create policy bsb_accounting_entities_read on "app_private"."accounting_entities"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_interentity_accounts" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "entity_code" text not null,
+  -- Null is the default of the entity for every counterparty.
+  "counterparty_code" text,
+  -- What the entity is owed by the counterparty, and what it owes.
+  "due_from_account_id" uuid not null references "app_private"."accounting_accounts" ("id") on delete restrict,
+  "due_to_account_id" uuid not null references "app_private"."accounting_accounts" ("id") on delete restrict,
+  "updated_at" timestamptz not null default now()
+);
+create unique index "accounting_interentity_accounts_key_idx" on "app_private"."accounting_interentity_accounts" ("tenant_id", "entity_code", coalesce("counterparty_code", ''));
+create index "accounting_interentity_accounts_due_from_idx" on "app_private"."accounting_interentity_accounts" ("due_from_account_id");
+create index "accounting_interentity_accounts_due_to_idx" on "app_private"."accounting_interentity_accounts" ("due_to_account_id");
+alter table "app_private"."accounting_interentity_accounts" enable row level security;
+revoke all on "app_private"."accounting_interentity_accounts" from public, anon, authenticated;
+grant select on "app_private"."accounting_interentity_accounts" to authenticated;
+grant all on "app_private"."accounting_interentity_accounts" to service_role;
+create policy bsb_accounting_interentity_accounts_read on "app_private"."accounting_interentity_accounts"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_interentity_links" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "from_entity" text not null,
+  "to_entity" text not null,
+  "from_entry_id" uuid not null references "app_private"."accounting_entries" ("id") on delete restrict,
+  "to_entry_id" uuid not null references "app_private"."accounting_entries" ("id") on delete restrict,
+  -- Minor units of currency, the amount the first entity charged the second.
+  "amount" bigint not null constraint bsb_accounting_interentity_links_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_accounting_interentity_links_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_interentity_links_check check ("from_entity" <> "to_entity")
+);
+create index "accounting_interentity_links_tenant_idx" on "app_private"."accounting_interentity_links" ("tenant_id", "created_at" desc);
+create index "accounting_interentity_links_from_entry_idx" on "app_private"."accounting_interentity_links" ("from_entry_id");
+create index "accounting_interentity_links_to_entry_idx" on "app_private"."accounting_interentity_links" ("to_entry_id");
+alter table "app_private"."accounting_interentity_links" enable row level security;
+revoke all on "app_private"."accounting_interentity_links" from public, anon, authenticated;
+grant select on "app_private"."accounting_interentity_links" to authenticated;
+grant all on "app_private"."accounting_interentity_links" to service_role;
+create policy bsb_accounting_interentity_links_read on "app_private"."accounting_interentity_links"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_consolidation_rates" (
+  "tenant_id" uuid not null,
+  "base" text not null constraint bsb_accounting_consolidation_rates_base_check check ("base" ~ '^[A-Z]{3}$'),
+  "quote" text not null constraint bsb_accounting_consolidation_rates_quote_check check ("quote" ~ '^[A-Z]{3}$'),
+  -- The date the rate holds from: the period end for average and closing rates.
+  "as_of" date not null,
+  "rate_type" text not null constraint bsb_accounting_consolidation_rates_rate_type_check check ("rate_type" in ('average', 'closing', 'historical')),
+  -- One unit of base costs rate units of quote.
+  "rate" numeric not null constraint bsb_accounting_consolidation_rates_rate_check check ("rate" > 0),
+  "created_at" timestamptz not null default now(),
+  primary key ("tenant_id", "base", "quote", "rate_type", "as_of"),
+  constraint bsb_accounting_consolidation_rates_check check ("base" <> "quote")
+);
+alter table "app_private"."accounting_consolidation_rates" enable row level security;
+revoke all on "app_private"."accounting_consolidation_rates" from public, anon, authenticated;
+grant select on "app_private"."accounting_consolidation_rates" to authenticated;
+grant all on "app_private"."accounting_consolidation_rates" to service_role;
+create policy bsb_accounting_consolidation_rates_read on "app_private"."accounting_consolidation_rates"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_consolidation_groups" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "code" text not null constraint bsb_accounting_consolidation_groups_code_check check ("code" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "name" text not null constraint bsb_accounting_consolidation_groups_name_check check (length("name") >= 1 and length("name") <= 200),
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "code")
+);
+alter table "app_private"."accounting_consolidation_groups" enable row level security;
+revoke all on "app_private"."accounting_consolidation_groups" from public, anon, authenticated;
+grant select on "app_private"."accounting_consolidation_groups" to authenticated;
+grant all on "app_private"."accounting_consolidation_groups" to service_role;
+create policy bsb_accounting_consolidation_groups_read on "app_private"."accounting_consolidation_groups"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "app_private"."accounting_consolidation_members" (
+  "tenant_id" uuid not null,
+  "group_id" uuid not null references "app_private"."accounting_consolidation_groups" ("id") on delete cascade,
+  "entity_code" text not null,
+  primary key ("group_id", "entity_code")
+);
+create index "accounting_consolidation_members_tenant_idx" on "app_private"."accounting_consolidation_members" ("tenant_id", "entity_code");
+alter table "app_private"."accounting_consolidation_members" enable row level security;
+revoke all on "app_private"."accounting_consolidation_members" from public, anon, authenticated;
+grant select on "app_private"."accounting_consolidation_members" to authenticated;
+grant all on "app_private"."accounting_consolidation_members" to service_role;
+create policy bsb_accounting_consolidation_members_read on "app_private"."accounting_consolidation_members"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Sets how the organization consolidates: the presentation currency, the
+-- equity account that takes the translation difference and the rate type per
+-- account type (average, closing or historical; default: income and expenses
+-- at average, assets and liabilities at closing, equity at historical). Adds
+-- the entity and affiliate dimensions. Needs accounting.manage.
+create or replace function "app_private"."setup_accounting_consolidation"(tenant uuid, presentation_currency text, translation_account_id uuid default null, rate_types jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_currency text := upper(trim(setup_accounting_consolidation.presentation_currency));
+  v_types jsonb := '{"asset":"closing","liability":"closing","equity":"historical","income":"average","expense":"average"}'::jsonb || coalesce(setup_accounting_consolidation.rate_types, '{}'::jsonb);
+  v_item record;
+  v_row "app_private"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', setup_accounting_consolidation.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "app_private"."accounting_settings" z where z."tenant_id" = setup_accounting_consolidation.tenant) then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  if coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'the presentation currency is an ISO 4217 code such as EUR' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  if jsonb_typeof(v_types) <> 'object' then
+    raise exception 'rate types is an object of account types to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(v_types) q loop
+    if v_item.key not in ('asset', 'liability', 'equity', 'income', 'expense') or (v_item.value #>> '{}') not in ('average', 'closing', 'historical') then
+      raise exception 'rate types maps asset, liability, equity, income and expense to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+    end if;
+  end loop;
+  if setup_accounting_consolidation.translation_account_id is not null and not exists (
+    select 1 from "app_private"."accounting_accounts" z where z."id" = setup_accounting_consolidation.translation_account_id
+      and z."tenant_id" = setup_accounting_consolidation.tenant and z."type" = 'equity'
+  ) then
+    raise exception 'the translation account is an equity account of this organization' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "app_private"."accounting_consolidation_settings" ("tenant_id", "presentation_currency", "translation_account_id", "rate_types")
+  values (setup_accounting_consolidation.tenant, v_currency, setup_accounting_consolidation.translation_account_id, v_types)
+  on conflict ("tenant_id") do update set "presentation_currency" = excluded."presentation_currency",
+    "translation_account_id" = excluded."translation_account_id", "rate_types" = excluded."rate_types", "updated_at" = now()
+  returning * into v_row;
+  insert into "app_private"."accounting_dimensions" ("tenant_id", "key", "name")
+  values (v_row."tenant_id", 'entity', 'Entity'), (v_row."tenant_id", 'affiliate', 'Affiliate entity')
+  on conflict ("tenant_id", "key") do nothing;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) from public, anon;
+grant execute on function "app_private"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) to authenticated, service_role;
+
+-- The consolidation settings, or null before setup_accounting_consolidation.
+create or replace function "app_private"."get_accounting_consolidation"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_accounting_consolidation.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_row from "app_private"."accounting_consolidation_settings" z where z."tenant_id" = get_accounting_consolidation.tenant;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."get_accounting_consolidation"(uuid) from public, anon;
+grant execute on function "app_private"."get_accounting_consolidation"(uuid) to authenticated, service_role;
+
+-- Adds or changes an entity and makes its code a value of the entity and
+-- affiliate dimensions. The currency is the one the entity keeps its books in;
+-- an entity outside the functional currency books in it. Needs
+-- accounting.manage and setup_accounting_consolidation.
+create or replace function "app_private"."upsert_accounting_entity"(tenant uuid, code text, name text, currency text, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."accounting_entities"%rowtype;
+  v_currency text := upper(trim(upsert_accounting_entity.currency));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_entity.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage entities' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "app_private"."accounting_consolidation_settings" z where z."tenant_id" = upsert_accounting_entity.tenant) then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_entity.code, '') !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' or length(coalesce(trim(upsert_accounting_entity.name), '')) not between 1 and 200
+    or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an entity needs a code, a name and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "app_private"."accounting_entities" ("tenant_id", "code", "name", "currency", "legal_entity_id")
+  values (upsert_accounting_entity.tenant, upsert_accounting_entity.code, trim(upsert_accounting_entity.name), v_currency, upsert_accounting_entity.legal_entity_id)
+  on conflict ("tenant_id", "code") do update set "name" = excluded."name", "currency" = excluded."currency", "legal_entity_id" = excluded."legal_entity_id"
+  returning * into v_row;
+  insert into "app_private"."accounting_dimension_values" ("tenant_id", "dimension_id", "code", "name")
+  select v_row."tenant_id", z."id", v_row."code", v_row."name"
+  from "app_private"."accounting_dimensions" z where z."tenant_id" = v_row."tenant_id" and z."key" in ('entity', 'affiliate')
+  on conflict ("dimension_id", "code") do update set "name" = excluded."name", "archived_at" = null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'currency', v_row."currency", 'legalEntityId', v_row."legal_entity_id", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."upsert_accounting_entity"(uuid, text, text, text, uuid) from public, anon;
+grant execute on function "app_private"."upsert_accounting_entity"(uuid, text, text, text, uuid) to authenticated, service_role;
+
+create or replace function "app_private"."list_accounting_entities"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_entities.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'code', z."code", 'name', z."name", 'currency', z."currency", 'legalEntityId', z."legal_entity_id", 'createdAt', z."created_at") order by z."code"), '[]'::jsonb)
+    from "app_private"."accounting_entities" z where z."tenant_id" = list_accounting_entities.tenant);
+end;
+$$;
+revoke execute on function "app_private"."list_accounting_entities"(uuid) from public, anon;
+grant execute on function "app_private"."list_accounting_entities"(uuid) to authenticated, service_role;
+
+-- Sets the accounts an entity books what it is owed by (due from) and what it
+-- owes (due to) another entity on. counterparty null is the entity's default
+-- for every counterparty; a row for a pair wins. Needs accounting.manage.
+create or replace function "app_private"."set_accounting_interentity_accounts"(tenant uuid, entity text, counterparty text, due_from_account_id uuid, due_to_account_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."accounting_interentity_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_interentity_accounts.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage inter-entity accounts' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "app_private"."accounting_entities" z where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.entity)
+    or (set_accounting_interentity_accounts.counterparty is not null and not exists (
+      select 1 from "app_private"."accounting_entities" z where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.counterparty)) then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if (select count(*) from "app_private"."accounting_accounts" z where z."tenant_id" = set_accounting_interentity_accounts.tenant
+    and z."id" in (set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    and z."archived_at" is null) <> (case when set_accounting_interentity_accounts.due_from_account_id = set_accounting_interentity_accounts.due_to_account_id then 1 else 2 end) then
+    raise exception 'an inter-entity account doesn''t exist here or is archived' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  update "app_private"."accounting_interentity_accounts" z set "due_from_account_id" = set_accounting_interentity_accounts.due_from_account_id,
+    "due_to_account_id" = set_accounting_interentity_accounts.due_to_account_id, "updated_at" = now()
+  where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."entity_code" = set_accounting_interentity_accounts.entity
+    and z."counterparty_code" is not distinct from set_accounting_interentity_accounts.counterparty
+  returning * into v_row;
+  if not found then
+    insert into "app_private"."accounting_interentity_accounts" ("tenant_id", "entity_code", "counterparty_code", "due_from_account_id", "due_to_account_id")
+    values (set_accounting_interentity_accounts.tenant, set_accounting_interentity_accounts.entity, set_accounting_interentity_accounts.counterparty,
+      set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    returning * into v_row;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'entity', v_row."entity_code", 'counterparty', v_row."counterparty_code",
+    'dueFromAccountId', v_row."due_from_account_id", 'dueToAccountId', v_row."due_to_account_id");
+end;
+$$;
+revoke execute on function "app_private"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) from public, anon;
+grant execute on function "app_private"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) to authenticated, service_role;
+
+create or replace function "app_private"."list_accounting_interentity_accounts"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_accounts.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'entity', z."entity_code", 'counterparty', z."counterparty_code",
+      'dueFromAccountId', z."due_from_account_id", 'dueToAccountId', z."due_to_account_id") order by z."entity_code", z."counterparty_code" nulls first), '[]'::jsonb)
+    from "app_private"."accounting_interentity_accounts" z where z."tenant_id" = list_accounting_interentity_accounts.tenant);
+end;
+$$;
+revoke execute on function "app_private"."list_accounting_interentity_accounts"(uuid) from public, anon;
+grant execute on function "app_private"."list_accounting_interentity_accounts"(uuid) to authenticated, service_role;
+
+-- Books an intercompany charge in one transaction: an entry for from_entity
+-- (debit its due-from account for to_entity, credit from_account, such as
+-- intercompany revenue) and the mirror entry for to_entity (debit to_account,
+-- such as intercompany expense, credit its due-to account for from_entity).
+-- Every line carries the entity and affiliate dimensions, both entries post,
+-- and a link row ties them together. The amount is in minor units of
+-- currency, which an entity outside the functional currency must use. Needs
+-- accounting.post and accounting.write.
+create or replace function "app_private"."post_interentity"(tenant uuid, journal_id uuid, entry_date date, from_entity text, to_entity text, amount bigint, currency text, from_account_id uuid, to_account_id uuid, memo text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from "app_private"."accounting_entities"%rowtype;
+  v_to "app_private"."accounting_entities"%rowtype;
+  v_functional text;
+  v_currency text := upper(trim(post_interentity.currency));
+  v_link uuid := gen_random_uuid();
+  v_due_from uuid;
+  v_due_to uuid;
+  v_first "app_private"."accounting_entries"%rowtype;
+  v_second "app_private"."accounting_entries"%rowtype;
+  v_row "app_private"."accounting_interentity_links"%rowtype;
+  v_signed bigint;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_interentity.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_INTERENTITY_FORBIDDEN';
+  end if;
+  select z."functional_currency" into v_functional from "app_private"."accounting_settings" z where z."tenant_id" = post_interentity.tenant;
+  if v_functional is null then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  select * into v_from from "app_private"."accounting_entities" z where z."tenant_id" = post_interentity.tenant and z."code" = post_interentity.from_entity;
+  select * into v_to from "app_private"."accounting_entities" z where z."tenant_id" = post_interentity.tenant and z."code" = post_interentity.to_entity;
+  if v_from."id" is null or v_to."id" is null then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if v_from."id" = v_to."id" or post_interentity.amount is null or post_interentity.amount <= 0 or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an intercompany charge is between two entities, with an amount above zero and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  if (v_from."currency" <> v_functional and v_from."currency" <> v_currency) or (v_to."currency" <> v_functional and v_to."currency" <> v_currency) then
+    raise exception 'an entity outside the functional currency books in its own currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  v_due_from := (select z."due_from_account_id" from "app_private"."accounting_interentity_accounts" z where z."tenant_id" = post_interentity.tenant and z."entity_code" = post_interentity.from_entity
+      and (z."counterparty_code" = post_interentity.to_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  v_due_to := (select z."due_to_account_id" from "app_private"."accounting_interentity_accounts" z where z."tenant_id" = post_interentity.tenant and z."entity_code" = post_interentity.to_entity
+      and (z."counterparty_code" = post_interentity.from_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  if v_due_from is null or v_due_to is null then
+    raise exception 'set the inter-entity accounts of both entities first' using errcode = 'P0002', hint = 'ACCOUNTING_INTERENTITY_NOT_FOUND';
+  end if;
+  v_signed := case when v_currency = v_functional then 0 else post_interentity.amount end;
+  v_first := "app_private"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_from."code", v_to."code",
+    v_due_from, post_interentity.from_account_id, true, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  v_second := "app_private"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_to."code", v_from."code",
+    post_interentity.to_account_id, v_due_to, false, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  insert into "app_private"."accounting_interentity_links" ("id", "tenant_id", "from_entity", "to_entity", "from_entry_id", "to_entry_id", "amount", "currency", "created_by")
+  values (v_link, post_interentity.tenant, v_from."code", v_to."code", v_first."id", v_second."id", post_interentity.amount, v_currency, auth.uid())
+  returning * into v_row;
+  null;
+  return jsonb_build_object('linkId', v_row."id", 'fromEntryId', v_first."id", 'toEntryId', v_second."id",
+    'fromEntity', v_row."from_entity", 'toEntity', v_row."to_entity", 'amount', v_row."amount"::text, 'currency', v_row."currency");
+end;
+$$;
+revoke execute on function "app_private"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) from public, anon;
+grant execute on function "app_private"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) to authenticated, service_role;
+
+-- One side of an intercompany charge: a draft entry for entity, with the
+-- counterparty as affiliate, posted at once. The debit side comes first when
+-- debit_first. Called by post_interentity.
+create or replace function "app_private"."accounting_interentity_entry"(tenant uuid, journal_id uuid, entry_date date, link_id uuid, entity text, affiliate text, debit_account_id uuid, credit_account_id uuid, due_first boolean, amount bigint, currency text, memo text, reference text)
+returns "app_private"."accounting_entries"
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_functional text;
+  v_dims jsonb := jsonb_build_object('entity', accounting_interentity_entry.entity, 'affiliate', accounting_interentity_entry.affiliate);
+  v_lines jsonb;
+  v_draft jsonb;
+  v_row "app_private"."accounting_entries"%rowtype;
+begin
+  select z."functional_currency" into v_functional from "app_private"."accounting_settings" z where z."tenant_id" = accounting_interentity_entry.tenant;
+  v_lines := jsonb_build_array(
+    jsonb_build_object('accountId', accounting_interentity_entry.debit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('debit', accounting_interentity_entry.amount) else '{}'::jsonb end,
+    jsonb_build_object('accountId', accounting_interentity_entry.credit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', -accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('credit', accounting_interentity_entry.amount) else '{}'::jsonb end);
+  v_draft := "app_private"."upsert_accounting_entry"(accounting_interentity_entry.journal_id, accounting_interentity_entry.entry_date, v_lines,
+    accounting_interentity_entry.memo, accounting_interentity_entry.reference, 'interentity',
+    accounting_interentity_entry.link_id::text || ':' || accounting_interentity_entry.entity);
+  v_row := "app_private"."accounting_post"((v_draft ->> 'id')::uuid);
+  return v_row;
+end;
+$$;
+revoke execute on function "app_private"."accounting_interentity_entry"(uuid, uuid, date, uuid, text, text, uuid, uuid, boolean, bigint, text, text, text) from public, anon, authenticated;
+
+-- The intercompany charges, newest first; entity narrows to those it sent or
+-- received.
+create or replace function "app_private"."list_accounting_interentity_links"(tenant uuid, entity text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_links.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'id', z."id", 'fromEntity', z."from_entity", 'toEntity', z."to_entity", 'fromEntryId', z."from_entry_id", 'toEntryId', z."to_entry_id", 'amount', z."amount"::text, 'currency', z."currency") || jsonb_build_object('createdAt', z."created_at") order by z."created_at" desc, z."id"), '[]'::jsonb)
+    from "app_private"."accounting_interentity_links" z where z."tenant_id" = list_accounting_interentity_links.tenant
+      and (list_accounting_interentity_links.entity is null or list_accounting_interentity_links.entity in (z."from_entity", z."to_entity")));
+end;
+$$;
+revoke execute on function "app_private"."list_accounting_interentity_links"(uuid, text) from public, anon;
+grant execute on function "app_private"."list_accounting_interentity_links"(uuid, text) to authenticated, service_role;
+
+-- Stores a consolidation rate: one unit of base costs rate units of quote on
+-- the date, as an average, closing or historical rate. A rate stored again for
+-- the same pair, type and date is replaced. Needs accounting.manage.
+create or replace function "app_private"."set_accounting_consolidation_rate"(tenant uuid, base text, quote text, as_of date, rate_type text, rate numeric)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_base text := upper(trim(set_accounting_consolidation_rate.base));
+  v_quote text := upper(trim(set_accounting_consolidation_rate.quote));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_consolidation_rate.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation rates' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+    or set_accounting_consolidation_rate.as_of is null or set_accounting_consolidation_rate.rate is null or set_accounting_consolidation_rate.rate <= 0
+    or coalesce(set_accounting_consolidation_rate.rate_type, '') not in ('average', 'closing', 'historical') then
+    raise exception 'a rate needs two different ISO 4217 codes, a date, an average, closing or historical type and a positive rate' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "app_private"."accounting_consolidation_rates" ("tenant_id", "base", "quote", "as_of", "rate_type", "rate")
+  values (set_accounting_consolidation_rate.tenant, v_base, v_quote, set_accounting_consolidation_rate.as_of, set_accounting_consolidation_rate.rate_type, set_accounting_consolidation_rate.rate)
+  on conflict ("tenant_id", "base", "quote", "rate_type", "as_of") do update set "rate" = excluded."rate";
+  return jsonb_build_object('organizationId', set_accounting_consolidation_rate.tenant, 'base', v_base, 'quote', v_quote,
+    'asOf', set_accounting_consolidation_rate.as_of, 'rateType', set_accounting_consolidation_rate.rate_type, 'rate', set_accounting_consolidation_rate.rate::text);
+end;
+$$;
+revoke execute on function "app_private"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) from public, anon;
+grant execute on function "app_private"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) to authenticated, service_role;
+
+create or replace function "app_private"."list_accounting_consolidation_rates"(tenant uuid, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_rates.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'base', z."base", 'quote', z."quote",
+      'asOf', z."as_of", 'rateType', z."rate_type", 'rate', z."rate"::text)
+      order by z."as_of" desc, z."base", z."quote", z."rate_type"), '[]'::jsonb)
+    from "app_private"."accounting_consolidation_rates" z where z."tenant_id" = list_accounting_consolidation_rates.tenant
+      and (list_accounting_consolidation_rates.since is null or z."as_of" >= list_accounting_consolidation_rates.since)
+      and (list_accounting_consolidation_rates.until is null or z."as_of" <= list_accounting_consolidation_rates.until));
+end;
+$$;
+revoke execute on function "app_private"."list_accounting_consolidation_rates"(uuid, date, date) from public, anon;
+grant execute on function "app_private"."list_accounting_consolidation_rates"(uuid, date, date) to authenticated, service_role;
+
+-- Saves a consolidation group: the entities whose books consolidate together,
+-- as an array of entity codes that replaces the members. Needs accounting.manage.
+create or replace function "app_private"."upsert_accounting_consolidation_group"(tenant uuid, code text, name text, members jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."accounting_consolidation_groups"%rowtype;
+  v_member text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_consolidation_group.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation groups' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(upsert_accounting_consolidation_group.code, '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or length(coalesce(trim(upsert_accounting_consolidation_group.name), '')) not between 1 and 200
+    or jsonb_typeof(upsert_accounting_consolidation_group.members) is distinct from 'array' then
+    raise exception 'a group needs a lower-case code, a name and an array of entity codes' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_member in select q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q loop
+    if not exists (select 1 from "app_private"."accounting_entities" z where z."tenant_id" = upsert_accounting_consolidation_group.tenant and z."code" = v_member) then
+      raise exception 'a member isn''t an entity of this organization' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "app_private"."accounting_consolidation_groups" ("tenant_id", "code", "name")
+  values (upsert_accounting_consolidation_group.tenant, upsert_accounting_consolidation_group.code, trim(upsert_accounting_consolidation_group.name))
+  on conflict ("tenant_id", "code") do update set "name" = excluded."name"
+  returning * into v_row;
+  delete from "app_private"."accounting_consolidation_members" z where z."group_id" = v_row."id";
+  insert into "app_private"."accounting_consolidation_members" ("tenant_id", "group_id", "entity_code")
+  select v_row."tenant_id", v_row."id", q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q
+  on conflict do nothing;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name",
+    'members', (select coalesce(jsonb_agg(z."entity_code" order by z."entity_code"), '[]'::jsonb) from "app_private"."accounting_consolidation_members" z where z."group_id" = v_row."id"));
+end;
+$$;
+revoke execute on function "app_private"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "app_private"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) to authenticated, service_role;
+
+create or replace function "app_private"."list_accounting_consolidation_groups"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_groups.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'code', z."code", 'name', z."name",
+      'members', (select coalesce(jsonb_agg(q."entity_code" order by q."entity_code"), '[]'::jsonb) from "app_private"."accounting_consolidation_members" q where q."group_id" = z."id")) order by z."code"), '[]'::jsonb)
+    from "app_private"."accounting_consolidation_groups" z where z."tenant_id" = list_accounting_consolidation_groups.tenant);
+end;
+$$;
+revoke execute on function "app_private"."list_accounting_consolidation_groups"(uuid) from public, anon;
+grant execute on function "app_private"."list_accounting_consolidation_groups"(uuid) to authenticated, service_role;
+
+-- The consolidated report of a group (every entity when group_code is null)
+-- for the period since through until, with the balance sheet accounts as of
+-- until. Each entity's balances are taken in its own currency (the functional
+-- amounts for an entity in the functional currency, the line amounts in the
+-- entity's currency otherwise) and translated to the presentation currency at
+-- the average, closing or historical rate of the account's type, the latest
+-- rate of that type on or before until. The lines that carry an affiliate
+-- dimension are intercompany and are removed. The translation difference is
+-- the amount that restates each entity's balanced books at those rates: the
+-- difference between the average and the closing rate on what an entity
+-- earned. It posts nothing. Needs accounting.consolidate.
+create or replace function "app_private"."consolidate_accounting"(tenant uuid, group_code text default null, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "app_private"."accounting_consolidation_settings"%rowtype;
+  v_functional text;
+  v_until date := coalesce(consolidate_accounting.until, current_date);
+  v_group uuid;
+  v_result jsonb;
+  v_missing jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consolidate_accounting.tenant, 'accounting.consolidate'), false)) then
+    raise exception 'not allowed to consolidate accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_settings from "app_private"."accounting_consolidation_settings" z where z."tenant_id" = consolidate_accounting.tenant;
+  select z."functional_currency" into v_functional from "app_private"."accounting_settings" z where z."tenant_id" = consolidate_accounting.tenant;
+  if v_settings."tenant_id" is null or v_functional is null then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if consolidate_accounting.group_code is not null then
+    select z."id" into v_group from "app_private"."accounting_consolidation_groups" z where z."tenant_id" = consolidate_accounting.tenant and z."code" = consolidate_accounting.group_code;
+    if v_group is null then
+      raise exception 'consolidation group not found' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+    end if;
+  end if;
+  with scope as (
+    select en."code" as entity, en."currency" as ecur
+    from "app_private"."accounting_entities" en
+    where en."tenant_id" = consolidate_accounting.tenant
+      and (v_group is null or exists (select 1 from "app_private"."accounting_consolidation_members" mm where mm."group_id" = v_group and mm."entity_code" = en."code"))
+  ),
+  raw as (
+    select sc.entity, sc.ecur, ln."account_id" as account_id, nullif(ln."dimensions" ->> 'affiliate', '') as affiliate,
+      ac."type" as type, ac."code" as code, ac."name" as name,
+      case when sc.ecur = v_functional then ln."debit" - ln."credit"
+        when ln."currency" = sc.ecur then ln."amount_currency" else null end as local_amount
+    from "app_private"."accounting_entry_lines" ln
+    join "app_private"."accounting_entries" en2 on en2."id" = ln."entry_id"
+    join "app_private"."accounting_accounts" ac on ac."id" = ln."account_id"
+    join scope sc on sc.entity = ln."dimensions" ->> 'entity'
+    where ln."tenant_id" = consolidate_accounting.tenant and en2."status" in ('posted', 'reversed')
+      and en2."entry_date" <= v_until
+      and (ac."type" not in ('income', 'expense') or consolidate_accounting.since is null or en2."entry_date" >= consolidate_accounting.since)
+  ),
+  agg as (
+    select r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name, sum(r.local_amount)::bigint as local
+    from raw r where r.local_amount is not null
+    group by r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name
+  ),
+  priced as (
+    select q.*, v_settings."rate_types" ->> q.type as rate_type,
+      case when q.ecur = v_settings."presentation_currency" then 1::numeric else (
+        select z."rate" from "app_private"."accounting_consolidation_rates" z
+        where z."tenant_id" = consolidate_accounting.tenant and z."base" = q.ecur and z."quote" = v_settings."presentation_currency"
+          and z."rate_type" = v_settings."rate_types" ->> q.type and z."as_of" <= v_until
+        order by z."as_of" desc limit 1) end as rate
+    from agg q
+  ),
+  translated as (
+    select p.*, case when p.rate is null then null else round(p.local * p.rate)::bigint end as translated
+    from priced p
+  ),
+  totals as (
+    select coalesce(sum(t.translated), 0) as everything,
+      coalesce(sum(t.translated) filter (where t.affiliate is not null), 0) as intercompany,
+      coalesce(sum(t.translated) filter (where t.affiliate is null), 0) as remaining
+    from translated t
+  )
+  select jsonb_build_object(
+    'groupCode', consolidate_accounting.group_code,
+    'presentationCurrency', v_settings."presentation_currency",
+    'since', consolidate_accounting.since,
+    'until', v_until,
+    'missingRates', coalesce((select jsonb_agg(distinct jsonb_build_object('base', t.ecur, 'quote', v_settings."presentation_currency", 'rateType', t.rate_type)) from translated t where t.rate is null), '[]'::jsonb),
+    'skippedLines', (select count(*) from raw where local_amount is null),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'currency', t.ecur, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'affiliate', t.affiliate, 'rateType', t.rate_type, 'rate', t.rate::text, 'local', t.local::text, 'translated', t.translated::text)
+        order by t.entity, t.code, t.affiliate nulls first) from translated t where t.rate is not null), '[]'::jsonb),
+    'eliminated', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'affiliate', t.affiliate, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'translated', t.translated::text) order by t.code, t.entity, t.affiliate) from translated t where t.rate is not null and t.affiliate is not null), '[]'::jsonb),
+    'pairs', coalesce((select jsonb_agg(jsonb_build_object('entities', jsonb_build_array(p.a, p.b), 'residual', p.net::text) order by p.a, p.b)
+      from (select least(t.entity, t.affiliate) as a, greatest(t.entity, t.affiliate) as b, sum(t.translated) as net
+        from translated t where t.rate is not null and t.affiliate is not null group by 1, 2) p), '[]'::jsonb),
+    'consolidated', coalesce((select jsonb_agg(jsonb_build_object('accountId', c.account_id, 'code', c.code, 'name', c.name, 'type', c.type, 'amount', c.amount::text) order by c.code)
+      from (select t.account_id, t.code, t.name, t.type, sum(t.translated) as amount from translated t
+        where t.rate is not null and t.affiliate is null group by t.account_id, t.code, t.name, t.type having sum(t.translated) <> 0) c), '[]'::jsonb),
+    'translationDifference', jsonb_build_object(
+      'accountId', v_settings."translation_account_id",
+      'amount', (-(select everything from totals))::text,
+      'entities', coalesce((select jsonb_agg(jsonb_build_object('entity', e2.entity, 'amount', (-e2.sum)::text) order by e2.entity)
+        from (select t.entity, sum(t.translated) as sum from translated t where t.rate is not null group by t.entity having sum(t.translated) <> 0) e2), '[]'::jsonb)),
+    'eliminationResidual', (select intercompany from totals)::text,
+    'translationAccountAmount', (-(select remaining from totals))::text
+  ) into v_result;
+  v_missing := v_result -> 'missingRates';
+  if jsonb_array_length(v_missing) > 0 then
+    raise exception 'a consolidation rate is missing; see the base, quote and type of the missing rates' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_RATE_NOT_FOUND';
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "app_private"."consolidate_accounting"(uuid, text, date, date) from public, anon;
+grant execute on function "app_private"."consolidate_accounting"(uuid, text, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 create table "app_private"."accounting_recognition_schedules" (
@@ -16972,6 +19389,118 @@ create policy bsb_tenant_scope_update on "app_private"."accounting_allocation_ru
 create policy bsb_tenant_scope_delete on "app_private"."accounting_allocation_runs" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_consolidation_settings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_consolidation_settings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_consolidation_settings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_consolidation_settings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_entities" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_entities" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_entities" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_entities" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_interentity_accounts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_interentity_accounts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_interentity_accounts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_interentity_accounts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_interentity_links" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_interentity_links" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_interentity_links" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_interentity_links" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_consolidation_rates" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_consolidation_rates" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_consolidation_rates" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_consolidation_rates" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_consolidation_groups" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_consolidation_groups" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_consolidation_groups" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_consolidation_groups" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."accounting_consolidation_members" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."accounting_consolidation_members" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."accounting_consolidation_members" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."accounting_consolidation_members" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -17065,6 +19594,12 @@ create trigger bsb_updated_at before update on "app_private"."accounting_entries
 create trigger bsb_updated_at before update on "app_private"."accounting_allocation_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_consolidation_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_interentity_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "app_private"."accounting_opening_balances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -17106,7 +19641,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:de4a61371dc5e4f39b4f24c8040100e587b97df2da86e12392fee410794849f1
+-- @bsb-hash sha256:d2fa1e7b1c11c863844541aeebeabd842674a894c376c61e66ccacde5b8f9798
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21969,6 +24504,727 @@ $$;
 revoke execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
 grant execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
 
+-- Entities, intercompany postings and consolidation. An entity is a legal
+-- entity (or any unit with its own books) kept in one organization's books
+-- through two dimensions, entity and affiliate, whose values are entity codes.
+create table "better_supabase"."accounting_consolidation_settings" (
+  "tenant_id" uuid primary key,
+  -- The currency the consolidated report is in.
+  "presentation_currency" text not null constraint bsb_accounting_consolidation_settings_presentation_cur_da56c8ef check ("presentation_currency" ~ '^[A-Z]{3}$'),
+  -- The equity account that takes the translation difference.
+  "translation_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  -- The rate type each account type translates at.
+  "rate_types" jsonb not null default '{}'::jsonb constraint bsb_accounting_consolidation_settings_rate_types_check check (jsonb_typeof("rate_types") = 'object'),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now()
+);
+create index "accounting_consolidation_settings_account_idx" on "better_supabase"."accounting_consolidation_settings" ("translation_account_id") where "translation_account_id" is not null;
+alter table "better_supabase"."accounting_consolidation_settings" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_settings" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_settings" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_settings" to service_role;
+create policy bsb_accounting_consolidation_settings_read on "better_supabase"."accounting_consolidation_settings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_entities" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  -- The value of the entity and affiliate dimensions.
+  "code" text not null constraint bsb_accounting_entities_code_check check ("code" ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$'),
+  "name" text not null constraint bsb_accounting_entities_name_check check (length("name") >= 1 and length("name") <= 200),
+  -- The currency the entity keeps its books in.
+  "currency" text not null constraint bsb_accounting_entities_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  -- The legal entity (legal-entities block) it stands for, when there is one.
+  "legal_entity_id" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "code")
+);
+alter table "better_supabase"."accounting_entities" enable row level security;
+revoke all on "better_supabase"."accounting_entities" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_entities" to authenticated;
+grant all on "better_supabase"."accounting_entities" to service_role;
+create policy bsb_accounting_entities_read on "better_supabase"."accounting_entities"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_interentity_accounts" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "entity_code" text not null,
+  -- Null is the default of the entity for every counterparty.
+  "counterparty_code" text,
+  -- What the entity is owed by the counterparty, and what it owes.
+  "due_from_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "due_to_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "updated_at" timestamptz not null default now()
+);
+create unique index "accounting_interentity_accounts_key_idx" on "better_supabase"."accounting_interentity_accounts" ("tenant_id", "entity_code", coalesce("counterparty_code", ''));
+create index "accounting_interentity_accounts_due_from_idx" on "better_supabase"."accounting_interentity_accounts" ("due_from_account_id");
+create index "accounting_interentity_accounts_due_to_idx" on "better_supabase"."accounting_interentity_accounts" ("due_to_account_id");
+alter table "better_supabase"."accounting_interentity_accounts" enable row level security;
+revoke all on "better_supabase"."accounting_interentity_accounts" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_interentity_accounts" to authenticated;
+grant all on "better_supabase"."accounting_interentity_accounts" to service_role;
+create policy bsb_accounting_interentity_accounts_read on "better_supabase"."accounting_interentity_accounts"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_interentity_links" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "from_entity" text not null,
+  "to_entity" text not null,
+  "from_entry_id" uuid not null references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  "to_entry_id" uuid not null references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  -- Minor units of currency, the amount the first entity charged the second.
+  "amount" bigint not null constraint bsb_accounting_interentity_links_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_accounting_interentity_links_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_interentity_links_check check ("from_entity" <> "to_entity")
+);
+create index "accounting_interentity_links_tenant_idx" on "better_supabase"."accounting_interentity_links" ("tenant_id", "created_at" desc);
+create index "accounting_interentity_links_from_entry_idx" on "better_supabase"."accounting_interentity_links" ("from_entry_id");
+create index "accounting_interentity_links_to_entry_idx" on "better_supabase"."accounting_interentity_links" ("to_entry_id");
+alter table "better_supabase"."accounting_interentity_links" enable row level security;
+revoke all on "better_supabase"."accounting_interentity_links" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_interentity_links" to authenticated;
+grant all on "better_supabase"."accounting_interentity_links" to service_role;
+create policy bsb_accounting_interentity_links_read on "better_supabase"."accounting_interentity_links"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_rates" (
+  "tenant_id" uuid not null,
+  "base" text not null constraint bsb_accounting_consolidation_rates_base_check check ("base" ~ '^[A-Z]{3}$'),
+  "quote" text not null constraint bsb_accounting_consolidation_rates_quote_check check ("quote" ~ '^[A-Z]{3}$'),
+  -- The date the rate holds from: the period end for average and closing rates.
+  "as_of" date not null,
+  "rate_type" text not null constraint bsb_accounting_consolidation_rates_rate_type_check check ("rate_type" in ('average', 'closing', 'historical')),
+  -- One unit of base costs rate units of quote.
+  "rate" numeric not null constraint bsb_accounting_consolidation_rates_rate_check check ("rate" > 0),
+  "created_at" timestamptz not null default now(),
+  primary key ("tenant_id", "base", "quote", "rate_type", "as_of"),
+  constraint bsb_accounting_consolidation_rates_check check ("base" <> "quote")
+);
+alter table "better_supabase"."accounting_consolidation_rates" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_rates" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_rates" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_rates" to service_role;
+create policy bsb_accounting_consolidation_rates_read on "better_supabase"."accounting_consolidation_rates"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_groups" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "code" text not null constraint bsb_accounting_consolidation_groups_code_check check ("code" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "name" text not null constraint bsb_accounting_consolidation_groups_name_check check (length("name") >= 1 and length("name") <= 200),
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "code")
+);
+alter table "better_supabase"."accounting_consolidation_groups" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_groups" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_groups" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_groups" to service_role;
+create policy bsb_accounting_consolidation_groups_read on "better_supabase"."accounting_consolidation_groups"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_members" (
+  "tenant_id" uuid not null,
+  "group_id" uuid not null references "better_supabase"."accounting_consolidation_groups" ("id") on delete cascade,
+  "entity_code" text not null,
+  primary key ("group_id", "entity_code")
+);
+create index "accounting_consolidation_members_tenant_idx" on "better_supabase"."accounting_consolidation_members" ("tenant_id", "entity_code");
+alter table "better_supabase"."accounting_consolidation_members" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_members" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_members" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_members" to service_role;
+create policy bsb_accounting_consolidation_members_read on "better_supabase"."accounting_consolidation_members"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Sets how the organization consolidates: the presentation currency, the
+-- equity account that takes the translation difference and the rate type per
+-- account type (average, closing or historical; default: income and expenses
+-- at average, assets and liabilities at closing, equity at historical). Adds
+-- the entity and affiliate dimensions. Needs accounting.manage.
+create or replace function "better_supabase"."setup_accounting_consolidation"(tenant uuid, presentation_currency text, translation_account_id uuid default null, rate_types jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_currency text := upper(trim(setup_accounting_consolidation.presentation_currency));
+  v_types jsonb := '{"asset":"closing","liability":"closing","equity":"historical","income":"average","expense":"average"}'::jsonb || coalesce(setup_accounting_consolidation.rate_types, '{}'::jsonb);
+  v_item record;
+  v_row "better_supabase"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', setup_accounting_consolidation.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_settings" z where z."tenant_id" = setup_accounting_consolidation.tenant) then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  if coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'the presentation currency is an ISO 4217 code such as EUR' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  if jsonb_typeof(v_types) <> 'object' then
+    raise exception 'rate types is an object of account types to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(v_types) q loop
+    if v_item.key not in ('asset', 'liability', 'equity', 'income', 'expense') or (v_item.value #>> '{}') not in ('average', 'closing', 'historical') then
+      raise exception 'rate types maps asset, liability, equity, income and expense to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+    end if;
+  end loop;
+  if setup_accounting_consolidation.translation_account_id is not null and not exists (
+    select 1 from "better_supabase"."accounting_accounts" z where z."id" = setup_accounting_consolidation.translation_account_id
+      and z."tenant_id" = setup_accounting_consolidation.tenant and z."type" = 'equity'
+  ) then
+    raise exception 'the translation account is an equity account of this organization' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_consolidation_settings" ("tenant_id", "presentation_currency", "translation_account_id", "rate_types")
+  values (setup_accounting_consolidation.tenant, v_currency, setup_accounting_consolidation.translation_account_id, v_types)
+  on conflict ("tenant_id") do update set "presentation_currency" = excluded."presentation_currency",
+    "translation_account_id" = excluded."translation_account_id", "rate_types" = excluded."rate_types", "updated_at" = now()
+  returning * into v_row;
+  insert into "better_supabase"."accounting_dimensions" ("tenant_id", "key", "name")
+  values (v_row."tenant_id", 'entity', 'Entity'), (v_row."tenant_id", 'affiliate', 'Affiliate entity')
+  on conflict ("tenant_id", "key") do nothing;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) to authenticated, service_role;
+
+-- The consolidation settings, or null before setup_accounting_consolidation.
+create or replace function "better_supabase"."get_accounting_consolidation"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_accounting_consolidation.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = get_accounting_consolidation.tenant;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_accounting_consolidation"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_accounting_consolidation"(uuid) to authenticated, service_role;
+
+-- Adds or changes an entity and makes its code a value of the entity and
+-- affiliate dimensions. The currency is the one the entity keeps its books in;
+-- an entity outside the functional currency books in it. Needs
+-- accounting.manage and setup_accounting_consolidation.
+create or replace function "better_supabase"."upsert_accounting_entity"(tenant uuid, code text, name text, currency text, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_entities"%rowtype;
+  v_currency text := upper(trim(upsert_accounting_entity.currency));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_entity.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage entities' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = upsert_accounting_entity.tenant) then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_entity.code, '') !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' or length(coalesce(trim(upsert_accounting_entity.name), '')) not between 1 and 200
+    or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an entity needs a code, a name and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_entities" ("tenant_id", "code", "name", "currency", "legal_entity_id")
+  values (upsert_accounting_entity.tenant, upsert_accounting_entity.code, trim(upsert_accounting_entity.name), v_currency, upsert_accounting_entity.legal_entity_id)
+  on conflict ("tenant_id", "code") do update set "name" = excluded."name", "currency" = excluded."currency", "legal_entity_id" = excluded."legal_entity_id"
+  returning * into v_row;
+  insert into "better_supabase"."accounting_dimension_values" ("tenant_id", "dimension_id", "code", "name")
+  select v_row."tenant_id", z."id", v_row."code", v_row."name"
+  from "better_supabase"."accounting_dimensions" z where z."tenant_id" = v_row."tenant_id" and z."key" in ('entity', 'affiliate')
+  on conflict ("dimension_id", "code") do update set "name" = excluded."name", "archived_at" = null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'currency', v_row."currency", 'legalEntityId', v_row."legal_entity_id", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_entity"(uuid, text, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_entity"(uuid, text, text, text, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_entities"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_entities.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'code', z."code", 'name', z."name", 'currency', z."currency", 'legalEntityId', z."legal_entity_id", 'createdAt', z."created_at") order by z."code"), '[]'::jsonb)
+    from "better_supabase"."accounting_entities" z where z."tenant_id" = list_accounting_entities.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_entities"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_entities"(uuid) to authenticated, service_role;
+
+-- Sets the accounts an entity books what it is owed by (due from) and what it
+-- owes (due to) another entity on. counterparty null is the entity's default
+-- for every counterparty; a row for a pair wins. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_interentity_accounts"(tenant uuid, entity text, counterparty text, due_from_account_id uuid, due_to_account_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_interentity_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_interentity_accounts.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage inter-entity accounts' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.entity)
+    or (set_accounting_interentity_accounts.counterparty is not null and not exists (
+      select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.counterparty)) then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if (select count(*) from "better_supabase"."accounting_accounts" z where z."tenant_id" = set_accounting_interentity_accounts.tenant
+    and z."id" in (set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    and z."archived_at" is null) <> (case when set_accounting_interentity_accounts.due_from_account_id = set_accounting_interentity_accounts.due_to_account_id then 1 else 2 end) then
+    raise exception 'an inter-entity account doesn''t exist here or is archived' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  update "better_supabase"."accounting_interentity_accounts" z set "due_from_account_id" = set_accounting_interentity_accounts.due_from_account_id,
+    "due_to_account_id" = set_accounting_interentity_accounts.due_to_account_id, "updated_at" = now()
+  where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."entity_code" = set_accounting_interentity_accounts.entity
+    and z."counterparty_code" is not distinct from set_accounting_interentity_accounts.counterparty
+  returning * into v_row;
+  if not found then
+    insert into "better_supabase"."accounting_interentity_accounts" ("tenant_id", "entity_code", "counterparty_code", "due_from_account_id", "due_to_account_id")
+    values (set_accounting_interentity_accounts.tenant, set_accounting_interentity_accounts.entity, set_accounting_interentity_accounts.counterparty,
+      set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    returning * into v_row;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'entity', v_row."entity_code", 'counterparty', v_row."counterparty_code",
+    'dueFromAccountId', v_row."due_from_account_id", 'dueToAccountId', v_row."due_to_account_id");
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_interentity_accounts"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_accounts.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'entity', z."entity_code", 'counterparty', z."counterparty_code",
+      'dueFromAccountId', z."due_from_account_id", 'dueToAccountId', z."due_to_account_id") order by z."entity_code", z."counterparty_code" nulls first), '[]'::jsonb)
+    from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = list_accounting_interentity_accounts.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_interentity_accounts"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_interentity_accounts"(uuid) to authenticated, service_role;
+
+-- Books an intercompany charge in one transaction: an entry for from_entity
+-- (debit its due-from account for to_entity, credit from_account, such as
+-- intercompany revenue) and the mirror entry for to_entity (debit to_account,
+-- such as intercompany expense, credit its due-to account for from_entity).
+-- Every line carries the entity and affiliate dimensions, both entries post,
+-- and a link row ties them together. The amount is in minor units of
+-- currency, which an entity outside the functional currency must use. Needs
+-- accounting.post and accounting.write.
+create or replace function "better_supabase"."post_interentity"(tenant uuid, journal_id uuid, entry_date date, from_entity text, to_entity text, amount bigint, currency text, from_account_id uuid, to_account_id uuid, memo text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from "better_supabase"."accounting_entities"%rowtype;
+  v_to "better_supabase"."accounting_entities"%rowtype;
+  v_functional text;
+  v_currency text := upper(trim(post_interentity.currency));
+  v_link uuid := gen_random_uuid();
+  v_due_from uuid;
+  v_due_to uuid;
+  v_first "better_supabase"."accounting_entries"%rowtype;
+  v_second "better_supabase"."accounting_entries"%rowtype;
+  v_row "better_supabase"."accounting_interentity_links"%rowtype;
+  v_signed bigint;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_interentity.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_INTERENTITY_FORBIDDEN';
+  end if;
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = post_interentity.tenant;
+  if v_functional is null then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  select * into v_from from "better_supabase"."accounting_entities" z where z."tenant_id" = post_interentity.tenant and z."code" = post_interentity.from_entity;
+  select * into v_to from "better_supabase"."accounting_entities" z where z."tenant_id" = post_interentity.tenant and z."code" = post_interentity.to_entity;
+  if v_from."id" is null or v_to."id" is null then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if v_from."id" = v_to."id" or post_interentity.amount is null or post_interentity.amount <= 0 or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an intercompany charge is between two entities, with an amount above zero and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  if (v_from."currency" <> v_functional and v_from."currency" <> v_currency) or (v_to."currency" <> v_functional and v_to."currency" <> v_currency) then
+    raise exception 'an entity outside the functional currency books in its own currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  v_due_from := (select z."due_from_account_id" from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = post_interentity.tenant and z."entity_code" = post_interentity.from_entity
+      and (z."counterparty_code" = post_interentity.to_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  v_due_to := (select z."due_to_account_id" from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = post_interentity.tenant and z."entity_code" = post_interentity.to_entity
+      and (z."counterparty_code" = post_interentity.from_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  if v_due_from is null or v_due_to is null then
+    raise exception 'set the inter-entity accounts of both entities first' using errcode = 'P0002', hint = 'ACCOUNTING_INTERENTITY_NOT_FOUND';
+  end if;
+  v_signed := case when v_currency = v_functional then 0 else post_interentity.amount end;
+  v_first := "better_supabase"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_from."code", v_to."code",
+    v_due_from, post_interentity.from_account_id, true, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  v_second := "better_supabase"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_to."code", v_from."code",
+    post_interentity.to_account_id, v_due_to, false, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  insert into "better_supabase"."accounting_interentity_links" ("id", "tenant_id", "from_entity", "to_entity", "from_entry_id", "to_entry_id", "amount", "currency", "created_by")
+  values (v_link, post_interentity.tenant, v_from."code", v_to."code", v_first."id", v_second."id", post_interentity.amount, v_currency, auth.uid())
+  returning * into v_row;
+  null;
+  return jsonb_build_object('linkId', v_row."id", 'fromEntryId', v_first."id", 'toEntryId', v_second."id",
+    'fromEntity', v_row."from_entity", 'toEntity', v_row."to_entity", 'amount', v_row."amount"::text, 'currency', v_row."currency");
+end;
+$$;
+revoke execute on function "better_supabase"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) to authenticated, service_role;
+
+-- One side of an intercompany charge: a draft entry for entity, with the
+-- counterparty as affiliate, posted at once. The debit side comes first when
+-- debit_first. Called by post_interentity.
+create or replace function "better_supabase"."accounting_interentity_entry"(tenant uuid, journal_id uuid, entry_date date, link_id uuid, entity text, affiliate text, debit_account_id uuid, credit_account_id uuid, due_first boolean, amount bigint, currency text, memo text, reference text)
+returns "better_supabase"."accounting_entries"
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_functional text;
+  v_dims jsonb := jsonb_build_object('entity', accounting_interentity_entry.entity, 'affiliate', accounting_interentity_entry.affiliate);
+  v_lines jsonb;
+  v_draft jsonb;
+  v_row "better_supabase"."accounting_entries"%rowtype;
+begin
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = accounting_interentity_entry.tenant;
+  v_lines := jsonb_build_array(
+    jsonb_build_object('accountId', accounting_interentity_entry.debit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('debit', accounting_interentity_entry.amount) else '{}'::jsonb end,
+    jsonb_build_object('accountId', accounting_interentity_entry.credit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', -accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('credit', accounting_interentity_entry.amount) else '{}'::jsonb end);
+  v_draft := "better_supabase"."upsert_accounting_entry"(accounting_interentity_entry.journal_id, accounting_interentity_entry.entry_date, v_lines,
+    accounting_interentity_entry.memo, accounting_interentity_entry.reference, 'interentity',
+    accounting_interentity_entry.link_id::text || ':' || accounting_interentity_entry.entity);
+  v_row := "better_supabase"."accounting_post"((v_draft ->> 'id')::uuid);
+  return v_row;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_interentity_entry"(uuid, uuid, date, uuid, text, text, uuid, uuid, boolean, bigint, text, text, text) from public, anon, authenticated;
+
+-- The intercompany charges, newest first; entity narrows to those it sent or
+-- received.
+create or replace function "better_supabase"."list_accounting_interentity_links"(tenant uuid, entity text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_links.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'id', z."id", 'fromEntity', z."from_entity", 'toEntity', z."to_entity", 'fromEntryId', z."from_entry_id", 'toEntryId', z."to_entry_id", 'amount', z."amount"::text, 'currency', z."currency") || jsonb_build_object('createdAt', z."created_at") order by z."created_at" desc, z."id"), '[]'::jsonb)
+    from "better_supabase"."accounting_interentity_links" z where z."tenant_id" = list_accounting_interentity_links.tenant
+      and (list_accounting_interentity_links.entity is null or list_accounting_interentity_links.entity in (z."from_entity", z."to_entity")));
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_interentity_links"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_accounting_interentity_links"(uuid, text) to authenticated, service_role;
+
+-- Stores a consolidation rate: one unit of base costs rate units of quote on
+-- the date, as an average, closing or historical rate. A rate stored again for
+-- the same pair, type and date is replaced. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_consolidation_rate"(tenant uuid, base text, quote text, as_of date, rate_type text, rate numeric)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_base text := upper(trim(set_accounting_consolidation_rate.base));
+  v_quote text := upper(trim(set_accounting_consolidation_rate.quote));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_consolidation_rate.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation rates' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+    or set_accounting_consolidation_rate.as_of is null or set_accounting_consolidation_rate.rate is null or set_accounting_consolidation_rate.rate <= 0
+    or coalesce(set_accounting_consolidation_rate.rate_type, '') not in ('average', 'closing', 'historical') then
+    raise exception 'a rate needs two different ISO 4217 codes, a date, an average, closing or historical type and a positive rate' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_consolidation_rates" ("tenant_id", "base", "quote", "as_of", "rate_type", "rate")
+  values (set_accounting_consolidation_rate.tenant, v_base, v_quote, set_accounting_consolidation_rate.as_of, set_accounting_consolidation_rate.rate_type, set_accounting_consolidation_rate.rate)
+  on conflict ("tenant_id", "base", "quote", "rate_type", "as_of") do update set "rate" = excluded."rate";
+  return jsonb_build_object('organizationId', set_accounting_consolidation_rate.tenant, 'base', v_base, 'quote', v_quote,
+    'asOf', set_accounting_consolidation_rate.as_of, 'rateType', set_accounting_consolidation_rate.rate_type, 'rate', set_accounting_consolidation_rate.rate::text);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) from public, anon;
+grant execute on function "better_supabase"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_consolidation_rates"(tenant uuid, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_rates.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'base', z."base", 'quote', z."quote",
+      'asOf', z."as_of", 'rateType', z."rate_type", 'rate', z."rate"::text)
+      order by z."as_of" desc, z."base", z."quote", z."rate_type"), '[]'::jsonb)
+    from "better_supabase"."accounting_consolidation_rates" z where z."tenant_id" = list_accounting_consolidation_rates.tenant
+      and (list_accounting_consolidation_rates.since is null or z."as_of" >= list_accounting_consolidation_rates.since)
+      and (list_accounting_consolidation_rates.until is null or z."as_of" <= list_accounting_consolidation_rates.until));
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_consolidation_rates"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."list_accounting_consolidation_rates"(uuid, date, date) to authenticated, service_role;
+
+-- Saves a consolidation group: the entities whose books consolidate together,
+-- as an array of entity codes that replaces the members. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_consolidation_group"(tenant uuid, code text, name text, members jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_consolidation_groups"%rowtype;
+  v_member text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_consolidation_group.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation groups' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(upsert_accounting_consolidation_group.code, '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or length(coalesce(trim(upsert_accounting_consolidation_group.name), '')) not between 1 and 200
+    or jsonb_typeof(upsert_accounting_consolidation_group.members) is distinct from 'array' then
+    raise exception 'a group needs a lower-case code, a name and an array of entity codes' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_member in select q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q loop
+    if not exists (select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = upsert_accounting_consolidation_group.tenant and z."code" = v_member) then
+      raise exception 'a member isn''t an entity of this organization' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "better_supabase"."accounting_consolidation_groups" ("tenant_id", "code", "name")
+  values (upsert_accounting_consolidation_group.tenant, upsert_accounting_consolidation_group.code, trim(upsert_accounting_consolidation_group.name))
+  on conflict ("tenant_id", "code") do update set "name" = excluded."name"
+  returning * into v_row;
+  delete from "better_supabase"."accounting_consolidation_members" z where z."group_id" = v_row."id";
+  insert into "better_supabase"."accounting_consolidation_members" ("tenant_id", "group_id", "entity_code")
+  select v_row."tenant_id", v_row."id", q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q
+  on conflict do nothing;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name",
+    'members', (select coalesce(jsonb_agg(z."entity_code" order by z."entity_code"), '[]'::jsonb) from "better_supabase"."accounting_consolidation_members" z where z."group_id" = v_row."id"));
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_consolidation_groups"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_groups.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'code', z."code", 'name', z."name",
+      'members', (select coalesce(jsonb_agg(q."entity_code" order by q."entity_code"), '[]'::jsonb) from "better_supabase"."accounting_consolidation_members" q where q."group_id" = z."id")) order by z."code"), '[]'::jsonb)
+    from "better_supabase"."accounting_consolidation_groups" z where z."tenant_id" = list_accounting_consolidation_groups.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_consolidation_groups"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_consolidation_groups"(uuid) to authenticated, service_role;
+
+-- The consolidated report of a group (every entity when group_code is null)
+-- for the period since through until, with the balance sheet accounts as of
+-- until. Each entity's balances are taken in its own currency (the functional
+-- amounts for an entity in the functional currency, the line amounts in the
+-- entity's currency otherwise) and translated to the presentation currency at
+-- the average, closing or historical rate of the account's type, the latest
+-- rate of that type on or before until. The lines that carry an affiliate
+-- dimension are intercompany and are removed. The translation difference is
+-- the amount that restates each entity's balanced books at those rates: the
+-- difference between the average and the closing rate on what an entity
+-- earned. It posts nothing. Needs accounting.consolidate.
+create or replace function "better_supabase"."consolidate_accounting"(tenant uuid, group_code text default null, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "better_supabase"."accounting_consolidation_settings"%rowtype;
+  v_functional text;
+  v_until date := coalesce(consolidate_accounting.until, current_date);
+  v_group uuid;
+  v_result jsonb;
+  v_missing jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consolidate_accounting.tenant, 'accounting.consolidate'), false)) then
+    raise exception 'not allowed to consolidate accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_settings from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = consolidate_accounting.tenant;
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = consolidate_accounting.tenant;
+  if v_settings."tenant_id" is null or v_functional is null then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if consolidate_accounting.group_code is not null then
+    select z."id" into v_group from "better_supabase"."accounting_consolidation_groups" z where z."tenant_id" = consolidate_accounting.tenant and z."code" = consolidate_accounting.group_code;
+    if v_group is null then
+      raise exception 'consolidation group not found' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+    end if;
+  end if;
+  with scope as (
+    select en."code" as entity, en."currency" as ecur
+    from "better_supabase"."accounting_entities" en
+    where en."tenant_id" = consolidate_accounting.tenant
+      and (v_group is null or exists (select 1 from "better_supabase"."accounting_consolidation_members" mm where mm."group_id" = v_group and mm."entity_code" = en."code"))
+  ),
+  raw as (
+    select sc.entity, sc.ecur, ln."account_id" as account_id, nullif(ln."dimensions" ->> 'affiliate', '') as affiliate,
+      ac."type" as type, ac."code" as code, ac."name" as name,
+      case when sc.ecur = v_functional then ln."debit" - ln."credit"
+        when ln."currency" = sc.ecur then ln."amount_currency" else null end as local_amount
+    from "better_supabase"."accounting_entry_lines" ln
+    join "better_supabase"."accounting_entries" en2 on en2."id" = ln."entry_id"
+    join "better_supabase"."accounting_accounts" ac on ac."id" = ln."account_id"
+    join scope sc on sc.entity = ln."dimensions" ->> 'entity'
+    where ln."tenant_id" = consolidate_accounting.tenant and en2."status" in ('posted', 'reversed')
+      and en2."entry_date" <= v_until
+      and (ac."type" not in ('income', 'expense') or consolidate_accounting.since is null or en2."entry_date" >= consolidate_accounting.since)
+  ),
+  agg as (
+    select r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name, sum(r.local_amount)::bigint as local
+    from raw r where r.local_amount is not null
+    group by r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name
+  ),
+  priced as (
+    select q.*, v_settings."rate_types" ->> q.type as rate_type,
+      case when q.ecur = v_settings."presentation_currency" then 1::numeric else (
+        select z."rate" from "better_supabase"."accounting_consolidation_rates" z
+        where z."tenant_id" = consolidate_accounting.tenant and z."base" = q.ecur and z."quote" = v_settings."presentation_currency"
+          and z."rate_type" = v_settings."rate_types" ->> q.type and z."as_of" <= v_until
+        order by z."as_of" desc limit 1) end as rate
+    from agg q
+  ),
+  translated as (
+    select p.*, case when p.rate is null then null else round(p.local * p.rate)::bigint end as translated
+    from priced p
+  ),
+  totals as (
+    select coalesce(sum(t.translated), 0) as everything,
+      coalesce(sum(t.translated) filter (where t.affiliate is not null), 0) as intercompany,
+      coalesce(sum(t.translated) filter (where t.affiliate is null), 0) as remaining
+    from translated t
+  )
+  select jsonb_build_object(
+    'groupCode', consolidate_accounting.group_code,
+    'presentationCurrency', v_settings."presentation_currency",
+    'since', consolidate_accounting.since,
+    'until', v_until,
+    'missingRates', coalesce((select jsonb_agg(distinct jsonb_build_object('base', t.ecur, 'quote', v_settings."presentation_currency", 'rateType', t.rate_type)) from translated t where t.rate is null), '[]'::jsonb),
+    'skippedLines', (select count(*) from raw where local_amount is null),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'currency', t.ecur, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'affiliate', t.affiliate, 'rateType', t.rate_type, 'rate', t.rate::text, 'local', t.local::text, 'translated', t.translated::text)
+        order by t.entity, t.code, t.affiliate nulls first) from translated t where t.rate is not null), '[]'::jsonb),
+    'eliminated', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'affiliate', t.affiliate, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'translated', t.translated::text) order by t.code, t.entity, t.affiliate) from translated t where t.rate is not null and t.affiliate is not null), '[]'::jsonb),
+    'pairs', coalesce((select jsonb_agg(jsonb_build_object('entities', jsonb_build_array(p.a, p.b), 'residual', p.net::text) order by p.a, p.b)
+      from (select least(t.entity, t.affiliate) as a, greatest(t.entity, t.affiliate) as b, sum(t.translated) as net
+        from translated t where t.rate is not null and t.affiliate is not null group by 1, 2) p), '[]'::jsonb),
+    'consolidated', coalesce((select jsonb_agg(jsonb_build_object('accountId', c.account_id, 'code', c.code, 'name', c.name, 'type', c.type, 'amount', c.amount::text) order by c.code)
+      from (select t.account_id, t.code, t.name, t.type, sum(t.translated) as amount from translated t
+        where t.rate is not null and t.affiliate is null group by t.account_id, t.code, t.name, t.type having sum(t.translated) <> 0) c), '[]'::jsonb),
+    'translationDifference', jsonb_build_object(
+      'accountId', v_settings."translation_account_id",
+      'amount', (-(select everything from totals))::text,
+      'entities', coalesce((select jsonb_agg(jsonb_build_object('entity', e2.entity, 'amount', (-e2.sum)::text) order by e2.entity)
+        from (select t.entity, sum(t.translated) as sum from translated t where t.rate is not null group by t.entity having sum(t.translated) <> 0) e2), '[]'::jsonb)),
+    'eliminationResidual', (select intercompany from totals)::text,
+    'translationAccountAmount', (-(select remaining from totals))::text
+  ) into v_result;
+  v_missing := v_result -> 'missingRates';
+  if jsonb_array_length(v_missing) > 0 then
+    raise exception 'a consolidation rate is missing; see the base, quote and type of the missing rates' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_RATE_NOT_FOUND';
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."consolidate_accounting"(uuid, text, date, date) from public, anon;
+grant execute on function "better_supabase"."consolidate_accounting"(uuid, text, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 create table "better_supabase"."accounting_recognition_schedules" (
@@ -22597,6 +25853,118 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocatio
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_runs" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_entities" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entities" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_entities" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entities" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_interentity_links" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_interentity_links" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_interentity_links" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_interentity_links" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_members" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_members" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_members" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_members" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -22688,6 +26056,12 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_ent
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_consolidation_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_interentity_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
@@ -23404,6 +26778,130 @@ as $$ select "better_supabase"."revalue_accounting_currencies"($1, $2, $3) $$;
 revoke execute on function "api"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
 grant execute on function "api"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
 
+create or replace function "api"."setup_accounting_consolidation"(tenant uuid, presentation_currency text, translation_account_id uuid default null, rate_types jsonb default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."setup_accounting_consolidation"($1, $2, $3, $4) $$;
+revoke execute on function "api"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) from public, anon;
+grant execute on function "api"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."get_accounting_consolidation"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_accounting_consolidation"($1) $$;
+revoke execute on function "api"."get_accounting_consolidation"(uuid) from public, anon;
+grant execute on function "api"."get_accounting_consolidation"(uuid) to authenticated, service_role;
+
+create or replace function "api"."upsert_accounting_entity"(tenant uuid, code text, name text, currency text, legal_entity_id uuid default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."upsert_accounting_entity"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."upsert_accounting_entity"(uuid, text, text, text, uuid) from public, anon;
+grant execute on function "api"."upsert_accounting_entity"(uuid, text, text, text, uuid) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_entities"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_entities"($1) $$;
+revoke execute on function "api"."list_accounting_entities"(uuid) from public, anon;
+grant execute on function "api"."list_accounting_entities"(uuid) to authenticated, service_role;
+
+create or replace function "api"."set_accounting_interentity_accounts"(tenant uuid, entity text, counterparty text, due_from_account_id uuid, due_to_account_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_accounting_interentity_accounts"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) from public, anon;
+grant execute on function "api"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_interentity_accounts"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_interentity_accounts"($1) $$;
+revoke execute on function "api"."list_accounting_interentity_accounts"(uuid) from public, anon;
+grant execute on function "api"."list_accounting_interentity_accounts"(uuid) to authenticated, service_role;
+
+create or replace function "api"."post_interentity"(tenant uuid, journal_id uuid, entry_date date, from_entity text, to_entity text, amount bigint, currency text, from_account_id uuid, to_account_id uuid, memo text default null, reference text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."post_interentity"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
+revoke execute on function "api"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) from public, anon;
+grant execute on function "api"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_interentity_links"(tenant uuid, entity text default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_interentity_links"($1, $2) $$;
+revoke execute on function "api"."list_accounting_interentity_links"(uuid, text) from public, anon;
+grant execute on function "api"."list_accounting_interentity_links"(uuid, text) to authenticated, service_role;
+
+create or replace function "api"."set_accounting_consolidation_rate"(tenant uuid, base text, quote text, as_of date, rate_type text, rate numeric)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_accounting_consolidation_rate"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) from public, anon;
+grant execute on function "api"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_consolidation_rates"(tenant uuid, since date default null, until date default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_consolidation_rates"($1, $2, $3) $$;
+revoke execute on function "api"."list_accounting_consolidation_rates"(uuid, date, date) from public, anon;
+grant execute on function "api"."list_accounting_consolidation_rates"(uuid, date, date) to authenticated, service_role;
+
+create or replace function "api"."upsert_accounting_consolidation_group"(tenant uuid, code text, name text, members jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."upsert_accounting_consolidation_group"($1, $2, $3, $4) $$;
+revoke execute on function "api"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "api"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_consolidation_groups"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_consolidation_groups"($1) $$;
+revoke execute on function "api"."list_accounting_consolidation_groups"(uuid) from public, anon;
+grant execute on function "api"."list_accounting_consolidation_groups"(uuid) to authenticated, service_role;
+
+create or replace function "api"."consolidate_accounting"(tenant uuid, group_code text default null, since date default null, until date default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."consolidate_accounting"($1, $2, $3, $4) $$;
+revoke execute on function "api"."consolidate_accounting"(uuid, text, date, date) from public, anon;
+grant execute on function "api"."consolidate_accounting"(uuid, text, date, date) to authenticated, service_role;
+
 create or replace function "api"."seed_accounting_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
 returns void
 language sql
@@ -23447,7 +26945,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:2a771e8b117b87dd3d9834ce4fc3fc881044055dac8658f26eafd232c71b7fff
+-- @bsb-hash sha256:bd15e7069747831f90b2f3ac0cc4bba22fa81e252d1ab4d7fd5e342fae22ced2
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28223,6 +31721,701 @@ $$;
 revoke execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
 grant execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
 
+-- Entities, intercompany postings and consolidation. An entity is a legal
+-- entity (or any unit with its own books) kept in one organization's books
+-- through two dimensions, entity and affiliate, whose values are entity codes.
+-- better_supabase.accounting_consolidation_settings is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_consolidation_settings" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_consolidation_settings" add column if not exists "presentation_currency" text constraint bsb_accounting_consolidation_settings_presentation_cur_da56c8ef check ("presentation_currency" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."accounting_consolidation_settings" add column if not exists "translation_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict;
+alter table "better_supabase"."accounting_consolidation_settings" add column if not exists "rate_types" jsonb not null default '{}'::jsonb constraint bsb_accounting_consolidation_settings_rate_types_check check (jsonb_typeof("rate_types") = 'object');
+alter table "better_supabase"."accounting_consolidation_settings" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."accounting_consolidation_settings" add column if not exists "updated_at" timestamptz not null default now();
+create unique index if not exists "accounting_consolidation_settings_tenant_id_key" on "better_supabase"."accounting_consolidation_settings" ("tenant_id");
+create index if not exists "accounting_consolidation_settings_account_idx" on "better_supabase"."accounting_consolidation_settings" ("translation_account_id") where "translation_account_id" is not null;
+alter table "better_supabase"."accounting_consolidation_settings" enable row level security;
+grant select on "better_supabase"."accounting_consolidation_settings" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_settings" to service_role;
+create policy bsb_accounting_consolidation_settings_select on "better_supabase"."accounting_consolidation_settings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_entities is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_entities" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."accounting_entities" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_entities" add column if not exists "code" text constraint bsb_accounting_entities_code_check check ("code" ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$');
+alter table "better_supabase"."accounting_entities" add column if not exists "name" text constraint bsb_accounting_entities_name_check check (length("name") >= 1 and length("name") <= 200);
+alter table "better_supabase"."accounting_entities" add column if not exists "currency" text constraint bsb_accounting_entities_currency_check check ("currency" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."accounting_entities" add column if not exists "legal_entity_id" uuid;
+alter table "better_supabase"."accounting_entities" add column if not exists "created_at" timestamptz not null default now();
+create unique index if not exists "accounting_entities_tenant_id_code_key" on "better_supabase"."accounting_entities" ("tenant_id", "code");
+alter table "better_supabase"."accounting_entities" enable row level security;
+grant select on "better_supabase"."accounting_entities" to authenticated;
+grant all on "better_supabase"."accounting_entities" to service_role;
+create policy bsb_accounting_entities_select on "better_supabase"."accounting_entities"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_interentity_accounts is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_interentity_accounts" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."accounting_interentity_accounts" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_interentity_accounts" add column if not exists "entity_code" text;
+alter table "better_supabase"."accounting_interentity_accounts" add column if not exists "counterparty_code" text;
+alter table "better_supabase"."accounting_interentity_accounts" add column if not exists "due_from_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict;
+alter table "better_supabase"."accounting_interentity_accounts" add column if not exists "due_to_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict;
+alter table "better_supabase"."accounting_interentity_accounts" add column if not exists "updated_at" timestamptz not null default now();
+create unique index if not exists "accounting_interentity_accounts_key_idx" on "better_supabase"."accounting_interentity_accounts" ("tenant_id", "entity_code", coalesce("counterparty_code", ''));
+create index if not exists "accounting_interentity_accounts_due_from_idx" on "better_supabase"."accounting_interentity_accounts" ("due_from_account_id");
+create index if not exists "accounting_interentity_accounts_due_to_idx" on "better_supabase"."accounting_interentity_accounts" ("due_to_account_id");
+alter table "better_supabase"."accounting_interentity_accounts" enable row level security;
+grant select on "better_supabase"."accounting_interentity_accounts" to authenticated;
+grant all on "better_supabase"."accounting_interentity_accounts" to service_role;
+create policy bsb_accounting_interentity_accounts_select on "better_supabase"."accounting_interentity_accounts"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_interentity_links is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_interentity_links" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."accounting_interentity_links" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_interentity_links" add column if not exists "from_entity" text;
+alter table "better_supabase"."accounting_interentity_links" add column if not exists "to_entity" text;
+alter table "better_supabase"."accounting_interentity_links" add column if not exists "from_entry_id" uuid references "better_supabase"."accounting_entries" ("id") on delete restrict;
+alter table "better_supabase"."accounting_interentity_links" add column if not exists "to_entry_id" uuid references "better_supabase"."accounting_entries" ("id") on delete restrict;
+alter table "better_supabase"."accounting_interentity_links" add column if not exists "amount" bigint constraint bsb_accounting_interentity_links_amount_check check ("amount" > 0);
+alter table "better_supabase"."accounting_interentity_links" add column if not exists "currency" text constraint bsb_accounting_interentity_links_currency_check check ("currency" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."accounting_interentity_links" add column if not exists "created_by" uuid;
+alter table "better_supabase"."accounting_interentity_links" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_interentity_links_tenant_idx" on "better_supabase"."accounting_interentity_links" ("tenant_id", "created_at" desc);
+create index if not exists "accounting_interentity_links_from_entry_idx" on "better_supabase"."accounting_interentity_links" ("from_entry_id");
+create index if not exists "accounting_interentity_links_to_entry_idx" on "better_supabase"."accounting_interentity_links" ("to_entry_id");
+alter table "better_supabase"."accounting_interentity_links" enable row level security;
+grant select on "better_supabase"."accounting_interentity_links" to authenticated;
+grant all on "better_supabase"."accounting_interentity_links" to service_role;
+create policy bsb_accounting_interentity_links_select on "better_supabase"."accounting_interentity_links"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_consolidation_rates is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_consolidation_rates" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_consolidation_rates" add column if not exists "base" text constraint bsb_accounting_consolidation_rates_base_check check ("base" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."accounting_consolidation_rates" add column if not exists "quote" text constraint bsb_accounting_consolidation_rates_quote_check check ("quote" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."accounting_consolidation_rates" add column if not exists "as_of" date;
+alter table "better_supabase"."accounting_consolidation_rates" add column if not exists "rate_type" text constraint bsb_accounting_consolidation_rates_rate_type_check check ("rate_type" in ('average', 'closing', 'historical'));
+alter table "better_supabase"."accounting_consolidation_rates" add column if not exists "rate" numeric constraint bsb_accounting_consolidation_rates_rate_check check ("rate" > 0);
+alter table "better_supabase"."accounting_consolidation_rates" add column if not exists "created_at" timestamptz not null default now();
+create unique index if not exists "accounting_consolidation_rates_tenant_id_base_quote_rate_type_a" on "better_supabase"."accounting_consolidation_rates" ("tenant_id", "base", "quote", "rate_type", "as_of");
+alter table "better_supabase"."accounting_consolidation_rates" enable row level security;
+grant select on "better_supabase"."accounting_consolidation_rates" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_rates" to service_role;
+create policy bsb_accounting_consolidation_rates_select on "better_supabase"."accounting_consolidation_rates"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_consolidation_groups is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_consolidation_groups" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."accounting_consolidation_groups" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_consolidation_groups" add column if not exists "code" text constraint bsb_accounting_consolidation_groups_code_check check ("code" ~ '^[a-z0-9][a-z0-9_-]{0,62}$');
+alter table "better_supabase"."accounting_consolidation_groups" add column if not exists "name" text constraint bsb_accounting_consolidation_groups_name_check check (length("name") >= 1 and length("name") <= 200);
+alter table "better_supabase"."accounting_consolidation_groups" add column if not exists "created_at" timestamptz not null default now();
+create unique index if not exists "accounting_consolidation_groups_tenant_id_code_key" on "better_supabase"."accounting_consolidation_groups" ("tenant_id", "code");
+alter table "better_supabase"."accounting_consolidation_groups" enable row level security;
+grant select on "better_supabase"."accounting_consolidation_groups" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_groups" to service_role;
+create policy bsb_accounting_consolidation_groups_select on "better_supabase"."accounting_consolidation_groups"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- better_supabase.accounting_consolidation_members is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."accounting_consolidation_members" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."accounting_consolidation_members" add column if not exists "group_id" uuid references "better_supabase"."accounting_consolidation_groups" ("id") on delete cascade;
+alter table "better_supabase"."accounting_consolidation_members" add column if not exists "entity_code" text;
+create unique index if not exists "accounting_consolidation_members_group_id_entity_code_key" on "better_supabase"."accounting_consolidation_members" ("group_id", "entity_code");
+create index if not exists "accounting_consolidation_members_tenant_idx" on "better_supabase"."accounting_consolidation_members" ("tenant_id", "entity_code");
+alter table "better_supabase"."accounting_consolidation_members" enable row level security;
+grant select on "better_supabase"."accounting_consolidation_members" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_members" to service_role;
+create policy bsb_accounting_consolidation_members_select on "better_supabase"."accounting_consolidation_members"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Sets how the organization consolidates: the presentation currency, the
+-- equity account that takes the translation difference and the rate type per
+-- account type (average, closing or historical; default: income and expenses
+-- at average, assets and liabilities at closing, equity at historical). Adds
+-- the entity and affiliate dimensions. Needs accounting.manage.
+create or replace function "better_supabase"."setup_accounting_consolidation"(tenant uuid, presentation_currency text, translation_account_id uuid default null, rate_types jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_currency text := upper(trim(setup_accounting_consolidation.presentation_currency));
+  v_types jsonb := '{"asset":"closing","liability":"closing","equity":"historical","income":"average","expense":"average"}'::jsonb || coalesce(setup_accounting_consolidation.rate_types, '{}'::jsonb);
+  v_item record;
+  v_row "better_supabase"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', setup_accounting_consolidation.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_settings" z where z."tenant_id" = setup_accounting_consolidation.tenant) then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  if coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'the presentation currency is an ISO 4217 code such as EUR' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  if jsonb_typeof(v_types) <> 'object' then
+    raise exception 'rate types is an object of account types to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(v_types) q loop
+    if v_item.key not in ('asset', 'liability', 'equity', 'income', 'expense') or (v_item.value #>> '{}') not in ('average', 'closing', 'historical') then
+      raise exception 'rate types maps asset, liability, equity, income and expense to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+    end if;
+  end loop;
+  if setup_accounting_consolidation.translation_account_id is not null and not exists (
+    select 1 from "better_supabase"."accounting_accounts" z where z."id" = setup_accounting_consolidation.translation_account_id
+      and z."tenant_id" = setup_accounting_consolidation.tenant and z."type" = 'equity'
+  ) then
+    raise exception 'the translation account is an equity account of this organization' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_consolidation_settings" ("tenant_id", "presentation_currency", "translation_account_id", "rate_types")
+  values (setup_accounting_consolidation.tenant, v_currency, setup_accounting_consolidation.translation_account_id, v_types)
+  on conflict ("tenant_id") do update set "presentation_currency" = excluded."presentation_currency",
+    "translation_account_id" = excluded."translation_account_id", "rate_types" = excluded."rate_types", "updated_at" = now()
+  returning * into v_row;
+  insert into "better_supabase"."accounting_dimensions" ("tenant_id", "key", "name")
+  values (v_row."tenant_id", 'entity', 'Entity'), (v_row."tenant_id", 'affiliate', 'Affiliate entity')
+  on conflict ("tenant_id", "key") do nothing;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) to authenticated, service_role;
+
+-- The consolidation settings, or null before setup_accounting_consolidation.
+create or replace function "better_supabase"."get_accounting_consolidation"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_accounting_consolidation.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = get_accounting_consolidation.tenant;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_accounting_consolidation"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_accounting_consolidation"(uuid) to authenticated, service_role;
+
+-- Adds or changes an entity and makes its code a value of the entity and
+-- affiliate dimensions. The currency is the one the entity keeps its books in;
+-- an entity outside the functional currency books in it. Needs
+-- accounting.manage and setup_accounting_consolidation.
+create or replace function "better_supabase"."upsert_accounting_entity"(tenant uuid, code text, name text, currency text, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_entities"%rowtype;
+  v_currency text := upper(trim(upsert_accounting_entity.currency));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_entity.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage entities' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = upsert_accounting_entity.tenant) then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_entity.code, '') !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' or length(coalesce(trim(upsert_accounting_entity.name), '')) not between 1 and 200
+    or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an entity needs a code, a name and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_entities" ("tenant_id", "code", "name", "currency", "legal_entity_id")
+  values (upsert_accounting_entity.tenant, upsert_accounting_entity.code, trim(upsert_accounting_entity.name), v_currency, upsert_accounting_entity.legal_entity_id)
+  on conflict ("tenant_id", "code") do update set "name" = excluded."name", "currency" = excluded."currency", "legal_entity_id" = excluded."legal_entity_id"
+  returning * into v_row;
+  insert into "better_supabase"."accounting_dimension_values" ("tenant_id", "dimension_id", "code", "name")
+  select v_row."tenant_id", z."id", v_row."code", v_row."name"
+  from "better_supabase"."accounting_dimensions" z where z."tenant_id" = v_row."tenant_id" and z."key" in ('entity', 'affiliate')
+  on conflict ("dimension_id", "code") do update set "name" = excluded."name", "archived_at" = null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'currency', v_row."currency", 'legalEntityId', v_row."legal_entity_id", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_entity"(uuid, text, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_entity"(uuid, text, text, text, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_entities"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_entities.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'code', z."code", 'name', z."name", 'currency', z."currency", 'legalEntityId', z."legal_entity_id", 'createdAt', z."created_at") order by z."code"), '[]'::jsonb)
+    from "better_supabase"."accounting_entities" z where z."tenant_id" = list_accounting_entities.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_entities"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_entities"(uuid) to authenticated, service_role;
+
+-- Sets the accounts an entity books what it is owed by (due from) and what it
+-- owes (due to) another entity on. counterparty null is the entity's default
+-- for every counterparty; a row for a pair wins. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_interentity_accounts"(tenant uuid, entity text, counterparty text, due_from_account_id uuid, due_to_account_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_interentity_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_interentity_accounts.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage inter-entity accounts' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.entity)
+    or (set_accounting_interentity_accounts.counterparty is not null and not exists (
+      select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.counterparty)) then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if (select count(*) from "better_supabase"."accounting_accounts" z where z."tenant_id" = set_accounting_interentity_accounts.tenant
+    and z."id" in (set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    and z."archived_at" is null) <> (case when set_accounting_interentity_accounts.due_from_account_id = set_accounting_interentity_accounts.due_to_account_id then 1 else 2 end) then
+    raise exception 'an inter-entity account doesn''t exist here or is archived' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  update "better_supabase"."accounting_interentity_accounts" z set "due_from_account_id" = set_accounting_interentity_accounts.due_from_account_id,
+    "due_to_account_id" = set_accounting_interentity_accounts.due_to_account_id, "updated_at" = now()
+  where z."tenant_id" = set_accounting_interentity_accounts.tenant and z."entity_code" = set_accounting_interentity_accounts.entity
+    and z."counterparty_code" is not distinct from set_accounting_interentity_accounts.counterparty
+  returning * into v_row;
+  if not found then
+    insert into "better_supabase"."accounting_interentity_accounts" ("tenant_id", "entity_code", "counterparty_code", "due_from_account_id", "due_to_account_id")
+    values (set_accounting_interentity_accounts.tenant, set_accounting_interentity_accounts.entity, set_accounting_interentity_accounts.counterparty,
+      set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    returning * into v_row;
+  end if;
+  return jsonb_build_object('organizationId', v_row."tenant_id", 'entity', v_row."entity_code", 'counterparty', v_row."counterparty_code",
+    'dueFromAccountId', v_row."due_from_account_id", 'dueToAccountId', v_row."due_to_account_id");
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_interentity_accounts"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_accounts.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'entity', z."entity_code", 'counterparty', z."counterparty_code",
+      'dueFromAccountId', z."due_from_account_id", 'dueToAccountId', z."due_to_account_id") order by z."entity_code", z."counterparty_code" nulls first), '[]'::jsonb)
+    from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = list_accounting_interentity_accounts.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_interentity_accounts"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_interentity_accounts"(uuid) to authenticated, service_role;
+
+-- Books an intercompany charge in one transaction: an entry for from_entity
+-- (debit its due-from account for to_entity, credit from_account, such as
+-- intercompany revenue) and the mirror entry for to_entity (debit to_account,
+-- such as intercompany expense, credit its due-to account for from_entity).
+-- Every line carries the entity and affiliate dimensions, both entries post,
+-- and a link row ties them together. The amount is in minor units of
+-- currency, which an entity outside the functional currency must use. Needs
+-- accounting.post and accounting.write.
+create or replace function "better_supabase"."post_interentity"(tenant uuid, journal_id uuid, entry_date date, from_entity text, to_entity text, amount bigint, currency text, from_account_id uuid, to_account_id uuid, memo text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from "better_supabase"."accounting_entities"%rowtype;
+  v_to "better_supabase"."accounting_entities"%rowtype;
+  v_functional text;
+  v_currency text := upper(trim(post_interentity.currency));
+  v_link uuid := gen_random_uuid();
+  v_due_from uuid;
+  v_due_to uuid;
+  v_first "better_supabase"."accounting_entries"%rowtype;
+  v_second "better_supabase"."accounting_entries"%rowtype;
+  v_row "better_supabase"."accounting_interentity_links"%rowtype;
+  v_signed bigint;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_interentity.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_INTERENTITY_FORBIDDEN';
+  end if;
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = post_interentity.tenant;
+  if v_functional is null then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  select * into v_from from "better_supabase"."accounting_entities" z where z."tenant_id" = post_interentity.tenant and z."code" = post_interentity.from_entity;
+  select * into v_to from "better_supabase"."accounting_entities" z where z."tenant_id" = post_interentity.tenant and z."code" = post_interentity.to_entity;
+  if v_from."id" is null or v_to."id" is null then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if v_from."id" = v_to."id" or post_interentity.amount is null or post_interentity.amount <= 0 or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an intercompany charge is between two entities, with an amount above zero and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  if (v_from."currency" <> v_functional and v_from."currency" <> v_currency) or (v_to."currency" <> v_functional and v_to."currency" <> v_currency) then
+    raise exception 'an entity outside the functional currency books in its own currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  v_due_from := (select z."due_from_account_id" from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = post_interentity.tenant and z."entity_code" = post_interentity.from_entity
+      and (z."counterparty_code" = post_interentity.to_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  v_due_to := (select z."due_to_account_id" from "better_supabase"."accounting_interentity_accounts" z where z."tenant_id" = post_interentity.tenant and z."entity_code" = post_interentity.to_entity
+      and (z."counterparty_code" = post_interentity.from_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  if v_due_from is null or v_due_to is null then
+    raise exception 'set the inter-entity accounts of both entities first' using errcode = 'P0002', hint = 'ACCOUNTING_INTERENTITY_NOT_FOUND';
+  end if;
+  v_signed := case when v_currency = v_functional then 0 else post_interentity.amount end;
+  v_first := "better_supabase"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_from."code", v_to."code",
+    v_due_from, post_interentity.from_account_id, true, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  v_second := "better_supabase"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_to."code", v_from."code",
+    post_interentity.to_account_id, v_due_to, false, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  insert into "better_supabase"."accounting_interentity_links" ("id", "tenant_id", "from_entity", "to_entity", "from_entry_id", "to_entry_id", "amount", "currency", "created_by")
+  values (v_link, post_interentity.tenant, v_from."code", v_to."code", v_first."id", v_second."id", post_interentity.amount, v_currency, auth.uid())
+  returning * into v_row;
+  null;
+  return jsonb_build_object('linkId', v_row."id", 'fromEntryId', v_first."id", 'toEntryId', v_second."id",
+    'fromEntity', v_row."from_entity", 'toEntity', v_row."to_entity", 'amount', v_row."amount"::text, 'currency', v_row."currency");
+end;
+$$;
+revoke execute on function "better_supabase"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) to authenticated, service_role;
+
+-- One side of an intercompany charge: a draft entry for entity, with the
+-- counterparty as affiliate, posted at once. The debit side comes first when
+-- debit_first. Called by post_interentity.
+create or replace function "better_supabase"."accounting_interentity_entry"(tenant uuid, journal_id uuid, entry_date date, link_id uuid, entity text, affiliate text, debit_account_id uuid, credit_account_id uuid, due_first boolean, amount bigint, currency text, memo text, reference text)
+returns "better_supabase"."accounting_entries"
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_functional text;
+  v_dims jsonb := jsonb_build_object('entity', accounting_interentity_entry.entity, 'affiliate', accounting_interentity_entry.affiliate);
+  v_lines jsonb;
+  v_draft jsonb;
+  v_row "better_supabase"."accounting_entries"%rowtype;
+begin
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = accounting_interentity_entry.tenant;
+  v_lines := jsonb_build_array(
+    jsonb_build_object('accountId', accounting_interentity_entry.debit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('debit', accounting_interentity_entry.amount) else '{}'::jsonb end,
+    jsonb_build_object('accountId', accounting_interentity_entry.credit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', -accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('credit', accounting_interentity_entry.amount) else '{}'::jsonb end);
+  v_draft := "better_supabase"."upsert_accounting_entry"(accounting_interentity_entry.journal_id, accounting_interentity_entry.entry_date, v_lines,
+    accounting_interentity_entry.memo, accounting_interentity_entry.reference, 'interentity',
+    accounting_interentity_entry.link_id::text || ':' || accounting_interentity_entry.entity);
+  v_row := "better_supabase"."accounting_post"((v_draft ->> 'id')::uuid);
+  return v_row;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_interentity_entry"(uuid, uuid, date, uuid, text, text, uuid, uuid, boolean, bigint, text, text, text) from public, anon, authenticated;
+
+-- The intercompany charges, newest first; entity narrows to those it sent or
+-- received.
+create or replace function "better_supabase"."list_accounting_interentity_links"(tenant uuid, entity text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_links.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'id', z."id", 'fromEntity', z."from_entity", 'toEntity', z."to_entity", 'fromEntryId', z."from_entry_id", 'toEntryId', z."to_entry_id", 'amount', z."amount"::text, 'currency', z."currency") || jsonb_build_object('createdAt', z."created_at") order by z."created_at" desc, z."id"), '[]'::jsonb)
+    from "better_supabase"."accounting_interentity_links" z where z."tenant_id" = list_accounting_interentity_links.tenant
+      and (list_accounting_interentity_links.entity is null or list_accounting_interentity_links.entity in (z."from_entity", z."to_entity")));
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_interentity_links"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_accounting_interentity_links"(uuid, text) to authenticated, service_role;
+
+-- Stores a consolidation rate: one unit of base costs rate units of quote on
+-- the date, as an average, closing or historical rate. A rate stored again for
+-- the same pair, type and date is replaced. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_consolidation_rate"(tenant uuid, base text, quote text, as_of date, rate_type text, rate numeric)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_base text := upper(trim(set_accounting_consolidation_rate.base));
+  v_quote text := upper(trim(set_accounting_consolidation_rate.quote));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_consolidation_rate.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation rates' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+    or set_accounting_consolidation_rate.as_of is null or set_accounting_consolidation_rate.rate is null or set_accounting_consolidation_rate.rate <= 0
+    or coalesce(set_accounting_consolidation_rate.rate_type, '') not in ('average', 'closing', 'historical') then
+    raise exception 'a rate needs two different ISO 4217 codes, a date, an average, closing or historical type and a positive rate' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_consolidation_rates" ("tenant_id", "base", "quote", "as_of", "rate_type", "rate")
+  values (set_accounting_consolidation_rate.tenant, v_base, v_quote, set_accounting_consolidation_rate.as_of, set_accounting_consolidation_rate.rate_type, set_accounting_consolidation_rate.rate)
+  on conflict ("tenant_id", "base", "quote", "rate_type", "as_of") do update set "rate" = excluded."rate";
+  return jsonb_build_object('organizationId', set_accounting_consolidation_rate.tenant, 'base', v_base, 'quote', v_quote,
+    'asOf', set_accounting_consolidation_rate.as_of, 'rateType', set_accounting_consolidation_rate.rate_type, 'rate', set_accounting_consolidation_rate.rate::text);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) from public, anon;
+grant execute on function "better_supabase"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_consolidation_rates"(tenant uuid, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_rates.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."tenant_id", 'base', z."base", 'quote', z."quote",
+      'asOf', z."as_of", 'rateType', z."rate_type", 'rate', z."rate"::text)
+      order by z."as_of" desc, z."base", z."quote", z."rate_type"), '[]'::jsonb)
+    from "better_supabase"."accounting_consolidation_rates" z where z."tenant_id" = list_accounting_consolidation_rates.tenant
+      and (list_accounting_consolidation_rates.since is null or z."as_of" >= list_accounting_consolidation_rates.since)
+      and (list_accounting_consolidation_rates.until is null or z."as_of" <= list_accounting_consolidation_rates.until));
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_consolidation_rates"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."list_accounting_consolidation_rates"(uuid, date, date) to authenticated, service_role;
+
+-- Saves a consolidation group: the entities whose books consolidate together,
+-- as an array of entity codes that replaces the members. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_consolidation_group"(tenant uuid, code text, name text, members jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_consolidation_groups"%rowtype;
+  v_member text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_consolidation_group.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation groups' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(upsert_accounting_consolidation_group.code, '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or length(coalesce(trim(upsert_accounting_consolidation_group.name), '')) not between 1 and 200
+    or jsonb_typeof(upsert_accounting_consolidation_group.members) is distinct from 'array' then
+    raise exception 'a group needs a lower-case code, a name and an array of entity codes' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_member in select q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q loop
+    if not exists (select 1 from "better_supabase"."accounting_entities" z where z."tenant_id" = upsert_accounting_consolidation_group.tenant and z."code" = v_member) then
+      raise exception 'a member isn''t an entity of this organization' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "better_supabase"."accounting_consolidation_groups" ("tenant_id", "code", "name")
+  values (upsert_accounting_consolidation_group.tenant, upsert_accounting_consolidation_group.code, trim(upsert_accounting_consolidation_group.name))
+  on conflict ("tenant_id", "code") do update set "name" = excluded."name"
+  returning * into v_row;
+  delete from "better_supabase"."accounting_consolidation_members" z where z."group_id" = v_row."id";
+  insert into "better_supabase"."accounting_consolidation_members" ("tenant_id", "group_id", "entity_code")
+  select v_row."tenant_id", v_row."id", q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q
+  on conflict do nothing;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name",
+    'members', (select coalesce(jsonb_agg(z."entity_code" order by z."entity_code"), '[]'::jsonb) from "better_supabase"."accounting_consolidation_members" z where z."group_id" = v_row."id"));
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_consolidation_groups"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_groups.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'code', z."code", 'name', z."name",
+      'members', (select coalesce(jsonb_agg(q."entity_code" order by q."entity_code"), '[]'::jsonb) from "better_supabase"."accounting_consolidation_members" q where q."group_id" = z."id")) order by z."code"), '[]'::jsonb)
+    from "better_supabase"."accounting_consolidation_groups" z where z."tenant_id" = list_accounting_consolidation_groups.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_consolidation_groups"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_consolidation_groups"(uuid) to authenticated, service_role;
+
+-- The consolidated report of a group (every entity when group_code is null)
+-- for the period since through until, with the balance sheet accounts as of
+-- until. Each entity's balances are taken in its own currency (the functional
+-- amounts for an entity in the functional currency, the line amounts in the
+-- entity's currency otherwise) and translated to the presentation currency at
+-- the average, closing or historical rate of the account's type, the latest
+-- rate of that type on or before until. The lines that carry an affiliate
+-- dimension are intercompany and are removed. The translation difference is
+-- the amount that restates each entity's balanced books at those rates: the
+-- difference between the average and the closing rate on what an entity
+-- earned. It posts nothing. Needs accounting.consolidate.
+create or replace function "better_supabase"."consolidate_accounting"(tenant uuid, group_code text default null, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "better_supabase"."accounting_consolidation_settings"%rowtype;
+  v_functional text;
+  v_until date := coalesce(consolidate_accounting.until, current_date);
+  v_group uuid;
+  v_result jsonb;
+  v_missing jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consolidate_accounting.tenant, 'accounting.consolidate'), false)) then
+    raise exception 'not allowed to consolidate accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_settings from "better_supabase"."accounting_consolidation_settings" z where z."tenant_id" = consolidate_accounting.tenant;
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."tenant_id" = consolidate_accounting.tenant;
+  if v_settings."tenant_id" is null or v_functional is null then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if consolidate_accounting.group_code is not null then
+    select z."id" into v_group from "better_supabase"."accounting_consolidation_groups" z where z."tenant_id" = consolidate_accounting.tenant and z."code" = consolidate_accounting.group_code;
+    if v_group is null then
+      raise exception 'consolidation group not found' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+    end if;
+  end if;
+  with scope as (
+    select en."code" as entity, en."currency" as ecur
+    from "better_supabase"."accounting_entities" en
+    where en."tenant_id" = consolidate_accounting.tenant
+      and (v_group is null or exists (select 1 from "better_supabase"."accounting_consolidation_members" mm where mm."group_id" = v_group and mm."entity_code" = en."code"))
+  ),
+  raw as (
+    select sc.entity, sc.ecur, ln."account_id" as account_id, nullif(ln."dimensions" ->> 'affiliate', '') as affiliate,
+      ac."type" as type, ac."code" as code, ac."name" as name,
+      case when sc.ecur = v_functional then ln."debit" - ln."credit"
+        when ln."currency" = sc.ecur then ln."amount_currency" else null end as local_amount
+    from "better_supabase"."accounting_entry_lines" ln
+    join "better_supabase"."accounting_entries" en2 on en2."id" = ln."entry_id"
+    join "better_supabase"."accounting_accounts" ac on ac."id" = ln."account_id"
+    join scope sc on sc.entity = ln."dimensions" ->> 'entity'
+    where ln."tenant_id" = consolidate_accounting.tenant and en2."status" in ('posted', 'reversed')
+      and en2."entry_date" <= v_until
+      and (ac."type" not in ('income', 'expense') or consolidate_accounting.since is null or en2."entry_date" >= consolidate_accounting.since)
+  ),
+  agg as (
+    select r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name, sum(r.local_amount)::bigint as local
+    from raw r where r.local_amount is not null
+    group by r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name
+  ),
+  priced as (
+    select q.*, v_settings."rate_types" ->> q.type as rate_type,
+      case when q.ecur = v_settings."presentation_currency" then 1::numeric else (
+        select z."rate" from "better_supabase"."accounting_consolidation_rates" z
+        where z."tenant_id" = consolidate_accounting.tenant and z."base" = q.ecur and z."quote" = v_settings."presentation_currency"
+          and z."rate_type" = v_settings."rate_types" ->> q.type and z."as_of" <= v_until
+        order by z."as_of" desc limit 1) end as rate
+    from agg q
+  ),
+  translated as (
+    select p.*, case when p.rate is null then null else round(p.local * p.rate)::bigint end as translated
+    from priced p
+  ),
+  totals as (
+    select coalesce(sum(t.translated), 0) as everything,
+      coalesce(sum(t.translated) filter (where t.affiliate is not null), 0) as intercompany,
+      coalesce(sum(t.translated) filter (where t.affiliate is null), 0) as remaining
+    from translated t
+  )
+  select jsonb_build_object(
+    'groupCode', consolidate_accounting.group_code,
+    'presentationCurrency', v_settings."presentation_currency",
+    'since', consolidate_accounting.since,
+    'until', v_until,
+    'missingRates', coalesce((select jsonb_agg(distinct jsonb_build_object('base', t.ecur, 'quote', v_settings."presentation_currency", 'rateType', t.rate_type)) from translated t where t.rate is null), '[]'::jsonb),
+    'skippedLines', (select count(*) from raw where local_amount is null),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'currency', t.ecur, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'affiliate', t.affiliate, 'rateType', t.rate_type, 'rate', t.rate::text, 'local', t.local::text, 'translated', t.translated::text)
+        order by t.entity, t.code, t.affiliate nulls first) from translated t where t.rate is not null), '[]'::jsonb),
+    'eliminated', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'affiliate', t.affiliate, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'translated', t.translated::text) order by t.code, t.entity, t.affiliate) from translated t where t.rate is not null and t.affiliate is not null), '[]'::jsonb),
+    'pairs', coalesce((select jsonb_agg(jsonb_build_object('entities', jsonb_build_array(p.a, p.b), 'residual', p.net::text) order by p.a, p.b)
+      from (select least(t.entity, t.affiliate) as a, greatest(t.entity, t.affiliate) as b, sum(t.translated) as net
+        from translated t where t.rate is not null and t.affiliate is not null group by 1, 2) p), '[]'::jsonb),
+    'consolidated', coalesce((select jsonb_agg(jsonb_build_object('accountId', c.account_id, 'code', c.code, 'name', c.name, 'type', c.type, 'amount', c.amount::text) order by c.code)
+      from (select t.account_id, t.code, t.name, t.type, sum(t.translated) as amount from translated t
+        where t.rate is not null and t.affiliate is null group by t.account_id, t.code, t.name, t.type having sum(t.translated) <> 0) c), '[]'::jsonb),
+    'translationDifference', jsonb_build_object(
+      'accountId', v_settings."translation_account_id",
+      'amount', (-(select everything from totals))::text,
+      'entities', coalesce((select jsonb_agg(jsonb_build_object('entity', e2.entity, 'amount', (-e2.sum)::text) order by e2.entity)
+        from (select t.entity, sum(t.translated) as sum from translated t where t.rate is not null group by t.entity having sum(t.translated) <> 0) e2), '[]'::jsonb)),
+    'eliminationResidual', (select intercompany from totals)::text,
+    'translationAccountAmount', (-(select remaining from totals))::text
+  ) into v_result;
+  v_missing := v_result -> 'missingRates';
+  if jsonb_array_length(v_missing) > 0 then
+    raise exception 'a consolidation rate is missing; see the base, quote and type of the missing rates' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_RATE_NOT_FOUND';
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."consolidate_accounting"(uuid, text, date, date) from public, anon;
+grant execute on function "better_supabase"."consolidate_accounting"(uuid, text, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 -- better_supabase.accounting_recognition_schedules is the app's table: this block adds only the columns it needs.
@@ -28845,6 +33038,118 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocatio
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_runs" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_entities" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entities" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_entities" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entities" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_interentity_links" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_interentity_links" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_interentity_links" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_interentity_links" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_members" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_members" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_members" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_members" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -28938,6 +33243,12 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_ent
 create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_consolidation_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_interentity_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -28979,7 +33290,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:994b64e42497bb5418db1267a0fa320753d7df078a4d24c15f3a025477bf295f
+-- @bsb-hash sha256:c6d907d8f9cdcbcfdccdfd24bdb2ac7d57ec306fb834259a88a5c55664579a0f
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -33842,6 +38153,727 @@ $$;
 revoke execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) from public, anon;
 grant execute on function "better_supabase"."revalue_accounting_currencies"(uuid, date, date) to authenticated, service_role;
 
+-- Entities, intercompany postings and consolidation. An entity is a legal
+-- entity (or any unit with its own books) kept in one organization's books
+-- through two dimensions, entity and affiliate, whose values are entity codes.
+create table "better_supabase"."accounting_consolidation_settings" (
+  "org_id" uuid primary key,
+  -- The currency the consolidated report is in.
+  "presentation_currency" text not null constraint bsb_accounting_consolidation_settings_presentation_cur_da56c8ef check ("presentation_currency" ~ '^[A-Z]{3}$'),
+  -- The equity account that takes the translation difference.
+  "translation_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  -- The rate type each account type translates at.
+  "rate_types" jsonb not null default '{}'::jsonb constraint bsb_accounting_consolidation_settings_rate_types_check check (jsonb_typeof("rate_types") = 'object'),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now()
+);
+create index "accounting_consolidation_settings_account_idx" on "better_supabase"."accounting_consolidation_settings" ("translation_account_id") where "translation_account_id" is not null;
+alter table "better_supabase"."accounting_consolidation_settings" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_settings" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_settings" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_settings" to service_role;
+create policy bsb_accounting_consolidation_settings_read on "better_supabase"."accounting_consolidation_settings"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_entities" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  -- The value of the entity and affiliate dimensions.
+  "code" text not null constraint bsb_accounting_entities_code_check check ("code" ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$'),
+  "name" text not null constraint bsb_accounting_entities_name_check check (length("name") >= 1 and length("name") <= 200),
+  -- The currency the entity keeps its books in.
+  "currency" text not null constraint bsb_accounting_entities_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  -- The legal entity (legal-entities block) it stands for, when there is one.
+  "legal_entity_id" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("org_id", "code")
+);
+alter table "better_supabase"."accounting_entities" enable row level security;
+revoke all on "better_supabase"."accounting_entities" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_entities" to authenticated;
+grant all on "better_supabase"."accounting_entities" to service_role;
+create policy bsb_accounting_entities_read on "better_supabase"."accounting_entities"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_interentity_accounts" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "entity_code" text not null,
+  -- Null is the default of the entity for every counterparty.
+  "counterparty_code" text,
+  -- What the entity is owed by the counterparty, and what it owes.
+  "due_from_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "due_to_account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete restrict,
+  "updated_at" timestamptz not null default now()
+);
+create unique index "accounting_interentity_accounts_key_idx" on "better_supabase"."accounting_interentity_accounts" ("org_id", "entity_code", coalesce("counterparty_code", ''));
+create index "accounting_interentity_accounts_due_from_idx" on "better_supabase"."accounting_interentity_accounts" ("due_from_account_id");
+create index "accounting_interentity_accounts_due_to_idx" on "better_supabase"."accounting_interentity_accounts" ("due_to_account_id");
+alter table "better_supabase"."accounting_interentity_accounts" enable row level security;
+revoke all on "better_supabase"."accounting_interentity_accounts" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_interentity_accounts" to authenticated;
+grant all on "better_supabase"."accounting_interentity_accounts" to service_role;
+create policy bsb_accounting_interentity_accounts_read on "better_supabase"."accounting_interentity_accounts"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_interentity_links" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "from_entity" text not null,
+  "to_entity" text not null,
+  "from_entry_id" uuid not null references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  "to_entry_id" uuid not null references "better_supabase"."accounting_entries" ("id") on delete restrict,
+  -- Minor units of currency, the amount the first entity charged the second.
+  "amount" bigint not null constraint bsb_accounting_interentity_links_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_accounting_interentity_links_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_accounting_interentity_links_check check ("from_entity" <> "to_entity")
+);
+create index "accounting_interentity_links_tenant_idx" on "better_supabase"."accounting_interentity_links" ("org_id", "created_at" desc);
+create index "accounting_interentity_links_from_entry_idx" on "better_supabase"."accounting_interentity_links" ("from_entry_id");
+create index "accounting_interentity_links_to_entry_idx" on "better_supabase"."accounting_interentity_links" ("to_entry_id");
+alter table "better_supabase"."accounting_interentity_links" enable row level security;
+revoke all on "better_supabase"."accounting_interentity_links" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_interentity_links" to authenticated;
+grant all on "better_supabase"."accounting_interentity_links" to service_role;
+create policy bsb_accounting_interentity_links_read on "better_supabase"."accounting_interentity_links"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_rates" (
+  "org_id" uuid not null,
+  "base" text not null constraint bsb_accounting_consolidation_rates_base_check check ("base" ~ '^[A-Z]{3}$'),
+  "quote" text not null constraint bsb_accounting_consolidation_rates_quote_check check ("quote" ~ '^[A-Z]{3}$'),
+  -- The date the rate holds from: the period end for average and closing rates.
+  "as_of" date not null,
+  "rate_type" text not null constraint bsb_accounting_consolidation_rates_rate_type_check check ("rate_type" in ('average', 'closing', 'historical')),
+  -- One unit of base costs rate units of quote.
+  "rate" numeric not null constraint bsb_accounting_consolidation_rates_rate_check check ("rate" > 0),
+  "created_at" timestamptz not null default now(),
+  primary key ("org_id", "base", "quote", "rate_type", "as_of"),
+  constraint bsb_accounting_consolidation_rates_check check ("base" <> "quote")
+);
+alter table "better_supabase"."accounting_consolidation_rates" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_rates" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_rates" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_rates" to service_role;
+create policy bsb_accounting_consolidation_rates_read on "better_supabase"."accounting_consolidation_rates"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_groups" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "code" text not null constraint bsb_accounting_consolidation_groups_code_check check ("code" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "name" text not null constraint bsb_accounting_consolidation_groups_name_check check (length("name") >= 1 and length("name") <= 200),
+  "created_at" timestamptz not null default now(),
+  unique ("org_id", "code")
+);
+alter table "better_supabase"."accounting_consolidation_groups" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_groups" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_groups" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_groups" to service_role;
+create policy bsb_accounting_consolidation_groups_read on "better_supabase"."accounting_consolidation_groups"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+create table "better_supabase"."accounting_consolidation_members" (
+  "org_id" uuid not null,
+  "group_id" uuid not null references "better_supabase"."accounting_consolidation_groups" ("id") on delete cascade,
+  "entity_code" text not null,
+  primary key ("group_id", "entity_code")
+);
+create index "accounting_consolidation_members_tenant_idx" on "better_supabase"."accounting_consolidation_members" ("org_id", "entity_code");
+alter table "better_supabase"."accounting_consolidation_members" enable row level security;
+revoke all on "better_supabase"."accounting_consolidation_members" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_consolidation_members" to authenticated;
+grant all on "better_supabase"."accounting_consolidation_members" to service_role;
+create policy bsb_accounting_consolidation_members_read on "better_supabase"."accounting_consolidation_members"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- Sets how the organization consolidates: the presentation currency, the
+-- equity account that takes the translation difference and the rate type per
+-- account type (average, closing or historical; default: income and expenses
+-- at average, assets and liabilities at closing, equity at historical). Adds
+-- the entity and affiliate dimensions. Needs accounting.manage.
+create or replace function "better_supabase"."setup_accounting_consolidation"(tenant uuid, presentation_currency text, translation_account_id uuid default null, rate_types jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_currency text := upper(trim(setup_accounting_consolidation.presentation_currency));
+  v_types jsonb := '{"asset":"closing","liability":"closing","equity":"historical","income":"average","expense":"average"}'::jsonb || coalesce(setup_accounting_consolidation.rate_types, '{}'::jsonb);
+  v_item record;
+  v_row "better_supabase"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', setup_accounting_consolidation.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_settings" z where z."org_id" = setup_accounting_consolidation.tenant) then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  if coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'the presentation currency is an ISO 4217 code such as EUR' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  if jsonb_typeof(v_types) <> 'object' then
+    raise exception 'rate types is an object of account types to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_item in select q.key, q.value from jsonb_each(v_types) q loop
+    if v_item.key not in ('asset', 'liability', 'equity', 'income', 'expense') or (v_item.value #>> '{}') not in ('average', 'closing', 'historical') then
+      raise exception 'rate types maps asset, liability, equity, income and expense to average, closing or historical' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+    end if;
+  end loop;
+  if setup_accounting_consolidation.translation_account_id is not null and not exists (
+    select 1 from "better_supabase"."accounting_accounts" z where z."id" = setup_accounting_consolidation.translation_account_id
+      and z."org_id" = setup_accounting_consolidation.tenant and z."type" = 'equity'
+  ) then
+    raise exception 'the translation account is an equity account of this organization' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_consolidation_settings" ("org_id", "presentation_currency", "translation_account_id", "rate_types")
+  values (setup_accounting_consolidation.tenant, v_currency, setup_accounting_consolidation.translation_account_id, v_types)
+  on conflict ("org_id") do update set "presentation_currency" = excluded."presentation_currency",
+    "translation_account_id" = excluded."translation_account_id", "rate_types" = excluded."rate_types", "updated_at" = now()
+  returning * into v_row;
+  insert into "better_supabase"."accounting_dimensions" ("org_id", "key", "name")
+  values (v_row."org_id", 'entity', 'Entity'), (v_row."org_id", 'affiliate', 'Affiliate entity')
+  on conflict ("org_id", "key") do nothing;
+  return jsonb_build_object('organizationId', v_row."org_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."setup_accounting_consolidation"(uuid, text, uuid, jsonb) to authenticated, service_role;
+
+-- The consolidation settings, or null before setup_accounting_consolidation.
+create or replace function "better_supabase"."get_accounting_consolidation"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."accounting_consolidation_settings"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_accounting_consolidation.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."accounting_consolidation_settings" z where z."org_id" = get_accounting_consolidation.tenant;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('organizationId', v_row."org_id", 'presentationCurrency', v_row."presentation_currency", 'translationAccountId', v_row."translation_account_id", 'rateTypes', v_row."rate_types", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_accounting_consolidation"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_accounting_consolidation"(uuid) to authenticated, service_role;
+
+-- Adds or changes an entity and makes its code a value of the entity and
+-- affiliate dimensions. The currency is the one the entity keeps its books in;
+-- an entity outside the functional currency books in it. Needs
+-- accounting.manage and setup_accounting_consolidation.
+create or replace function "better_supabase"."upsert_accounting_entity"(tenant uuid, code text, name text, currency text, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_entities"%rowtype;
+  v_currency text := upper(trim(upsert_accounting_entity.currency));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_entity.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage entities' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_consolidation_settings" z where z."org_id" = upsert_accounting_entity.tenant) then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if coalesce(upsert_accounting_entity.code, '') !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' or length(coalesce(trim(upsert_accounting_entity.name), '')) not between 1 and 200
+    or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an entity needs a code, a name and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_entities" ("org_id", "code", "name", "currency", "legal_entity_id")
+  values (upsert_accounting_entity.tenant, upsert_accounting_entity.code, trim(upsert_accounting_entity.name), v_currency, upsert_accounting_entity.legal_entity_id)
+  on conflict ("org_id", "code") do update set "name" = excluded."name", "currency" = excluded."currency", "legal_entity_id" = excluded."legal_entity_id"
+  returning * into v_row;
+  insert into "better_supabase"."accounting_dimension_values" ("org_id", "dimension_id", "code", "name")
+  select v_row."org_id", z."id", v_row."code", v_row."name"
+  from "better_supabase"."accounting_dimensions" z where z."org_id" = v_row."org_id" and z."key" in ('entity', 'affiliate')
+  on conflict ("dimension_id", "code") do update set "name" = excluded."name", "archived_at" = null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'code', v_row."code", 'name', v_row."name", 'currency', v_row."currency", 'legalEntityId', v_row."legal_entity_id", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_entity"(uuid, text, text, text, uuid) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_entity"(uuid, text, text, text, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_entities"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_entities.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."org_id", 'code', z."code", 'name', z."name", 'currency', z."currency", 'legalEntityId', z."legal_entity_id", 'createdAt', z."created_at") order by z."code"), '[]'::jsonb)
+    from "better_supabase"."accounting_entities" z where z."org_id" = list_accounting_entities.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_entities"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_entities"(uuid) to authenticated, service_role;
+
+-- Sets the accounts an entity books what it is owed by (due from) and what it
+-- owes (due to) another entity on. counterparty null is the entity's default
+-- for every counterparty; a row for a pair wins. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_interentity_accounts"(tenant uuid, entity text, counterparty text, due_from_account_id uuid, due_to_account_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_interentity_accounts"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_interentity_accounts.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage inter-entity accounts' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."accounting_entities" z where z."org_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.entity)
+    or (set_accounting_interentity_accounts.counterparty is not null and not exists (
+      select 1 from "better_supabase"."accounting_entities" z where z."org_id" = set_accounting_interentity_accounts.tenant and z."code" = set_accounting_interentity_accounts.counterparty)) then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if (select count(*) from "better_supabase"."accounting_accounts" z where z."org_id" = set_accounting_interentity_accounts.tenant
+    and z."id" in (set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    and z."archived_at" is null) <> (case when set_accounting_interentity_accounts.due_from_account_id = set_accounting_interentity_accounts.due_to_account_id then 1 else 2 end) then
+    raise exception 'an inter-entity account doesn''t exist here or is archived' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+  end if;
+  update "better_supabase"."accounting_interentity_accounts" z set "due_from_account_id" = set_accounting_interentity_accounts.due_from_account_id,
+    "due_to_account_id" = set_accounting_interentity_accounts.due_to_account_id, "updated_at" = now()
+  where z."org_id" = set_accounting_interentity_accounts.tenant and z."entity_code" = set_accounting_interentity_accounts.entity
+    and z."counterparty_code" is not distinct from set_accounting_interentity_accounts.counterparty
+  returning * into v_row;
+  if not found then
+    insert into "better_supabase"."accounting_interentity_accounts" ("org_id", "entity_code", "counterparty_code", "due_from_account_id", "due_to_account_id")
+    values (set_accounting_interentity_accounts.tenant, set_accounting_interentity_accounts.entity, set_accounting_interentity_accounts.counterparty,
+      set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
+    returning * into v_row;
+  end if;
+  return jsonb_build_object('organizationId', v_row."org_id", 'entity', v_row."entity_code", 'counterparty', v_row."counterparty_code",
+    'dueFromAccountId', v_row."due_from_account_id", 'dueToAccountId', v_row."due_to_account_id");
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_accounting_interentity_accounts"(uuid, text, text, uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_interentity_accounts"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_accounts.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."org_id", 'entity', z."entity_code", 'counterparty', z."counterparty_code",
+      'dueFromAccountId', z."due_from_account_id", 'dueToAccountId', z."due_to_account_id") order by z."entity_code", z."counterparty_code" nulls first), '[]'::jsonb)
+    from "better_supabase"."accounting_interentity_accounts" z where z."org_id" = list_accounting_interentity_accounts.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_interentity_accounts"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_interentity_accounts"(uuid) to authenticated, service_role;
+
+-- Books an intercompany charge in one transaction: an entry for from_entity
+-- (debit its due-from account for to_entity, credit from_account, such as
+-- intercompany revenue) and the mirror entry for to_entity (debit to_account,
+-- such as intercompany expense, credit its due-to account for from_entity).
+-- Every line carries the entity and affiliate dimensions, both entries post,
+-- and a link row ties them together. The amount is in minor units of
+-- currency, which an entity outside the functional currency must use. Needs
+-- accounting.post and accounting.write.
+create or replace function "better_supabase"."post_interentity"(tenant uuid, journal_id uuid, entry_date date, from_entity text, to_entity text, amount bigint, currency text, from_account_id uuid, to_account_id uuid, memo text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from "better_supabase"."accounting_entities"%rowtype;
+  v_to "better_supabase"."accounting_entities"%rowtype;
+  v_functional text;
+  v_currency text := upper(trim(post_interentity.currency));
+  v_link uuid := gen_random_uuid();
+  v_due_from uuid;
+  v_due_to uuid;
+  v_first "better_supabase"."accounting_entries"%rowtype;
+  v_second "better_supabase"."accounting_entries"%rowtype;
+  v_row "better_supabase"."accounting_interentity_links"%rowtype;
+  v_signed bigint;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_interentity.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_INTERENTITY_FORBIDDEN';
+  end if;
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."org_id" = post_interentity.tenant;
+  if v_functional is null then
+    raise exception 'accounting isn''t set up for this organization' using errcode = 'P0002', hint = 'ACCOUNTING_SETTINGS_NOT_FOUND';
+  end if;
+  select * into v_from from "better_supabase"."accounting_entities" z where z."org_id" = post_interentity.tenant and z."code" = post_interentity.from_entity;
+  select * into v_to from "better_supabase"."accounting_entities" z where z."org_id" = post_interentity.tenant and z."code" = post_interentity.to_entity;
+  if v_from."id" is null or v_to."id" is null then
+    raise exception 'entity not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+  end if;
+  if v_from."id" = v_to."id" or post_interentity.amount is null or post_interentity.amount <= 0 or coalesce(v_currency, '') !~ '^[A-Z]{3}$' then
+    raise exception 'an intercompany charge is between two entities, with an amount above zero and an ISO 4217 currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  if (v_from."currency" <> v_functional and v_from."currency" <> v_currency) or (v_to."currency" <> v_functional and v_to."currency" <> v_currency) then
+    raise exception 'an entity outside the functional currency books in its own currency' using errcode = '22023', hint = 'ACCOUNTING_INTERENTITY_INVALID';
+  end if;
+  v_due_from := (select z."due_from_account_id" from "better_supabase"."accounting_interentity_accounts" z where z."org_id" = post_interentity.tenant and z."entity_code" = post_interentity.from_entity
+      and (z."counterparty_code" = post_interentity.to_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  v_due_to := (select z."due_to_account_id" from "better_supabase"."accounting_interentity_accounts" z where z."org_id" = post_interentity.tenant and z."entity_code" = post_interentity.to_entity
+      and (z."counterparty_code" = post_interentity.from_entity or z."counterparty_code" is null)
+      order by (z."counterparty_code" is null) limit 1);
+  if v_due_from is null or v_due_to is null then
+    raise exception 'set the inter-entity accounts of both entities first' using errcode = 'P0002', hint = 'ACCOUNTING_INTERENTITY_NOT_FOUND';
+  end if;
+  v_signed := case when v_currency = v_functional then 0 else post_interentity.amount end;
+  v_first := "better_supabase"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_from."code", v_to."code",
+    v_due_from, post_interentity.from_account_id, true, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  v_second := "better_supabase"."accounting_interentity_entry"(post_interentity.tenant, post_interentity.journal_id, post_interentity.entry_date, v_link, v_to."code", v_from."code",
+    post_interentity.to_account_id, v_due_to, false, post_interentity.amount, v_currency, post_interentity.memo, post_interentity.reference);
+  insert into "better_supabase"."accounting_interentity_links" ("id", "org_id", "from_entity", "to_entity", "from_entry_id", "to_entry_id", "amount", "currency", "created_by")
+  values (v_link, post_interentity.tenant, v_from."code", v_to."code", v_first."id", v_second."id", post_interentity.amount, v_currency, auth.uid())
+  returning * into v_row;
+  null;
+  return jsonb_build_object('linkId', v_row."id", 'fromEntryId', v_first."id", 'toEntryId', v_second."id",
+    'fromEntity', v_row."from_entity", 'toEntity', v_row."to_entity", 'amount', v_row."amount"::text, 'currency', v_row."currency");
+end;
+$$;
+revoke execute on function "better_supabase"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."post_interentity"(uuid, uuid, date, text, text, bigint, text, uuid, uuid, text, text) to authenticated, service_role;
+
+-- One side of an intercompany charge: a draft entry for entity, with the
+-- counterparty as affiliate, posted at once. The debit side comes first when
+-- debit_first. Called by post_interentity.
+create or replace function "better_supabase"."accounting_interentity_entry"(tenant uuid, journal_id uuid, entry_date date, link_id uuid, entity text, affiliate text, debit_account_id uuid, credit_account_id uuid, due_first boolean, amount bigint, currency text, memo text, reference text)
+returns "better_supabase"."accounting_entries"
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_functional text;
+  v_dims jsonb := jsonb_build_object('entity', accounting_interentity_entry.entity, 'affiliate', accounting_interentity_entry.affiliate);
+  v_lines jsonb;
+  v_draft jsonb;
+  v_row "better_supabase"."accounting_entries"%rowtype;
+begin
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."org_id" = accounting_interentity_entry.tenant;
+  v_lines := jsonb_build_array(
+    jsonb_build_object('accountId', accounting_interentity_entry.debit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('debit', accounting_interentity_entry.amount) else '{}'::jsonb end,
+    jsonb_build_object('accountId', accounting_interentity_entry.credit_account_id, 'currency', accounting_interentity_entry.currency,
+      'amountCurrency', -accounting_interentity_entry.amount, 'dimensions', v_dims,
+      'description', accounting_interentity_entry.memo)
+      || case when accounting_interentity_entry.currency = v_functional then jsonb_build_object('credit', accounting_interentity_entry.amount) else '{}'::jsonb end);
+  v_draft := "better_supabase"."upsert_accounting_entry"(accounting_interentity_entry.journal_id, accounting_interentity_entry.entry_date, v_lines,
+    accounting_interentity_entry.memo, accounting_interentity_entry.reference, 'interentity',
+    accounting_interentity_entry.link_id::text || ':' || accounting_interentity_entry.entity);
+  v_row := "better_supabase"."accounting_post"((v_draft ->> 'id')::uuid);
+  return v_row;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_interentity_entry"(uuid, uuid, date, uuid, text, text, uuid, uuid, boolean, bigint, text, text, text) from public, anon, authenticated;
+
+-- The intercompany charges, newest first; entity narrows to those it sent or
+-- received.
+create or replace function "better_supabase"."list_accounting_interentity_links"(tenant uuid, entity text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_interentity_links.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."org_id", 'id', z."id", 'fromEntity', z."from_entity", 'toEntity', z."to_entity", 'fromEntryId', z."from_entry_id", 'toEntryId', z."to_entry_id", 'amount', z."amount"::text, 'currency', z."currency") || jsonb_build_object('createdAt', z."created_at") order by z."created_at" desc, z."id"), '[]'::jsonb)
+    from "better_supabase"."accounting_interentity_links" z where z."org_id" = list_accounting_interentity_links.tenant
+      and (list_accounting_interentity_links.entity is null or list_accounting_interentity_links.entity in (z."from_entity", z."to_entity")));
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_interentity_links"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_accounting_interentity_links"(uuid, text) to authenticated, service_role;
+
+-- Stores a consolidation rate: one unit of base costs rate units of quote on
+-- the date, as an average, closing or historical rate. A rate stored again for
+-- the same pair, type and date is replaced. Needs accounting.manage.
+create or replace function "better_supabase"."set_accounting_consolidation_rate"(tenant uuid, base text, quote text, as_of date, rate_type text, rate numeric)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_base text := upper(trim(set_accounting_consolidation_rate.base));
+  v_quote text := upper(trim(set_accounting_consolidation_rate.quote));
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_consolidation_rate.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation rates' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(v_base, '') !~ '^[A-Z]{3}$' or coalesce(v_quote, '') !~ '^[A-Z]{3}$' or v_base = v_quote
+    or set_accounting_consolidation_rate.as_of is null or set_accounting_consolidation_rate.rate is null or set_accounting_consolidation_rate.rate <= 0
+    or coalesce(set_accounting_consolidation_rate.rate_type, '') not in ('average', 'closing', 'historical') then
+    raise exception 'a rate needs two different ISO 4217 codes, a date, an average, closing or historical type and a positive rate' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_consolidation_rates" ("org_id", "base", "quote", "as_of", "rate_type", "rate")
+  values (set_accounting_consolidation_rate.tenant, v_base, v_quote, set_accounting_consolidation_rate.as_of, set_accounting_consolidation_rate.rate_type, set_accounting_consolidation_rate.rate)
+  on conflict ("org_id", "base", "quote", "rate_type", "as_of") do update set "rate" = excluded."rate";
+  return jsonb_build_object('organizationId', set_accounting_consolidation_rate.tenant, 'base', v_base, 'quote', v_quote,
+    'asOf', set_accounting_consolidation_rate.as_of, 'rateType', set_accounting_consolidation_rate.rate_type, 'rate', set_accounting_consolidation_rate.rate::text);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) from public, anon;
+grant execute on function "better_supabase"."set_accounting_consolidation_rate"(uuid, text, text, date, text, numeric) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_consolidation_rates"(tenant uuid, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_rates.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('organizationId', z."org_id", 'base', z."base", 'quote', z."quote",
+      'asOf', z."as_of", 'rateType', z."rate_type", 'rate', z."rate"::text)
+      order by z."as_of" desc, z."base", z."quote", z."rate_type"), '[]'::jsonb)
+    from "better_supabase"."accounting_consolidation_rates" z where z."org_id" = list_accounting_consolidation_rates.tenant
+      and (list_accounting_consolidation_rates.since is null or z."as_of" >= list_accounting_consolidation_rates.since)
+      and (list_accounting_consolidation_rates.until is null or z."as_of" <= list_accounting_consolidation_rates.until));
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_consolidation_rates"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."list_accounting_consolidation_rates"(uuid, date, date) to authenticated, service_role;
+
+-- Saves a consolidation group: the entities whose books consolidate together,
+-- as an array of entity codes that replaces the members. Needs accounting.manage.
+create or replace function "better_supabase"."upsert_accounting_consolidation_group"(tenant uuid, code text, name text, members jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_consolidation_groups"%rowtype;
+  v_member text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_accounting_consolidation_group.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage consolidation groups' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  if coalesce(upsert_accounting_consolidation_group.code, '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or length(coalesce(trim(upsert_accounting_consolidation_group.name), '')) not between 1 and 200
+    or jsonb_typeof(upsert_accounting_consolidation_group.members) is distinct from 'array' then
+    raise exception 'a group needs a lower-case code, a name and an array of entity codes' using errcode = '22023', hint = 'ACCOUNTING_CONSOLIDATION_INVALID';
+  end if;
+  for v_member in select q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q loop
+    if not exists (select 1 from "better_supabase"."accounting_entities" z where z."org_id" = upsert_accounting_consolidation_group.tenant and z."code" = v_member) then
+      raise exception 'a member isn''t an entity of this organization' using errcode = 'P0002', hint = 'ACCOUNTING_ENTITY_NOT_FOUND';
+    end if;
+  end loop;
+  insert into "better_supabase"."accounting_consolidation_groups" ("org_id", "code", "name")
+  values (upsert_accounting_consolidation_group.tenant, upsert_accounting_consolidation_group.code, trim(upsert_accounting_consolidation_group.name))
+  on conflict ("org_id", "code") do update set "name" = excluded."name"
+  returning * into v_row;
+  delete from "better_supabase"."accounting_consolidation_members" z where z."group_id" = v_row."id";
+  insert into "better_supabase"."accounting_consolidation_members" ("org_id", "group_id", "entity_code")
+  select v_row."org_id", v_row."id", q.value #>> '{}' from jsonb_array_elements(upsert_accounting_consolidation_group.members) q
+  on conflict do nothing;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'code', v_row."code", 'name', v_row."name",
+    'members', (select coalesce(jsonb_agg(z."entity_code" order by z."entity_code"), '[]'::jsonb) from "better_supabase"."accounting_consolidation_members" z where z."group_id" = v_row."id"));
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."upsert_accounting_consolidation_group"(uuid, text, text, jsonb) to authenticated, service_role;
+
+create or replace function "better_supabase"."list_accounting_consolidation_groups"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_consolidation_groups.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."org_id", 'code', z."code", 'name', z."name",
+      'members', (select coalesce(jsonb_agg(q."entity_code" order by q."entity_code"), '[]'::jsonb) from "better_supabase"."accounting_consolidation_members" q where q."group_id" = z."id")) order by z."code"), '[]'::jsonb)
+    from "better_supabase"."accounting_consolidation_groups" z where z."org_id" = list_accounting_consolidation_groups.tenant);
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_consolidation_groups"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_consolidation_groups"(uuid) to authenticated, service_role;
+
+-- The consolidated report of a group (every entity when group_code is null)
+-- for the period since through until, with the balance sheet accounts as of
+-- until. Each entity's balances are taken in its own currency (the functional
+-- amounts for an entity in the functional currency, the line amounts in the
+-- entity's currency otherwise) and translated to the presentation currency at
+-- the average, closing or historical rate of the account's type, the latest
+-- rate of that type on or before until. The lines that carry an affiliate
+-- dimension are intercompany and are removed. The translation difference is
+-- the amount that restates each entity's balanced books at those rates: the
+-- difference between the average and the closing rate on what an entity
+-- earned. It posts nothing. Needs accounting.consolidate.
+create or replace function "better_supabase"."consolidate_accounting"(tenant uuid, group_code text default null, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_settings "better_supabase"."accounting_consolidation_settings"%rowtype;
+  v_functional text;
+  v_until date := coalesce(consolidate_accounting.until, current_date);
+  v_group uuid;
+  v_result jsonb;
+  v_missing jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consolidate_accounting.tenant, 'accounting.consolidate'), false)) then
+    raise exception 'not allowed to consolidate accounting' using errcode = '42501', hint = 'ACCOUNTING_CONSOLIDATION_FORBIDDEN';
+  end if;
+  select * into v_settings from "better_supabase"."accounting_consolidation_settings" z where z."org_id" = consolidate_accounting.tenant;
+  select z."functional_currency" into v_functional from "better_supabase"."accounting_settings" z where z."org_id" = consolidate_accounting.tenant;
+  if v_settings."org_id" is null or v_functional is null then
+    raise exception 'set up consolidation first' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+  end if;
+  if consolidate_accounting.group_code is not null then
+    select z."id" into v_group from "better_supabase"."accounting_consolidation_groups" z where z."org_id" = consolidate_accounting.tenant and z."code" = consolidate_accounting.group_code;
+    if v_group is null then
+      raise exception 'consolidation group not found' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_NOT_FOUND';
+    end if;
+  end if;
+  with scope as (
+    select en."code" as entity, en."currency" as ecur
+    from "better_supabase"."accounting_entities" en
+    where en."org_id" = consolidate_accounting.tenant
+      and (v_group is null or exists (select 1 from "better_supabase"."accounting_consolidation_members" mm where mm."group_id" = v_group and mm."entity_code" = en."code"))
+  ),
+  raw as (
+    select sc.entity, sc.ecur, ln."account_id" as account_id, nullif(ln."dimensions" ->> 'affiliate', '') as affiliate,
+      ac."type" as type, ac."code" as code, ac."name" as name,
+      case when sc.ecur = v_functional then ln."debit" - ln."credit"
+        when ln."currency" = sc.ecur then ln."amount_currency" else null end as local_amount
+    from "better_supabase"."accounting_entry_lines" ln
+    join "better_supabase"."accounting_entries" en2 on en2."id" = ln."entry_id"
+    join "better_supabase"."accounting_accounts" ac on ac."id" = ln."account_id"
+    join scope sc on sc.entity = ln."dimensions" ->> 'entity'
+    where ln."org_id" = consolidate_accounting.tenant and en2."status" in ('posted', 'reversed')
+      and en2."entry_date" <= v_until
+      and (ac."type" not in ('income', 'expense') or consolidate_accounting.since is null or en2."entry_date" >= consolidate_accounting.since)
+  ),
+  agg as (
+    select r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name, sum(r.local_amount)::bigint as local
+    from raw r where r.local_amount is not null
+    group by r.entity, r.ecur, r.account_id, r.affiliate, r.type, r.code, r.name
+  ),
+  priced as (
+    select q.*, v_settings."rate_types" ->> q.type as rate_type,
+      case when q.ecur = v_settings."presentation_currency" then 1::numeric else (
+        select z."rate" from "better_supabase"."accounting_consolidation_rates" z
+        where z."org_id" = consolidate_accounting.tenant and z."base" = q.ecur and z."quote" = v_settings."presentation_currency"
+          and z."rate_type" = v_settings."rate_types" ->> q.type and z."as_of" <= v_until
+        order by z."as_of" desc limit 1) end as rate
+    from agg q
+  ),
+  translated as (
+    select p.*, case when p.rate is null then null else round(p.local * p.rate)::bigint end as translated
+    from priced p
+  ),
+  totals as (
+    select coalesce(sum(t.translated), 0) as everything,
+      coalesce(sum(t.translated) filter (where t.affiliate is not null), 0) as intercompany,
+      coalesce(sum(t.translated) filter (where t.affiliate is null), 0) as remaining
+    from translated t
+  )
+  select jsonb_build_object(
+    'groupCode', consolidate_accounting.group_code,
+    'presentationCurrency', v_settings."presentation_currency",
+    'since', consolidate_accounting.since,
+    'until', v_until,
+    'missingRates', coalesce((select jsonb_agg(distinct jsonb_build_object('base', t.ecur, 'quote', v_settings."presentation_currency", 'rateType', t.rate_type)) from translated t where t.rate is null), '[]'::jsonb),
+    'skippedLines', (select count(*) from raw where local_amount is null),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'currency', t.ecur, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'affiliate', t.affiliate, 'rateType', t.rate_type, 'rate', t.rate::text, 'local', t.local::text, 'translated', t.translated::text)
+        order by t.entity, t.code, t.affiliate nulls first) from translated t where t.rate is not null), '[]'::jsonb),
+    'eliminated', coalesce((select jsonb_agg(jsonb_build_object('entity', t.entity, 'affiliate', t.affiliate, 'accountId', t.account_id, 'code', t.code, 'name', t.name,
+        'type', t.type, 'translated', t.translated::text) order by t.code, t.entity, t.affiliate) from translated t where t.rate is not null and t.affiliate is not null), '[]'::jsonb),
+    'pairs', coalesce((select jsonb_agg(jsonb_build_object('entities', jsonb_build_array(p.a, p.b), 'residual', p.net::text) order by p.a, p.b)
+      from (select least(t.entity, t.affiliate) as a, greatest(t.entity, t.affiliate) as b, sum(t.translated) as net
+        from translated t where t.rate is not null and t.affiliate is not null group by 1, 2) p), '[]'::jsonb),
+    'consolidated', coalesce((select jsonb_agg(jsonb_build_object('accountId', c.account_id, 'code', c.code, 'name', c.name, 'type', c.type, 'amount', c.amount::text) order by c.code)
+      from (select t.account_id, t.code, t.name, t.type, sum(t.translated) as amount from translated t
+        where t.rate is not null and t.affiliate is null group by t.account_id, t.code, t.name, t.type having sum(t.translated) <> 0) c), '[]'::jsonb),
+    'translationDifference', jsonb_build_object(
+      'accountId', v_settings."translation_account_id",
+      'amount', (-(select everything from totals))::text,
+      'entities', coalesce((select jsonb_agg(jsonb_build_object('entity', e2.entity, 'amount', (-e2.sum)::text) order by e2.entity)
+        from (select t.entity, sum(t.translated) as sum from translated t where t.rate is not null group by t.entity having sum(t.translated) <> 0) e2), '[]'::jsonb)),
+    'eliminationResidual', (select intercompany from totals)::text,
+    'translationAccountAmount', (-(select remaining from totals))::text
+  ) into v_result;
+  v_missing := v_result -> 'missingRates';
+  if jsonb_array_length(v_missing) > 0 then
+    raise exception 'a consolidation rate is missing; see the base, quote and type of the missing rates' using errcode = 'P0002', hint = 'ACCOUNTING_CONSOLIDATION_RATE_NOT_FOUND';
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."consolidate_accounting"(uuid, text, date, date) from public, anon;
+grant execute on function "better_supabase"."consolidate_accounting"(uuid, text, date, date) to authenticated, service_role;
+
 -- A schedule defers amount (minor units of currency) over [starts_on, ends_on]:
 -- one per source line, so scheduling a line twice returns the first schedule.
 create table "better_supabase"."accounting_recognition_schedules" (
@@ -34470,6 +39502,118 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_allocatio
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_allocation_runs" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_settings" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_entities" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entities" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_entities" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entities" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_interentity_accounts" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_interentity_links" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_interentity_links" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_interentity_links" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_interentity_links" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_rates" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_groups" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_consolidation_members" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_consolidation_members" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_consolidation_members" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_consolidation_members" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
@@ -34561,6 +39705,12 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_ent
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_consolidation_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_interentity_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"

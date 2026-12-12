@@ -758,6 +758,16 @@
       "types": "./dist/blocks/segments/index.d.ts",
       "default": "./dist/blocks/segments/index.js"
     },
+    "./blocks/telephony": {
+      "@better-supabase/source": "./src/blocks/telephony/index.ts",
+      "types": "./dist/blocks/telephony/index.d.ts",
+      "default": "./dist/blocks/telephony/index.js"
+    },
+    "./blocks/campaigns": {
+      "@better-supabase/source": "./src/blocks/campaigns/index.ts",
+      "types": "./dist/blocks/campaigns/index.d.ts",
+      "default": "./dist/blocks/campaigns/index.js"
+    },
     "./blocks/assignment": {
       "@better-supabase/source": "./src/blocks/assignment/index.ts",
       "types": "./dist/blocks/assignment/index.d.ts",
@@ -767,6 +777,11 @@
       "@better-supabase/source": "./src/blocks/enrichment/index.ts",
       "types": "./dist/blocks/enrichment/index.d.ts",
       "default": "./dist/blocks/enrichment/index.js"
+    },
+    "./blocks/field-access": {
+      "@better-supabase/source": "./src/blocks/field-access/index.ts",
+      "types": "./dist/blocks/field-access/index.d.ts",
+      "default": "./dist/blocks/field-access/index.js"
     },
     "./blocks/field-history": {
       "@better-supabase/source": "./src/blocks/field-history/index.ts",
@@ -939,6 +954,11 @@
       "@better-supabase/source": "./src/blocks/domains/index.ts",
       "types": "./dist/blocks/domains/index.d.ts",
       "default": "./dist/blocks/domains/index.js"
+    },
+    "./blocks/duplicates": {
+      "@better-supabase/source": "./src/blocks/duplicates/index.ts",
+      "types": "./dist/blocks/duplicates/index.d.ts",
+      "default": "./dist/blocks/duplicates/index.js"
     },
     "./blocks/automations": {
       "@better-supabase/source": "./src/blocks/automations/index.ts",
@@ -1354,6 +1374,21 @@
       "types": "./dist/blocks/document-templates/index.d.ts",
       "default": "./dist/blocks/document-templates/index.js"
     },
+    "./blocks/document-lifecycle": {
+      "@better-supabase/source": "./src/blocks/document-lifecycle/index.ts",
+      "types": "./dist/blocks/document-lifecycle/index.d.ts",
+      "default": "./dist/blocks/document-lifecycle/index.js"
+    },
+    "./blocks/document-links": {
+      "@better-supabase/source": "./src/blocks/document-links/index.ts",
+      "types": "./dist/blocks/document-links/index.d.ts",
+      "default": "./dist/blocks/document-links/index.js"
+    },
+    "./blocks/print-formats": {
+      "@better-supabase/source": "./src/blocks/print-formats/index.ts",
+      "types": "./dist/blocks/print-formats/index.d.ts",
+      "default": "./dist/blocks/print-formats/index.js"
+    },
     "./blocks/dam": {
       "@better-supabase/source": "./src/blocks/dam/index.ts",
       "types": "./dist/blocks/dam/index.d.ts",
@@ -1619,6 +1654,41 @@
       "types": "./dist/blocks/financing/index.d.ts",
       "default": "./dist/blocks/financing/index.js"
     },
+    "./blocks/reports": {
+      "@better-supabase/source": "./src/blocks/reports/index.ts",
+      "types": "./dist/blocks/reports/index.d.ts",
+      "default": "./dist/blocks/reports/index.js"
+    },
+    "./blocks/sync": {
+      "@better-supabase/source": "./src/blocks/sync/index.ts",
+      "types": "./dist/blocks/sync/index.d.ts",
+      "default": "./dist/blocks/sync/index.js"
+    },
+    "./blocks/time-rules": {
+      "@better-supabase/source": "./src/blocks/time-rules/index.ts",
+      "types": "./dist/blocks/time-rules/index.d.ts",
+      "default": "./dist/blocks/time-rules/index.js"
+    },
+    "./blocks/public-holidays": {
+      "@better-supabase/source": "./src/blocks/public-holidays/index.ts",
+      "types": "./dist/blocks/public-holidays/index.d.ts",
+      "default": "./dist/blocks/public-holidays/index.js"
+    },
+    "./blocks/attendance": {
+      "@better-supabase/source": "./src/blocks/attendance/index.ts",
+      "types": "./dist/blocks/attendance/index.d.ts",
+      "default": "./dist/blocks/attendance/index.js"
+    },
+    "./blocks/sick-leave": {
+      "@better-supabase/source": "./src/blocks/sick-leave/index.ts",
+      "types": "./dist/blocks/sick-leave/index.d.ts",
+      "default": "./dist/blocks/sick-leave/index.js"
+    },
+    "./blocks/project-budgets": {
+      "@better-supabase/source": "./src/blocks/project-budgets/index.ts",
+      "types": "./dist/blocks/project-budgets/index.d.ts",
+      "default": "./dist/blocks/project-budgets/index.js"
+    },
     "./blocks/rentals": {
       "@better-supabase/source": "./src/blocks/rentals/index.ts",
       "types": "./dist/blocks/rentals/index.d.ts",
@@ -1628,6 +1698,21 @@
       "@better-supabase/source": "./src/blocks/connections/index.ts",
       "types": "./dist/blocks/connections/index.d.ts",
       "default": "./dist/blocks/connections/index.js"
+    },
+    "./blocks/stored-value": {
+      "@better-supabase/source": "./src/blocks/stored-value/index.ts",
+      "types": "./dist/blocks/stored-value/index.d.ts",
+      "default": "./dist/blocks/stored-value/index.js"
+    },
+    "./blocks/subscriptions": {
+      "@better-supabase/source": "./src/blocks/subscriptions/index.ts",
+      "types": "./dist/blocks/subscriptions/index.d.ts",
+      "default": "./dist/blocks/subscriptions/index.js"
+    },
+    "./blocks/row-scopes": {
+      "@better-supabase/source": "./src/blocks/row-scopes/index.ts",
+      "types": "./dist/blocks/row-scopes/index.d.ts",
+      "default": "./dist/blocks/row-scopes/index.js"
     },
     "./blocks/expenses": {
       "@better-supabase/source": "./src/blocks/expenses/index.ts",
@@ -2204,6 +2289,14 @@
         "types": "./dist/blocks/segments/index.d.ts",
         "default": "./dist/blocks/segments/index.js"
       },
+      "./blocks/telephony": {
+        "types": "./dist/blocks/telephony/index.d.ts",
+        "default": "./dist/blocks/telephony/index.js"
+      },
+      "./blocks/campaigns": {
+        "types": "./dist/blocks/campaigns/index.d.ts",
+        "default": "./dist/blocks/campaigns/index.js"
+      },
       "./blocks/assignment": {
         "types": "./dist/blocks/assignment/index.d.ts",
         "default": "./dist/blocks/assignment/index.js"
@@ -2211,6 +2304,10 @@
       "./blocks/enrichment": {
         "types": "./dist/blocks/enrichment/index.d.ts",
         "default": "./dist/blocks/enrichment/index.js"
+      },
+      "./blocks/field-access": {
+        "types": "./dist/blocks/field-access/index.d.ts",
+        "default": "./dist/blocks/field-access/index.js"
       },
       "./blocks/field-history": {
         "types": "./dist/blocks/field-history/index.d.ts",
@@ -2349,6 +2446,10 @@
       "./blocks/domains": {
         "types": "./dist/blocks/domains/index.d.ts",
         "default": "./dist/blocks/domains/index.js"
+      },
+      "./blocks/duplicates": {
+        "types": "./dist/blocks/duplicates/index.d.ts",
+        "default": "./dist/blocks/duplicates/index.js"
       },
       "./blocks/automations": {
         "types": "./dist/blocks/automations/index.d.ts",
@@ -2682,6 +2783,18 @@
         "types": "./dist/blocks/document-templates/index.d.ts",
         "default": "./dist/blocks/document-templates/index.js"
       },
+      "./blocks/document-lifecycle": {
+        "types": "./dist/blocks/document-lifecycle/index.d.ts",
+        "default": "./dist/blocks/document-lifecycle/index.js"
+      },
+      "./blocks/document-links": {
+        "types": "./dist/blocks/document-links/index.d.ts",
+        "default": "./dist/blocks/document-links/index.js"
+      },
+      "./blocks/print-formats": {
+        "types": "./dist/blocks/print-formats/index.d.ts",
+        "default": "./dist/blocks/print-formats/index.js"
+      },
       "./blocks/dam": {
         "types": "./dist/blocks/dam/index.d.ts",
         "default": "./dist/blocks/dam/index.js"
@@ -2894,6 +3007,34 @@
         "types": "./dist/blocks/financing/index.d.ts",
         "default": "./dist/blocks/financing/index.js"
       },
+      "./blocks/reports": {
+        "types": "./dist/blocks/reports/index.d.ts",
+        "default": "./dist/blocks/reports/index.js"
+      },
+      "./blocks/sync": {
+        "types": "./dist/blocks/sync/index.d.ts",
+        "default": "./dist/blocks/sync/index.js"
+      },
+      "./blocks/time-rules": {
+        "types": "./dist/blocks/time-rules/index.d.ts",
+        "default": "./dist/blocks/time-rules/index.js"
+      },
+      "./blocks/public-holidays": {
+        "types": "./dist/blocks/public-holidays/index.d.ts",
+        "default": "./dist/blocks/public-holidays/index.js"
+      },
+      "./blocks/attendance": {
+        "types": "./dist/blocks/attendance/index.d.ts",
+        "default": "./dist/blocks/attendance/index.js"
+      },
+      "./blocks/sick-leave": {
+        "types": "./dist/blocks/sick-leave/index.d.ts",
+        "default": "./dist/blocks/sick-leave/index.js"
+      },
+      "./blocks/project-budgets": {
+        "types": "./dist/blocks/project-budgets/index.d.ts",
+        "default": "./dist/blocks/project-budgets/index.js"
+      },
       "./blocks/rentals": {
         "types": "./dist/blocks/rentals/index.d.ts",
         "default": "./dist/blocks/rentals/index.js"
@@ -2901,6 +3042,18 @@
       "./blocks/connections": {
         "types": "./dist/blocks/connections/index.d.ts",
         "default": "./dist/blocks/connections/index.js"
+      },
+      "./blocks/stored-value": {
+        "types": "./dist/blocks/stored-value/index.d.ts",
+        "default": "./dist/blocks/stored-value/index.js"
+      },
+      "./blocks/subscriptions": {
+        "types": "./dist/blocks/subscriptions/index.d.ts",
+        "default": "./dist/blocks/subscriptions/index.js"
+      },
+      "./blocks/row-scopes": {
+        "types": "./dist/blocks/row-scopes/index.d.ts",
+        "default": "./dist/blocks/row-scopes/index.js"
       },
       "./blocks/expenses": {
         "types": "./dist/blocks/expenses/index.d.ts",

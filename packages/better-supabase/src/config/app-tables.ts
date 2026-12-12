@@ -26,6 +26,7 @@ import {
   encryptedOf,
   lookupOf,
 } from "./app-encryption.ts";
+import { translatableOf } from "./app-translations.ts";
 import {
   APP_COLUMN_FORMATS,
   APP_COLUMN_TYPES,
@@ -95,6 +96,8 @@ const COLUMN_KEYS: ReadonlySet<string> = new Set([
   "access",
   "encrypted",
   "lookup",
+  "translatable",
+  "locales",
 ]);
 
 const NUMBER_TYPES: ReadonlySet<AppColumnType> = new Set([
@@ -599,6 +602,19 @@ function columnOf(
 
   const lookup = lookupOf(where, value["lookup"], encrypted);
 
+  const translations = translatableOf(where, value, {
+    type,
+    default: fallback,
+    unique,
+    references,
+    format,
+    options,
+    min,
+    max,
+    identity,
+    encrypted,
+  });
+
   if (min !== undefined && max !== undefined && min > max) {
     throw new TypeError(
       `${where}: min ${String(min)} is above max ${String(max)}`,
@@ -638,6 +654,7 @@ function columnOf(
     ...(access === undefined ? {} : { access }),
     ...(encrypted === undefined ? {} : { encrypted }),
     ...(lookup === undefined ? {} : { lookup }),
+    ...translations,
   };
 }
 

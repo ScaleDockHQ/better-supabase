@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_191_connections.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
 -- @bsb-hash sha256:5cf68756c6e7c86a0fb7d1844c025f079751f87b45de567cef5277a72f7d7060
@@ -750,7 +750,7 @@ create trigger bsb_updated_at before update on "better_supabase"."connection_map
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_connections.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block-data connections
 -- @bsb-hash sha256:74030b9728a8aec5da1b49b1e4fb795625995025bdb886095acc6cb7124bff19
@@ -764,7 +764,7 @@ values ('connections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_191_connections.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
 -- @bsb-hash sha256:4504c630a2995f3b626ee45aa0a06ec8ae3f009e95441b182d677d24e6facfa4
@@ -1555,7 +1555,7 @@ create trigger bsb_updated_at before update on "better_supabase"."connection_map
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.connections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"connection","event_prefix":"connection"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_191_connections.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block-data connections
 -- @bsb-hash sha256:74030b9728a8aec5da1b49b1e4fb795625995025bdb886095acc6cb7124bff19
@@ -1569,7 +1569,7 @@ values ('connections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_connections.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
 -- @bsb-hash sha256:6ea36edb7d86f10e522ef755399b3f82161d3f689117ca894d84bed7cfa6b103
@@ -2326,7 +2326,7 @@ create trigger bsb_updated_at before update on "app_private"."connection_mapping
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_connections.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block-data connections
 -- @bsb-hash sha256:74030b9728a8aec5da1b49b1e4fb795625995025bdb886095acc6cb7124bff19
@@ -2340,7 +2340,7 @@ values ('connections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_191_connections.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
 -- @bsb-hash sha256:9654fca8e009f3ddb5a4be7db88b3c5686ecac10548c089fa45865ba7684df6c
@@ -3266,7 +3266,7 @@ as $$ select "better_supabase"."stale_connection_mappings"($1, $2, $3) $$;
 revoke execute on function "api"."stale_connection_mappings"(uuid, text, timestamptz) from public, anon, authenticated;
 grant execute on function "api"."stale_connection_mappings"(uuid, text, timestamptz) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_connections.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block-data connections
 -- @bsb-hash sha256:74030b9728a8aec5da1b49b1e4fb795625995025bdb886095acc6cb7124bff19
@@ -3280,7 +3280,7 @@ values ('connections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_connections.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
 -- @bsb-hash sha256:f660ec29d18c0db3e7e92f1c09e5b1e186d1c75885e886cb0338d72d7ace6b9b
@@ -4012,7 +4012,7 @@ create trigger bsb_updated_at before update on "better_supabase"."connection_map
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_191_connections.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block-data connections
 -- @bsb-hash sha256:74030b9728a8aec5da1b49b1e4fb795625995025bdb886095acc6cb7124bff19
@@ -4026,7 +4026,7 @@ values ('connections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_connections.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
 -- @bsb-hash sha256:de0e181b030444da1626655f6abd0fbe48bd04d0a8ea03d6b4064fd00027d7ba
@@ -4778,7 +4778,7 @@ create trigger bsb_updated_at before update on "better_supabase"."connection_map
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_connections.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block-data connections
 -- @bsb-hash sha256:74030b9728a8aec5da1b49b1e4fb795625995025bdb886095acc6cb7124bff19

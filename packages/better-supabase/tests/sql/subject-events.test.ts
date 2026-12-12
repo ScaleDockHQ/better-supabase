@@ -309,6 +309,14 @@ const SUBJECT_EVENTS = [
   "prescription.cancelled",
   "deadline.computed",
   "deadline.satisfied",
+  "campaign_recipient.skipped",
+  "campaign_recipient.bounced",
+  "campaign_recipient.complained",
+  "campaign_recipient.unsubscribed",
+  "campaign_conversion.recorded",
+  "duplicate_candidate.rejected",
+  "duplicate_merge.created",
+  "subject.merged",
 ] as const satisfies readonly SubjectEventType<AllBlockEvents>[];
 
 /**
@@ -350,6 +358,10 @@ const OPTIONAL_SUBJECT = new Set([
   "access_request.requested",
   "access_request.approved",
   "access_request.ended",
+  "call.started",
+  "call.completed",
+  "call.missed",
+  "call.linked",
 ]);
 
 interface CatalogEntry {

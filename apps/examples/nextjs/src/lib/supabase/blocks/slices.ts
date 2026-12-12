@@ -345,6 +345,13 @@ export const domainsConfig = {
   options: {},
 } as const satisfies GeneratedBlock;
 
+/** The `duplicates` instance's config slice. */
+export const duplicatesConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
 /** The `reviews` instance's config slice. */
 export const reviewsConfig = {
   schema: "better_supabase",
@@ -429,6 +436,41 @@ export const financingConfig = {
   options: {},
 } as const satisfies GeneratedBlock;
 
+/** The `time-rules` instance's config slice. */
+export const timeRulesConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `public-holidays` instance's config slice. */
+export const publicHolidaysConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `attendance` instance's config slice. */
+export const attendanceConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `sick-leave` instance's config slice. */
+export const sickLeaveConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `project-budgets` instance's config slice. */
+export const projectBudgetsConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
 /** The `rentals` instance's config slice. */
 export const rentalsConfig = {
   schema: "better_supabase",
@@ -438,6 +480,48 @@ export const rentalsConfig = {
 
 /** The `connections` instance's config slice. */
 export const connectionsConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `subscriptions` instance's config slice. */
+export const subscriptionsConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `stored-value` instance's config slice. */
+export const storedValueConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `reports` instance's config slice. */
+export const reportsConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `sync` instance's config slice. */
+export const syncConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `field-access` instance's config slice. */
+export const fieldAccessConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `row-scopes` instance's config slice. */
+export const rowScopesConfig = {
   schema: "better_supabase",
   api: "api",
   options: {},
@@ -734,6 +818,27 @@ export const documentTemplatesConfig = {
   options: {},
 } as const satisfies GeneratedBlock;
 
+/** The `document-lifecycle` instance's config slice. */
+export const documentLifecycleConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `document-links` instance's config slice. */
+export const documentLinksConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `print-formats` instance's config slice. */
+export const printFormatsConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
 /** The `shifts` instance's config slice. */
 export const shiftsConfig = {
   schema: "better_supabase",
@@ -955,6 +1060,20 @@ export const mailSyncConfig = {
 
 /** The `segments` instance's config slice. */
 export const segmentsConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `telephony` instance's config slice. */
+export const telephonyConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
+/** The `campaigns` instance's config slice. */
+export const campaignsConfig = {
   schema: "better_supabase",
   api: "api",
   options: {},

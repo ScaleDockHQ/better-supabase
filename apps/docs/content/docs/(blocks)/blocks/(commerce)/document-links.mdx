@@ -1,0 +1,191 @@
+---
+title: Document links
+description: Link documents to the documents made from them with the open quantity of every line, copy a quote to an order, a delivery or an invoice in parts, and close a document instead of cancelling it.
+---
+
+`document-links` records which document was copied from which, line by
+line, so the open quantity of every source line is always known. A quote
+becomes an order, an order becomes two deliveries and an invoice, and the
+database refuses a copy that takes more than a line has left. Cancelling
+the copy gives the quantity back, and cancelling a document that has a live
+copy fails. Closing a document stops further copies without a ledger or
+stock effect.
+
+```bash
+better-supabase add document-links
+```
+
+```ts
+import { createDocumentLinks } from "better-supabase/blocks/document-links";
+```
+
+The module requires `tenant` and `access`. With `outbox` it records the
+`document_link.*` and `document_closure.*` events, with `audit` every change
+is audited, and with [approvals](/docs/blocks/approvals) it refuses to copy,
+close or cancel a document that has a pending approval.
+
+## Choose the documents
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [
+    {
+      block: "document-links",
+      on: {
+        order: {},
+        invoice: { build: "app.build_invoice_from" },
+        delivery: {
+          table: "deliveries",
+          lines: {
+            table: "delivery_lines",
+            parent: "delivery_id",
+            quantity: "qty",
+          },
+          cancel: { column: "status", values: ["cancelled"] },
+          build: "app.build_delivery_from",
+        },
+      },
+    },
+  ],
+});
+```
+
+| Setting     | Meaning                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `table`     | The document's table. A type named `order`, `invoice` or `quote` reads the installed block without it      |
+| `id`        | The id column. Default `id`                                                                                |
+| `tenant`    | The tenant column. Default the organization column                                                         |
+| `lines`     | `{ table, id?, parent, quantity }`: the line table, the column that holds the document id and the quantity |
+| `tolerance` | A fraction of the source quantity a line may be linked past, such as `0.05`. Default 0                     |
+| `cancel`    | `{ column, values }`: the status values that mean cancelled. Cancelling then releases and checks links     |
+| `build`     | `schema.function` that creates a draft of this type from another document                                  |
+
+## Copy a document
+
+```ts
+const links = createDocumentLinks({ transport, tenant: organizationId });
+
+const copied = await links
+  .copy({
+    source: { type: "order", id: orderId },
+    targetType: "invoice",
+    lines: [{ sourceLineId: lineId, quantity: 6 }],
+    idempotencyKey: crypto.randomUUID(),
+  })
+  .orThrow();
+```
+
+`copy`, `link` and `close` take an `idempotencyKey` when `createDocumentLinks`
+gets the `idempotency` option (`createIdempotency(...)` from
+`better-supabase/blocks/queue`), so a retry returns the first result instead of
+copying twice. Links are append-only and a closure changes only through
+`close` and `reopen`, so neither takes an `expectedVersion`.
+
+`copy` calls the target type's `build` function with the tenant, the source
+type and id, the lines to copy and your `params`. The function creates the
+draft and returns `{ id, lines: [{ sourceLineId, targetLineId }] }`. The
+module then links every line in the same transaction. Without `lines` it
+copies every line with quantity left. The call runs as the caller, so the
+build function and row-level security see the caller's rights.
+
+`link` records links for documents that already exist, and takes the same
+`lines`, or links the two headers when there are none.
+
+```sql
+create function app.build_invoice_from(
+  tenant uuid, source_type text, source_id text, lines jsonb, params jsonb
+) returns jsonb language plpgsql as $$
+declare
+  v_invoice uuid;
+  v_made jsonb := '[]';
+  l jsonb;
+  v_line uuid;
+begin
+  insert into invoices (organization_id) values (tenant) returning id into v_invoice;
+  for l in select * from jsonb_array_elements(lines) loop
+    insert into invoice_lines (invoice_id, qty)
+      values (v_invoice, (l ->> 'quantity')::numeric) returning id into v_line;
+    v_made := v_made || jsonb_build_object(
+      'sourceLineId', l ->> 'sourceLineId', 'targetLineId', v_line::text);
+  end loop;
+  return jsonb_build_object('id', v_invoice::text, 'lines', v_made);
+end;
+$$;
+```
+
+## Open quantity
+
+```ts
+const lines = await links.lines({ type: "order", id: orderId }).orThrow();
+// [{ sourceLineId, quantity: 10, linked: 6, open: 4, status: "partly" }]
+```
+
+A line is `open` with nothing linked, `partly` with some linked and `done`
+when all of it is. A line of 10 linked 6 and then 4 is done, and a link of 1
+more fails with `DOCUMENT_LINKS_OVER_QUANTITY`. Releasing the second link
+returns 4 to the line.
+
+Links are append-only. A cancelled target releases its links, which sets
+`releasedAt` and gives the quantity back; nothing deletes a link.
+
+## Close or cancel
+
+```ts
+await links.close({
+  document: { type: "order", id: orderId },
+  reason: "Customer withdrew",
+});
+await links.reopen({ type: "order", id: orderId });
+```
+
+Closing a document with open quantity posts nothing: it only blocks new
+copies (`DOCUMENT_LINKS_CLOSED`) until `reopen`. Cancelling is different. It
+changes the document's own status, and fails with `DOCUMENT_LINKS_LIVE` while
+a live copy exists, so cancel the copies first.
+
+| Method                        | Returns                                                   |
+| ----------------------------- | --------------------------------------------------------- |
+| `copy(input)`                 | the new draft's type and id, and the links that were made |
+| `link(input)`                 | the links that were made                                  |
+| `release({ target, reason })` | how many links were released                              |
+| `lines(ref)`                  | each source line with the quantity linked and open        |
+| `close({ document, reason })` | the closure, now closed                                   |
+| `reopen(ref)`                 | the closure, now open                                     |
+| `closure(ref)`                | whether the document is closed                            |
+| `list({ source, target })`    | links, latest first, capped                               |
+| `documentLinkPage()`          | one keyset page of links                                  |
+
+## Permissions
+
+| Key                    | Lets the caller                            |
+| ---------------------- | ------------------------------------------ |
+| `document_links.read`  | read links, lines and closures             |
+| `document_links.link`  | copy and link documents, and release links |
+| `document_links.close` | close and reopen a document                |
+
+The `admin` role holds all of them, and `member` holds `read`.
+
+## Errors
+
+| Hint                              | Cause                                                            |
+| --------------------------------- | ---------------------------------------------------------------- |
+| `DOCUMENT_LINKS_FORBIDDEN`        | the caller lacks the permission for the action                   |
+| `DOCUMENT_LINKS_NOT_FOUND`        | no document of this type and id that the caller can read         |
+| `DOCUMENT_LINKS_TYPE_UNKNOWN`     | the type isn't in `blocks.document-links.on`                     |
+| `DOCUMENT_LINKS_LINES_UNKNOWN`    | the type has no `lines` setting                                  |
+| `DOCUMENT_LINKS_BUILDER_MISSING`  | the target type has no `build` function                          |
+| `DOCUMENT_LINKS_BUILDER_INVALID`  | the build function returned something other than `{ id, lines }` |
+| `DOCUMENT_LINKS_CLOSED`           | the source document is closed                                    |
+| `DOCUMENT_LINKS_APPROVAL_PENDING` | the document has a pending approval                              |
+| `DOCUMENT_LINKS_LIVE`             | the document has a live copy and can't be cancelled              |
+| `DOCUMENT_LINKS_APPEND_ONLY`      | a write tried to change or delete a link                         |
+| `DOCUMENT_LINKS_LINE_NOT_FOUND`   | the source line isn't a line of the source document              |
+| `DOCUMENT_LINKS_OVER_QUANTITY`    | the link takes more than the line has left                       |
+| `DOCUMENT_LINKS_NOT_CLOSED`       | the document isn't closed                                        |
+| `DOCUMENT_LINKS_INVALID`          | a filter, line or cursor is invalid                              |
+
+## Events
+
+`document_link.created`, `document_link.released`, `document_closure.closed`
+and `document_closure.reopened`. The [events page](/docs/extending/events)
+lists their payloads.
