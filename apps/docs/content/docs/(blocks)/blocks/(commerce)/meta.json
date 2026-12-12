@@ -23,6 +23,7 @@
     "orders",
     "promotions",
     "invoices",
+    "payments",
     "reviews",
     "billable-time",
     "shipments",

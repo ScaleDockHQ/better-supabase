@@ -53,6 +53,7 @@ import { attendanceBlock } from "better-supabase/blocks/attendance";
 import { sickLeaveBlock } from "better-supabase/blocks/sick-leave";
 import { projectBudgetsBlock } from "better-supabase/blocks/project-budgets";
 import { rentalsBlock } from "better-supabase/blocks/rentals";
+import { paymentsBlock } from "better-supabase/blocks/payments";
 import { connectionsBlock } from "better-supabase/blocks/connections";
 import { subscriptionsBlock } from "better-supabase/blocks/subscriptions";
 import { storedValueBlock } from "better-supabase/blocks/stored-value";
@@ -244,6 +245,7 @@ export const blockSet = defineBlocks(blockConfig, {
   sickLeave: sickLeaveBlock,
   projectBudgets: projectBudgetsBlock,
   rentals: rentalsBlock,
+  payments: paymentsBlock,
   connections: connectionsBlock,
   subscriptions: subscriptionsBlock,
   storedValue: storedValueBlock,

@@ -14662,6 +14662,158 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "connections.manage"
         }
       }
+    },
+    {
+      "name": "payments",
+      "title": "Payments",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "invoices",
+        "orders"
+      ],
+      "manifest": "payments",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "payment": {
+            "table": "payments",
+            "singular": "payment",
+            "primary": true
+          },
+          "payment_refund": {
+            "table": "refunds",
+            "singular": "payment_refund"
+          },
+          "payment_dispute": {
+            "table": "disputes",
+            "singular": "payment_dispute"
+          },
+          "payment_account": {
+            "table": "accounts",
+            "singular": "payment_account"
+          },
+          "payment_method": {
+            "table": "methods",
+            "singular": "payment_method"
+          }
+        },
+        "tables": {
+          "payments": {
+            "name": "payments",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "account": "account_id",
+              "provider": "provider",
+              "reference": "reference",
+              "idempotencyKey": "idempotency_key",
+              "amount": "amount",
+              "currency": "currency",
+              "captured": "captured",
+              "refunded": "refunded",
+              "status": "status",
+              "captureMethod": "capture_method",
+              "customer": "customer",
+              "failureCode": "failure_code",
+              "failureReason": "failure_reason",
+              "description": "description",
+              "metadata": "metadata",
+              "settledAt": "settled_at",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "refunds": {
+            "name": "payment_refunds",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "payment": "payment_id",
+              "reference": "reference",
+              "idempotencyKey": "idempotency_key",
+              "amount": "amount",
+              "currency": "currency",
+              "status": "status",
+              "reason": "reason",
+              "settledAt": "settled_at",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "disputes": {
+            "name": "payment_disputes",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "payment": "payment_id",
+              "reference": "reference",
+              "amount": "amount",
+              "currency": "currency",
+              "status": "status",
+              "reason": "reason",
+              "evidenceDueAt": "evidence_due_at",
+              "closedAt": "closed_at",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "accounts": {
+            "name": "payment_accounts",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "provider": "provider",
+              "reference": "reference",
+              "status": "status",
+              "capabilities": "capabilities",
+              "isDefault": "is_default",
+              "credentialRef": "credential_ref",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "methods": {
+            "name": "payment_methods",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "payerType": "payer_type",
+              "payerId": "payer_id",
+              "provider": "provider",
+              "customer": "customer",
+              "reference": "reference",
+              "type": "type",
+              "brand": "brand",
+              "last4": "last4",
+              "expires": "expires",
+              "mandateReference": "mandate_reference",
+              "mandateStatus": "mandate_status",
+              "isDefault": "is_default",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "payments.read",
+          "write": "payments.write",
+          "manage": "payments.manage"
+        }
+      }
     }
   ],
   "manifests": [
@@ -22538,6 +22690,144 @@ export const PRESET_CATALOG: PresetCatalog = {
           ],
           "search": [
             "title"
+          ]
+        }
+      }
+    },
+    {
+      "name": "payments",
+      "sql": [
+        "payments"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "paymentsBlock",
+        "subpath": "better-supabase/blocks/payments"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "Payment",
+          "fields": true
+        },
+        {
+          "name": "PaymentAccount"
+        },
+        {
+          "name": "PaymentAccountEventData"
+        },
+        {
+          "name": "PaymentAccountInput"
+        },
+        {
+          "name": "PaymentAccountRef"
+        },
+        {
+          "name": "PaymentAccountStatus"
+        },
+        {
+          "name": "PaymentDispute"
+        },
+        {
+          "name": "PaymentDisputeEventData"
+        },
+        {
+          "name": "PaymentDisputeStatus"
+        },
+        {
+          "name": "PaymentEventData"
+        },
+        {
+          "name": "PaymentEventOutcome"
+        },
+        {
+          "name": "PaymentListOptions"
+        },
+        {
+          "name": "PaymentMethodEventData"
+        },
+        {
+          "name": "PaymentRefund"
+        },
+        {
+          "name": "PaymentRefundEventData"
+        },
+        {
+          "name": "PaymentRefundStatus"
+        },
+        {
+          "name": "Payments",
+          "fields": true
+        },
+        {
+          "name": "PaymentsEvents"
+        },
+        {
+          "name": "PaymentsOptions"
+        },
+        {
+          "name": "PaymentStatus"
+        },
+        {
+          "name": "PaymentsWebhookEvent"
+        },
+        {
+          "name": "RefundPaymentInput"
+        },
+        {
+          "name": "SavedPaymentMethod"
+        },
+        {
+          "name": "SavePaymentMethodInput"
+        }
+      ],
+      "events": {
+        "type": "PaymentsEvents",
+        "types": [
+          "payment.created",
+          "payment.authorized",
+          "payment.succeeded",
+          "payment.failed",
+          "payment.cancelled",
+          "payment_refund.created",
+          "payment_refund.succeeded",
+          "payment_refund.failed",
+          "payment_dispute.created",
+          "payment_dispute.updated",
+          "payment_dispute.closed",
+          "payment_account.created",
+          "payment_account.updated",
+          "payment_method.created",
+          "payment_method.deleted"
+        ]
+      },
+      "entityPermissions": {
+        "payment": {
+          "read": "payments.read",
+          "create": "payments.write",
+          "update": "payments.write",
+          "manage": "payments.manage"
+        }
+      },
+      "entityLists": {
+        "payment": {
+          "sorts": [
+            "createdAt"
+          ],
+          "facets": [
+            "status",
+            "provider"
+          ],
+          "filters": [
+            "status",
+            "provider",
+            "subjectType",
+            "subjectId"
+          ],
+          "search": [
+            "reference",
+            "description"
           ]
         }
       }

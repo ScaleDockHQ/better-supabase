@@ -1,0 +1,211 @@
+---
+title: Payments
+description: Provider payments over any payable record, with Stripe Connect accounts per tenant, refunds, disputes, saved methods and mandates, and webhooks applied once.
+---
+
+`payments` takes payments with a provider such as Stripe for any record that
+can be paid: an [invoice](/docs/blocks/invoices), an
+[order](/docs/blocks/orders), a [booking](/docs/blocks/bookings) or any other
+registered subject. It keeps each tenant's provider accounts (a Stripe
+Connect account per organization), a mirror of each payment with its
+idempotency key, refunds, disputes, and saved payment methods and mandates as
+provider references. Provider webhooks go through the
+[webhook inbox](/docs/blocks/queue#webhook-inbox) and are applied once per
+provider event id. When a payment succeeds on an invoice or an order, that
+block records it.
+
+```bash
+better-supabase add payments
+```
+
+```ts
+import { createPayments } from "better-supabase/blocks/payments";
+import { money, stripePayments } from "better-supabase/commerce";
+```
+
+The module requires `tenant`, `access` and `subjects`. With `outbox` it
+records the `payment.*`, `payment_refund.*`, `payment_dispute.*`,
+`payment_account.*` and `payment_method.*` events, and with `audit` opening a
+payment, opening a refund, saving or deleting a method and changing an account are
+audited. Amounts are bigint minor units with an ISO 4217 currency
+([ADR 0037](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0037-money-on-the-wire.md)).
+
+The provider is the shared `PaymentProvider` interface from
+`better-supabase/commerce`, the one `orders` and `donations` take, so
+`stripePayments()` works here and a test passes a fake one. The block never
+calls the network itself.
+
+## Tables
+
+| Table                     | Holds                                                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `payment_accounts`        | A tenant's provider accounts: the provider, its account id (`acct_...`), status, capabilities, the default, a credential ref |
+| `payments`                | The payable record, the account, the provider's payment id, the idempotency key, amount, captured, refunded and status       |
+| `payment_refunds`         | Each refund of a payment, with the provider's refund id and its status                                                       |
+| `payment_disputes`        | Each dispute (chargeback) of a payment: the provider's id, amount, status, reason and the evidence deadline                  |
+| `payment_methods`         | Saved methods per payer: the provider's id, type, brand, last four, expiry and the mandate reference and status              |
+| `payment_provider_events` | The provider event ids applied so far. Only the service role reads it                                                        |
+
+No table holds a secret or card data. The client secret a provider returns
+goes back to the caller and is never stored. A tenant that brings its own
+provider key stores it in the [credentials](/docs/blocks/credentials) block,
+and `credential_ref` names it; the organization purge revokes it.
+
+Members with `payments.read` read every row of the organization, and the
+default `member` role holds it. Writes go through the functions.
+
+## Permissions
+
+| Key               | Lets the caller                                                         |
+| ----------------- | ----------------------------------------------------------------------- |
+| `payments.read`   | read payments, refunds, disputes, accounts and saved methods            |
+| `payments.write`  | open, capture and cancel payments, refund them, save and delete methods |
+| `payments.manage` | connect and update provider accounts                                    |
+
+Applying provider events needs the service role.
+
+## Connect an account
+
+```ts
+const payments = createPayments({
+  transport,
+  tenant: organizationId,
+  provider: stripePayments({ stripe, webhookSecret }),
+  accountProvider: (account) =>
+    stripePayments({
+      stripe: new Stripe(secretKey, { stripeAccount: account.reference }),
+      webhookSecret,
+    }),
+});
+
+await payments
+  .saveAccount({ provider: "stripe", reference: "acct_123", status: "pending" })
+  .orThrow();
+```
+
+The first account of a provider is the tenant's default. A payment goes
+through `accountId` when it names one, else through the default account, else
+through the platform's own account. `accountProvider` returns the provider
+for an account, for example a Stripe client with `stripeAccount` set for a
+Connect account; its `name` must match `provider`'s. One provider account
+belongs to one organization.
+
+## Take a payment
+
+```ts
+const { payment, clientSecret } = await payments
+  .pay({
+    payable: { type: "invoice", id: invoiceId },
+    amount: money(12_500n, "EUR"),
+    idempotencyKey: `invoice:${invoiceId}:attempt:1`,
+    returnUrl: "https://app.example.com/paid",
+  })
+  .orThrow();
+```
+
+`pay` opens the payment with `open_payment`, creates it at the provider with
+the idempotency key `payment:<id>`, and stores the provider's id and status
+with `sync_payment`. The same `idempotencyKey` returns the payment it opened
+first and creates nothing new at the provider; the same key for another
+record or amount is a `PAYMENT_IDEMPOTENCY_CONFLICT` conflict. Hand
+`clientSecret` or `redirectUrl` to the payer. The payable record must be a
+registered subject of the organization.
+
+`capture` captures an authorized payment (`capture: "manual"`), `cancel`
+releases one, and `getPayment`, `payments`, `paymentPage`, `paymentFacets` and
+`paymentCount` read them.
+
+## Refunds
+
+```ts
+const refund = await payments
+  .refund({ paymentId, amount: money(2_500n, "EUR"), reason: "damaged" })
+  .orThrow();
+```
+
+Only a succeeded payment is refunded, and never past what is left after the
+refunds so far and those still pending. A refund made in the provider's
+dashboard arrives as a webhook and is added then.
+
+## Webhooks
+
+Store the provider's webhooks in the
+[webhook inbox](/docs/blocks/queue#webhook-inbox) and apply them from its
+worker with the service role:
+
+```ts title="app/api/stripe/route.ts"
+import { stripeInboxVerify } from "better-supabase/blocks/billing";
+import { createPayments } from "better-supabase/blocks/payments";
+import { createWebhookInbox, sqlTransport } from "better-supabase/blocks/queue";
+
+export const inbox = createWebhookInbox({
+  transport: sqlTransport(postgres.admin),
+  source: "stripe",
+  verify: stripeInboxVerify(env.STRIPE_WEBHOOK_SECRET),
+});
+export const POST = (request: Request) => inbox.receive(request);
+
+// In the inbox cron route:
+const service = createPayments({
+  transport: sqlTransport(postgres.admin),
+  provider,
+});
+await inbox.process((message) =>
+  service.handleWebhook(message.payload).orThrow(),
+);
+```
+
+`handleWebhook` reads the payload with the `events` option, by default
+`stripePaymentsEvents`: PaymentIntent and refund events, `charge.dispute.*`
+and Connect `account.updated`. `apply_payment_event` stores each provider
+event id once, so a redelivered event returns `duplicate` and changes
+nothing. A succeeded or cancelled payment never moves back on a late event,
+and captured and refunded amounts only grow. `webhook(input)` verifies a
+delivery with the provider directly, without the inbox, and applies its
+payment and refund events.
+
+## Settlement
+
+When a payment succeeds and the service role applies it, the block records it
+on the payable once:
+
+| Payable                      | What it calls                                                    |
+| ---------------------------- | ---------------------------------------------------------------- |
+| an invoice (with `invoices`) | `record_invoice_payment`, and a negative payment for each refund |
+| an order (with `orders`)     | `record_payment`, with the captured and refunded amounts         |
+
+`settledAt` on the payment and on each refund says when that happened. A
+payment made through `sync_payment` by a user mirrors the status but leaves
+the settlement to the webhook. Any other payable, such as a booking, gets no
+settlement: react to the `payment.succeeded` event, which carries
+`subjectType` and `subjectId`.
+
+## Saved methods and mandates
+
+```ts
+await payments
+  .saveMethod({
+    payer: { type: "contact", id: contactId },
+    reference: "pm_123",
+    type: "sepa_debit",
+    last4: "3000",
+    mandateReference: "MD-2026-0001",
+    mandateStatus: "active",
+    isDefault: true,
+  })
+  .orThrow();
+```
+
+A method is the provider's reference and what a list shows: type, brand, the
+last four characters, the expiry as `YYYY-MM` and, for a debit, the mandate
+reference and status. `last4` takes exactly four characters, so a card number
+is refused. `methods` lists them and `deleteMethod` forgets one; detaching it
+at the provider is your call.
+
+## Disputes
+
+`charge.dispute.created`, `.updated` and `.closed` create and update a row in
+`payment_disputes` with the status `needs_response`, `under_review`, `won` or
+`lost`, and record `payment_dispute.created`, `payment_dispute.updated` and
+`payment_dispute.closed`. `disputes` lists them. A lost dispute does not
+reverse the invoice payment; handle `payment_dispute.closed` for that.

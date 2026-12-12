@@ -6262,6 +6262,47 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/connections",
       "react": null,
       "docs": "/docs/blocks/connections"
+    },
+    {
+      "name": "payments",
+      "title": "Payments",
+      "category": "Billing & commerce",
+      "description": "Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "invoices",
+        "orders"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "payment.authorized",
+        "payment.cancelled",
+        "payment.created",
+        "payment.failed",
+        "payment.succeeded",
+        "payment_account.created",
+        "payment_account.updated",
+        "payment_dispute.closed",
+        "payment_dispute.created",
+        "payment_dispute.updated",
+        "payment_method.created",
+        "payment_method.deleted",
+        "payment_refund.created",
+        "payment_refund.failed",
+        "payment_refund.succeeded"
+      ],
+      "subpath": "better-supabase/blocks/payments",
+      "react": null,
+      "docs": "/docs/blocks/payments"
     }
   ],
   "presets": [
@@ -8528,7 +8569,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "time-rules",
         "project-budgets",
         "duplicates",
-        "connections"
+        "connections",
+        "payments"
       ]
     }
   ]

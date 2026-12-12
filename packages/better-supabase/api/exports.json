@@ -15082,6 +15082,52 @@
       "RpcClient"
     ]
   },
+  "./blocks/payments": {
+    "values": [
+      "createPayments",
+      "dbTransport",
+      "extendBlock",
+      "paymentsBlock",
+      "paymentsEvents",
+      "rpcTransport",
+      "sqlTransport",
+      "stripePaymentsEvents",
+      "withBlockHooks",
+      "wrapTransport"
+    ],
+    "types": [
+      "BlockHooks",
+      "BlockTransport",
+      "BlockTransportMiddleware",
+      "PayInput",
+      "Payment",
+      "PaymentAccount",
+      "PaymentAccountEventData",
+      "PaymentAccountInput",
+      "PaymentAccountRef",
+      "PaymentAccountStatus",
+      "PaymentDispute",
+      "PaymentDisputeEventData",
+      "PaymentDisputeStatus",
+      "PaymentEventData",
+      "PaymentEventOutcome",
+      "PaymentListOptions",
+      "PaymentMethodEventData",
+      "PaymentRefund",
+      "PaymentRefundEventData",
+      "PaymentRefundStatus",
+      "Payments",
+      "PaymentsEvents",
+      "PaymentsOptions",
+      "PaymentStatus",
+      "PaymentsWebhookEvent",
+      "PayOutcome",
+      "RefundPaymentInput",
+      "RpcClient",
+      "SavedPaymentMethod",
+      "SavePaymentMethodInput"
+    ]
+  },
   "./blocks/connections": {
     "values": [
       "connectionsBlock",

@@ -128,6 +128,7 @@ import type { organizationsBlock } from "../../src/blocks/organizations/manifest
 import type { outboxBlock } from "../../src/blocks/outbox/manifest.ts";
 import type { partnersBlock } from "../../src/blocks/partners/manifest.ts";
 import type { passesBlock } from "../../src/blocks/passes/manifest.ts";
+import type { paymentsBlock } from "../../src/blocks/payments/manifest.ts";
 import type { payrollExportBlock } from "../../src/blocks/payroll-export/manifest.ts";
 import type { peopleBlock } from "../../src/blocks/people/manifest.ts";
 import type { periodsBlock } from "../../src/blocks/periods/manifest.ts";
@@ -304,6 +305,7 @@ export type AllBlocks = {
   readonly "sick-leave": typeof sickLeaveBlock;
   readonly "project-budgets": typeof projectBudgetsBlock;
   readonly rentals: typeof rentalsBlock;
+  readonly payments: typeof paymentsBlock;
   readonly connections: typeof connectionsBlock;
   readonly subscriptions: typeof subscriptionsBlock;
   readonly "stored-value": typeof storedValueBlock;

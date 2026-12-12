@@ -5078,6 +5078,10 @@
     "message": "the pass is for another resource"
   },
   {
+    "code": "PAYMENT_ACCOUNT_TAKEN",
+    "message": "this provider account belongs to another organization"
+  },
+  {
     "code": "PAYMENT_BATCH_APPROVAL_REQUIRED"
   },
   {
@@ -5097,6 +5101,34 @@
   },
   {
     "code": "PAYMENT_BATCH_STATUS_INVALID"
+  },
+  {
+    "code": "PAYMENT_IDEMPOTENCY_CONFLICT",
+    "message": "this idempotency key opened a payment for another record or amount"
+  },
+  {
+    "code": "PAYMENT_METHOD_NOT_FOUND",
+    "message": "no such payment method you can change"
+  },
+  {
+    "code": "PAYMENT_METHOD_TAKEN",
+    "message": "this payment method is saved for another payer"
+  },
+  {
+    "code": "PAYMENT_NOT_FOUND",
+    "message": "no such payment you can read"
+  },
+  {
+    "code": "PAYMENT_NOT_REFUNDABLE",
+    "message": "only a succeeded payment can be refunded"
+  },
+  {
+    "code": "PAYMENT_REFERENCE_CONFLICT",
+    "message": "the payment already has another provider reference"
+  },
+  {
+    "code": "PAYMENT_REFUND_NOT_FOUND",
+    "message": "no such refund"
   },
   {
     "code": "PAYMENT_TERM_CODE_TAKEN",

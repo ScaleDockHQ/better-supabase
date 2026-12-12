@@ -199,6 +199,8 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "amend_document cancel_document get_lifecycle_document list_lifecycle_documents submit_document",
   financing:
     "activate_financing_agreement complete_financing_agreement create_financing_agreement get_financing_agreement list_financing_agreements list_financing_installments post_due_installments quote_financing quote_financing_payoff record_financing_payment settle_financing_agreement terminate_financing_agreement",
+  payments:
+    "apply_payment_event delete_payment_method get_payment list_payment_accounts list_payment_disputes list_payment_methods list_payment_refunds list_payments open_payment open_payment_refund save_payment_account save_payment_method sync_payment sync_payment_refund",
   "stored-value":
     "close_value_wallet consume_stored_value expire_stored_value find_gift_card get_value_wallet issue_stored_value list_value_lots list_value_movements list_value_wallets refund_stored_value restore_stored_value stored_value_liability value_balances",
   subscriptions:

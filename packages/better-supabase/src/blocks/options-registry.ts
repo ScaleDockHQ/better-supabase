@@ -331,6 +331,7 @@ export interface BlockOptionsRegistry {
   readonly banking: BankingSqlOptions;
   readonly tax: Record<never, never>;
   readonly "document-templates": DocumentTemplatesSqlOptions;
+  readonly payments: None;
   readonly "document-lifecycle": None;
   readonly "document-links": None;
   readonly "print-formats": None;
@@ -550,6 +551,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   banking: bankingSqlOptions,
   tax: NO_OPTIONS,
   "document-templates": documentTemplatesSqlOptions,
+  payments: NO_OPTIONS,
   "document-lifecycle": NO_OPTIONS,
   "document-links": NO_OPTIONS,
   "print-formats": NO_OPTIONS,

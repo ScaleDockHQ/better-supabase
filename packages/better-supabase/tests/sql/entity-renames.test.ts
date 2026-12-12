@@ -113,6 +113,9 @@ describe("blocks.<name>.entities in the SQL", () => {
     sequences: ["'sequenceId'"],
     // The gift list filters by `pledgeId`, a key the client sends.
     donations: ["'pledgeId'"],
+    // Provider events carry `paymentId`, the provider's id in the shared
+    // `PaymentEvent` shape, and refund and dispute events name their payment by it.
+    payments: ["'paymentId'"],
     // Import item keys the client sends.
     assets: ["'assetId'"],
     announcements: ["'announcement_changed'"],

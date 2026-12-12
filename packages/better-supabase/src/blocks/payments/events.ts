@@ -1,0 +1,106 @@
+import type { Events } from "../../core/event-map.ts";
+
+import { defineEvents, event } from "../../core/event-map.ts";
+
+/** A payment as its events carry it. */
+export interface PaymentEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  /** The payable record: an invoice, an order, a booking or any subject. */
+  readonly subjectType: string;
+  readonly subjectId: string;
+  readonly provider: string;
+  /** The provider's payment id, once the provider made the payment. */
+  readonly reference: string | null;
+  /** In minor units, as text. */
+  readonly amount: string;
+  /** What the provider captured, in minor units, as text. */
+  readonly captured: string;
+  readonly currency: string;
+  readonly status:
+    | "requires_action"
+    | "processing"
+    | "authorized"
+    | "succeeded"
+    | "failed"
+    | "cancelled";
+}
+
+/** A refund of a payment as its events carry it. */
+export interface PaymentRefundEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly paymentId: string;
+  readonly amount: string;
+  readonly currency: string;
+  readonly status: "pending" | "succeeded" | "failed" | "cancelled";
+}
+
+/** A dispute (chargeback) of a payment as its events carry it. */
+export interface PaymentDisputeEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly paymentId: string;
+  readonly amount: string;
+  readonly currency: string;
+  readonly status: "needs_response" | "under_review" | "won" | "lost";
+  readonly reason: string | null;
+}
+
+/** A tenant's provider account as its events carry it. */
+export interface PaymentAccountEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly provider: string;
+  /** The provider's account id, such as a Stripe Connect `acct_` id. */
+  readonly reference: string;
+  readonly status: "pending" | "active" | "restricted" | "disabled";
+}
+
+/** A saved payment method as its events carry it. */
+export interface PaymentMethodEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly payerType: string;
+  readonly payerId: string;
+  readonly provider: string;
+  readonly type: string;
+}
+
+/** The events of the `payments` block: type to data. */
+export type PaymentsEvents = {
+  readonly "payment.created": PaymentEventData;
+  readonly "payment.authorized": PaymentEventData;
+  readonly "payment.succeeded": PaymentEventData;
+  readonly "payment.failed": PaymentEventData;
+  readonly "payment.cancelled": PaymentEventData;
+  readonly "payment_refund.created": PaymentRefundEventData;
+  readonly "payment_refund.succeeded": PaymentRefundEventData;
+  readonly "payment_refund.failed": PaymentRefundEventData;
+  readonly "payment_dispute.created": PaymentDisputeEventData;
+  readonly "payment_dispute.updated": PaymentDisputeEventData;
+  readonly "payment_dispute.closed": PaymentDisputeEventData;
+  readonly "payment_account.created": PaymentAccountEventData;
+  readonly "payment_account.updated": PaymentAccountEventData;
+  readonly "payment_method.created": PaymentMethodEventData;
+  readonly "payment_method.deleted": PaymentMethodEventData;
+};
+
+/** The `payments` block's event types, for its manifest and `onBlockEvent`. */
+export const paymentsEvents: Events<PaymentsEvents> = defineEvents({
+  "payment.created": event<PaymentEventData>(),
+  "payment.authorized": event<PaymentEventData>(),
+  "payment.succeeded": event<PaymentEventData>(),
+  "payment.failed": event<PaymentEventData>(),
+  "payment.cancelled": event<PaymentEventData>(),
+  "payment_refund.created": event<PaymentRefundEventData>(),
+  "payment_refund.succeeded": event<PaymentRefundEventData>(),
+  "payment_refund.failed": event<PaymentRefundEventData>(),
+  "payment_dispute.created": event<PaymentDisputeEventData>(),
+  "payment_dispute.updated": event<PaymentDisputeEventData>(),
+  "payment_dispute.closed": event<PaymentDisputeEventData>(),
+  "payment_account.created": event<PaymentAccountEventData>(),
+  "payment_account.updated": event<PaymentAccountEventData>(),
+  "payment_method.created": event<PaymentMethodEventData>(),
+  "payment_method.deleted": event<PaymentMethodEventData>(),
+});

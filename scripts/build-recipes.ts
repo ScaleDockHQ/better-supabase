@@ -576,11 +576,19 @@ function orphanDocs(outputs: ReadonlyMap<string, string>): string[] {
 const readOrEmpty = (file: string): string =>
   existsSync(file) ? readFileSync(file, "utf-8") : "";
 
+// Turbo runs `recipes` and `recipes:check` in the same pass, so a rewrite of
+// an unchanged file could let the check read it while it is empty.
+const writeIfChanged = (file: string, contents: string): void => {
+  if (readOrEmpty(file) !== contents) {
+    writeFileSync(file, contents);
+  }
+};
+
 if (import.meta.main) {
   try {
     const recipes = buildRecipes();
     mkdirSync(dirname(RECIPES_FILE), { recursive: true });
-    writeFileSync(RECIPES_FILE, `${JSON.stringify(recipes, null, 2)}\n`);
+    writeIfChanged(RECIPES_FILE, `${JSON.stringify(recipes, null, 2)}\n`);
 
     const outputs = new Map([
       ...docsOutputs(recipes),
@@ -596,7 +604,7 @@ if (import.meta.main) {
       }
 
       for (const [file, contents] of outputs) {
-        writeFileSync(file, contents);
+        writeIfChanged(file, contents);
       }
     }
 

@@ -3,7 +3,7 @@
 
 /** The permission catalog in bit order, for `permissionsOf(session, tenant, { catalog })`. */
 export const proxyPermissions = {
-  hash: "d0bbcb3c",
+  hash: "d50acca8",
   keys: [
     "access_requests.create",
     "access_requests.emergency",
@@ -320,6 +320,9 @@ export const proxyPermissions = {
     "passes.check_in",
     "passes.manage",
     "passes.read",
+    "payments.manage",
+    "payments.read",
+    "payments.write",
     "payroll_export.export",
     "payroll_export.read",
     "periods.manage",

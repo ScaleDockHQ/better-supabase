@@ -1052,6 +1052,8 @@ export default defineConfig({
     "rentals",
     // Loans, hire purchase and leases with schedules on the ledger.
     "financing",
+    // Provider payments over invoices, orders and other payable records.
+    "payments",
     // Plans billed every period to the organization's own customers.
     "subscriptions",
     "stored-value",

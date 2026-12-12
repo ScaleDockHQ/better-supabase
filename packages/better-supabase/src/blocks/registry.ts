@@ -129,6 +129,7 @@ import { organizationsBlock } from "./organizations/manifest.ts";
 import { outboxBlock } from "./outbox/manifest.ts";
 import { partnersBlock } from "./partners/manifest.ts";
 import { passesBlock } from "./passes/manifest.ts";
+import { paymentsBlock } from "./payments/manifest.ts";
 import { payrollExportBlock } from "./payroll-export/manifest.ts";
 import { peopleBlock } from "./people/manifest.ts";
 import { periodsBlock } from "./periods/manifest.ts";
@@ -297,6 +298,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   sickLeaveBlock,
   projectBudgetsBlock,
   rentalsBlock,
+  paymentsBlock,
   connectionsBlock,
   subscriptionsBlock,
   storedValueBlock,

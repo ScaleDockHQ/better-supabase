@@ -122,6 +122,7 @@ const entries = [
   "blocks/sick-leave/index",
   "blocks/project-budgets/index",
   "blocks/rentals/index",
+  "blocks/payments/index",
   "blocks/connections/index",
   "blocks/stored-value/index",
   "blocks/subscriptions/index",

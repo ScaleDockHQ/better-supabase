@@ -216,6 +216,7 @@ describe("drive module", () => {
       "project-budgets",
       "duplicates",
       "connections",
+      "payments",
     ]);
   });
 
