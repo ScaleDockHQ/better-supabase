@@ -148,6 +148,41 @@ describe("relations module", () => {
     ).toThrow(/non-empty list/);
   });
 
+  it("accepts a list of type pairs, each allowed on its own", () => {
+    const sql = sqlOf(
+      withOptions({
+        kinds: {
+          participant: {
+            types: [
+              { source: ["contact"], target: ["calendar_event"] },
+              { source: ["employee"], target: ["task"] },
+            ],
+          },
+          near: {
+            symmetric: true,
+            types: [{ source: ["a"], target: ["b"] }, { source: ["c"] }],
+          },
+        },
+      }),
+    );
+
+    expect(sql).toContain(
+      `if v_kind = 'participant' and not ((v_source_type in ('contact') and v_target_type in ('calendar_event')) or (v_source_type in ('employee') and v_target_type in ('task'))) then`,
+    );
+    expect(sql).toContain(
+      `if v_kind = 'near' and not (((v_source_type in ('a') and v_target_type in ('b')) or (v_target_type in ('a') and v_source_type in ('b'))) or ((v_source_type in ('c')) or (v_target_type in ('c')))) then`,
+    );
+    expect(() => sqlOf(withOptions({ kinds: { x: { types: [] } } }))).toThrow(
+      /non-empty list/,
+    );
+    expect(() => sqlOf(withOptions({ kinds: { x: { types: [{}] } } }))).toThrow(
+      /types\[0\] must name source, target or both/,
+    );
+    expect(() =>
+      sqlOf(withOptions({ kinds: { x: { types: [{ to: ["a"] }] } } })),
+    ).toThrow(/types\[0\]\.to is not an option/);
+  });
+
   it("guards the definer writes and renders nothing in custom mode", () => {
     expect(sqlOf()).toContain("actor_may_write");
     expect(sqlOf({ modules: { relations: { mode: "custom" } } })).toBe("");
