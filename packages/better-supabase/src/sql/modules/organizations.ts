@@ -80,7 +80,7 @@ const NAMES: BlockSqlNames = {
     "slugPattern",
     "soleOwnedPermission",
     "transferOwnershipRoles",
-    "transferOwnershipWithin",
+    "transferOwnershipSignedInWithin",
   ],
   tables: {
     organizations: {

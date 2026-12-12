@@ -35,7 +35,7 @@ export type OrganizationsSqlOptions = {
    */
   readonly soleOwnedPermission?: string;
   readonly transferOwnershipRoles?: readonly string[];
-  readonly transferOwnershipWithin?: string;
+  readonly transferOwnershipSignedInWithin?: string;
 };
 
 export const organizationsSqlOptions: BlockOptionsSchema<OrganizationsSqlOptions> =
@@ -55,7 +55,7 @@ export const organizationsSqlOptions: BlockOptionsSchema<OrganizationsSqlOptions
     slugPattern: option.string(),
     soleOwnedPermission: option.string(),
     transferOwnershipRoles: option.strings({ default: [] }),
-    transferOwnershipWithin: option.string(),
+    transferOwnershipSignedInWithin: option.string(),
   });
 
 /**

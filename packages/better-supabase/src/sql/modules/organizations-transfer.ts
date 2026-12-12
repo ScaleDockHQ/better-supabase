@@ -43,11 +43,19 @@ function newOwnerRoleSql(ctx: BlockSqlContext, d: TransferGuardDeps): string {
   end if;`;
 }
 
+const SIGN_IN_WINDOW = /^[1-9]\d* (?:seconds?|minutes?|hours?|days?)$/u;
+
 function recentSignInSql(ctx: BlockSqlContext): string {
-  const within = ctx.text("transferOwnershipWithin", "");
+  const within = ctx.text("transferOwnershipSignedInWithin", "");
 
   if (within === "") {
     return "";
+  }
+
+  if (!SIGN_IN_WINDOW.test(within)) {
+    throw new TypeError(
+      `blocks.organizations.options.transferOwnershipSignedInWithin must be a positive interval such as "10 minutes", got ${JSON.stringify(within)}`,
+    );
   }
 
   return `

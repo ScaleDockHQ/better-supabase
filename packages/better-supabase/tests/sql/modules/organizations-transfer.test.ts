@@ -216,7 +216,9 @@ $$;`,
     await expect(
       run(
         {
-          organizations: { options: { transferOwnershipWithin: "10 minutes" } },
+          organizations: {
+            options: { transferOwnershipSignedInWithin: "10 minutes" },
+          },
         },
         `do $$
 declare
@@ -272,5 +274,24 @@ $$;`,
 
     expect(sql).not.toContain("ORGANIZATION_NEW_OWNER_ROLE");
     expect(sql).not.toContain("ORGANIZATION_REAUTHENTICATION_REQUIRED");
+  });
+
+  it("refuses a sign-in window that is not a positive interval", () => {
+    for (const within of [
+      "0 minutes",
+      "ten minutes",
+      "10 minutes'; drop",
+      "5",
+    ]) {
+      expect(() =>
+        renderBlocks(["organizations"], {
+          modules: {
+            organizations: {
+              options: { transferOwnershipSignedInWithin: within },
+            },
+          },
+        }),
+      ).toThrow(/transferOwnershipSignedInWithin must be a positive interval/u);
+    }
   });
 });

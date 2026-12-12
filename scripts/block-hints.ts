@@ -39,7 +39,7 @@ const OPTION_GUARDS = {
   organizations: {
     options: {
       transferOwnershipRoles: ["admin"],
-      transferOwnershipWithin: "10 minutes",
+      transferOwnershipSignedInWithin: "10 minutes",
     },
   },
 } as const;

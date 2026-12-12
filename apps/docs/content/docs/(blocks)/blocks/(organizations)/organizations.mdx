@@ -122,14 +122,25 @@ suspended (`ORGANIZATION_MEMBER_SUSPENDED`).
 
 Two options tighten it for a signed-in owner. `options.transferOwnershipRoles`
 lists the roles the new owner must already hold, such as `["admin"]`; any other
-member gets `ORGANIZATION_NEW_OWNER_ROLE`. `options.transferOwnershipWithin` is a
-Postgres interval such as `"10 minutes"`: the newest `amr[].timestamp` of the
+member gets `ORGANIZATION_NEW_OWNER_ROLE`.
+`options.transferOwnershipSignedInWithin` is a positive interval in seconds,
+minutes, hours or days, such as `"10 minutes"`, and `gen` refuses any other
+value: the newest `amr[].timestamp` of the
 caller's access token, the last time they proved a sign-in method, must fall
 inside it, and otherwise the call fails with
 `ORGANIZATION_REAUTHENTICATION_REQUIRED` (SQLSTATE `28000`), so the app can ask
 the owner to sign in again. A token without a timestamped `amr` entry fails
-too. The service role skips the sign-in check, and `transfer_ownership_for`
-skips both.
+too. The client maps SQLSTATE class `28` to an `unauthorized` error with the
+code in `hint`. A refresh keeps the `amr` timestamps, and
+`supabase.auth.reauthenticate()` does not add one, so the owner signs in again
+with a password, passkey, email code or OAuth. The service role skips the
+sign-in check.
+
+`transfer_ownership_for` deliberately skips both guards: the service role and
+platform staff with `transferOwnershipPlatform` act for the organization, not
+as a signed-in owner, so neither the new owner's role nor a recent sign-in of
+the caller applies. Gate the code paths that call it yourself, and use
+`before_ownership_transfer` for a rule that must hold on every transfer.
 
 ```ts
 blocks: [
@@ -137,7 +148,7 @@ blocks: [
     block: "organizations",
     options: {
       transferOwnershipRoles: ["admin"],
-      transferOwnershipWithin: "10 minutes",
+      transferOwnershipSignedInWithin: "10 minutes",
     },
   },
 ],
@@ -554,23 +565,23 @@ them in the Next.js and Expo examples.
 
 `blocks.organizations.options`:
 
-| Option                    | Default                             | What it does                                                                                                                                                                                                                                                          |
-| ------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `attributes`              | `[]`                                | extra columns `create_organization` and `update_organization` accept; a missing key keeps the column default                                                                                                                                                          |
-| `attributesExclude`       | `[]`                                | columns your schema files add to the organizations table that stay out of `create_organization`, `update_organization` and `mine()`; every other column you add is an attribute without listing it; naming a column in both options is an error                       |
-| `hookAttributes`          | `[]`                                | keys `create_organization` and `update_organization` accept in `attrs` without a column, for a `before_organization_*` hook that reads them; any other key that is not an attribute fails with `ORGANIZATION_ATTRIBUTE_UNKNOWN`                                       |
-| `ownerRole`               | `owner`                             | the creator's role                                                                                                                                                                                                                                                    |
-| `formerOwnerRole`         | `admin`                             | the previous owner's role after a transfer                                                                                                                                                                                                                            |
-| `transferOwnershipRoles`  | `[]`                                | the roles a member must hold to receive ownership through `transfer_ownership`; empty lets any member                                                                                                                                                                 |
-| `transferOwnershipWithin` | none                                | how recently the caller of `transfer_ownership` signed in, as an interval such as `10 minutes`                                                                                                                                                                        |
-| `deleteMode`              | `hard`                              | `soft` sets `deleted_at` and keeps the memberships; `lifecycle` schedules the deletion with the data-lifecycle module's `request_organization_deletion` (grace period, then the purge job); `none` writes no `delete_organization`, so no entry point deletes at once |
-| `ownerInvariant`          | `true`                              | an organization always keeps an owner                                                                                                                                                                                                                                 |
-| `assignmentGuard`         | `module`                            | `external` leaves role checks on an adopted memberships table to another trigger                                                                                                                                                                                      |
-| `slugPattern`             | `^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$` | the slug format                                                                                                                                                                                                                                                       |
-| `slugMinLength`           | `2`                                 | the shortest slug                                                                                                                                                                                                                                                     |
-| `slugMaxLength`           | `48`                                | the longest slug                                                                                                                                                                                                                                                      |
-| `reservedSlugs`           | `[]`                                | slugs nobody can take, checked with the `reserved-slugs` table when that module is installed                                                                                                                                                                          |
-| `slugCitext`              | `false`                             | a `citext` slug column on a managed table                                                                                                                                                                                                                             |
+| Option                            | Default                             | What it does                                                                                                                                                                                                                                                          |
+| --------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attributes`                      | `[]`                                | extra columns `create_organization` and `update_organization` accept; a missing key keeps the column default                                                                                                                                                          |
+| `attributesExclude`               | `[]`                                | columns your schema files add to the organizations table that stay out of `create_organization`, `update_organization` and `mine()`; every other column you add is an attribute without listing it; naming a column in both options is an error                       |
+| `hookAttributes`                  | `[]`                                | keys `create_organization` and `update_organization` accept in `attrs` without a column, for a `before_organization_*` hook that reads them; any other key that is not an attribute fails with `ORGANIZATION_ATTRIBUTE_UNKNOWN`                                       |
+| `ownerRole`                       | `owner`                             | the creator's role                                                                                                                                                                                                                                                    |
+| `formerOwnerRole`                 | `admin`                             | the previous owner's role after a transfer                                                                                                                                                                                                                            |
+| `transferOwnershipRoles`          | `[]`                                | the roles a member must hold to receive ownership through `transfer_ownership`; empty lets any member                                                                                                                                                                 |
+| `transferOwnershipSignedInWithin` | none                                | how recently the caller of `transfer_ownership` signed in, as an interval such as `10 minutes`                                                                                                                                                                        |
+| `deleteMode`                      | `hard`                              | `soft` sets `deleted_at` and keeps the memberships; `lifecycle` schedules the deletion with the data-lifecycle module's `request_organization_deletion` (grace period, then the purge job); `none` writes no `delete_organization`, so no entry point deletes at once |
+| `ownerInvariant`                  | `true`                              | an organization always keeps an owner                                                                                                                                                                                                                                 |
+| `assignmentGuard`                 | `module`                            | `external` leaves role checks on an adopted memberships table to another trigger                                                                                                                                                                                      |
+| `slugPattern`                     | `^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$` | the slug format                                                                                                                                                                                                                                                       |
+| `slugMinLength`                   | `2`                                 | the shortest slug                                                                                                                                                                                                                                                     |
+| `slugMaxLength`                   | `48`                                | the longest slug                                                                                                                                                                                                                                                      |
+| `reservedSlugs`                   | `[]`                                | slugs nobody can take, checked with the `reserved-slugs` table when that module is installed                                                                                                                                                                          |
+| `slugCitext`                      | `false`                             | a `citext` slug column on a managed table                                                                                                                                                                                                                             |
 
 `permissions.create` makes creating an organization a platform permission,
 checked with `is_platform()`. Without it every signed-in user can create one.
