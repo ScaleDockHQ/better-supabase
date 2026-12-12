@@ -242,7 +242,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   projects:
     "archive_initiative link_initiative_project page_initiatives page_project_updates purge_initiative save_initiative save_project_update",
   promotions:
-    "apply_promotion_code create_promotion_codes delete_promotion delete_promotion_code remove_promotion_code set_promotion_active upsert_promotion",
+    "apply_document_promotion apply_promotion_code create_promotion_codes delete_promotion delete_promotion_code list_document_discounts remove_document_promotion remove_promotion_code set_document_discounts set_promotion_active upsert_promotion",
   push: "prune_push_tokens push_tokens_for register_push_device unregister_push_device",
   qualifications:
     "archive_qualification_type create_qualification_requirement delete_qualification_requirement get_qualification_type grant_qualification list_qualification_requirements notify_expiring_qualifications page_qualification_types qualification_gaps qualifications_of qualified_holders restore_qualification_type revoke_qualification upsert_qualification_type",

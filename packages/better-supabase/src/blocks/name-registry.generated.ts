@@ -1955,7 +1955,8 @@ export interface BlockNameRegistry {
       readonly "promotions": "id" | "tenant" | "name" | "description" | "kind" | "discountBps" | "currency" | "amount" | "minSubtotal" | "scope" | "targets" | "startsAt" | "endsAt" | "usageLimit" | "perCustomerLimit" | "redemptions" | "stackable" | "priority" | "automatic" | "active" | "createdAt" | "updatedAt";
       readonly "codes": "id" | "tenant" | "promotion" | "code" | "usageLimit" | "redemptions" | "createdAt";
       readonly "cartCodes": "tenant" | "cart" | "code" | "createdAt";
-      readonly "redemptions": "id" | "tenant" | "promotion" | "code" | "order" | "customer" | "email" | "currency" | "amount" | "status" | "createdAt" | "releasedAt";
+      readonly "redemptions": "id" | "tenant" | "promotion" | "code" | "order" | "customer" | "email" | "currency" | "amount" | "status" | "createdAt" | "releasedAt" | "documentType" | "documentId";
+      readonly "documentDiscounts": "id" | "tenant" | "subjectType" | "subjectId" | "kind" | "discountBps" | "currency" | "amount" | "label" | "promotion" | "code" | "sequence" | "createdAt";
     };
     readonly functions: "apply_promotion_code" | "cart_discounts" | "create_promotion_codes" | "delete_promotion" | "delete_promotion_code" | "move_cart_codes" | "redeem_promotions" | "release_promotions" | "remove_promotion_code" | "round_half_even" | "set_promotion_active" | "upsert_promotion";
     readonly actions: "manage" | "read";

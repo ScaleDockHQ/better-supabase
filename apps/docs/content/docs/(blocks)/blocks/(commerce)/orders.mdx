@@ -280,6 +280,12 @@ kind. A quote line counts as a variant
 line when its `product` is a `product_variant`. A line with a fractional
 quantity can't be ordered (`ORDERS_QUANTITY_INVALID`).
 
+An order from a quote takes the quote's totals, so the quote's
+[document discounts and promotion codes](/docs/blocks/promotions#document-discounts)
+are in its `discountTotal`; a code redeemed on the quote isn't redeemed
+again. Orders themselves take promotions through the cart, and staff orders
+take `orderDiscount`.
+
 `orderFromQuoteAction` from `better-supabase/blocks/orders` is the quotes
 conversion action: without a `create`, it calls `orders.fromQuote` on the
 `orders` client in the action's clients.

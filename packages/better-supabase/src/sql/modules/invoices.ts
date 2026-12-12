@@ -929,6 +929,7 @@ export const INVOICES: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "subjects", "ledger"],
   integrates: [
     "outbox",
+    "promotions",
     "audit",
     "catalog",
     "notifications",

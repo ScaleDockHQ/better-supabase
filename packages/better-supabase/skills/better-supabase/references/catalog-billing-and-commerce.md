@@ -96,7 +96,7 @@ Percentage, fixed and free-shipping promotions, automatic or by code, with usage
 - Client: `promotionsBlock` from `better-supabase/blocks/promotions`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `catalog`, `orders`
-- Works with: `outbox`
+- Works with: `outbox`, `quotes`, `invoices`
 - Entities: `promotion`
 - Tables: `promotions`
 - Permission keys: `promotions.manage`, `promotions.read`
@@ -111,7 +111,7 @@ Invoices an organization sends its own customers and bills from its suppliers: d
 - Client: `invoicesBlock` from `better-supabase/blocks/invoices`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `ledger`
-- Works with: `outbox`, `audit`, `catalog`, `notifications`, `numbering`, `legal-entities`, `quotes`, `relations`, `accounting`, `tax`, `inventory`, `contacts`, `orders`, `shipments`, `billable-time`, `templates`, `tasks`, `imports`
+- Works with: `outbox`, `promotions`, `audit`, `catalog`, `notifications`, `numbering`, `legal-entities`, `quotes`, `relations`, `accounting`, `tax`, `inventory`, `contacts`, `orders`, `shipments`, `billable-time`, `templates`, `tasks`, `imports`
 - Entities: `invoice`
 - Tables: `invoices`
 - Permission keys: `invoices.read`, `invoices.write`, `invoices.manage`, `invoices.purchase`, `invoices.override_match`, `invoices.collect`, `invoices.approve`, `invoices.send`

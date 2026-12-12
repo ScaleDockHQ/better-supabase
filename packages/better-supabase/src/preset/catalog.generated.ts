@@ -3602,7 +3602,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         "orders"
       ],
       "integrates": [
-        "outbox"
+        "outbox",
+        "quotes",
+        "invoices"
       ],
       "manifest": "promotions",
       "scopes": [
@@ -4728,6 +4730,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "outbox",
+        "promotions",
         "notifications",
         "numbering",
         "legal-entities",
@@ -4856,6 +4859,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "outbox",
+        "promotions",
         "audit",
         "catalog",
         "notifications",

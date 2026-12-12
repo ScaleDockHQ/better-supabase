@@ -5,8 +5,11 @@ import type {
 } from "./context.ts";
 
 import { sqlIdent, sqlString } from "../core/template.ts";
-import { asColumnType, tryColumnType } from "./column-type.ts";
-import { discountMatrixSql } from "./line-items-pricing-sql.ts";
+import { asColumnType } from "./column-type.ts";
+import {
+  discountMatrixSql,
+  documentDiscountLoop,
+} from "./line-items-pricing-sql.ts";
 import {
   extraFieldsJson,
   fail,
@@ -439,64 +442,6 @@ export function lineExtraColumns(
   return ctx.extraColumns(lines, [...LINE_KEYS, ...kind]);
 }
 
-const CARRIED_LINE_COLUMNS = ["unit", "discountKind", "section"] as const;
-
-export interface CarriedLineTarget {
-  readonly has: (column: string) => boolean;
-  readonly table: string;
-  readonly extras: readonly ExtraColumn[];
-  readonly values?: Readonly<Record<string, Readonly<Record<string, string>>>>;
-}
-
-export interface CarriedLineValues {
-  readonly keys: readonly string[];
-  readonly fields: readonly string[];
-}
-
-export function carriedLineValues(
-  source: BlockSqlContext,
-  lines: string,
-  alias: string,
-  target: CarriedLineTarget,
-): CarriedLineValues {
-  const keys: string[] = [];
-  const fields: string[] = [];
-
-  for (const column of CARRIED_LINE_COLUMNS) {
-    if (!declared(source, lines, column)) {
-      continue;
-    }
-
-    const value = `${alias}.${source.col(lines, column)}`;
-
-    if (target.has(column)) {
-      keys.push(
-        `case when ${value} is null then '{}'::jsonb else jsonb_build_object(${sqlString(column)}, ${value}::text) end`,
-      );
-      continue;
-    }
-
-    const name = source.colName(lines, column);
-
-    if (!target.extras.some((extra) => extra.name === name)) {
-      continue;
-    }
-
-    const map = Object.entries(target.values?.[name] ?? {});
-
-    const text =
-      map.length === 0
-        ? `${value}::text`
-        : `case ${value}::text ${map.map(([from, to]) => `when ${sqlString(from)} then ${sqlString(to)}`).join(" ")} else ${value}::text end`;
-
-    fields.push(
-      `case when ${value} is not null and ${tryColumnType(target.table, name, text)} is not null then jsonb_build_object(${sqlString(name)}, ${text}) else '{}'::jsonb end`,
-    );
-  }
-
-  return { keys, fields };
-}
-
 export const lineFieldsJson = (
   alias: string,
   extras: readonly ExtraColumn[] = [],
@@ -536,6 +481,8 @@ export interface LineItems {
    * lines by position and inserts the rest. Default `true`.
    */
   readonly positionKey?: boolean;
+  /** The promotions block's document discounts (`documentDiscountLoop`). */
+  readonly documentDiscounts?: (parent: string) => string;
 }
 
 /**
@@ -1042,7 +989,8 @@ export function documentTotals(
   return (
     ["pricesIncludeTax", "discountBps", "discountAmount"].some(parentHas) ||
     declared(ctx, items.lines, "optional") ||
-    (items.taxLines !== undefined && ctx.hasTable(items.taxLines))
+    (items.taxLines !== undefined && ctx.hasTable(items.taxLines)) ||
+    items.documentDiscounts !== undefined
   );
 }
 
@@ -1170,7 +1118,12 @@ function documentRecountSql(
   v_subtotal bigint;
   v_tax bigint;
   v_total bigint;
-`;
+${items.documentDiscounts === undefined ? "" : "  v_document record;\n"}`;
+
+  const documentDiscounts = documentDiscountLoop(
+    items.documentDiscounts,
+    parent,
+  );
 
   const computed = `  select x.${pc("tenant")}, ${recordValue("pricesIncludeTax", "false")}, ${recordValue("discountBps", "0")}, ${recordValue("discountAmount", "0")}, ${items.creditRestriction === undefined ? "0" : items.creditRestriction("x")}
     into v_tenant, v_inclusive, v_record_bps, v_record_amount, v_restriction
@@ -1182,7 +1135,7 @@ function documentRecountSql(
     when v_net > 0 then least(v_net, round(v_net * coalesce(v_record_bps, 0) / 10000.0)::bigint + coalesce(v_record_amount, 0))
     else 0
   end;
-  with grouped as (
+${documentDiscounts}  with grouped as (
     select ${rate} as rate, ${code} as code, sum(${amount} - ${discount}) as amount,
       sum(${fixed === undefined ? "" : `coalesce(${fixed}, `}${taxOn(`(${amount} - ${discount})`, rate)}${fixed === undefined ? "" : ")"}) as tax${base === undefined ? "" : `,\n      ${base} as base`}
     from ${t} l where l.${c("parent")} = ${parent} and ${counted}
