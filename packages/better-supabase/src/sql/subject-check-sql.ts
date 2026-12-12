@@ -6,8 +6,10 @@ import { registeredIdMatches, registeredSubjects } from "./subject-registry.ts";
 /**
  * SQL that is true when `type`/`id` (text expressions) names a record in
  * `config.recordTypes` that belongs to tenant `tenant` and that the caller can
- * read through `can_subject`. Types without a tenant column never match. The
- * module must require `subjects`.
+ * read through `can_subject`. The tenant is compared in the tenant column's own
+ * type, so an index on it serves the check and a malformed `tenant` matches
+ * nothing. Types without a tenant column never match. The module must require
+ * `subjects`.
  */
 export function subjectInTenant(
   ctx: BlockSqlContext,
@@ -29,7 +31,7 @@ export function subjectInTenant(
 ${subjects
   .map(
     (subject) =>
-      `      when ${sqlString(subject.type)} then exists (select 1 from ${subject.qualified} s where ${registeredIdMatches(subject, id)} and s.${subject.tenant ?? ""}::text = ${tenant}::text)`,
+      `      when ${sqlString(subject.type)} then exists (select 1 from ${subject.qualified} s where ${registeredIdMatches(subject, id)} and s.${subject.tenant ?? ""} = better_supabase.try_column_type(${tenant}::text, (null::${subject.qualified}).${subject.tenant ?? ""}))`,
   )
   .join("\n")}
       else false

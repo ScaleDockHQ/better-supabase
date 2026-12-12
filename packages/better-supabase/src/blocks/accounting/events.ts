@@ -84,6 +84,23 @@ export interface AccountingBudgetEventData {
   readonly status: "draft" | "approved" | "archived";
 }
 
+/**
+ * `accounting_interentity.posted`: an intercompany charge was booked in two
+ * entities.
+ */
+export interface AccountingInterentityPostedEventData {
+  readonly organizationId: string;
+  /** The link id both entries share. */
+  readonly id: string;
+  readonly fromEntity: string;
+  readonly toEntity: string;
+  readonly fromEntryId: string;
+  readonly toEntryId: string;
+  /** Minor units of `currency`, as a decimal string. */
+  readonly amount: string;
+  readonly currency: string;
+}
+
 /** The events of the `accounting` block: type to data. */
 export type AccountingEvents = {
   readonly "accounting_account.archived": AccountingAccountEventData;
@@ -97,6 +114,7 @@ export type AccountingEvents = {
   readonly "fiscal_year.closed": FiscalYearClosedEventData;
   readonly "accounting_budget.created": AccountingBudgetEventData;
   readonly "accounting_budget.updated": AccountingBudgetEventData;
+  readonly "accounting_interentity.posted": AccountingInterentityPostedEventData;
 };
 
 /** The `accounting` block's event types, for its manifest and `onBlockEvent`. */
@@ -112,4 +130,6 @@ export const accountingEvents: Events<AccountingEvents> = defineEvents({
   "fiscal_year.closed": event<FiscalYearClosedEventData>(),
   "accounting_budget.created": event<AccountingBudgetEventData>(),
   "accounting_budget.updated": event<AccountingBudgetEventData>(),
+  "accounting_interentity.posted":
+    event<AccountingInterentityPostedEventData>(),
 });

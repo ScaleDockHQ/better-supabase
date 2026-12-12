@@ -311,6 +311,21 @@ export type {
   WithBlockHooksOptions,
 } from "../core/block-hooks.ts";
 
+export {
+  defineOperationHooks,
+  startOperation,
+} from "../core/block-operations.ts";
+
+export type {
+  Operation,
+  OperationHook,
+  OperationHookContext,
+  OperationHookHandler,
+  OperationHookInfo,
+  OperationHooks,
+  StartOperationOptions,
+} from "../core/block-operations.ts";
+
 export { blockFields } from "../core/block-fields.ts";
 
 export { columnsSchema } from "../core/columns-schema.ts";

@@ -737,6 +737,22 @@
     "message": "The file has no earlier version with this number"
   },
   {
+    "code": "ATTENDANCE_ALREADY_CLOCKED_IN",
+    "message": "the person is already clocked in"
+  },
+  {
+    "code": "ATTENDANCE_FORBIDDEN",
+    "message": "not allowed to record attendance"
+  },
+  {
+    "code": "ATTENDANCE_NOT_CLOCKED_IN",
+    "message": "the person is not clocked in"
+  },
+  {
+    "code": "ATTENDANCE_RECORD_NOT_FOUND",
+    "message": "no such attendance record you can read"
+  },
+  {
     "code": "AUDIT_ENTRY_NOT_FOUND",
     "message": "an entry is missing or not yours to revert"
   },
@@ -1059,6 +1075,58 @@
   {
     "code": "CALENDAR_TZ_INVALID",
     "message": "tz must be an IANA time zone"
+  },
+  {
+    "code": "CALL_FORBIDDEN",
+    "message": "You need telephony.manage to save a phone number"
+  },
+  {
+    "code": "CALL_INVALID",
+    "message": "number must be an object"
+  },
+  {
+    "code": "CALL_NOT_FOUND",
+    "message": "No call has this id"
+  },
+  {
+    "code": "CALL_NUMBER_NOT_FOUND",
+    "message": "No phone number in this organization has this id"
+  },
+  {
+    "code": "CALL_NUMBER_TAKEN",
+    "message": "This phone number is already registered"
+  },
+  {
+    "code": "CALL_NUMBER_UNKNOWN",
+    "message": "No phone number of an organization matches the call"
+  },
+  {
+    "code": "CAMPAIGN_AUDIENCE_MISSING",
+    "message": "A campaign needs a segment before it launches"
+  },
+  {
+    "code": "CAMPAIGN_AUDIENCE_UNKNOWN",
+    "message": "No campaign audience is configured for the segment"
+  },
+  {
+    "code": "CAMPAIGN_FORBIDDEN",
+    "message": "You need campaigns.write to save a campaign"
+  },
+  {
+    "code": "CAMPAIGN_INVALID",
+    "message": "campaign must be an object"
+  },
+  {
+    "code": "CAMPAIGN_KEY_TAKEN",
+    "message": "Another campaign in this organization has this key"
+  },
+  {
+    "code": "CAMPAIGN_NOT_FOUND",
+    "message": "No campaign has this id"
+  },
+  {
+    "code": "CAMPAIGN_STATE",
+    "message": "Only a draft campaign can change"
   },
   {
     "code": "CARE_PLAN_ARCHIVED",
@@ -2006,6 +2074,66 @@
     "message": "not allowed to edit this document"
   },
   {
+    "code": "DOCUMENT_LIFECYCLE_AMENDED",
+    "message": "this document already has a live amendment"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_CANCELLED",
+    "message": "a cancelled document can"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_LOCKED",
+    "message": "a submitted or cancelled document can"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_NOT_CANCELLED",
+    "message": "only a cancelled document can be amended"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_NOT_FOUND",
+    "message": "no such document you can read"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_NOT_SUBMITTED",
+    "message": "only a submitted document can be cancelled"
+  },
+  {
+    "code": "DOCUMENT_LIFECYCLE_SUBMITTED",
+    "message": "this document is already submitted"
+  },
+  {
+    "code": "DOCUMENT_LINKS_APPEND_ONLY",
+    "message": "document links are append-only: release one instead of deleting it"
+  },
+  {
+    "code": "DOCUMENT_LINKS_APPROVAL_PENDING",
+    "message": "a document pending approval can"
+  },
+  {
+    "code": "DOCUMENT_LINKS_CLOSED",
+    "message": "this document is closed"
+  },
+  {
+    "code": "DOCUMENT_LINKS_LINE_NOT_FOUND",
+    "message": "the source line is not a line of the source document"
+  },
+  {
+    "code": "DOCUMENT_LINKS_LIVE",
+    "message": "a live document was copied from this one: cancel that first, or close this document"
+  },
+  {
+    "code": "DOCUMENT_LINKS_NOT_CLOSED",
+    "message": "this document is not closed"
+  },
+  {
+    "code": "DOCUMENT_LINKS_NOT_FOUND",
+    "message": "no such document you can read"
+  },
+  {
+    "code": "DOCUMENT_LINKS_OVER_QUANTITY",
+    "message": "the line has less left than this link takes: copy no more than its open quantity"
+  },
+  {
     "code": "DOCUMENT_NOT_FOUND",
     "message": "document not found"
   },
@@ -2302,6 +2430,30 @@
     "message": "verify the requester"
   },
   {
+    "code": "DUPLICATE_ALREADY_MERGED",
+    "message": "one of the records was already merged into another"
+  },
+  {
+    "code": "DUPLICATE_CANDIDATE_CLOSED",
+    "message": "the candidate was already decided or is stale"
+  },
+  {
+    "code": "DUPLICATE_CANDIDATE_NOT_FOUND",
+    "message": "duplicate candidate not found"
+  },
+  {
+    "code": "DUPLICATE_CURSOR_INVALID",
+    "message": "cursor is not a nextCursor of list_duplicate_candidates"
+  },
+  {
+    "code": "DUPLICATE_MERGE_INVALID",
+    "message": "keep and drop must be different records"
+  },
+  {
+    "code": "DUPLICATE_SUBJECT_UNSUPPORTED",
+    "message": "this record type isn"
+  },
+  {
     "code": "E_INVOICE_DELIVERY_INVALID",
     "message": "direction is outbound or inbound"
   },
@@ -2544,6 +2696,10 @@
     "message": "the record is unknown or not readable in this organization"
   },
   {
+    "code": "FIELD_ACCESS_TYPE_UNKNOWN",
+    "message": "No field access is declared for this record type"
+  },
+  {
     "code": "FIELD_EXISTS",
     "message": "the record already has this field"
   },
@@ -2677,6 +2833,14 @@
   {
     "code": "FORM_SUBMISSION_NOT_FOUND",
     "message": "submission not found"
+  },
+  {
+    "code": "FORM_TIME_EXPIRED",
+    "message": "the time limit of this form has passed"
+  },
+  {
+    "code": "FORM_TIME_NOT_STARTED",
+    "message": "this form is timed: start it before submitting"
   },
   {
     "code": "FORM_VERSION_NOT_FOUND",
@@ -5053,6 +5217,14 @@
     "message": "no such post"
   },
   {
+    "code": "PRINT_FORMATS_APPEND_ONLY",
+    "message": "printed documents never change: print the document again instead"
+  },
+  {
+    "code": "PRINT_FORMATS_FORMAT_NOT_FOUND",
+    "message": "no print format for this document type"
+  },
+  {
     "code": "PRODUCTION_OPERATION_NOT_FOUND",
     "message": "no such production order operation"
   },
@@ -5073,6 +5245,22 @@
   {
     "code": "PROFILE_FORBIDDEN",
     "message": "Not allowed to read the members"
+  },
+  {
+    "code": "PROJECT_BUDGET_FORBIDDEN",
+    "message": "not allowed to manage project budgets"
+  },
+  {
+    "code": "PROJECT_BUDGET_NOT_FOUND",
+    "message": "the project has no budget"
+  },
+  {
+    "code": "PROJECT_BUDGET_PROJECT_NOT_FOUND",
+    "message": "no such project you can read"
+  },
+  {
+    "code": "PROJECT_BUDGET_STOPPED",
+    "message": "the project budget is used up"
   },
   {
     "code": "PROJECT_NOT_FOUND",
@@ -5141,6 +5329,14 @@
   {
     "code": "PROMOTIONS_NOT_FOUND",
     "message": "promotion not found"
+  },
+  {
+    "code": "PUBLIC_HOLIDAYS_CALENDAR_NOT_FOUND",
+    "message": "no such holiday calendar you can read"
+  },
+  {
+    "code": "PUBLIC_HOLIDAYS_FORBIDDEN",
+    "message": "not allowed to manage public holidays"
   },
   {
     "code": "PURCHASE_ORDER_SUPPLIER_BLOCKED",
@@ -5465,6 +5661,26 @@
     "message": "no such rental rate"
   },
   {
+    "code": "REPORT_ENTITY_FORBIDDEN",
+    "message": "you cannot report on this entity in this organization"
+  },
+  {
+    "code": "REPORT_ENTITY_UNKNOWN",
+    "message": "no report entity has this key"
+  },
+  {
+    "code": "REPORT_FIELD_UNKNOWN",
+    "message": "a filter names a column that the report entity does not open up"
+  },
+  {
+    "code": "REPORT_FORBIDDEN",
+    "message": "you cannot run reports in this organization"
+  },
+  {
+    "code": "REPORT_NOT_FOUND",
+    "message": "no such report"
+  },
+  {
     "code": "RETENTION_FORBIDDEN",
     "message": "Only the service role sets retention policies"
   },
@@ -5527,6 +5743,18 @@
   {
     "code": "ROW_CHANGED_SINCE",
     "message": "the row changed after this entry"
+  },
+  {
+    "code": "ROW_SCOPE_INVALID",
+    "message": "An owner scope has no value and no default"
+  },
+  {
+    "code": "ROW_SCOPE_KIND_UNKNOWN",
+    "message": "kind must be a scope kind declared in blocks.row-scopes.on"
+  },
+  {
+    "code": "ROW_SCOPE_USER_NOT_FOUND",
+    "message": "No user has this id"
   },
   {
     "code": "SAVED_ITEM_FORBIDDEN",
@@ -5923,6 +6151,22 @@
     "message": "another shipment has this carrier and tracking number"
   },
   {
+    "code": "SICK_LEAVE_CASE_CLOSED",
+    "message": "the person has recovered; report a new case"
+  },
+  {
+    "code": "SICK_LEAVE_CASE_NOT_FOUND",
+    "message": "no such sick leave case you can read"
+  },
+  {
+    "code": "SICK_LEAVE_CASE_OPEN",
+    "message": "the person already has an open sick leave case"
+  },
+  {
+    "code": "SICK_LEAVE_FORBIDDEN",
+    "message": "not allowed to manage this sick leave"
+  },
+  {
     "code": "SIGNATURE_ALREADY_SIGNED",
     "message": "you already signed this request"
   },
@@ -6135,6 +6379,30 @@
     "message": "another organization uses this slug"
   },
   {
+    "code": "STORED_VALUE_INSUFFICIENT",
+    "message": "the wallet holds less than the quantity asked for"
+  },
+  {
+    "code": "STORED_VALUE_NOT_EMPTY",
+    "message": "the wallet still holds value"
+  },
+  {
+    "code": "STORED_VALUE_NOT_FOUND",
+    "message": "no such wallet you can use"
+  },
+  {
+    "code": "STORED_VALUE_NOT_REFUNDABLE",
+    "message": "value that was granted free cannot be refunded"
+  },
+  {
+    "code": "STORED_VALUE_NOT_RESTORABLE",
+    "message": "only a consume movement can be restored"
+  },
+  {
+    "code": "STORED_VALUE_WALLET_CLOSED",
+    "message": "the wallet is closed"
+  },
+  {
     "code": "STREAM_CLOSED"
   },
   {
@@ -6175,6 +6443,42 @@
   },
   {
     "code": "SUBJECT_REFS_TOO_MANY"
+  },
+  {
+    "code": "SUBSCRIPTION_NOT_FOUND",
+    "message": "no such subscription you can read"
+  },
+  {
+    "code": "SUBSCRIPTION_PERIOD_NOT_FOUND",
+    "message": "no such subscription period"
+  },
+  {
+    "code": "SUBSCRIPTION_PLAN_NOT_FOUND",
+    "message": "no such subscription plan"
+  },
+  {
+    "code": "SUBSCRIPTION_TERMINATING",
+    "message": "a subscription with a dated termination takes no price or line change; cancel the termination first"
+  },
+  {
+    "code": "SUBSCRIPTION_UNBILLED",
+    "message": "the subscription has periods to invoice; run the billing first or force the close"
+  },
+  {
+    "code": "SYNC_CONNECTION_DISABLED",
+    "message": "the connection is disabled"
+  },
+  {
+    "code": "SYNC_NOT_HELD",
+    "message": "the record is not claimed with this claim, or another worker took it"
+  },
+  {
+    "code": "SYNC_NOT_RESOLVABLE",
+    "message": "only a failed, conflicting or skipped record can be resolved"
+  },
+  {
+    "code": "SYNC_REMOTE_ID_TAKEN",
+    "message": "another local record already maps to this remote id"
   },
   {
     "code": "TABLE_APPEND_ONLY"
@@ -6580,6 +6884,30 @@
   {
     "code": "TIME_RATE_SUBJECT_INVALID",
     "message": "the record is unknown or not in this organization"
+  },
+  {
+    "code": "TIME_RULES_FORBIDDEN",
+    "message": "not allowed to manage time rules"
+  },
+  {
+    "code": "TIME_RULES_PROFILE_IN_USE",
+    "message": "runs used this profile; they keep it"
+  },
+  {
+    "code": "TIME_RULES_PROFILE_NOT_FOUND",
+    "message": "no such time rule profile you can read"
+  },
+  {
+    "code": "TIME_RULES_RUN_NOT_FOUND",
+    "message": "no such time rule run you can read"
+  },
+  {
+    "code": "TIME_RULES_RUN_OVERLAPS",
+    "message": "an applied run already covers part of this period; reverse it first"
+  },
+  {
+    "code": "TIME_RULES_RUN_REVERSED",
+    "message": "the run is already reversed"
   },
   {
     "code": "TIME_SUBJECT_INVALID",

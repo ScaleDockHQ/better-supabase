@@ -11,6 +11,7 @@ import {
   FORM_SCHEMA_DIALECT,
   FORM_SCHEMA_DIALECT_2020_12,
   NPS_MAX,
+  SCALE_BOUNDS,
   UNSCORED_FIELD_TYPES,
 } from "../../core/contracts/form-definition.ts";
 import { sqlString } from "../../core/template.ts";
@@ -123,6 +124,13 @@ begin
     when 'multi' then jsonb_build_object('type', 'array', 'items', jsonb_build_object('type', 'string', 'enum', v_values), 'uniqueItems', true)
       || jsonb_strip_nulls(jsonb_build_object('minItems', coalesce(field -> 'min', v_floor), 'maxItems', field -> 'max'))
     when 'nps' then '{"type": "integer", "minimum": 0, "maximum": ${String(NPS_MAX)}}'::jsonb
+    when 'scale' then jsonb_build_object('type', 'integer', 'minimum', coalesce(field -> 'min', '${String(SCALE_BOUNDS[0])}'::jsonb), 'maximum', coalesce(field -> 'max', '${String(SCALE_BOUNDS[1])}'::jsonb))
+    when 'matrix' then jsonb_build_object('type', 'object', 'additionalProperties', false,
+        'properties', coalesce((select jsonb_object_agg(r.value ->> 'value', jsonb_build_object('type', 'string', 'enum', v_values))
+          from jsonb_array_elements(coalesce(field -> 'rows', '[]'::jsonb)) r(value)), '{}'::jsonb))
+      || case when field -> 'required' = 'true'::jsonb and jsonb_array_length(coalesce(field -> 'rows', '[]'::jsonb)) > 0
+        then jsonb_build_object('required', (select jsonb_agg(r.value -> 'value' order by r.ord)
+          from jsonb_array_elements(field -> 'rows') with ordinality as r(value, ord))) else '{}'::jsonb end
     else '{}'::jsonb
   end;
   return v_out || jsonb_strip_nulls(jsonb_build_object('title', field -> 'label', 'description', field -> 'help'));
@@ -250,6 +258,14 @@ begin
         v_problem := format('field %s needs options', v_field ->> 'key');
         exit steps;
       end if;
+      if (v_field ->> 'type') = 'matrix' and (coalesce(jsonb_array_length(v_field -> 'options'), 0) = 0 or coalesce(jsonb_array_length(v_field -> 'rows'), 0) = 0) then
+        v_problem := format('field %s needs rows and options', v_field ->> 'key');
+        exit steps;
+      end if;
+      if (v_field ->> 'type') = 'scale' and coalesce((v_field ->> 'min')::numeric, ${String(SCALE_BOUNDS[0])}) >= coalesce((v_field ->> 'max')::numeric, ${String(SCALE_BOUNDS[1])}) then
+        v_problem := format('field %s: min must be below max', v_field ->> 'key');
+        exit steps;
+      end if;
       if v_field ? 'pattern' then
         begin
           perform '' ~ (v_field ->> 'pattern');
@@ -288,7 +304,8 @@ begin
     ${definitionInvalid("v_errors")}
   end if;
   return jsonb_build_object('steps', v_steps)
-    || case when definition ? 'scoring' then jsonb_build_object('scoring', definition -> 'scoring') else '{}'::jsonb end;
+    || case when definition ? 'scoring' then jsonb_build_object('scoring', definition -> 'scoring') else '{}'::jsonb end
+    || case when definition ? 'timeLimit' then jsonb_build_object('timeLimit', definition -> 'timeLimit') else '{}'::jsonb end;
 end;
 $$;
 revoke execute on function ${fn("form_resolve")}(${ctx.idType}, jsonb) from public, anon, authenticated;
@@ -320,6 +337,10 @@ as $$
     when 'number' then jsonb_typeof(field -> 'correct') = 'number'
     when 'integer' then case when jsonb_typeof(field -> 'correct') = 'number'
       then (field ->> 'correct')::numeric = trunc((field ->> 'correct')::numeric) else false end
+    when 'scale' then case when jsonb_typeof(field -> 'correct') = 'number'
+      then (field ->> 'correct')::numeric = trunc((field ->> 'correct')::numeric)
+        and (field ->> 'correct')::numeric between coalesce((field ->> 'min')::numeric, ${String(SCALE_BOUNDS[0])}) and coalesce((field ->> 'max')::numeric, ${String(SCALE_BOUNDS[1])})
+      else false end
     when 'bool' then jsonb_typeof(field -> 'correct') = 'boolean'
     when 'option' then jsonb_typeof(field -> 'correct') = 'string'
       and exists (select 1 from jsonb_array_elements(coalesce(field -> 'options', '[]'::jsonb)) o where o -> 'value' = field -> 'correct')

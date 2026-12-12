@@ -183,6 +183,55 @@ export interface NpsOptions {
   readonly bucket?: NpsBucket;
 }
 
+/** One field of `results`. */
+export interface FormFieldResult {
+  readonly key: string;
+  readonly label: string;
+  readonly type: string;
+  /** How many submissions answered the field. */
+  readonly responses: number;
+  /**
+   * The answers per value: for `option`, `bool`, `scale` and `nps` fields, and
+   * for each chosen value of a `multi` field.
+   */
+  readonly counts?: Readonly<Record<string, number>>;
+  /** A `matrix` field: row value to column value to the number of answers. */
+  readonly rows?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** The numeric answers of `number`, `integer`, `scale` and `nps` fields. */
+  readonly average?: number;
+  readonly min?: number;
+  readonly max?: number;
+}
+
+/** `results`: what a survey's submissions answered. */
+export interface FormResults {
+  readonly submissions: number;
+  /** Submissions that passed `scoring.passMark`. */
+  readonly passed: number;
+  /**
+   * The average score as a share of the points on offer, to one decimal;
+   * `undefined` for a form without correct answers.
+   */
+  readonly averagePercent?: number;
+  readonly fields: readonly FormFieldResult[];
+}
+
+export interface ResultsOptions {
+  /** Submissions from this instant on. */
+  readonly since?: Temporal.Instant;
+  /** Submissions before this instant. */
+  readonly until?: Temporal.Instant;
+}
+
+/** The attempt `startPublic` saves, for a form with a time limit. */
+export interface PublicAttempt {
+  /** Pass it to `submitPublic` as `submissionId`. */
+  readonly id: string;
+  readonly startedAt: Temporal.Instant;
+  /** Seconds from `startedAt` to submit; `undefined` for an untimed form. */
+  readonly timeLimit?: number;
+}
+
 export interface PublicSubmission {
   readonly id: string;
   readonly status: FormSubmissionStatus;
@@ -226,6 +275,8 @@ export interface PublicSubmitOptions {
    * token.
    */
   readonly botToken?: string;
+  /** The attempt `startPublic` returned, which a timed form needs. */
+  readonly submissionId?: string;
 }
 
 /** `F` types the forms' extra columns, from the `fields` schema. */
@@ -265,6 +316,12 @@ export interface Forms<F extends object = Record<never, never>> {
   ): AsyncResult<FormSubmission>;
   /** The open form behind a share link, for a respondent without an account. */
   getPublic(token: string): AsyncResult<PublicForm>;
+  /**
+   * Starts a respondent's attempt at the form behind a share link by saving an
+   * empty draft. A form with a `timeLimit` takes a submission only from such an
+   * attempt, within the limit.
+   */
+  startPublic(token: string): AsyncResult<PublicAttempt>;
   submitPublic(
     input: { token: string; answers: FormAnswers } & PublicSubmitOptions,
   ): AsyncResult<PublicSubmission>;
@@ -309,6 +366,12 @@ export interface Forms<F extends object = Record<never, never>> {
    * reviewers.
    */
   nps(input: { formId: string } & NpsOptions): AsyncResult<FormNps>;
+  /**
+   * What the submitted and accepted answers of the form's current version say,
+   * per field, with counts per choice, matrix cell and scale value and the
+   * average of numeric answers. For reviewers.
+   */
+  results(input: { formId: string } & ResultsOptions): AsyncResult<FormResults>;
 }
 
 const FORM_STATUSES: readonly FormStatus[] = [
@@ -452,6 +515,64 @@ function npsOf(value: unknown): FormNps {
       ...npsCountsOf(period),
       start: requiredInstant(period["start"], "start"),
     })),
+  };
+}
+
+function countsOf(
+  value: unknown,
+  what: string,
+): Readonly<Record<string, number>> {
+  return Object.fromEntries(
+    Object.entries(recordOf(value, what)).map(([key, count]) => [
+      key,
+      Number(count),
+    ]),
+  );
+}
+
+function numberOf(value: unknown): number | undefined {
+  return value === null || value === undefined ? undefined : Number(value);
+}
+
+function fieldResultOf(value: unknown): FormFieldResult {
+  const row = recordOf(value, "form_results");
+  const rows = row["rows"];
+
+  return {
+    key: textOf(row["key"]),
+    label: textOf(row["label"]),
+    type: textOf(row["type"]),
+    responses: Number(row["responses"]),
+    ...optional(
+      "counts",
+      row["counts"] === undefined
+        ? undefined
+        : countsOf(row["counts"], "form_results"),
+    ),
+    ...optional(
+      "rows",
+      rows === undefined
+        ? undefined
+        : Object.fromEntries(
+            Object.entries(recordOf(rows, "form_results")).map(
+              ([name, columns]) => [name, countsOf(columns, "form_results")],
+            ),
+          ),
+    ),
+    ...optional("average", numberOf(row["average"])),
+    ...optional("min", numberOf(row["min"])),
+    ...optional("max", numberOf(row["max"])),
+  };
+}
+
+function resultsOf(value: unknown): FormResults {
+  const row = recordOf(value, "form_results");
+
+  return {
+    submissions: Number(row["submissions"]),
+    passed: Number(row["passed"]),
+    ...optional("averagePercent", numberOf(row["averagePercent"])),
+    fields: recordsOf(row["fields"], "form_results").map(fieldResultOf),
   };
 }
 
@@ -621,10 +742,25 @@ export function createForms<S extends StandardSchemaV1 | undefined = undefined>(
           ...optional("description", optionalText(row["description"])),
         };
       }),
+    startPublic: (token) =>
+      call("start_public_form", { token }, (value) => {
+        const row = recordOf(value, "start_public_form");
+
+        return {
+          id: textOf(row["id"]),
+          startedAt: requiredInstant(row["startedAt"], "startedAt"),
+          ...optional("timeLimit", numberOf(row["timeLimit"])),
+        };
+      }),
     submitPublic: ({ token, answers, ...submit }) =>
       call(
         "submit_public_form",
-        { token, answers, bot_token: submit.botToken ?? null },
+        {
+          token,
+          answers,
+          bot_token: submit.botToken ?? null,
+          submission_id: submit.submissionId ?? null,
+        },
         (value) => {
           const row = recordOf(value, "submit_public_form");
 
@@ -675,6 +811,16 @@ export function createForms<S extends StandardSchemaV1 | undefined = undefined>(
           bucket: nps.bucket ?? null,
         },
         npsOf,
+      ),
+    results: ({ formId, ...range }) =>
+      call(
+        "form_results",
+        {
+          form_id: formId,
+          since: instantArg(range.since) ?? null,
+          until: instantArg(range.until) ?? null,
+        },
+        resultsOf,
       ),
   };
 

@@ -1049,6 +1049,29 @@ export default defineConfig({
     "rentals",
     // Loans, hire purchase and leases with schedules on the ledger.
     "financing",
+    // Plans billed every period to the organization's own customers.
+    "subscriptions",
+    "stored-value",
+    // Letterheads and print formats, submit, cancel and amend, and copy-to links.
+    "print-formats",
+    "document-lifecycle",
+    "document-links",
+    // Report definitions, dashboards and exports, and outbound sync.
+    "reports",
+    "sync",
+    // Campaigns to segments, calls on phone numbers, and duplicate merges.
+    "campaigns",
+    "telephony",
+    "duplicates",
+    // Column and row access inside a tenant.
+    "field-access",
+    "row-scopes",
+    // Holidays, attendance, sick leave, time rules and project budgets.
+    "public-holidays",
+    "attendance",
+    "sick-leave",
+    "time-rules",
+    { block: "project-budgets", uses: { tasks: "tasks" } },
     "expenses",
     "donations",
     // Product reviews with pre-moderation, public replies and a rating summary.

@@ -34,6 +34,7 @@ import { dataLifecycleBlock } from "better-supabase/blocks/data-lifecycle";
 import { dealsBlock } from "better-supabase/blocks/deals";
 import { documentsBlock } from "better-supabase/blocks/documents";
 import { domainsBlock } from "better-supabase/blocks/domains";
+import { duplicatesBlock } from "better-supabase/blocks/duplicates";
 import { reviewsBlock } from "better-supabase/blocks/reviews";
 import { leaveBlock } from "better-supabase/blocks/leave";
 import { ledgerBlock } from "better-supabase/blocks/ledger";
@@ -46,7 +47,18 @@ import { passesBlock } from "better-supabase/blocks/passes";
 import { billableTimeBlock } from "better-supabase/blocks/billable-time";
 import { leasesBlock } from "better-supabase/blocks/leases";
 import { financingBlock } from "better-supabase/blocks/financing";
+import { timeRulesBlock } from "better-supabase/blocks/time-rules";
+import { publicHolidaysBlock } from "better-supabase/blocks/public-holidays";
+import { attendanceBlock } from "better-supabase/blocks/attendance";
+import { sickLeaveBlock } from "better-supabase/blocks/sick-leave";
+import { projectBudgetsBlock } from "better-supabase/blocks/project-budgets";
 import { rentalsBlock } from "better-supabase/blocks/rentals";
+import { subscriptionsBlock } from "better-supabase/blocks/subscriptions";
+import { storedValueBlock } from "better-supabase/blocks/stored-value";
+import { reportsBlock } from "better-supabase/blocks/reports";
+import { syncBlock } from "better-supabase/blocks/sync";
+import { fieldAccessBlock } from "better-supabase/blocks/field-access";
+import { rowScopesBlock } from "better-supabase/blocks/row-scopes";
 import { expensesBlock } from "better-supabase/blocks/expenses";
 import { donationsBlock } from "better-supabase/blocks/donations";
 import { dispatchBlock } from "better-supabase/blocks/dispatch";
@@ -88,6 +100,9 @@ import { fundingBlock } from "better-supabase/blocks/funding";
 import { payrollExportBlock } from "better-supabase/blocks/payroll-export";
 import { taxBlock } from "better-supabase/blocks/tax";
 import { documentTemplatesBlock } from "better-supabase/blocks/document-templates";
+import { documentLifecycleBlock } from "better-supabase/blocks/document-lifecycle";
+import { documentLinksBlock } from "better-supabase/blocks/document-links";
+import { printFormatsBlock } from "better-supabase/blocks/print-formats";
 import { shiftsBlock } from "better-supabase/blocks/shifts";
 import { consentsBlock } from "better-supabase/blocks/consents";
 import { observationsBlock } from "better-supabase/blocks/observations";
@@ -118,6 +133,8 @@ import { channelsBlock } from "better-supabase/blocks/channels";
 import { timelineBlock } from "better-supabase/blocks/timeline";
 import { mailSyncBlock } from "better-supabase/blocks/mail-sync";
 import { segmentsBlock } from "better-supabase/blocks/segments";
+import { telephonyBlock } from "better-supabase/blocks/telephony";
+import { campaignsBlock } from "better-supabase/blocks/campaigns";
 import { assignmentBlock } from "better-supabase/blocks/assignment";
 import { enrichmentBlock } from "better-supabase/blocks/enrichment";
 import { fieldHistoryBlock } from "better-supabase/blocks/field-history";
@@ -207,6 +224,7 @@ export const blockSet = defineBlocks(blockConfig, {
   deals: dealsBlock,
   documents: documentsBlock,
   domains: domainsBlock,
+  duplicates: duplicatesBlock,
   reviews: reviewsBlock,
   leave: leaveBlock,
   ledger: ledgerBlock,
@@ -219,7 +237,18 @@ export const blockSet = defineBlocks(blockConfig, {
   billableTime: billableTimeBlock,
   leases: leasesBlock,
   financing: financingBlock,
+  timeRules: timeRulesBlock,
+  publicHolidays: publicHolidaysBlock,
+  attendance: attendanceBlock,
+  sickLeave: sickLeaveBlock,
+  projectBudgets: projectBudgetsBlock,
   rentals: rentalsBlock,
+  subscriptions: subscriptionsBlock,
+  storedValue: storedValueBlock,
+  reports: reportsBlock,
+  sync: syncBlock,
+  fieldAccess: fieldAccessBlock,
+  rowScopes: rowScopesBlock,
   expenses: expensesBlock,
   donations: donationsBlock,
   dispatch: dispatchBlock,
@@ -261,6 +290,9 @@ export const blockSet = defineBlocks(blockConfig, {
   payrollExport: payrollExportBlock,
   tax: taxBlock,
   documentTemplates: documentTemplatesBlock,
+  documentLifecycle: documentLifecycleBlock,
+  documentLinks: documentLinksBlock,
+  printFormats: printFormatsBlock,
   shifts: shiftsBlock,
   consents: consentsBlock,
   observations: observationsBlock,
@@ -291,6 +323,8 @@ export const blockSet = defineBlocks(blockConfig, {
   timeline: timelineBlock,
   mailSync: mailSyncBlock,
   segments: segmentsBlock,
+  telephony: telephonyBlock,
+  campaigns: campaignsBlock,
   assignment: assignmentBlock,
   enrichment: enrichmentBlock,
   fieldHistory: fieldHistoryBlock,

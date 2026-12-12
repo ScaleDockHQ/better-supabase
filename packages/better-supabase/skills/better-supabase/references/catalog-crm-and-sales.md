@@ -184,3 +184,33 @@ Scores people, and optionally companies, under a tenant-editable score model. Ea
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `contacts`, `scores`
 - Works with: `enrichment`, `segments`, `mail-sync`
+
+## campaigns
+
+Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds an address back on one channel or every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
+
+- Title: Campaigns
+- Docs: https://bettersupabase.com/docs/blocks/campaigns
+- Client: `campaignsBlock` from `better-supabase/blocks/campaigns`
+- Modes: `managed`
+- Requires: `memberships`, `permissions`, `subjects`, `segments`
+- Works with: `consents`, `outbox`, `audit`, `data-lifecycle`
+- Entities: `campaign`, `campaign_recipient`, `campaign_suppression`, `campaign_conversion`
+- Tables: `campaigns`, `campaign_recipients`, `campaign_suppressions`, `campaign_conversions`
+- Permission keys: `campaigns.read`, `campaigns.write`, `campaigns.send`, `campaigns.manage`
+- Events: `campaign.cancelled`, `campaign.created`, `campaign.launched`, `campaign.sent`, `campaign.updated`, `campaign_conversion.recorded`, `campaign_recipient.bounced`, `campaign_recipient.complained`, `campaign_recipient.skipped`, `campaign_recipient.unsubscribed`, `campaign_suppression.created`, `campaign_suppression.deleted`
+
+## telephony
+
+Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
+
+- Title: Telephony
+- Docs: https://bettersupabase.com/docs/blocks/telephony
+- Client: `telephonyBlock` from `better-supabase/blocks/telephony`
+- Modes: `managed`
+- Requires: `memberships`, `permissions`, `subjects`
+- Works with: `outbox`, `audit`, `data-lifecycle`
+- Entities: `call`, `phone_number`
+- Tables: `calls`, `phone_numbers`
+- Permission keys: `telephony.read`, `telephony.write`, `telephony.manage`
+- Events: `call.completed`, `call.linked`, `call.missed`, `call.started`, `phone_number.created`, `phone_number.deleted`, `phone_number.updated`

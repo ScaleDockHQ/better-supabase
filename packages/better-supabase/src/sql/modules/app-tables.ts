@@ -20,6 +20,7 @@ import {
   appTableVersions,
   AUTH_USERS,
 } from "../../config/app-tables.ts";
+import { hasTranslations } from "../../config/app-translations.ts";
 import { CONFIG_DEFAULTS } from "../../config/defaults.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { renderAutoEmbedding } from "../auto-embeddings.ts";
@@ -32,6 +33,10 @@ import {
   TENANT_SCOPE_NAMES,
   tenantScopePolicy,
 } from "../tenant-scope.ts";
+import {
+  translationFunctionsSql,
+  translationSearchText,
+} from "../translations-sql.ts";
 import { vectorSchemaOf } from "../vector-schema.ts";
 import {
   columnAccessChecks,
@@ -335,10 +340,15 @@ function searchSql(table: AppTable): string {
   const indexed = columns
     .filter(([name, column]) =>
       named === undefined
-        ? column.type === "text" && column.encrypted !== true
+        ? (column.type === "text" && column.encrypted !== true) ||
+          column.translatable === true
         : named.includes(name),
     )
-    .map(([name]) => sqlIdent(name));
+    .map(([name, column]) =>
+      column.translatable === true
+        ? translationSearchText(name)
+        : sqlIdent(name),
+    );
 
   if (indexed.length === 0) {
     throw new TypeError(
@@ -1236,6 +1246,9 @@ export function appTablesFiles(
         ),
       ),
     ),
+    tables.some((table) => hasTranslations(table.config))
+      ? translationFunctionsSql()
+      : "",
     tables.map((table) => createSql(table)).join("\n\n"),
     tables
       .map((table) => columnsSql(table))

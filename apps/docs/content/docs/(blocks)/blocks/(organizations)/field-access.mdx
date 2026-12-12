@@ -1,0 +1,136 @@
+---
+title: Field access
+description: Let only callers with a permission read or write chosen columns of a record, with a masked read view and a write guard.
+---
+
+The `field-access` block guards single columns of a record type. Row level
+security decides which rows a member sees. This block decides which columns of
+those rows they read and change: a planner reads an employee without the
+`salary`, and cannot write it, while HR reads and writes it. Use it for
+salaries, cost prices, margins, IBANs and national ids.
+
+```bash
+better-supabase add field-access   # adds tenant, access and subjects as well
+```
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "field-access",
+    on: {
+      employee: {
+        fields: {
+          salary: { read: "employees.read_pay" },
+          iban: { read: "employees.read_pay", mask: "xxxx" },
+          hired_on: { write: "employees.write_contract" },
+        },
+      },
+    },
+  },
+],
+```
+
+The block has no options. `on` names the guarded columns per record type. Each
+key must be a [subject](/docs/repository/record-types) type with a tenant column,
+and each column a database name. A column rule takes:
+
+| Key     | Meaning                                                                                                                           |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `read`  | The permission key a caller needs in the row's tenant to read the column. Without it everyone who reads the row reads the column. |
+| `write` | The permission key a caller needs to change the column. Defaults to `read`.                                                       |
+| `mask`  | What a caller who may not read the column sees: `null` by default, or a text such as `xxxx` for a `text` column. Needs `read`.    |
+
+A rule needs a `read` or a `write` key. You define the keys in your permission
+catalog or provider; the block only asks whether the caller holds them.
+
+## What it renders
+
+For each type, `sql sync` renders:
+
+- A view `<table>_masked` in the table's schema, with `security_invoker`, so the
+  table's own policies still decide which rows a caller sees. It returns the
+  row with every column the caller may not read set to its mask, and a
+  `field_access` column with the caller's decision for each column,
+  `{ "salary": { "read": false, "write": false }, ... }`. Columns the type does
+  not guard are listed as readable and writable.
+- A `before insert or update` trigger on the table. When a signed-in caller
+  changes a guarded column without its write key in the row's tenant, it raises
+  `42501` with the hint `field-not-writable`, which repositories return as
+  `forbidden`. The service role and the table owner are not checked. On insert
+  a guarded column has to stay null unless the caller holds the key, so a
+  guarded column with a non-null default is set by a function or by a caller
+  with the key.
+
+The view is the read surface. A caller who can select from the table itself
+still reads the plain values, so expose the view, not the table, in the Data API
+(`expose`), and read through it. For an app table you can also set `access:
+"server"` on the column, which hides it from signed-in users entirely.
+
+## Read through the view
+
+`fieldAccessViews` builds the table-to-view map the `providerReads` plugin
+takes. It works without an authorization provider:
+
+```ts title="src/lib/supabase/server.ts"
+import { fieldAccessViews } from "better-supabase/blocks/field-access";
+import { providerReads } from "better-supabase/server";
+
+const reads = providerReads({
+  fieldViews: fieldAccessViews({
+    recordTypes: config.recordTypes,
+    on: config.blocks["field-access"].on,
+  }),
+});
+```
+
+Reads of a guarded table then go through its view, and each row carries the
+caller's decisions as `fields` (`RowFields`), so a form hides or disables the
+inputs the caller can't use.
+
+## The client
+
+```ts
+const decisions = await db.fieldAccess
+  .permissions({ organizationId, type: "employee" })
+  .orThrow();
+
+decisions.salary; // { read: false, write: false }
+
+const found = await db.fieldAccess
+  .record({ type: "employee", id: employee.id })
+  .orThrow();
+
+found?.record.salary; // null for a planner
+found?.fields.salary.read; // false
+```
+
+`record` reads one record through the masked view with the caller's rights, so
+use it for assistant and MCP tool results: a tool that returns a record never
+hands the model a value the user could not see. It returns `undefined` for a
+record the table's policies hide. `rules()` lists the declared rules, for a UI
+that says why a column is hidden.
+
+## With an authorization provider
+
+A provider can declare `fieldViews` and `fieldWrites` for a table. The block
+then does less:
+
+- A table in `fieldViews` is read through the provider's view. The block renders
+  no `<table>_masked` view for it, and `record` reads the provider's view and
+  its `fieldsColumn`.
+- A guarded column that the provider lists in `fieldWrites` (or every column,
+  when the entry names none) gets no trigger from the block. The provider
+  refuses the write in the database. App table `columnGroups` follow the same
+  rule.
+
+Without a provider the block's own view and trigger do the work, and the
+permission keys go through the same `can` check as every other block.
+
+## Limits
+
+- The view computes the caller's decisions for every row it returns. For a large
+  list, read the columns you need or page the list.
+- The view guards reads only when callers read through it. Hide the base table
+  from the Data API to make that certain.
+- Column masks are static. A mask that depends on the row is a computed column
+  in the view you own.

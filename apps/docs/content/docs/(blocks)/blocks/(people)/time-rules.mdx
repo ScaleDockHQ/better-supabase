@@ -1,0 +1,168 @@
+---
+title: Time rules
+description: Profiles of rules that turn logged hours into hour types and wage components, with a dry run that shows which rule claimed each stretch, reversible runs and a source for payroll export.
+---
+
+`time-rules` turns the hours people logged in [time entries](/docs/blocks/time-entries)
+into hour types such as regular, evening, Sunday, holiday and overtime, each
+with a wage component and a multiplier. The raw entries are never changed. A
+run adds lines next to them, and reversing a run takes those lines out of use,
+so the raw hours are what counts again.
+
+```bash
+better-supabase add time-rules
+```
+
+```ts
+import { createTimeRules } from "better-supabase/blocks/time-rules";
+```
+
+The module requires `tenant`, `access` and `time-entries`, which must be
+managed and keyed by user. With [public holidays](/docs/blocks/public-holidays)
+installed, a rule can match public holidays. With `outbox` it records the
+`time_rule_profile.*` and `time_rule_run.*` events, and with `audit` every
+change is audited. [Payroll export](/docs/blocks/payroll-export) can pay the
+applied runs.
+
+## Tables
+
+| Table                | Holds                                                                             |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `time_rule_profiles` | A profile: the default hour type, the break, the time zone and the country        |
+| `time_rules`         | The rules of a profile in order, each with an hour type, component and conditions |
+| `time_rule_runs`     | One row per applied run, with its status, `applied` or `reversed`                 |
+| `time_rule_lines`    | The stretches a run produced: minutes, the rule, hour type and component          |
+
+## Permissions
+
+| Key                 | Lets the caller                                                 |
+| ------------------- | --------------------------------------------------------------- |
+| `time_rules.read`   | read profiles, runs and totals                                  |
+| `time_rules.manage` | save and delete profiles. This is not the right to approve time |
+| `time_rules.run`    | unravel a period, apply it and reverse a run                    |
+
+Admins hold all three. The default `member` role holds none.
+
+## Write a profile
+
+```ts
+const rules = createTimeRules({ transport, tenant: organizationId });
+
+await rules
+  .saveProfile({
+    name: "Care",
+    timeZone: "Europe/Berlin",
+    country: "DE",
+    breakAfterMinutes: 360,
+    breakMinutes: 30,
+    rules: [
+      {
+        name: "Holiday",
+        hourType: "holiday",
+        component: "HOL",
+        multiplierBps: 20_000,
+        conditions: { publicHoliday: true },
+      },
+      {
+        name: "Sunday",
+        hourType: "sunday",
+        component: "SUN",
+        multiplierBps: 15_000,
+        conditions: { weekdays: [7] },
+      },
+      {
+        name: "Evening",
+        hourType: "evening",
+        component: "EVE",
+        multiplierBps: 12_500,
+        conditions: { from: "20:00", to: "24:00" },
+      },
+      {
+        name: "Overtime",
+        hourType: "overtime",
+        multiplierBps: 15_000,
+        conditions: { weeklyAfterHours: 40 },
+      },
+      { name: "Regular", hourType: "regular" },
+    ],
+  })
+  .orThrow();
+```
+
+The first rule whose conditions all hold claims a stretch of time, so put the
+specific rules first. A rule with no conditions claims everything left.
+Conditions are:
+
+| Condition          | Holds when                                                       |
+| ------------------ | ---------------------------------------------------------------- |
+| `weekdays`         | the day is one of these ISO weekdays, 1 Monday to 7 Sunday       |
+| `from`, `to`       | the local time is in this range, as `HH:MM`; `24:00` is midnight |
+| `publicHoliday`    | the day is, or is not, a public holiday in the profile's country |
+| `weeklyAfterHours` | the person has already worked this many hours since Monday       |
+
+`multiplierBps` is the pay multiplier in basis points, 10000 for the base
+rate. The weekly count leaves breaks out and counts earlier days of the week
+even when the period you unravel starts later. A profile with `breakAfterMinutes` and `breakMinutes` takes `breakMinutes` off the end of each entry longer than `breakAfterMinutes`, as a `break` hour type that no payroll line pays.
+
+## Unravel a period
+
+```ts
+const dry = await rules
+  .unravel({
+    profileId,
+    from: Temporal.PlainDate.from("2026-12-14"),
+    to: Temporal.PlainDate.from("2026-12-20"),
+  })
+  .orThrow();
+```
+
+A dry run is the default. It saves nothing and returns the lines, the totals
+per person, hour type and component, how many minutes each rule claimed, and
+a `diff` against the lines already applied in that period, so you can see what
+a changed rule would do before you apply it. A period is at most 93 days.
+
+```ts
+await rules.unravel({ profileId, from, to, dryRun: false }).orThrow();
+```
+
+With `dryRun: false` it saves a run. A period that an applied run already
+covers fails with `TIME_RULES_RUN_OVERLAPS`; reverse the run first.
+
+## Reverse a run
+
+```ts
+await rules.reverse(runId).orThrow();
+```
+
+`reverse` marks the run reversed. Its lines stay for the record but no total
+counts them, and a reversed run cannot be applied again. Time entries were
+never changed, so they are what is paid again. `totals` returns what the
+applied runs leave per person, hour type and component, breaks left out.
+
+## Pay the hour types
+
+```ts
+blocks: [
+  { block: "payroll-export", options: { sources: ["time-rules", "leave"] } },
+],
+```
+
+With `time-rules` in the payroll export's `sources`, a payroll run takes its
+worked lines from the applied runs instead of from the time entries. A line's
+code is the rule's component, or the hour type when it has none. A period
+with no applied run has no worked lines, so apply a run before you create the
+payroll run, and refresh the payroll run after you reverse one.
+
+## Hint codes
+
+| Code                           | Meaning                                          |
+| ------------------------------ | ------------------------------------------------ |
+| `TIME_RULES_FORBIDDEN`         | the caller lacks the permission                  |
+| `TIME_RULES_PROFILE_INVALID`   | the profile is malformed                         |
+| `TIME_RULES_RULE_INVALID`      | a rule or condition is malformed                 |
+| `TIME_RULES_PROFILE_NOT_FOUND` | no such profile                                  |
+| `TIME_RULES_PROFILE_IN_USE`    | a run used the profile, so it stays              |
+| `TIME_RULES_PERIOD_INVALID`    | the period is empty or longer than 93 days       |
+| `TIME_RULES_RUN_OVERLAPS`      | an applied run already covers part of the period |
+| `TIME_RULES_RUN_NOT_FOUND`     | no such run                                      |
+| `TIME_RULES_RUN_REVERSED`      | the run is already reversed                      |
