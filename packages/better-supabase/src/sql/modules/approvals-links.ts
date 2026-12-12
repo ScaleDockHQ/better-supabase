@@ -16,11 +16,6 @@ import {
 } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
-export type {
-  ApprovalLinkOptions,
-  ApprovalLinkStepUp,
-} from "../../blocks/approvals/option-types.ts";
-
 /** The default lifetime of an approval link. */
 const DEFAULT_EXPIRES_IN = "3 days";
 
