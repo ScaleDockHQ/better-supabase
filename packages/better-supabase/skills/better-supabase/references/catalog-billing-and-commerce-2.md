@@ -92,4 +92,4 @@ Provider payments over any payable record (an invoice, an order, a booking): eac
 - Entities: `payment`, `payment_refund`, `payment_dispute`, `payment_account`, `payment_method`
 - Tables: `payments`, `payment_refunds`, `payment_disputes`, `payment_accounts`, `payment_methods`
 - Permission keys: `payments.read`, `payments.write`, `payments.manage`
-- Events: `payment.authorized`, `payment.cancelled`, `payment.created`, `payment.failed`, `payment.succeeded`, `payment_account.created`, `payment_account.updated`, `payment_dispute.closed`, `payment_dispute.created`, `payment_dispute.updated`, `payment_method.created`, `payment_method.deleted`, `payment_refund.created`, `payment_refund.failed`, `payment_refund.succeeded`
+- Events (`PaymentsEvents`): `payment.authorized`, `payment.cancelled`, `payment.created`, `payment.failed`, `payment.succeeded`, `payment_account.created`, `payment_account.updated`, `payment_dispute.closed`, `payment_dispute.created`, `payment_dispute.updated`, `payment_method.created`, `payment_method.deleted`, `payment_refund.created`, `payment_refund.failed`, `payment_refund.succeeded`
