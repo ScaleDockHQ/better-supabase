@@ -8810,6 +8810,14 @@ export const PRESET_CATALOG: PresetCatalog = {
           "accounting_budget": {
             "table": "budgets",
             "singular": "accounting_budget"
+          },
+          "accounting_entity": {
+            "table": "entities",
+            "singular": "accounting_entity"
+          },
+          "accounting_interentity": {
+            "table": "interentityLinks",
+            "singular": "accounting_interentity"
           }
         },
         "tables": {
@@ -8915,6 +8923,33 @@ export const PRESET_CATALOG: PresetCatalog = {
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
+          },
+          "entities": {
+            "name": "accounting_entities",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "code": "code",
+              "name": "name",
+              "currency": "currency",
+              "legalEntity": "legal_entity_id",
+              "createdAt": "created_at"
+            }
+          },
+          "interentityLinks": {
+            "name": "accounting_interentity_links",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "fromEntity": "from_entity",
+              "toEntity": "to_entity",
+              "fromEntry": "from_entry_id",
+              "toEntry": "to_entry_id",
+              "amount": "amount",
+              "currency": "currency",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
           }
         },
         "keys": {
@@ -8922,7 +8957,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "write": "accounting.write",
           "post": "accounting.post",
           "close": "accounting.close",
-          "manage": "accounting.manage"
+          "manage": "accounting.manage",
+          "consolidate": "accounting.consolidate"
         }
       }
     },
@@ -10679,6 +10715,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "time-entries",
         "leave",
         "shifts",
+        "time-rules",
         "employees",
         "outbox",
         "audit"
@@ -13256,6 +13293,1310 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "financing.manage"
         }
       }
+    },
+    {
+      "name": "subscriptions",
+      "title": "Subscriptions",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "state-machine",
+        "invoices"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "state-machine"
+      ],
+      "manifest": "subscriptions",
+      "scopes": [
+        "tenant"
+      ],
+      "contributes": [
+        "state-machine"
+      ],
+      "entities": {
+        "specs": {
+          "subscription": {
+            "table": "subscriptions",
+            "singular": "subscription",
+            "primary": true,
+            "subject": {
+              "title": "title",
+              "permissions": {
+                "read": "read",
+                "write": "manage"
+              },
+              "search": {
+                "title": "title",
+                "body": []
+              }
+            }
+          },
+          "subscription_plan": {
+            "table": "plans",
+            "singular": "subscription_plan"
+          }
+        },
+        "tables": {
+          "subscriptions": {
+            "name": "subscriptions",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "plan": "plan_id",
+              "partyType": "party_type",
+              "partyId": "party_id",
+              "partyRole": "party_role",
+              "title": "title",
+              "status": "status",
+              "currency": "currency",
+              "pricelist": "pricelist",
+              "billingMode": "billing_mode",
+              "intervalUnit": "interval_unit",
+              "intervalCount": "interval_count",
+              "alignToPeriodStart": "align_to_period_start",
+              "startDate": "start_date",
+              "anchorDate": "anchor_date",
+              "periodNo": "period_no",
+              "resumeFrom": "resume_from",
+              "nextInvoiceDate": "next_invoice_date",
+              "endDate": "end_date",
+              "pausedAt": "paused_at",
+              "resumesOn": "resumes_on",
+              "closedAt": "closed_at",
+              "closeReason": "close_reason",
+              "inException": "in_exception",
+              "exceptionReason": "exception_reason",
+              "exceptionSince": "exception_at",
+              "autopay": "autopay",
+              "customerRef": "customer_ref",
+              "paymentMethodRef": "payment_method_ref",
+              "mandateRef": "mandate_ref",
+              "metadata": "metadata",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "plans": {
+            "name": "subscription_plans",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "code": "code",
+              "name": "name",
+              "description": "description",
+              "currency": "currency",
+              "price": "price",
+              "intervalUnit": "interval_unit",
+              "intervalCount": "interval_count",
+              "billingMode": "billing_mode",
+              "alignToPeriodStart": "align_to_period_start",
+              "graceDays": "grace_days",
+              "closeAfterDays": "close_after_days",
+              "termsDays": "terms_days",
+              "active": "active",
+              "metadata": "metadata",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "subscriptions.read",
+          "manage": "subscriptions.manage",
+          "collect": "subscriptions.collect"
+        }
+      }
+    },
+    {
+      "name": "stored-value",
+      "title": "Stored value",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "ledger"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "accounting"
+      ],
+      "manifest": "stored-value",
+      "scopes": [
+        "tenant"
+      ],
+      "contributes": [
+        "accounting"
+      ],
+      "entities": {
+        "specs": {
+          "value_wallet": {
+            "table": "wallets",
+            "singular": "value_wallet",
+            "primary": true,
+            "subject": {
+              "title": "name",
+              "permissions": {
+                "read": "read",
+                "write": "manage"
+              },
+              "search": {
+                "title": "name",
+                "body": []
+              }
+            }
+          },
+          "value_lot": {
+            "table": "lots",
+            "singular": "value_lot"
+          },
+          "value_movement": {
+            "table": "movements",
+            "singular": "value_movement"
+          }
+        },
+        "tables": {
+          "wallets": {
+            "name": "value_wallets",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "partyType": "party_type",
+              "partyId": "party_id",
+              "kind": "kind",
+              "unit": "unit",
+              "name": "name",
+              "status": "status",
+              "codeHash": "code_hash",
+              "codeHint": "code_hint",
+              "metadata": "metadata",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "lots": {
+            "name": "value_lots",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "wallet": "wallet_id",
+              "quantity": "quantity",
+              "remaining": "remaining",
+              "paid": "paid",
+              "fundingCurrency": "funding_currency",
+              "released": "released",
+              "refunded": "refunded",
+              "expiresAt": "expires_at",
+              "status": "status",
+              "source": "source",
+              "referenceType": "reference_type",
+              "referenceId": "reference_id",
+              "note": "note",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          },
+          "movements": {
+            "name": "value_movements",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "wallet": "wallet_id",
+              "lot": "lot_id",
+              "kind": "kind",
+              "quantity": "quantity",
+              "revenueAmount": "revenue_amount",
+              "refundAmount": "refund_amount",
+              "currency": "currency",
+              "balanceAfter": "balance_after",
+              "referenceType": "reference_type",
+              "referenceId": "reference_id",
+              "restores": "restores_id",
+              "requestKey": "request_key",
+              "slice": "slice",
+              "note": "note",
+              "ledgerTransaction": "ledger_transaction_id",
+              "actor": "actor_id",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "stored_value.read",
+          "manage": "stored_value.manage",
+          "redeem": "stored_value.redeem"
+        }
+      }
+    },
+    {
+      "name": "document-lifecycle",
+      "title": "Document lifecycle",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "document-links",
+        "invoices",
+        "quotes",
+        "time-entries",
+        "payroll-export"
+      ],
+      "manifest": "document-lifecycle",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "lifecycle_document": {
+            "table": "states",
+            "singular": "lifecycle_document",
+            "primary": true
+          }
+        },
+        "tables": {
+          "states": {
+            "name": "lifecycle_documents",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "documentType": "document_type",
+              "documentId": "document_id",
+              "docstatus": "docstatus",
+              "name": "name",
+              "rootName": "root_name",
+              "amendment": "amendment",
+              "amendedFrom": "amended_from",
+              "submittedAt": "submitted_at",
+              "submittedBy": "submitted_by",
+              "cancelledAt": "cancelled_at",
+              "cancelledBy": "cancelled_by",
+              "cancelReason": "cancel_reason",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "document_lifecycle.read",
+          "submit": "document_lifecycle.submit",
+          "cancel": "document_lifecycle.cancel",
+          "amend": "document_lifecycle.amend"
+        }
+      }
+    },
+    {
+      "name": "document-links",
+      "title": "Document links",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "approvals",
+        "orders",
+        "invoices",
+        "quotes",
+        "document-lifecycle"
+      ],
+      "manifest": "document-links",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "document_link": {
+            "table": "links",
+            "singular": "document_link",
+            "primary": true
+          },
+          "document_closure": {
+            "table": "closures",
+            "singular": "document_closure"
+          }
+        },
+        "tables": {
+          "links": {
+            "name": "document_links",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "sourceType": "source_type",
+              "sourceId": "source_id",
+              "sourceLine": "source_line_id",
+              "targetType": "target_type",
+              "targetId": "target_id",
+              "targetLine": "target_line_id",
+              "quantity": "quantity",
+              "amount": "amount",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "releasedAt": "released_at",
+              "releasedBy": "released_by",
+              "releaseReason": "release_reason"
+            }
+          },
+          "closures": {
+            "name": "document_closures",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "documentType": "document_type",
+              "documentId": "document_id",
+              "closedAt": "closed_at",
+              "closedBy": "closed_by",
+              "closeReason": "close_reason",
+              "reopenedAt": "reopened_at",
+              "reopenedBy": "reopened_by"
+            }
+          }
+        },
+        "keys": {
+          "read": "document_links.read",
+          "link": "document_links.link",
+          "close": "document_links.close"
+        }
+      }
+    },
+    {
+      "name": "print-formats",
+      "title": "Print formats",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "legal-entities"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "document-templates"
+      ],
+      "manifest": "print-formats",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "letterhead": {
+            "table": "letterheads",
+            "singular": "letterhead",
+            "primary": true
+          },
+          "print_format": {
+            "table": "formats",
+            "singular": "print_format"
+          },
+          "printed_document": {
+            "table": "printed",
+            "singular": "printed_document"
+          }
+        },
+        "tables": {
+          "letterheads": {
+            "name": "letterheads",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "legalEntity": "legal_entity_id",
+              "name": "name",
+              "logoPath": "logo_path",
+              "senderName": "sender_name",
+              "address": "address",
+              "registration": "registration",
+              "taxId": "tax_id",
+              "bank": "bank",
+              "footer": "footer",
+              "version": "version",
+              "active": "active",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "formats": {
+            "name": "print_formats",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "legalEntity": "legal_entity_id",
+              "documentType": "document_type",
+              "locale": "locale",
+              "name": "name",
+              "letterhead": "letterhead_id",
+              "paper": "paper",
+              "orientation": "orientation",
+              "margins": "margins",
+              "css": "css",
+              "version": "version",
+              "active": "active",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "printed": {
+            "name": "printed_documents",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "documentType": "document_type",
+              "documentId": "document_id",
+              "legalEntity": "legal_entity_id",
+              "locale": "locale",
+              "formatId": "format_id",
+              "formatVersion": "format_version",
+              "format": "format",
+              "letterhead": "letterhead",
+              "htmlHash": "html_hash",
+              "pdfHash": "pdf_hash",
+              "pdfPath": "pdf_path",
+              "byteSize": "byte_size",
+              "renderer": "renderer",
+              "printedBy": "printed_by",
+              "printedAt": "printed_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "print_formats.read",
+          "manage": "print_formats.manage",
+          "print": "print_formats.print"
+        }
+      }
+    },
+    {
+      "name": "reports",
+      "title": "Reports",
+      "category": "admin",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "queue",
+        "outbox",
+        "audit"
+      ],
+      "manifest": "reports",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "report": {
+            "table": "reports",
+            "singular": "report",
+            "primary": true
+          },
+          "report_dashboard": {
+            "table": "dashboards",
+            "singular": "report_dashboard"
+          },
+          "report_panel": {
+            "table": "panels",
+            "singular": "report_panel"
+          },
+          "report_export": {
+            "table": "exports",
+            "singular": "report_export"
+          }
+        },
+        "tables": {
+          "reports": {
+            "name": "reports",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "description": "description",
+              "entity": "entity",
+              "definition": "definition",
+              "visibility": "visibility",
+              "owner": "owner_id",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "dashboards": {
+            "name": "report_dashboards",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "description": "description",
+              "visibility": "visibility",
+              "owner": "owner_id",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "panels": {
+            "name": "report_panels",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "dashboard": "dashboard_id",
+              "position": "position",
+              "kind": "kind",
+              "title": "title",
+              "report": "report_id",
+              "definition": "definition",
+              "options": "options",
+              "width": "width"
+            }
+          },
+          "exports": {
+            "name": "report_exports",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "report": "report_id",
+              "definition": "definition",
+              "extraFilter": "extra_filter",
+              "format": "format",
+              "status": "status",
+              "requestedBy": "requested_by",
+              "rowCount": "row_count",
+              "filePath": "file_path",
+              "error": "error",
+              "createdAt": "created_at",
+              "finishedAt": "finished_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "reports.read",
+          "write": "reports.write",
+          "manage": "reports.manage",
+          "export": "reports.export"
+        }
+      }
+    },
+    {
+      "name": "sync",
+      "title": "Sync",
+      "category": "admin",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "queue",
+        "outbox",
+        "audit",
+        "credentials"
+      ],
+      "manifest": "sync",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "sync_connection": {
+            "table": "connections",
+            "singular": "sync_connection",
+            "primary": true
+          },
+          "sync_id_map": {
+            "table": "idMaps",
+            "singular": "sync_id_map"
+          },
+          "sync_state": {
+            "table": "states",
+            "singular": "sync_state"
+          }
+        },
+        "tables": {
+          "connections": {
+            "name": "sync_connections",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "provider": "provider",
+              "name": "name",
+              "status": "status",
+              "credentialRef": "credential_ref",
+              "scopes": "scopes",
+              "settings": "settings",
+              "conflictPolicy": "conflict_policy",
+              "termsAcceptedAt": "terms_accepted_at",
+              "termsAcceptedBy": "terms_accepted_by",
+              "blockedUntil": "blocked_until",
+              "lastSyncedAt": "last_synced_at",
+              "lastError": "last_error",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "idMaps": {
+            "name": "sync_id_maps",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "connection": "connection_id",
+              "entity": "entity",
+              "localId": "local_id",
+              "remoteId": "remote_id",
+              "remoteVersion": "remote_version",
+              "contentHash": "content_hash",
+              "syncedAt": "synced_at"
+            }
+          },
+          "states": {
+            "name": "sync_states",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "connection": "connection_id",
+              "entity": "entity",
+              "localId": "local_id",
+              "direction": "direction",
+              "status": "status",
+              "payloadHash": "payload_hash",
+              "attempts": "attempts",
+              "maxAttempts": "max_attempts",
+              "nextAttemptAt": "next_attempt_at",
+              "claim": "claim",
+              "leaseUntil": "lease_expires_at",
+              "remoteId": "remote_id",
+              "lastError": "last_error",
+              "lastErrorCode": "last_error_code",
+              "syncedAt": "synced_at",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "sync.read",
+          "request": "sync.request",
+          "manage": "sync.manage"
+        }
+      }
+    },
+    {
+      "name": "campaigns",
+      "title": "Campaigns",
+      "category": "crm",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "segments"
+      ],
+      "integrates": [
+        "consents",
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "manifest": "campaigns",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "campaign": {
+            "table": "campaigns",
+            "singular": "campaign",
+            "primary": true
+          },
+          "campaign_recipient": {
+            "table": "recipients",
+            "singular": "campaign_recipient"
+          },
+          "campaign_suppression": {
+            "table": "suppressions",
+            "singular": "campaign_suppression"
+          },
+          "campaign_conversion": {
+            "table": "conversions",
+            "singular": "campaign_conversion"
+          }
+        },
+        "tables": {
+          "campaigns": {
+            "name": "campaigns",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "key": "key",
+              "name": "name",
+              "channel": "channel",
+              "status": "status",
+              "segment": "segment_id",
+              "subjectType": "subject_type",
+              "subjectLine": "subject_line",
+              "bodyText": "body_text",
+              "bodyHtml": "body_html",
+              "templateId": "template_id",
+              "consentPurpose": "consent_purpose",
+              "throttle": "throttle_per_minute",
+              "scheduledAt": "scheduled_at",
+              "launchedAt": "launched_at",
+              "completedAt": "completed_at",
+              "recipientCount": "recipient_count",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "recipients": {
+            "name": "campaign_recipients",
+            "columns": {
+              "id": "id",
+              "campaign": "campaign_id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "address": "address",
+              "variables": "variables",
+              "status": "status",
+              "reason": "reason",
+              "provider": "provider",
+              "providerMessageId": "provider_message_id",
+              "error": "error",
+              "claimedAt": "claimed_at",
+              "sentAt": "sent_at",
+              "openedAt": "opened_at",
+              "clickedAt": "clicked_at",
+              "repliedAt": "replied_at",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "suppressions": {
+            "name": "campaign_suppressions",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "channel": "channel",
+              "address": "address",
+              "reason": "reason",
+              "source": "source",
+              "campaign": "campaign_id",
+              "detail": "detail",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          },
+          "conversions": {
+            "name": "campaign_conversions",
+            "columns": {
+              "id": "id",
+              "campaign": "campaign_id",
+              "recipient": "recipient_id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "reference": "reference",
+              "value": "value",
+              "currency": "currency",
+              "occurredAt": "occurred_at",
+              "detail": "detail"
+            }
+          }
+        },
+        "keys": {
+          "read": "campaigns.read",
+          "write": "campaigns.write",
+          "send": "campaigns.send",
+          "manage": "campaigns.manage"
+        }
+      }
+    },
+    {
+      "name": "telephony",
+      "title": "Telephony",
+      "category": "crm",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "manifest": "telephony",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "call": {
+            "table": "calls",
+            "singular": "call",
+            "primary": true
+          },
+          "phone_number": {
+            "table": "numbers",
+            "singular": "phone_number"
+          }
+        },
+        "tables": {
+          "calls": {
+            "name": "calls",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "direction": "direction",
+              "status": "status",
+              "fromNumber": "from_number",
+              "toNumber": "to_number",
+              "number": "number_id",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "userId": "user_id",
+              "startedAt": "started_at",
+              "answeredAt": "answered_at",
+              "endedAt": "ended_at",
+              "durationSeconds": "duration_seconds",
+              "recordingPath": "recording_path",
+              "recordingConsent": "recording_consent",
+              "transcript": "transcript",
+              "summary": "summary",
+              "provider": "provider",
+              "providerCallId": "provider_call_id",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "numbers": {
+            "name": "phone_numbers",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "e164": "e164",
+              "label": "label",
+              "provider": "provider",
+              "providerRef": "provider_ref",
+              "forwardTo": "forward_to",
+              "recordingMode": "recording_mode",
+              "status": "status",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "telephony.read",
+          "write": "telephony.write",
+          "manage": "telephony.manage"
+        }
+      }
+    },
+    {
+      "name": "field-access",
+      "title": "Field access",
+      "category": "identity",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [],
+      "manifest": "field-access",
+      "scopes": [
+        "tenant"
+      ]
+    },
+    {
+      "name": "row-scopes",
+      "title": "Row scopes",
+      "category": "identity",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "manifest": "row-scopes",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "row_scope": {
+            "table": "scopes",
+            "singular": "row_scope",
+            "primary": true
+          }
+        },
+        "tables": {
+          "scopes": {
+            "name": "row_scopes",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "user": "user_id",
+              "kind": "kind",
+              "value": "value_id",
+              "appliesTo": "applies_to",
+              "isDefault": "is_default",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "manage": "row_scopes.manage"
+        }
+      }
+    },
+    {
+      "name": "public-holidays",
+      "title": "Public holidays",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "manifest": "public-holidays",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "holiday_calendar": {
+            "table": "calendars",
+            "singular": "holiday_calendar"
+          }
+        },
+        "tables": {
+          "calendars": {
+            "name": "holiday_calendars",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "country": "country",
+              "region": "region",
+              "name": "name",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "public_holidays.read",
+          "manage": "public_holidays.manage"
+        }
+      }
+    },
+    {
+      "name": "attendance",
+      "title": "Attendance",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "manifest": "attendance",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "attendance_record": {
+            "table": "records",
+            "singular": "attendance_record"
+          }
+        },
+        "tables": {
+          "records": {
+            "name": "attendance_records",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "userId": "user_id",
+              "clockIn": "clock_in_at",
+              "clockOut": "clock_out_at",
+              "breakSeconds": "break_seconds",
+              "source": "source",
+              "location": "location",
+              "note": "note",
+              "correctedAt": "corrected_at",
+              "correctedBy": "corrected_by",
+              "correctionReason": "correction_reason",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "attendance.read",
+          "record": "attendance.record",
+          "manage": "attendance.manage"
+        }
+      }
+    },
+    {
+      "name": "sick-leave",
+      "title": "Sick leave",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "manifest": "sick-leave",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "sick_leave_case": {
+            "table": "cases",
+            "singular": "sick_leave_case"
+          }
+        },
+        "tables": {
+          "cases": {
+            "name": "sick_leave_cases",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "userId": "user_id",
+              "startedOn": "started_on",
+              "expectedReturnOn": "expected_return_on",
+              "returnedOn": "returned_on",
+              "status": "status",
+              "percent": "percent",
+              "note": "note",
+              "reportedBy": "reported_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "sick_leave.read",
+          "report": "sick_leave.report",
+          "manage": "sick_leave.manage"
+        }
+      }
+    },
+    {
+      "name": "time-rules",
+      "title": "Time rules",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions",
+        "time-entries"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "manifest": "time-rules",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "time_rule_profile": {
+            "table": "profiles",
+            "singular": "time_rule_profile"
+          },
+          "time_rule_run": {
+            "table": "runs",
+            "singular": "time_rule_run"
+          }
+        },
+        "tables": {
+          "profiles": {
+            "name": "time_rule_profiles",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "defaultType": "default_type",
+              "breakAfterMinutes": "break_after_minutes",
+              "breakMinutes": "break_minutes",
+              "timeZone": "time_zone",
+              "country": "country",
+              "region": "region",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "runs": {
+            "name": "time_rule_runs",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "profile": "profile_id",
+              "userId": "user_id",
+              "fromDate": "from_date",
+              "toDate": "to_date",
+              "status": "status",
+              "minutes": "minutes",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "reversedBy": "reversed_by",
+              "reversedAt": "reversed_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "time_rules.read",
+          "manage": "time_rules.manage",
+          "run": "time_rules.run"
+        }
+      }
+    },
+    {
+      "name": "project-budgets",
+      "title": "Project budgets",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "tasks",
+        "time-entries",
+        "billable-time"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "manifest": "project-budgets",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "project_budget": {
+            "table": "budgets",
+            "singular": "project_budget"
+          }
+        },
+        "tables": {
+          "budgets": {
+            "name": "project_budgets",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "project": "project_id",
+              "name": "name",
+              "currency": "currency",
+              "hoursBudget": "hours_budget",
+              "amountBudget": "amount_budget",
+              "warnBps": "warn_bps",
+              "stopBps": "stop_bps",
+              "mode": "mode",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "project_budgets.read",
+          "manage": "project_budgets.manage"
+        }
+      }
+    },
+    {
+      "name": "duplicates",
+      "title": "Duplicates",
+      "category": "database",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "subjects",
+        "outbox",
+        "audit"
+      ],
+      "manifest": "duplicates",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "duplicate_candidate": {
+            "table": "candidates",
+            "singular": "duplicate_candidate",
+            "primary": true
+          },
+          "duplicate_merge": {
+            "table": "merges",
+            "singular": "duplicate_merge"
+          }
+        },
+        "tables": {
+          "candidates": {
+            "name": "duplicate_candidates",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "recordA": "record_a",
+              "recordB": "record_b",
+              "reasons": "reasons",
+              "status": "status",
+              "decidedBy": "decided_by",
+              "decidedAt": "decided_at",
+              "createdAt": "created_at"
+            }
+          },
+          "merges": {
+            "name": "duplicate_merges",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "survivor": "survivor_id",
+              "merged": "merged_id",
+              "snapshot": "snapshot",
+              "mergedBy": "merged_by",
+              "mergedAt": "merged_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "duplicates.read",
+          "manage": "duplicates.manage",
+          "merge": "duplicates.merge"
+        }
+      }
     }
   ],
   "manifests": [
@@ -13917,6 +15258,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AccountingDimensionValueInput"
         },
         {
+          "name": "AccountingEntity"
+        },
+        {
           "name": "AccountingEntry",
           "fields": true
         },
@@ -13932,6 +15276,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "AccountingEntryStatus"
+        },
+        {
+          "name": "AccountingInterentityPostedEventData"
         },
         {
           "name": "AccountingJournal"
@@ -14301,7 +15648,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "accounting_period.unlocked",
           "fiscal_year.closed",
           "accounting_budget.created",
-          "accounting_budget.updated"
+          "accounting_budget.updated",
+          "accounting_interentity.posted"
         ]
       },
       "schedules": [
@@ -18075,6 +19423,50 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
+      "name": "duplicates",
+      "sql": [
+        "duplicates"
+      ],
+      "category": "database",
+      "client": {
+        "export": "duplicatesBlock",
+        "subpath": "better-supabase/blocks/duplicates"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "DuplicateCandidate"
+        },
+        {
+          "name": "DuplicateCandidateRejectedEventData"
+        },
+        {
+          "name": "DuplicateCandidatesOptions"
+        },
+        {
+          "name": "DuplicateCandidateStatus"
+        },
+        {
+          "name": "DuplicateMerge"
+        },
+        {
+          "name": "DuplicateMergeCreatedEventData"
+        },
+        {
+          "name": "DuplicateMergesOptions"
+        }
+      ],
+      "events": {
+        "type": "DuplicatesEvents",
+        "types": [
+          "duplicate_candidate.rejected",
+          "duplicate_merge.created",
+          "subject.merged"
+        ]
+      }
+    },
+    {
       "name": "reviews",
       "sql": [
         "reviews"
@@ -19880,6 +21272,658 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
+      "name": "time-rules",
+      "sql": [
+        "time-rules"
+      ],
+      "category": "people",
+      "client": {
+        "export": "timeRulesBlock",
+        "subpath": "better-supabase/blocks/time-rules"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "TimeRuleProfile",
+          "fields": true
+        },
+        {
+          "name": "TimeRuleProfileEventData"
+        },
+        {
+          "name": "TimeRuleProfileInput",
+          "fields": true
+        },
+        {
+          "name": "TimeRuleRun"
+        },
+        {
+          "name": "TimeRuleRunEventData"
+        }
+      ],
+      "entitySchemas": {
+        "time_rule_profile": {
+          "input": {
+            "title": "TimeRuleProfileInput",
+            "fields": {
+              "name": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "defaultType": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "breakAfterMinutes": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "breakMinutes": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "timeZone": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 100
+              },
+              "country": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 2,
+                "maxLength": 2
+              },
+              "region": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 6
+              },
+              "rules": {
+                "kind": "json",
+                "array": true,
+                "optional": true,
+                "description": "The profile's rules in order: `{ name, hourType, component, multiplierBps, conditions }`. Replaces the ones it had."
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "TimeRuleProfileInput",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "defaultType": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "breakAfterMinutes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "breakMinutes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "timeZone": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "country": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                "region": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 6
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {},
+                  "description": "The profile's rules in order: `{ name, hourType, component, multiplierBps, conditions }`. Replaces the ones it had."
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "export": "timeRuleProfileInputSchema"
+          }
+        }
+      },
+      "events": {
+        "type": "TimeRulesEvents",
+        "types": [
+          "time_rule_profile.updated",
+          "time_rule_profile.deleted",
+          "time_rule_run.applied",
+          "time_rule_run.reversed"
+        ]
+      }
+    },
+    {
+      "name": "public-holidays",
+      "sql": [
+        "public-holidays"
+      ],
+      "category": "people",
+      "client": {
+        "export": "publicHolidaysBlock",
+        "subpath": "better-supabase/blocks/public-holidays"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "HolidayCalendar",
+          "fields": true
+        },
+        {
+          "name": "HolidayCalendarEventData"
+        },
+        {
+          "name": "HolidayCalendarInput",
+          "fields": true
+        },
+        {
+          "name": "HolidayCalendarSeededEventData"
+        }
+      ],
+      "entitySchemas": {
+        "holiday_calendar": {
+          "input": {
+            "title": "HolidayCalendarInput",
+            "fields": {
+              "country": {
+                "kind": "string",
+                "minLength": 2,
+                "maxLength": 2
+              },
+              "region": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 6
+              },
+              "name": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "HolidayCalendarInput",
+              "type": "object",
+              "properties": {
+                "country": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                "region": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 6
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "country"
+              ],
+              "additionalProperties": false
+            },
+            "export": "holidayCalendarInputSchema"
+          }
+        }
+      },
+      "events": {
+        "type": "PublicHolidaysEvents",
+        "types": [
+          "holiday_calendar.created",
+          "holiday_calendar.seeded"
+        ]
+      }
+    },
+    {
+      "name": "attendance",
+      "sql": [
+        "attendance"
+      ],
+      "category": "people",
+      "client": {
+        "export": "attendanceBlock",
+        "subpath": "better-supabase/blocks/attendance"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "AttendanceRecord",
+          "fields": true
+        }
+      ],
+      "entitySchemas": {
+        "attendance_record": {
+          "input": {
+            "title": "ClockInInput",
+            "fields": {
+              "userId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "at": {
+                "kind": "instant",
+                "optional": true
+              },
+              "source": {
+                "kind": "enum",
+                "values": [
+                  "web",
+                  "mobile",
+                  "kiosk",
+                  "manual"
+                ],
+                "optional": true
+              },
+              "location": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "note": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 2000
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ClockInInput",
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "web",
+                    "mobile",
+                    "kiosk",
+                    "manual"
+                  ]
+                },
+                "location": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "additionalProperties": false
+            },
+            "export": "clockInInputSchema"
+          }
+        }
+      },
+      "events": {
+        "type": "AttendanceEvents",
+        "types": [
+          "attendance.started",
+          "attendance.ended",
+          "attendance.corrected"
+        ]
+      }
+    },
+    {
+      "name": "sick-leave",
+      "sql": [
+        "sick-leave"
+      ],
+      "category": "people",
+      "client": {
+        "export": "sickLeaveBlock",
+        "subpath": "better-supabase/blocks/sick-leave"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "SickLeaveCase",
+          "fields": true
+        }
+      ],
+      "entitySchemas": {
+        "sick_leave_case": {
+          "input": {
+            "title": "ReportSickInput",
+            "fields": {
+              "userId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "startedOn": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "expectedReturnOn": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "percent": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 100
+              },
+              "note": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 500
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ReportSickInput",
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "startedOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "expectedReturnOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "percent": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "additionalProperties": false
+            },
+            "export": "reportSickInputSchema"
+          }
+        }
+      },
+      "events": {
+        "type": "SickLeaveEvents",
+        "types": [
+          "sick_leave.reported",
+          "sick_leave.updated",
+          "sick_leave.recovered"
+        ]
+      }
+    },
+    {
+      "name": "project-budgets",
+      "sql": [
+        "project-budgets"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "projectBudgetsBlock",
+        "subpath": "better-supabase/blocks/project-budgets"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "ProjectBudget",
+          "fields": true
+        },
+        {
+          "name": "ProjectBudgetCheck"
+        },
+        {
+          "name": "ProjectBudgetEventData"
+        },
+        {
+          "name": "ProjectBudgetInput",
+          "fields": true
+        },
+        {
+          "name": "ProjectBudgetLine"
+        },
+        {
+          "name": "ProjectBudgetLineInput"
+        },
+        {
+          "name": "ProjectBudgetMode"
+        },
+        {
+          "name": "ProjectBudgets",
+          "fields": true
+        },
+        {
+          "name": "ProjectBudgetsEvents"
+        },
+        {
+          "name": "ProjectBudgetsOptions"
+        },
+        {
+          "name": "ProjectBudgetStatus"
+        }
+      ],
+      "entitySchemas": {
+        "project_budget": {
+          "input": {
+            "title": "ProjectBudgetInput",
+            "fields": {
+              "projectId": {
+                "kind": "uuid"
+              },
+              "name": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "currency": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "hours": {
+                "kind": "number",
+                "optional": true,
+                "minimum": 0
+              },
+              "amount": {
+                "kind": "custom",
+                "optional": true
+              },
+              "warnBps": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "stopBps": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "mode": {
+                "kind": "enum",
+                "values": [
+                  "ignore",
+                  "warn",
+                  "stop"
+                ],
+                "optional": true
+              },
+              "lines": {
+                "kind": "json",
+                "array": true,
+                "optional": true,
+                "description": "The budget's lines: `{ kind, label, taskId or userId, hours, amount }`. Replaces the ones it had."
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ProjectBudgetInput",
+              "type": "object",
+              "properties": {
+                "projectId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "currency": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 3
+                },
+                "hours": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "amount": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "warnBps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "stopBps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "ignore",
+                    "warn",
+                    "stop"
+                  ]
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {},
+                  "description": "The budget's lines: `{ kind, label, taskId or userId, hours, amount }`. Replaces the ones it had."
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            "export": "projectBudgetInputSchema"
+          }
+        }
+      },
+      "events": {
+        "type": "ProjectBudgetsEvents",
+        "types": [
+          "project_budget.created",
+          "project_budget.updated",
+          "project_budget.deleted"
+        ]
+      }
+    },
+    {
       "name": "rentals",
       "sql": [
         "rentals"
@@ -20424,6 +22468,1032 @@ export const PRESET_CATALOG: PresetCatalog = {
           "search": [
             "title"
           ]
+        }
+      }
+    },
+    {
+      "name": "subscriptions",
+      "sql": [
+        "subscriptions"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "subscriptionsBlock",
+        "subpath": "better-supabase/blocks/subscriptions"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "BilledSubscriptionPeriod"
+        },
+        {
+          "name": "Subscription",
+          "fields": true
+        },
+        {
+          "name": "SubscriptionAddonInput"
+        },
+        {
+          "name": "SubscriptionBillingMode"
+        },
+        {
+          "name": "SubscriptionBillingRun"
+        },
+        {
+          "name": "SubscriptionChange"
+        },
+        {
+          "name": "SubscriptionChangeEventData"
+        },
+        {
+          "name": "SubscriptionChangeInput"
+        },
+        {
+          "name": "SubscriptionChangeKind"
+        },
+        {
+          "name": "SubscriptionChangeStatus"
+        },
+        {
+          "name": "SubscriptionChargeDue"
+        },
+        {
+          "name": "SubscriptionChargeError"
+        },
+        {
+          "name": "SubscriptionChargeEventData"
+        },
+        {
+          "name": "SubscriptionChargeStatus"
+        },
+        {
+          "name": "SubscriptionCollectOutcome"
+        },
+        {
+          "name": "SubscriptionEntry"
+        },
+        {
+          "name": "SubscriptionEventData"
+        },
+        {
+          "name": "SubscriptionInput"
+        },
+        {
+          "name": "SubscriptionIntervalUnit"
+        },
+        {
+          "name": "SubscriptionInvoicedEventData"
+        },
+        {
+          "name": "SubscriptionLine"
+        },
+        {
+          "name": "SubscriptionListOptions"
+        },
+        {
+          "name": "SubscriptionMetrics"
+        },
+        {
+          "name": "SubscriptionPaymentInput"
+        },
+        {
+          "name": "SubscriptionPaymentOutcome"
+        },
+        {
+          "name": "SubscriptionPeriod"
+        },
+        {
+          "name": "SubscriptionPlan"
+        },
+        {
+          "name": "SubscriptionPlanEventData"
+        },
+        {
+          "name": "SubscriptionPlanInput"
+        },
+        {
+          "name": "SubscriptionPlanPrice"
+        },
+        {
+          "name": "Subscriptions",
+          "fields": true
+        },
+        {
+          "name": "SubscriptionSchedulePeriod"
+        },
+        {
+          "name": "SubscriptionsEvents"
+        },
+        {
+          "name": "SubscriptionsOptions"
+        },
+        {
+          "name": "SubscriptionsSqlOptions"
+        },
+        {
+          "name": "SubscriptionStatus"
+        }
+      ],
+      "entitySchemas": {
+        "subscription": {
+          "input": {
+            "title": "SubscriptionInput",
+            "fields": {
+              "planId": {
+                "kind": "uuid",
+                "description": "The plan to subscribe to."
+              },
+              "idempotencyKey": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 255,
+                "description": "Makes a retry return the first subscription."
+              },
+              "party": {
+                "kind": "json",
+                "description": "The customer: `{ type, id }`."
+              },
+              "partyRole": {
+                "kind": "enum",
+                "values": [
+                  "company",
+                  "contact"
+                ],
+                "optional": true
+              },
+              "title": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "startDate": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "endDate": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "currency": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "pricelist": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 100
+              },
+              "quantity": {
+                "kind": "number",
+                "optional": true,
+                "minimum": 0
+              },
+              "addons": {
+                "kind": "json",
+                "array": true,
+                "optional": true
+              },
+              "autopay": {
+                "kind": "boolean",
+                "optional": true
+              },
+              "customerRef": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "paymentMethodRef": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "mandateRef": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "metadata": {
+                "kind": "json",
+                "optional": true
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "SubscriptionInput",
+              "type": "object",
+              "properties": {
+                "planId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "The plan to subscribe to."
+                },
+                "idempotencyKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255,
+                  "description": "Makes a retry return the first subscription."
+                },
+                "party": {
+                  "description": "The customer: `{ type, id }`."
+                },
+                "partyRole": {
+                  "type": "string",
+                  "enum": [
+                    "company",
+                    "contact"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "startDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "endDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "currency": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 3
+                },
+                "pricelist": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "quantity": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "addons": {
+                  "type": "array",
+                  "items": {}
+                },
+                "autopay": {
+                  "type": "boolean"
+                },
+                "customerRef": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "paymentMethodRef": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "mandateRef": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "metadata": {},
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "planId",
+                "party"
+              ],
+              "additionalProperties": false
+            },
+            "export": "subscriptionInputSchema"
+          }
+        },
+        "subscription_plan": {
+          "input": {
+            "title": "SubscriptionPlanInput",
+            "fields": {
+              "id": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "idempotencyKey": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 255,
+                "description": "Makes a retry of a create return the first plan."
+              },
+              "expectedVersion": {
+                "kind": "instant",
+                "optional": true,
+                "description": "The plan's `updatedAt` as you read it; a newer plan is a `STALE_WRITE` conflict."
+              },
+              "code": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "name": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "description": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 2000
+              },
+              "price": {
+                "kind": "custom"
+              },
+              "intervalUnit": {
+                "kind": "enum",
+                "values": [
+                  "week",
+                  "month",
+                  "year"
+                ],
+                "optional": true
+              },
+              "intervalCount": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "billingMode": {
+                "kind": "enum",
+                "values": [
+                  "prepaid",
+                  "postpaid"
+                ],
+                "optional": true
+              },
+              "alignToPeriodStart": {
+                "kind": "boolean",
+                "optional": true
+              },
+              "graceDays": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 0
+              },
+              "closeAfterDays": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 0
+              },
+              "termsDays": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 0
+              },
+              "active": {
+                "kind": "boolean",
+                "optional": true
+              },
+              "metadata": {
+                "kind": "json",
+                "optional": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "SubscriptionPlanInput",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "idempotencyKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255,
+                  "description": "Makes a retry of a create return the first plan."
+                },
+                "expectedVersion": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "The plan's `updatedAt` as you read it; a newer plan is a `STALE_WRITE` conflict."
+                },
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "price": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "intervalUnit": {
+                  "type": "string",
+                  "enum": [
+                    "week",
+                    "month",
+                    "year"
+                  ]
+                },
+                "intervalCount": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "billingMode": {
+                  "type": "string",
+                  "enum": [
+                    "prepaid",
+                    "postpaid"
+                  ]
+                },
+                "alignToPeriodStart": {
+                  "type": "boolean"
+                },
+                "graceDays": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "closeAfterDays": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "termsDays": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "metadata": {}
+              },
+              "required": [
+                "code",
+                "name",
+                "price"
+              ],
+              "additionalProperties": false
+            },
+            "export": "subscriptionPlanInputSchema"
+          }
+        }
+      },
+      "record": [],
+      "events": {
+        "type": "SubscriptionsEvents",
+        "types": [
+          "subscription.created",
+          "subscription.activated",
+          "subscription.paused",
+          "subscription.resumed",
+          "subscription.renewed",
+          "subscription.closed",
+          "subscription.exception_cleared",
+          "subscription.invoiced",
+          "subscription.charged",
+          "subscription.charge_failed",
+          "subscription.changed",
+          "subscription.expanded",
+          "subscription.end_scheduled",
+          "subscription_plan.created",
+          "subscription_plan.updated"
+        ]
+      },
+      "entityLists": {
+        "subscription": {
+          "sorts": [
+            "createdAt",
+            "nextInvoiceDate"
+          ],
+          "facets": [
+            "status",
+            "planId",
+            "inException"
+          ],
+          "filters": [
+            "status",
+            "planId",
+            "partyType",
+            "partyId",
+            "inException"
+          ],
+          "search": [
+            "title"
+          ]
+        }
+      }
+    },
+    {
+      "name": "stored-value",
+      "sql": [
+        "stored-value"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "storedValueBlock",
+        "subpath": "better-supabase/blocks/stored-value"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "ValueLot"
+        },
+        {
+          "name": "ValueLotSource"
+        },
+        {
+          "name": "ValueLotStatus"
+        },
+        {
+          "name": "ValueMovement"
+        },
+        {
+          "name": "ValueMovementEventData"
+        },
+        {
+          "name": "ValueMovementKind"
+        },
+        {
+          "name": "ValueMovementsResult",
+          "fields": true
+        },
+        {
+          "name": "ValueWallet",
+          "fields": true
+        },
+        {
+          "name": "ValueWalletEventData"
+        },
+        {
+          "name": "ValueWalletKind"
+        },
+        {
+          "name": "ValueWalletListOptions"
+        },
+        {
+          "name": "ValueWalletStatus"
+        },
+        {
+          "name": "ValueWalletTarget"
+        }
+      ],
+      "entitySchemas": {
+        "value_wallet": {
+          "input": {
+            "title": "ValueIssueInput",
+            "fields": {
+              "walletId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "party": {
+                "kind": "json",
+                "optional": true,
+                "description": "The owner: `{ type, id }`."
+              },
+              "kind": {
+                "kind": "enum",
+                "values": [
+                  "credit",
+                  "pack",
+                  "gift_card"
+                ],
+                "optional": true
+              },
+              "unit": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 41
+              },
+              "quantity": {
+                "kind": "bigint",
+                "description": "Above zero, in minor units for money."
+              },
+              "expiresAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "paid": {
+                "kind": "json",
+                "optional": true
+              },
+              "source": {
+                "kind": "enum",
+                "values": [
+                  "purchase",
+                  "grant",
+                  "adjustment",
+                  "migration"
+                ],
+                "optional": true
+              },
+              "reference": {
+                "kind": "json",
+                "optional": true
+              },
+              "requestKey": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "note": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 2000
+              },
+              "name": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "metadata": {
+                "kind": "json",
+                "optional": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ValueIssueInput",
+              "type": "object",
+              "properties": {
+                "walletId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "party": {
+                  "description": "The owner: `{ type, id }`."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "credit",
+                    "pack",
+                    "gift_card"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 41
+                },
+                "quantity": {
+                  "type": "string",
+                  "pattern": "^-?\\d+$",
+                  "description": "Above zero, in minor units for money."
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "paid": {},
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "purchase",
+                    "grant",
+                    "adjustment",
+                    "migration"
+                  ]
+                },
+                "reference": {},
+                "requestKey": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "metadata": {}
+              },
+              "required": [
+                "quantity"
+              ],
+              "additionalProperties": false
+            },
+            "export": "valueIssueInputSchema"
+          }
+        }
+      },
+      "record": [],
+      "events": {
+        "type": "StoredValueEvents",
+        "types": [
+          "value_wallet.opened",
+          "value_wallet.closed",
+          "value_movement.issued",
+          "value_movement.consumed",
+          "value_movement.expired",
+          "value_movement.refunded",
+          "value_movement.restored"
+        ]
+      },
+      "entityLists": {
+        "value_wallet": {
+          "sorts": [
+            "createdAt"
+          ],
+          "facets": [
+            "kind",
+            "unit",
+            "status"
+          ],
+          "filters": [
+            "kind",
+            "unit",
+            "status",
+            "partyType",
+            "partyId"
+          ],
+          "search": [
+            "name"
+          ]
+        }
+      }
+    },
+    {
+      "name": "reports",
+      "sql": [
+        "reports"
+      ],
+      "category": "admin",
+      "client": {
+        "export": "reportsBlock",
+        "subpath": "better-supabase/blocks/reports"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "Report",
+          "fields": true
+        },
+        {
+          "name": "ReportAggregate"
+        },
+        {
+          "name": "ReportBucket"
+        },
+        {
+          "name": "ReportCell"
+        },
+        {
+          "name": "ReportCheck"
+        },
+        {
+          "name": "ReportColumnInfo"
+        },
+        {
+          "name": "ReportColumnType"
+        },
+        {
+          "name": "ReportDashboard"
+        },
+        {
+          "name": "ReportDashboardRun"
+        },
+        {
+          "name": "ReportDefinition"
+        },
+        {
+          "name": "ReportDeletedEventData"
+        },
+        {
+          "name": "ReportEntity"
+        },
+        {
+          "name": "ReportEntityColumn"
+        },
+        {
+          "name": "ReportEventData"
+        },
+        {
+          "name": "ReportExport"
+        },
+        {
+          "name": "ReportExportEventData"
+        },
+        {
+          "name": "ReportExportFormat"
+        },
+        {
+          "name": "ReportExportStatus"
+        },
+        {
+          "name": "ReportFilterNode"
+        },
+        {
+          "name": "ReportGrouping"
+        },
+        {
+          "name": "ReportIssue"
+        },
+        {
+          "name": "ReportMeasure"
+        },
+        {
+          "name": "ReportPanel"
+        },
+        {
+          "name": "ReportPanelInput"
+        },
+        {
+          "name": "ReportPanelRun"
+        },
+        {
+          "name": "ReportPivot"
+        },
+        {
+          "name": "ReportRun"
+        },
+        {
+          "name": "Reports",
+          "fields": true
+        },
+        {
+          "name": "ReportsEvents"
+        },
+        {
+          "name": "ReportsOptions"
+        },
+        {
+          "name": "ReportSort"
+        },
+        {
+          "name": "ReportValues"
+        },
+        {
+          "name": "ReportVisibility"
+        },
+        {
+          "name": "RunReportOptions"
+        },
+        {
+          "name": "SaveReportInput",
+          "fields": true
+        }
+      ],
+      "events": {
+        "type": "ReportsEvents",
+        "types": [
+          "report.created",
+          "report.updated",
+          "report.deleted",
+          "report_dashboard.created",
+          "report_dashboard.updated",
+          "report_dashboard.deleted",
+          "report_export.requested",
+          "report_export.completed",
+          "report_export.failed"
+        ]
+      }
+    },
+    {
+      "name": "sync",
+      "sql": [
+        "sync"
+      ],
+      "category": "admin",
+      "client": {
+        "export": "syncBlock",
+        "subpath": "better-supabase/blocks/sync"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "ClaimedSyncState"
+        },
+        {
+          "name": "SyncConnection",
+          "fields": true
+        },
+        {
+          "name": "SyncConnectionDeletedEventData"
+        },
+        {
+          "name": "SyncConnectionEventData"
+        },
+        {
+          "name": "SyncConnectionInfo"
+        },
+        {
+          "name": "SyncConnectionStatus"
+        },
+        {
+          "name": "SyncIdMap"
+        },
+        {
+          "name": "SyncState"
+        },
+        {
+          "name": "SyncStateEventData"
+        },
+        {
+          "name": "SyncStateFailedEventData"
+        },
+        {
+          "name": "SyncStateSyncedEventData"
+        }
+      ],
+      "events": {
+        "type": "SyncEvents",
+        "types": [
+          "sync_connection.created",
+          "sync_connection.updated",
+          "sync_connection.deleted",
+          "sync_state.synced",
+          "sync_state.failed",
+          "sync_state.conflicted"
+        ]
+      }
+    },
+    {
+      "name": "field-access",
+      "sql": [
+        "field-access"
+      ],
+      "category": "identity",
+      "client": {
+        "export": "fieldAccessBlock",
+        "subpath": "better-supabase/blocks/field-access"
+      },
+      "consumes": {},
+      "provides": []
+    },
+    {
+      "name": "row-scopes",
+      "sql": [
+        "row-scopes"
+      ],
+      "category": "identity",
+      "client": {
+        "export": "rowScopesBlock",
+        "subpath": "better-supabase/blocks/row-scopes"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "ResolvedRowScope"
+        },
+        {
+          "name": "RowScope"
+        },
+        {
+          "name": "RowScopeEventData"
+        },
+        {
+          "name": "RowScopeKind"
+        },
+        {
+          "name": "RowScopeRelation"
+        },
+        {
+          "name": "RowScopes"
+        },
+        {
+          "name": "RowScopesOptions"
+        }
+      ],
+      "entityPermissions": {
+        "row_scope": {
+          "manage": "row-scopes.manage"
         }
       }
     },
@@ -31294,6 +34364,185 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
+      "name": "document-lifecycle",
+      "sql": [
+        "document-lifecycle"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "documentLifecycleBlock",
+        "subpath": "better-supabase/blocks/document-lifecycle"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "LifecycleDocument"
+        },
+        {
+          "name": "LifecycleDocumentEventData"
+        }
+      ],
+      "events": {
+        "type": "DocumentLifecycleEvents",
+        "types": [
+          "lifecycle_document.submitted",
+          "lifecycle_document.cancelled",
+          "lifecycle_document.amended"
+        ]
+      },
+      "entityLists": {
+        "lifecycle_document": {
+          "sorts": [
+            "createdAt"
+          ],
+          "facets": [
+            "documentType",
+            "docstatus"
+          ],
+          "filters": [
+            "documentType",
+            "docstatus",
+            "amendedFrom"
+          ],
+          "search": [
+            "name"
+          ]
+        }
+      }
+    },
+    {
+      "name": "document-links",
+      "sql": [
+        "document-links"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "documentLinksBlock",
+        "subpath": "better-supabase/blocks/document-links"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "DocumentClosure"
+        },
+        {
+          "name": "DocumentClosureEventData"
+        },
+        {
+          "name": "DocumentLink"
+        },
+        {
+          "name": "DocumentLinkEventData"
+        },
+        {
+          "name": "DocumentLinkListOptions"
+        },
+        {
+          "name": "DocumentLinks"
+        },
+        {
+          "name": "DocumentLinksEvents"
+        },
+        {
+          "name": "DocumentLinksOptions"
+        }
+      ],
+      "events": {
+        "type": "DocumentLinksEvents",
+        "types": [
+          "document_link.created",
+          "document_link.released",
+          "document_closure.closed",
+          "document_closure.reopened"
+        ]
+      },
+      "entityLists": {
+        "document_link": {
+          "sorts": [
+            "createdAt"
+          ],
+          "facets": [
+            "sourceType",
+            "targetType"
+          ],
+          "filters": [
+            "sourceType",
+            "sourceId",
+            "targetType",
+            "targetId",
+            "live"
+          ],
+          "search": [
+            "sourceId",
+            "targetId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "print-formats",
+      "sql": [
+        "print-formats"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "printFormatsBlock",
+        "subpath": "better-supabase/blocks/print-formats"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "Letterhead"
+        },
+        {
+          "name": "LetterheadEventData"
+        },
+        {
+          "name": "LetterheadInput"
+        },
+        {
+          "name": "PrintedDocument"
+        },
+        {
+          "name": "PrintedDocumentEventData"
+        },
+        {
+          "name": "PrintFormat"
+        },
+        {
+          "name": "PrintFormatEventData"
+        },
+        {
+          "name": "PrintFormatInput"
+        },
+        {
+          "name": "PrintFormats"
+        },
+        {
+          "name": "PrintFormatsEvents"
+        },
+        {
+          "name": "PrintFormatsOptions"
+        },
+        {
+          "name": "ResolvedPrintFormat"
+        }
+      ],
+      "events": {
+        "type": "PrintFormatsEvents",
+        "types": [
+          "letterhead.created",
+          "letterhead.updated",
+          "print_format.created",
+          "print_format.updated",
+          "printed_document.created"
+        ]
+      }
+    },
+    {
       "name": "shifts",
       "sql": [
         "shifts"
@@ -33782,6 +37031,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "FormField"
         },
         {
+          "name": "FormFieldResult"
+        },
+        {
           "name": "FormFieldType"
         },
         {
@@ -33799,6 +37051,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "FormOption"
+        },
+        {
+          "name": "FormResults"
         },
         {
           "name": "Forms",
@@ -35880,6 +39135,656 @@ export const PRESET_CATALOG: PresetCatalog = {
           "search": [
             "name",
             "description"
+          ]
+        }
+      }
+    },
+    {
+      "name": "telephony",
+      "sql": [
+        "telephony"
+      ],
+      "category": "crm",
+      "client": {
+        "export": "telephonyBlock",
+        "subpath": "better-supabase/blocks/telephony"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "Call"
+        },
+        {
+          "name": "CallDirection"
+        },
+        {
+          "name": "CallInput"
+        },
+        {
+          "name": "CallStatus"
+        },
+        {
+          "name": "DialedCall"
+        },
+        {
+          "name": "PhoneNumber"
+        },
+        {
+          "name": "PhoneNumberInput"
+        },
+        {
+          "name": "ProviderCall"
+        }
+      ],
+      "entitySchemas": {
+        "call": {
+          "input": {
+            "title": "CallInput",
+            "fields": {
+              "provider": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "optional": true
+              },
+              "providerCallId": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "optional": true
+              },
+              "direction": {
+                "kind": "enum",
+                "values": [
+                  "in",
+                  "out"
+                ]
+              },
+              "status": {
+                "kind": "enum",
+                "values": [
+                  "ringing",
+                  "in_progress",
+                  "completed",
+                  "missed",
+                  "busy",
+                  "failed",
+                  "voicemail",
+                  "cancelled"
+                ],
+                "optional": true
+              },
+              "from": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "to": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "startedAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "answeredAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "endedAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "durationSeconds": {
+                "kind": "integer",
+                "minimum": 0,
+                "optional": true
+              },
+              "recordingPath": {
+                "kind": "string",
+                "maxLength": 1000,
+                "optional": true
+              },
+              "recordingConsent": {
+                "kind": "boolean",
+                "optional": true
+              },
+              "transcript": {
+                "kind": "string",
+                "maxLength": 200000,
+                "optional": true
+              },
+              "summary": {
+                "kind": "string",
+                "maxLength": 10000,
+                "optional": true
+              },
+              "subjectType": {
+                "kind": "string",
+                "maxLength": 63,
+                "optional": true
+              },
+              "subjectId": {
+                "kind": "string",
+                "maxLength": 200,
+                "optional": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "CallInput",
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "providerCallId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "in",
+                    "out"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ringing",
+                    "in_progress",
+                    "completed",
+                    "missed",
+                    "busy",
+                    "failed",
+                    "voicemail",
+                    "cancelled"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "answeredAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "endedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "durationSeconds": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "recordingPath": {
+                  "type": "string",
+                  "maxLength": 1000
+                },
+                "recordingConsent": {
+                  "type": "boolean"
+                },
+                "transcript": {
+                  "type": "string",
+                  "maxLength": 200000
+                },
+                "summary": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "subjectType": {
+                  "type": "string",
+                  "maxLength": 63
+                },
+                "subjectId": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "direction",
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            },
+            "export": "callInputSchema"
+          }
+        },
+        "phone_number": {
+          "input": {
+            "title": "PhoneNumberInput",
+            "fields": {
+              "id": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "e164": {
+                "kind": "string",
+                "minLength": 8,
+                "maxLength": 16,
+                "optional": true,
+                "description": "The number in E.164 form, such as +14155550100."
+              },
+              "label": {
+                "kind": "string",
+                "maxLength": 200,
+                "optional": true,
+                "nullable": true
+              },
+              "provider": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "optional": true
+              },
+              "providerRef": {
+                "kind": "string",
+                "maxLength": 200,
+                "optional": true,
+                "nullable": true
+              },
+              "forwardTo": {
+                "kind": "string",
+                "minLength": 8,
+                "maxLength": 16,
+                "optional": true,
+                "nullable": true
+              },
+              "recordingMode": {
+                "kind": "enum",
+                "values": [
+                  "off",
+                  "consent",
+                  "always"
+                ],
+                "optional": true
+              },
+              "status": {
+                "kind": "enum",
+                "values": [
+                  "active",
+                  "disabled"
+                ],
+                "optional": true
+              },
+              "expectedVersion": {
+                "kind": "instant",
+                "optional": true,
+                "description": "The number's `updatedAt` as you read it, with `id`; a newer number is a `STALE_WRITE` conflict."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "PhoneNumberInput",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "e164": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 16,
+                  "description": "The number in E.164 form, such as +14155550100."
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 200
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "providerRef": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 200
+                },
+                "forwardTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 8,
+                  "maxLength": 16
+                },
+                "recordingMode": {
+                  "type": "string",
+                  "enum": [
+                    "off",
+                    "consent",
+                    "always"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "disabled"
+                  ]
+                },
+                "expectedVersion": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "The number's `updatedAt` as you read it, with `id`; a newer number is a `STALE_WRITE` conflict."
+                }
+              },
+              "additionalProperties": false
+            },
+            "export": "phoneNumberInputSchema"
+          }
+        }
+      },
+      "entityLists": {
+        "call": {
+          "sorts": [
+            "startedAt",
+            "durationSeconds"
+          ],
+          "facets": [
+            "status",
+            "direction"
+          ],
+          "filters": [
+            "callDirection",
+            "status",
+            "subjectType",
+            "subjectId"
+          ],
+          "search": [
+            "fromNumber",
+            "toNumber",
+            "summary"
+          ]
+        }
+      }
+    },
+    {
+      "name": "campaigns",
+      "sql": [
+        "campaigns"
+      ],
+      "category": "crm",
+      "client": {
+        "export": "campaignsBlock",
+        "subpath": "better-supabase/blocks/campaigns"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "Campaign"
+        },
+        {
+          "name": "CampaignAddressColumns"
+        },
+        {
+          "name": "CampaignChannel"
+        },
+        {
+          "name": "CampaignConversion"
+        },
+        {
+          "name": "CampaignDelivery"
+        },
+        {
+          "name": "CampaignDispatchReport"
+        },
+        {
+          "name": "CampaignFeedbackKind"
+        },
+        {
+          "name": "CampaignInput"
+        },
+        {
+          "name": "CampaignMessage"
+        },
+        {
+          "name": "CampaignRecipient"
+        },
+        {
+          "name": "CampaignRecipientStatus"
+        },
+        {
+          "name": "Campaigns"
+        },
+        {
+          "name": "CampaignSender"
+        },
+        {
+          "name": "CampaignsOptions"
+        },
+        {
+          "name": "CampaignsSqlOptions"
+        },
+        {
+          "name": "CampaignStats"
+        },
+        {
+          "name": "CampaignStatus"
+        },
+        {
+          "name": "CampaignSuppression"
+        },
+        {
+          "name": "CampaignSuppressionReason"
+        },
+        {
+          "name": "CampaignUnsubscribeOptions"
+        }
+      ],
+      "entitySchemas": {
+        "campaign": {
+          "input": {
+            "title": "CampaignInput",
+            "fields": {
+              "id": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "key": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 63,
+                "optional": true
+              },
+              "name": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "optional": true
+              },
+              "channel": {
+                "kind": "enum",
+                "values": [
+                  "email",
+                  "sms",
+                  "whatsapp"
+                ],
+                "optional": true
+              },
+              "segmentId": {
+                "kind": "uuid",
+                "optional": true,
+                "nullable": true
+              },
+              "subjectLine": {
+                "kind": "string",
+                "maxLength": 998,
+                "optional": true,
+                "nullable": true
+              },
+              "bodyText": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 100000,
+                "optional": true
+              },
+              "bodyHtml": {
+                "kind": "string",
+                "maxLength": 500000,
+                "optional": true,
+                "nullable": true
+              },
+              "templateId": {
+                "kind": "uuid",
+                "optional": true,
+                "nullable": true
+              },
+              "consentPurpose": {
+                "kind": "string",
+                "maxLength": 63,
+                "optional": true,
+                "nullable": true
+              },
+              "throttlePerMinute": {
+                "kind": "integer",
+                "minimum": 1,
+                "maximum": 10000,
+                "optional": true
+              },
+              "scheduledAt": {
+                "kind": "instant",
+                "optional": true,
+                "nullable": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "CampaignInput",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 63
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "sms",
+                    "whatsapp"
+                  ]
+                },
+                "segmentId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "subjectLine": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 998
+                },
+                "bodyText": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100000
+                },
+                "bodyHtml": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 500000
+                },
+                "templateId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "consentPurpose": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 63
+                },
+                "throttlePerMinute": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                },
+                "scheduledAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              },
+              "additionalProperties": false
+            },
+            "export": "campaignInputSchema"
+          }
+        }
+      },
+      "schedules": [
+        {
+          "name": "dispatch",
+          "cron": "* * * * *",
+          "runs": "dispatch()",
+          "description": "Claims the next recipients of every sending campaign within its throttle, skips the suppressed and the ones without consent, and hands the rest to the sender."
+        }
+      ],
+      "entityLists": {
+        "campaign": {
+          "sorts": [
+            "createdAt",
+            "name",
+            "launchedAt"
+          ],
+          "facets": [
+            "status",
+            "channel"
+          ],
+          "filters": [
+            "status",
+            "channel"
+          ],
+          "search": [
+            "name",
+            "key"
           ]
         }
       }

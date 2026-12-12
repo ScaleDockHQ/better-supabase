@@ -1,0 +1,203 @@
+---
+title: Duplicates
+description: Find records of one type that look like the same thing, queue them as candidate pairs, and merge one into the other with every reference moved, an audit record and a redirect from the merged id.
+---
+
+The `duplicates` block finds duplicate records and merges them. You say which
+columns identify a record (an email, a phone number, a VAT number, a name),
+a scan queues each pair that agrees on one of them, and a person decides: this
+is not a duplicate, or fold one record into the other. A merge moves the
+declared references and the rows of every installed block (comments,
+attachments, tags, reactions and the rest) to the survivor in one
+transaction, keeps a snapshot of the record it removed, and leaves a redirect
+so an old id still leads to the survivor.
+
+```bash
+better-supabase add duplicates
+```
+
+The block needs `memberships` and `permissions`. It uses the
+[subjects](/docs/blocks/subjects) module when installed, and it writes events
+to the outbox and the audit log when those are installed.
+
+## Matching rules
+
+List the record types under `on`. Each entry names the table, the columns to
+match with how each is normalized, and, for a merge, what else to move.
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "duplicates",
+    on: {
+      customer: {
+        table: "public.customers",
+        match: { email: "email", phone: "phone", vat_number: "identifier", name: "name" },
+        references: ["public.invoices.customer_id", "public.tasks.customer_id"],
+        fill: ["phone", "website"],
+      },
+    },
+  },
+],
+```
+
+| Key          | What it does                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| `match`      | Column to kind. A pair is a candidate when it agrees on at least one column.                       |
+| `references` | `schema.table.column` of other tables that point at the record. A merge sets them to the survivor. |
+| `fill`       | Columns the survivor takes from the removed record when its own value is null.                     |
+| `drop`       | `delete` (default) removes the record after its references moved. `keep` leaves it where it is.    |
+
+The match kinds normalize a value before comparing:
+
+| Kind         | Two values agree when                                                          |
+| ------------ | ------------------------------------------------------------------------------ |
+| `email`      | they are equal ignoring case and surrounding spaces                            |
+| `phone`      | their last nine digits are equal, so `+31 6 1234 5678` equals `06-12345678`    |
+| `identifier` | their letters and digits are equal ignoring case, for VAT and registry numbers |
+| `text`       | they are equal ignoring case and repeated spaces                               |
+| `name`       | their words are equal in any order, ignoring case and punctuation              |
+
+`name` is not a fuzzy match: `Jansen, Piet` equals `Piet Jansen`, but a typo
+does not match. Empty and very short values never match. A record type without
+`match` is never scanned but can still be merged by id.
+
+A merge also runs every installed block's merge handler, so rows that point at
+the record through a subject type (`subject_type` and `subject_id`) move
+without being listed. Declare `references` only for your own tables that have a
+plain column pointing at the record.
+
+## Scanning and deciding
+
+```ts
+await db.duplicates.scan({ organizationId, subjectType: "customer" }).orThrow();
+
+const queue = await db.duplicates.candidates({ organizationId }).orThrow();
+
+const [first] = queue.items;
+
+await db.duplicates
+  .mergeCandidate({ candidateId: first.id, keep: first.recordA })
+  .orThrow();
+
+await db.duplicates.dismiss(queue.items[1].id).orThrow();
+```
+
+`scan` queues one candidate per pair and returns how many candidates it added
+or widened with another matching column. A pair that was already merged,
+dismissed or made stale stays that way, so scanning on a schedule never
+reopens a decision. `maxPairs` caps what one match column adds in one call
+(1000 by default). `candidates` lists open pairs by default, newest first,
+where the caller can read both records; pass `status` to see the others.
+`reasons` holds the columns that agree.
+
+`candidates` and `merges` return one page, `{ items, nextCursor }`, of 50 rows
+by default and at most 200 (`limit`). Pass `nextCursor` back as `cursor` for
+the next page; it is `null` on the last one. The cursor is opaque, and the lists
+page by keyset, so a row added while you page never shifts the pages you have
+not read yet:
+
+```ts
+if (queue.nextCursor !== null) {
+  const next = await db.duplicates
+    .candidates({ organizationId, cursor: queue.nextCursor })
+    .orThrow();
+}
+```
+
+A candidate is `open`, `rejected` (dismissed), `merged`, or `stale` when
+another merge removed one of its records.
+
+## Merging
+
+```ts
+await db.duplicates
+  .merge({
+    organizationId,
+    keep: { type: "customer", id: keepId },
+    drop: dropId,
+  })
+  .orThrow();
+```
+
+A merge locks both records, fills the survivor's empty `fill` columns,
+points each declared reference at the survivor, moves the rows of every
+installed block, records a snapshot of the removed record, closes the matching
+candidate and deletes the removed record, all in one transaction. A failure,
+such as a unique key that both records hold on a moved table, rolls the whole
+merge back. `merges` lists the audit rows, newest first. The snapshot shows
+only to a caller who may merge.
+
+`resolve({ organizationId, record })` follows an id through any number of merges
+to the record that survived, so a stored link, a bookmark or an imported id
+keeps working:
+
+```ts
+const { record, merged } = await db.duplicates
+  .resolve({ organizationId, record: { type: "customer", id: oldId } })
+  .orThrow();
+```
+
+Merging into a record that was itself merged away, or merging a record twice,
+fails with `DUPLICATE_ALREADY_MERGED`.
+
+## Permissions
+
+| Permission          | Lets a member                                   | Default roles |
+| ------------------- | ----------------------------------------------- | ------------- |
+| `duplicates.read`   | list candidates and merges, resolve a merged id | `admin`       |
+| `duplicates.manage` | scan for duplicates and dismiss candidates      | `admin`       |
+| `duplicates.merge`  | merge records and see the snapshot of a merge   | `admin`       |
+
+Reading and merging also need read access to the records themselves.
+
+## Errors
+
+| Hint                            | Cause                                                        |
+| ------------------------------- | ------------------------------------------------------------ |
+| `DUPLICATE_FORBIDDEN`           | the caller lacks the permission or can't read both records   |
+| `DUPLICATE_SUBJECT_UNSUPPORTED` | the record type isn't listed under `on`                      |
+| `DUPLICATE_RECORD_NOT_FOUND`    | a record to merge doesn't exist in the organization          |
+| `DUPLICATE_MERGE_INVALID`       | keep and drop are the same record, or keep isn't in the pair |
+| `DUPLICATE_ALREADY_MERGED`      | one of the records was already merged into another           |
+| `DUPLICATE_CANDIDATE_NOT_FOUND` | no candidate the caller can see has this id                  |
+| `DUPLICATE_CANDIDATE_CLOSED`    | the candidate was already decided or went stale              |
+
+## Events
+
+| Event                                       | Data                                                                               |
+| ------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `duplicate_candidate.rejected`              | `organizationId`, `subjectType`, `subjectId`, `candidateId`, `otherId`             |
+| `duplicate_merge.created`, `subject.merged` | `organizationId`, `subjectType`, `subjectId` (the survivor), `mergedId`, `mergeId` |
+
+A merge writes both merge events with the same data: `duplicate_merge.created`
+for the audit row, and `subject.merged` for the record that changed, which is
+the one to subscribe to when you cache or index records.
+
+## With ReUI
+
+There is no prebuilt duplicates UI. List `candidates()` in a `data-grid` with a
+`Badge` per reason, open a pair in a `Dialog` that shows both records side by
+side with a choice of survivor, and confirm with an `AlertDialog` because a
+merge removes a record.
+
+## Why it works this way
+
+A merge keeps a snapshot and a redirect instead of only deleting, so a
+mistaken merge is visible and an old link still resolves. The scan only
+proposes; a person decides, because two customers with the same phone number
+are sometimes a family. Normalizing in SQL keeps the rules in one place for
+the scan, the API and any job that calls the functions.
+
+## Without the client
+
+`db.duplicates` is this client. Code that does not go through `bsb.db()`
+builds it with a transport:
+
+```ts
+import { createDuplicates } from "better-supabase/blocks/duplicates";
+
+const duplicates = createDuplicates({ transport });
+
+await duplicates.scan({ organizationId }).orThrow();
+```

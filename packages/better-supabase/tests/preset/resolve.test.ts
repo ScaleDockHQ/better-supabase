@@ -263,27 +263,32 @@ const PARTS_OF = (name: string): string[] =>
   );
 
 describe("named presets", () => {
-  it.each(PRESET_NAMES)("%s resolves without conflicts and renders", (name) => {
-    const resolved = resolvePreset(namedPreset(name));
-    expect(resolved.conflicts).toEqual([]);
-    const names = resolved.blocks.map((block) => block.name);
-    // The resolver agrees with the SQL registry on the full set.
-    const { instances = {} } = PRESETS[name];
-    const blocks = withoutComposites(PRESETS[name].blocks);
-    const own = new Set(resolveBlocks(blocks).map((module) => module.name));
+  it.each(PRESET_NAMES)(
+    "%s resolves without conflicts and renders",
+    (name) => {
+      const resolved = resolvePreset(namedPreset(name));
+      expect(resolved.conflicts).toEqual([]);
+      const names = resolved.blocks.map((block) => block.name);
+      // The resolver agrees with the SQL registry on the full set.
+      const { instances = {} } = PRESETS[name];
+      const blocks = withoutComposites(PRESETS[name].blocks);
+      const own = new Set(resolveBlocks(blocks).map((module) => module.name));
 
-    const extra = Object.entries(instances).map(
-      ([key, instance]) => instance.block ?? key,
-    );
+      const extra = Object.entries(instances).map(
+        ([key, instance]) => instance.block ?? key,
+      );
 
-    expect(names.toSorted()).toEqual(
-      resolveBlocks([...blocks, ...extra])
-        .map((module) => module.name)
-        .filter((each) => own.has(each) || !extra.includes(each))
-        .toSorted(),
-    );
-    expect(renderBlocks(names).length).toBeGreaterThan(0);
-  });
+      expect(names.toSorted()).toEqual(
+        resolveBlocks([...blocks, ...extra])
+          .map((module) => module.name)
+          .filter((each) => own.has(each) || !extra.includes(each))
+          .toSorted(),
+      );
+      expect(renderBlocks(names).length).toBeGreaterThan(0);
+      // Rendering the everything preset takes about 16 seconds on a loaded shard.
+    },
+    60_000,
+  );
 
   it("builds every preset after the starters on saas", () => {
     for (const name of PRESET_NAMES) {

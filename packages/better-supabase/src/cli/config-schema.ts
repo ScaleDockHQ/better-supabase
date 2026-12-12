@@ -690,6 +690,8 @@ const appTableEntries = {
         access: v.optional(v.picklist(APP_COLUMN_ACCESS)),
         encrypted: v.optional(v.boolean()),
         lookup: v.optional(v.boolean()),
+        translatable: v.optional(v.boolean()),
+        locales: v.optional(v.array(v.string())),
       }),
     ),
   ),
