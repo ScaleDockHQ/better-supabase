@@ -15,10 +15,11 @@ interface AnonymizeRule {
   readonly markedBy: string;
 }
 
-const IDENT = /^[a-z_][a-z0-9_$]{0,62}$/;
+/** A lowercase column name an anonymization rule may name. */
+export const ANONYMIZE_IDENT: RegExp = /^[a-z_][a-z0-9_$]{0,62}$/;
 
 /** A `set` value: a literal, `null`, or `{ sql }` with `{row}` for the row. */
-function valueSql(at: string, value: unknown): string {
+export function anonymizeValueSql(at: string, value: unknown): string {
   if (value === null) {
     return "null";
   }
@@ -59,7 +60,7 @@ function rulesOf(ctx: BlockSqlContext): readonly AnonymizeRule[] {
   }
 
   const ident = (at: string, name: unknown): string => {
-    if (typeof name !== "string" || !IDENT.test(name)) {
+    if (typeof name !== "string" || !ANONYMIZE_IDENT.test(name)) {
       throw new TypeError(`${at} must be a lowercase column name`);
     }
 
@@ -93,7 +94,7 @@ function rulesOf(ctx: BlockSqlContext): readonly AnonymizeRule[] {
       ([column, item]) =>
         [
           sqlIdent(ident(`${at}.set.${column}`, column)),
-          valueSql(`${at}.set.${column}`, item),
+          anonymizeValueSql(`${at}.set.${column}`, item),
         ] as const,
     );
 

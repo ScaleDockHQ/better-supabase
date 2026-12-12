@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:3630861747a75d1cbc479200ea9d2e6e7b5cc57d843ae94aa0eae31d91ac7059
+-- @bsb-block data-lifecycle@10 managed
+-- @bsb-hash sha256:dba6bfeca0b1e1ee2d24a4c015d8cffde8ffe21582c2504e704b5993e0828272
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1601,6 +1601,7 @@ as $$
     ('organization', 'better_supabase.attachment_document_types', '"better_supabase"."attachment_document_types"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.attachment_versions', '"better_supabase"."attachment_versions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.retention_log', '"better_supabase"."retention_log"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
@@ -1639,7 +1640,7 @@ as $$
   where c.relkind in ('r', 'p')
     and n.nspname in ('large_app')
     and not c.relispartition
-    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'large_app.workflow_events', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.data_subject_requests', 'better_supabase.fiscal_retention_settings', 'better_supabase.fiscal_retained', 'better_supabase.fiscal_archive', 'large_app.organization_number_sequences', 'better_supabase.number_rules', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'large_app.field_definitions', 'large_app.field_values', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
+    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'large_app.workflow_events', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.retention_log', 'better_supabase.data_subject_requests', 'better_supabase.fiscal_retention_settings', 'better_supabase.fiscal_retained', 'better_supabase.fiscal_archive', 'large_app.organization_number_sequences', 'better_supabase.number_rules', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'large_app.field_definitions', 'large_app.field_values', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
     and not (n.nspname || '.' || c.relname like 'large\_app.audit\_%')
     and not (n.nspname || '.' || c.relname like 'large\_app.roles')
     and not (n.nspname || '.' || c.relname like 'large\_app.user\_roles')
@@ -1651,7 +1652,7 @@ as $$
   where c.relkind in ('r', 'p')
     and n.nspname in ('large_app')
     and not c.relispartition
-    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'large_app.workflow_events', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.data_subject_requests', 'better_supabase.fiscal_retention_settings', 'better_supabase.fiscal_retained', 'better_supabase.fiscal_archive', 'large_app.organization_number_sequences', 'better_supabase.number_rules', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'large_app.field_definitions', 'large_app.field_values', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
+    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'large_app.workflow_events', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.retention_log', 'better_supabase.data_subject_requests', 'better_supabase.fiscal_retention_settings', 'better_supabase.fiscal_retained', 'better_supabase.fiscal_archive', 'large_app.organization_number_sequences', 'better_supabase.number_rules', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'large_app.field_definitions', 'large_app.field_values', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
     and not (n.nspname || '.' || c.relname like 'large\_app.audit\_%')
     and not (n.nspname || '.' || c.relname like 'large\_app.roles')
     and not (n.nspname || '.' || c.relname like 'large\_app.user\_roles')
@@ -2551,6 +2552,52 @@ grant execute on function "better_supabase"."organization_deletion"(uuid) to aut
 grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) to authenticated, service_role;
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
+
+-- Evidence of retention bound to a record type: one row per record a rule of
+-- blocks.data-lifecycle.options.recordRetention anonymized or deleted, with
+-- the reference date, the period it kept the record for and what changed.
+-- A record with a row here is never processed again for the same kind.
+create table "better_supabase"."retention_log" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "kind" text not null constraint bsb_retention_log_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "subject_type" text not null,
+  "subject_id" text not null,
+  "action" text not null constraint bsb_retention_log_action_check check ("action" in ('anonymized', 'deleted')),
+  "reference_at" timestamptz not null,
+  "keep" interval not null,
+  "details" jsonb not null default '{}'::jsonb,
+  "applied_at" timestamptz not null default now()
+);
+create unique index retention_log_subject_idx on "better_supabase"."retention_log" ("tenant_id", "subject_type", "subject_id", "kind");
+alter table "better_supabase"."retention_log" enable row level security;
+revoke all on "better_supabase"."retention_log" from public, anon, authenticated;
+grant all on "better_supabase"."retention_log" to service_role;
+
+-- Applies blocks.data-lifecycle.options.recordRetention (service role): per
+-- rule, at most batch records whose reference date is older than the tenant's
+-- retention policy for the rule's kind (or the rule's keep). A legal hold on
+-- the kind, the record type's held column and a restriction of processing keep
+-- a record. Writes one retention_log row per record. Returns { applied: { type:
+-- records }, skipped: { type: records a constraint stopped } }.
+create or replace function "better_supabase"."apply_record_retention"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+  v_skipped jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role applies record retention' using errcode = '42501', hint = 'DATA_RETENTION_FORBIDDEN';
+  end if;
+  return jsonb_build_object('applied', v_done, 'skipped', v_skipped);
+end;
+$$;
+revoke execute on function "better_supabase"."apply_record_retention"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."apply_record_retention"(integer) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
