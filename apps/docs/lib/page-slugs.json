@@ -164,6 +164,7 @@
   "blocks/metrics",
   "blocks/mfa",
   "blocks/moderation",
+  "blocks/mollie",
   "blocks/notifications",
   "blocks/numbering",
   "blocks/oauth-server",
