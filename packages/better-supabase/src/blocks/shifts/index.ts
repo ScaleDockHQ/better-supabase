@@ -84,3 +84,17 @@ export {
   type WorkingTimeReportDiff,
   type WorkingTimeRuleSets,
 } from "./working-time-cao.ts";
+
+export {
+  autoSchedule,
+  type AutoScheduleInput,
+  type DraftAssignment,
+  type DraftSchedule,
+  type OpenShift,
+  type ScheduleEmployee,
+  type ScheduleKpis,
+  type ScheduleStrategy,
+  type ScheduleWindow,
+  type UnassignedReason,
+  type UnassignedSlot,
+} from "./auto-schedule.ts";
