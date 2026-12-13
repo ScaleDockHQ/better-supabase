@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.111.0 (2026-12-13)
+
+- The banking block exports SEPA direct debit helpers. `mandateSequence` picks a collection's sequence type (FRST, RCUR, FNAL or OOFF) from a mandate and refuses a revoked or completed one, `revokeMandate` records a revocation, and `directDebitBatch` writes a pain.008 file for the bank and returns the mandates counted on.
+- The dispatch block adds completion gates. `completionGateHooks` refuses moving a work order to `done` until its work type's required evidence is there (a number of photos, a submitted form or the customer's signature), with an `invalid_input` error that lists each missing piece. `missingCompletionEvidence` returns the same list for a checklist.
+- The invoices block adds dunning tracks. `defineDunningTrack` gives each reminder step a channel (email, SMS, letter, registered email or voice), a payment term, a tone and a locale, with a minimum interval between reminders, and `nextDunningStep` decides what one invoice gets on a day, honoring customer exclusion, pause reason codes with a resume date, the 14-day letter and WIK collection costs. `dunningLevelsOf` and `dunningTrackFromLevels` convert to and from the existing dunning levels.
+- The invoices block exports pure functions for Dutch collections: `wikCollectionCosts` applies the WIK collection-cost scale (at least EUR 40, at most EUR 6,775, with VAT only when the creditor cannot deduct it), `wikChargeableFrom` applies the 14-day notice a consumer must get first, `wikCollectionCostCharge` returns the charge for `charge()` in the dunning flow, and `lateInterest` computes statutory or commercial interest per day, compounded yearly, from the dated `STATUTORY_INTEREST_RATES` and `COMMERCIAL_INTEREST_RATES` tables or the app's own.
+- The leave block exports `leaveBalances`, which keeps statutory and extra-statutory leave apart, each with its own expiry (6 months after the year and 5 years by default, both configurable), and uses the earliest-expiring days first. `proRataEntitlement` gives the entitlement for someone who starts or leaves during the year.
+- The shifts block exports `checkWorkingTime`, which checks a roster against a rule set and returns the violations per shift and per employee with a live count. `DUTCH_WORKING_TIME_RULES` holds the Dutch Working Hours Act: 11 hours rest (once in 7 days 8), 12 hours a shift, 10 a night shift, 60 hours a week, 48 on average over 16 weeks and 36 night shifts in 16 weeks. Rule sets are data, so a collective agreement adds its own rules.
+- The sick-leave block exports `poortwachterTimeline`, which computes the Dutch Gatekeeper Improvement Act deadlines (problem analysis, action plan, UWV report, first-year evaluation and the WIA application, whose week is configurable) from the dates of a person's cases, joins sickness that starts again within 4 weeks, and suspends or cancels open deadlines after recovery. `poortwachterTasks` returns a task for each upcoming deadline. No diagnosis is stored.
+- SLA clocks report both durations: `elapsedSeconds` is the actual time from the start, pauses included, `pausedSeconds` the time paused, and `activeSeconds` the adjusted time without the pauses. A clock that is met while paused now adds that last pause to its stored paused time.
+- Fixes from a review of the library and its blocks.
+
+  - Session memos in one process are now kept per verifier setup, so two servers with a different issuer, audience, JWKS or secret no longer share a verified session.
+  - Array columns keep their JSON types instead of a codec, and a bigint or Temporal value the database sends that can't be parsed is an `invalid_value` error in the result.
+  - The durable cache dates an entry from the start of its fill, so a slow fill can't overwrite a newer entry.
+  - The canonical JSON behind version, signature and agent checkout hashes calls `toJSON` and throws for a `Map`, a `Set` or another object that is not plain JSON.
+  - E-invoices support the VAT categories O, L and M, and the validator checks BR-CO-17 with the one-unit tolerance of EN 16931. `toUbl` throws when a category's line tax drifts by a whole unit or more from its booked tax.
+  - SEPA identifiers are checked against the SEPA character set, and a pain.008 creation time keeps its zone.
+  - The issuer check treats every 10.x address as private.
+  - Phone normalizing drops a `(0)` trunk prefix in international numbers and reads 11-digit NANP numbers, and name casing reads letters from every script.
+  - A CSV export whose first page fails answers with `application/problem+json`.
+  - List filter values can hold commas, written as `\,`, and facet counts no longer reach prototype keys.
+  - XML output drops characters XML 1.0 can't hold and leaves out empty elements.
+  - `formatMoney` uses the currency's minor units unless you pass digits.
+  - The read-replica cookie is always `Secure`.
+  - A failing usage meter no longer stops the app's own `after` hook.
+  - Teams: deleting a member who is not on the team returns `false` and records nothing, and adding a member who is already on it records no second event.
+  - Billing: a status change for a commission entry that does not exist raises `BILLING_COMMISSION_MISSING`, and the contract and commission tables have RLS on.
+  - Leases: a renewal that overlaps another active lease of the unit raises `LEASE_OVERLAP`.
+  - Record retention goes on past records that keep failing, so they no longer hold back the records behind them.
+  - Share links: `maxUses` on a links table without `use_count` raises `SHARE_MAX_USES_UNSUPPORTED` instead of creating a link that never runs out.
+- The optional Vercel peers now accept their latest majors: `@vercel/connect` up to 3, `@vercel/functions` up to 4, `@vercel/firewall` and `@vercel/passport` up to 2, and `@vercel/kms` up to 1. The CLI's agent detection now recognizes GitHub Copilot CLI from `COPILOT_CLI` or `COPILOT_AGENT_SESSION_ID`, as `@vercel/detect-agent` 2 does, instead of `COPILOT_MODEL`, `COPILOT_ALLOW_ALL` and `COPILOT_GITHUB_TOKEN`. With `@vercel/functions` 3.13 or later, Runtime Cache keys are hashed with SHA-256, so entries written by an earlier version miss once after the upgrade.
+- The `@vercel/queue` peer range now admits 0.12. The Chat SDK, json-render, streamdown, `@vercel/sandbox`, `@vercel/schedules` and `@vercel/sdk` move to their latest releases that pass the release-age and trust checks.
+
 ## 0.110.0 (2026-12-13)
 
 - The leave block has a team calendar that needs less than `leave.read`. `calendar({ organizationId, from, to })` and `leave_calendar(tenant, starts, ends)` return `{ entries, truncated }`: the approved leave in a range of up to 400 days with who and when, at most 2,000 requests with `truncated` set past that, but no notes, amounts, balances, pending or rejected requests, and no type for a type in `options.feed.hideTypes` or another member's confidential type. Holders of `leave.read` can call it, and `permissions.calendar` names a key that opens only the calendar, so members can see who is away without reading each other's requests. Without that key nothing changes.
