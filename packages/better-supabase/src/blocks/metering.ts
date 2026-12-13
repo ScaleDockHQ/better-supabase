@@ -153,7 +153,10 @@ export function meteringHooks(
   return hooks;
 }
 
-/** `first` and `second` as one hook: both `before`s, then both `afters`. */
+/**
+ * `first` and `second` as one hook: both `before`s, then both `afters`, the
+ * second even when the first throws.
+ */
 export function mergeHooks(
   first: AnyHooks | undefined,
   second: AnyHooks | undefined,
@@ -172,9 +175,14 @@ export function mergeHooks(
 
       return second.before?.(Array.isArray(refused) ? refused : args, info);
     },
+    // A failed meter must not skip the app's own after: the second runs in
+    // `finally`, and the first's failure is rethrown once it has run.
     after: async (result, args, info) => {
-      await first.after?.(result, args, info);
-      await second.after?.(result, args, info);
+      try {
+        await first.after?.(result, args, info);
+      } finally {
+        await second.after?.(result, args, info);
+      }
     },
   };
 }
