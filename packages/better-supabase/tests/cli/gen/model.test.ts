@@ -1212,3 +1212,54 @@ describe("buildModel column types", () => {
     }).toEqual({ nullable: false, resolved: "int4", minimum: 0 });
   });
 });
+
+describe("buildModel codecs", () => {
+  /** `public.tags` with a `bigint[]` and a `timestamptz[]` column. */
+  const arrays: Edit = (generator) => {
+    const tags = tableNamed(generator, "tags");
+
+    const column = generator.columns.find(
+      (entry) => entry.table_id === tags.id && entry.name === "organization_id",
+    )!;
+
+    return {
+      columns: [
+        ...generator.columns,
+        {
+          ...column,
+          id: `${tags.id}.97`,
+          name: "counts",
+          data_type: "ARRAY",
+          format: "_int8",
+          type_schema: "pg_catalog",
+          ordinal_position: 97,
+        },
+        {
+          ...column,
+          id: `${tags.id}.98`,
+          name: "seen_at",
+          data_type: "ARRAY",
+          format: "_timestamptz",
+          type_schema: "pg_catalog",
+          ordinal_position: 98,
+        },
+      ],
+    };
+  };
+
+  it("gives array columns no codec, since they are read as a Postgres array literal", async () => {
+    const built = await model(arrays, {
+      gen: { codecs: { int8: "bigint", timestamptz: "instant" } },
+    });
+
+    const tags = built.tables.find((table) => table.key === "tags")!;
+
+    const column = (db: string) =>
+      tags.columns.find((entry) => entry.db === db)!;
+
+    expect(column("counts").codec).toBeUndefined();
+    expect(column("seen_at").codec).toBeUndefined();
+    expect(column("counts").tsType).toBe("number[]");
+    expect(column("seen_at").tsType).toBe("string[]");
+  });
+});
