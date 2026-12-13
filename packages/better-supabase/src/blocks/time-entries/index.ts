@@ -58,3 +58,21 @@ export {
   type HoursBalanceSummary,
   type HoursContract,
 } from "./hours-balance.ts";
+
+export {
+  createTimeSuggestions,
+  historySource,
+  planningSource,
+  type ApprovedEntry,
+  type HistorySourceOptions,
+  type PastEntry,
+  type PlannedWork,
+  type SuggestionConfidence,
+  type SuggestionRequest,
+  type SuggestResult,
+  type TimeSuggestion,
+  type TimeSuggestionDraft,
+  type TimeSuggestionSource,
+  type TimeSuggestions,
+  type TimeSuggestionsOptions,
+} from "./suggestions.ts";

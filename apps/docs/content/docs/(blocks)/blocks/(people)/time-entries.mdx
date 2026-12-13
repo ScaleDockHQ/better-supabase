@@ -267,6 +267,57 @@ without an account. In SQL, `log_time`, `list_time_entries`, `get_timesheet`,
 
 Errors carry these hints: `TIME_FORBIDDEN`, `TIME_SUBJECT_INVALID`, `TIME_ENTRY_INVALID`, `TIME_ENTRY_OVERLAP`, `TIME_ENTRY_NOT_FOUND`, `TIME_USER_INVALID`, `TIME_NO_TIMER`, `TIME_PERIOD_LOCKED`, `TIME_ENTRIES_TIMESHEET_NOT_FOUND`, `TIME_ENTRIES_TIMESHEET_TIMER_RUNNING`, `TIME_ENTRIES_TIMESHEET_SUBMITTED`, `TIME_ENTRIES_TIMESHEET_APPROVED`, `TIME_ENTRIES_TIMESHEET_NOT_APPROVED`, without approvals `TIMESHEET_NOT_SUBMITTED`, and per employee `TIME_EMPLOYEE_MISSING`, `TIME_EMPLOYEE_INVALID` and `TIMESHEET_IN_APPROVAL`.
 
+## Suggested entries
+
+`createTimeSuggestions` from `better-supabase/blocks/time-entries` is a port
+for time-entry suggestions. It collects drafts from sources, labels each with a
+confidence of `high`, `medium` or `low` and a reason, and writes nothing until a
+person approves a suggestion.
+
+```ts
+import {
+  createTimeSuggestions,
+  historySource,
+  planningSource,
+} from "better-supabase/blocks/time-entries";
+
+const suggestions = createTimeSuggestions({
+  sources: [
+    planningSource(plannedWork),
+    historySource(pastEntries),
+    calendarSource,
+  ],
+  write: (entry) =>
+    timeEntries.log({
+      subject: entry.subject,
+      startedAt,
+      durationSeconds: entry.minutes * 60,
+    }),
+});
+
+const { suggestions: list, errors } = await suggestions.suggest({ userId, on });
+
+await suggestions.approve(list[0].id, approverId, { minutes: 450 });
+```
+
+A source is `{ name, suggest({ userId, on }) }` and returns drafts.
+`planningSource` suggests the work a user was planned for that day, with high
+confidence. `historySource` suggests a subject the user logged on the same
+weekday in at least 3 of the last 8 weeks, for the median minutes, with high
+confidence from three quarters of the weeks, medium from half and low below.
+A calendar stays a port: implement a source against your calendar provider and
+return its meetings as drafts. A source that throws is listed in `errors` and
+the others still answer. When two sources suggest the same subject, the more
+confident one stays. `loggedMinutes` drops the best suggestions that minutes
+already logged that day cover.
+
+`approve(id, approvedBy, edits)` is the only call that writes. It accepts only
+a suggestion this instance returned, once, and may change the `minutes` or
+`description`. The entry handed to `write` carries `suggestionId`, `source` and
+`approvedBy` for the audit trail. If `write` fails, the suggestion can be
+approved again. The port keeps open suggestions in memory, so create it per
+request or session.
+
 ## Plus-minus hours
 
 `hoursBalance` from `better-supabase/blocks/time-entries` is a pure function
