@@ -2022,3 +2022,62 @@ describe("tool schemas per protocol version", () => {
     });
   });
 });
+
+describe("createMcp public tools", () => {
+  it("lists and runs a permission: null tool under an authorizer that denies", async () => {
+    const mcp = createMcp(createSupabase(schema), {
+      env,
+      auth: { jwks: signer.jwks },
+      name: "crm",
+      version: "1.0.0",
+      authorizer: defineAuthorizer({
+        name: "strict",
+        key: (ref: string) => {
+          if (typeof ref !== "string") {
+            throw new TypeError("not a permission");
+          }
+
+          return ref;
+        },
+        evaluate: () => ({ outcome: "denied" }),
+      }),
+      tools: [
+        defineTool({
+          name: "health",
+          description: "Health",
+          permission: null,
+          run: () => "ok",
+        }),
+        defineTool({
+          name: "wire",
+          description: "Wire money",
+          permission: "payments.wire",
+          run: () => "sent",
+        }),
+      ],
+    });
+
+    const token = await signer.sign({ sub: USER });
+
+    const send = (id: number, method: string, params?: unknown) =>
+      mcp.fetch(
+        new Request(ENDPOINT, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+        }),
+      );
+
+    const listed = (await (await send(1, "tools/list")).json()) as {
+      result: { tools: { name: string }[] };
+    };
+
+    expect(listed.result.tools.map((tool) => tool.name)).toEqual(["health"]);
+    expect(
+      (await send(2, "tools/call", { name: "health", arguments: {} })).status,
+    ).toBe(200);
+  });
+});
