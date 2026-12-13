@@ -33,6 +33,27 @@ export interface SepaDirectDebit {
   readonly remittance?: string;
 }
 
+const DATE_TIME =
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$/;
+
+/**
+ * `createdAt` as an ISODateTime to the second, with its zone: `Z` for an
+ * instant, the offset a text gives. Without the zone the bank reads the time in
+ * its own.
+ */
+function createdText(value: Temporal.Instant | string): string {
+  const text = value.toString();
+  const match = DATE_TIME.exec(text);
+
+  if (!match) {
+    throw new RangeError(
+      `createdAt is not an ISO 8601 date and time: "${text}"`,
+    );
+  }
+
+  return `${match[1] ?? ""}${match[2] ?? ""}`;
+}
+
 /** What `sepaDirectDebitXml` writes into one `pain.008.001.08` file. */
 export interface SepaDirectDebitFile {
   /** The SEPA MsgId: at most 35 characters, unique per file. */
@@ -87,7 +108,7 @@ export function sepaDirectDebitXml(file: SepaDirectDebitFile): string {
 
   const collectionOn = dateOf(file.collectionOn, "collectionOn");
   const messageId = identifier(file.messageId, "messageId");
-  const created = file.createdAt.toString().slice(0, 19);
+  const created = createdText(file.createdAt);
   const creditor = required(file.creditorName, 70, "creditorName");
   const creditorId = identifier(file.creditorId, "creditorId");
   const creditorIban = iban(file.creditorIban, "creditorIban");

@@ -71,7 +71,9 @@ const MAX35 = /^.{1,35}$/;
 const MAX70 = /^.{1,70}$/;
 const MAX140 = /^.{1,140}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
+
+// xs:dateTime to the second, with an optional zone.
+const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?$/;
 const COUNT = /^\d{1,15}$/;
 const DECIMAL = /^\d{1,13}(\.\d{1,5})?$/;
 const IBAN = /^[A-Z]{2}\d{2}[A-Z0-9]{1,30}$/;
@@ -393,6 +395,21 @@ describe("sepaDirectDebitXml", () => {
     expect(xml).toContain('<InstdAmt Ccy="EUR">1180.00</InstdAmt>');
     expect(xml).toContain("<IBAN>NL91ABNA0417164300</IBAN>");
     expect(xml).toContain("<Othr><Id>NOTPROVIDED</Id></Othr>");
+  });
+
+  it("states the creation time with its zone, so a bank reads the same instant", () => {
+    expect(sepaDirectDebitXml(FILE)).toContain(
+      "<CreDtTm>2026-10-20T09:30:00Z</CreDtTm>",
+    );
+    expect(
+      sepaDirectDebitXml({
+        ...FILE,
+        createdAt: Temporal.Instant.from("2026-10-20T09:30:00.25Z"),
+      }),
+    ).toContain("<CreDtTm>2026-10-20T09:30:00Z</CreDtTm>");
+    expect(
+      sepaDirectDebitXml({ ...FILE, createdAt: "2026-10-20T11:30:00+02:00" }),
+    ).toContain("<CreDtTm>2026-10-20T11:30:00+02:00</CreDtTm>");
   });
 
   it("refuses what SEPA can't carry", () => {
