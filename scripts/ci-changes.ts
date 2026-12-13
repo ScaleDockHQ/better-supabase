@@ -62,9 +62,10 @@ const RULES: readonly {
     ],
     outputs: ["stack"],
   },
-  // Suites and examples that no gated job runs.
+  // Suites, examples and provider adapters (ADR 1394) that no gated job runs.
   {
     prefixes: [
+      "packages/mollie/",
       "apps/examples/",
       "tests/",
       ".github/workflows/",

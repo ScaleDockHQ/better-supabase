@@ -1,0 +1,119 @@
+---
+title: Mollie
+description: The Mollie payment provider for the payments, orders and donations blocks, with iDEAL, Wero, Bancontact, cards, SEPA Direct Debit mandates, refunds and webhooks.
+---
+
+`@better-supabase/mollie` implements the shared `PaymentProviderV2` interface
+from `better-supabase/commerce` on the Mollie Payments API v2, so the
+[payments](/docs/blocks/payments), [orders](/docs/blocks/orders) and
+[donations](/docs/blocks/donations) blocks take it where they take
+`stripePayments()`. It uses plain `fetch`, which you can replace in tests, and
+needs no Mollie SDK. The package is private until publishing is enabled for
+the `@better-supabase` npm scope
+([ADR 1394](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1394-provider-adapters-are-separate-packages.md)),
+so today it is used from this repository.
+
+This page follows the Mollie API reference at
+[docs.mollie.com/reference](https://docs.mollie.com/reference/create-payment)
+for API v2. No live credentials were used to write it: the adapter is tested
+against hand-written fixtures, so try it with a `test_` key before you rely on
+it.
+
+```ts
+import { createPayments } from "better-supabase/blocks/payments";
+import { molliePayments } from "@better-supabase/mollie";
+
+const provider = molliePayments({
+  apiKey: process.env.MOLLIE_API_KEY,
+  webhookUrl: `https://example.com/hooks/mollie/${process.env.MOLLIE_HOOK_SECRET}`,
+  method: ["ideal", "bancontact", "creditcard"],
+  locale: "nl_NL",
+});
+```
+
+`apiKey` is a `live_` or `test_` key, an OAuth access token, or a function that
+returns one. With an OAuth token, set `testmode: true` for test payments.
+`baseUrl` and `fetch` override the endpoint and the transport.
+
+## Payments
+
+`createPayment` posts to `/payments` and returns the payment with
+`redirectUrl`, the checkout link in `_links.checkout.href`. Mollie needs a
+`returnUrl`. The `reference` travels in the payment metadata and comes back on
+the payment and on webhook events. `capture: "manual"` sets
+`captureMode: "manual"`, and `capture` and `cancel` call the capture and
+delete endpoints. `method` limits the checkout, for one payment or for the
+adapter.
+
+| Method     | Mollie method id |
+| ---------- | ---------------- |
+| iDEAL      | `ideal`          |
+| Wero       | `wero`           |
+| Bancontact | `bancontact`     |
+| Card       | `creditcard`     |
+| SEPA debit | `directdebit`    |
+
+Mollie statuses map to the shared ones: `open` is `requires_action`, `pending`
+is `processing`, `authorized` is `authorized`, `paid` is `succeeded`, `failed`
+is `failed`, and `canceled` and `expired` are `canceled`.
+
+## SEPA Direct Debit and recurring charges
+
+There are two ways to get a mandate.
+
+- `createMandate` posts a `directdebit` mandate for a customer from an IBAN,
+  the account holder and the acceptance time (`signatureDate`). Mollie takes
+  SEPA Core only, so a `sepa_b2b` mandate is refused.
+- `createFirstPayment` is a payment with `sequenceType: "first"` and a
+  `customer`. When the customer pays with iDEAL, Bancontact or a card, Mollie
+  saves a mandate for the customer.
+
+`chargeSavedMethod` then posts a payment with `sequenceType: "recurring"`, the
+customer and the mandate. A declined recurring payment comes back as a
+`SavedCharge` with a `failure` in the shared vocabulary and, with a `retry`
+schedule, `nextAttemptAt`. `details.failureReason` (cards) and
+`details.bankReasonCode` (SEPA return codes such as `AM04`) decide the reason
+and whether a retry can work. A debit that comes back later arrives as a
+`payment.reversed` event whose chargeback reason (`MD06`, `MD01`, `AM04`, and
+so on) becomes the `reversal`.
+
+`listPaymentMethods` reads the customer's mandates. Mollie has no default
+method, so `setDefaultMethod` stores the choice in the customer metadata under
+`better_supabase_default_mandate`, keeping the other metadata. Without a
+stored default, the first valid mandate is the default.
+
+## Refunds
+
+`refund` posts to `/payments/{id}/refunds`. Without an `amount` it refunds what
+is left of the captured amount. An amount above that, or in another currency,
+is refused before the call.
+
+## Webhooks
+
+Mollie webhooks carry only `id=tr_...` and no signature. `parseWebhook` takes
+the delivery as a `Request` or `{ headers, body }`, fetches the payment with
+its refunds and chargebacks, and maps what it finds to events:
+`payment.succeeded` and the other status events, `refund.succeeded` and
+`refund.failed`, and `payment.reversed`. Mollie sends no event id, so event ids
+are built from the object and its status (`tr_x:paid`, `re_x:refunded`, and
+the chargeback id). A redelivery repeats them, and the
+[webhook inbox](/docs/blocks/queue#webhook-inbox) applies each once.
+
+Because the body proves nothing, the adapter trusts only what the API returns
+for the id. Still put a secret in the webhook path, validate it in your route,
+and answer 200 for every well-formed request: an unknown payment gives no
+events rather than an error.
+
+## Wiring it in
+
+```ts
+const payments = createPayments({
+  transport,
+  tenant: organizationId,
+  provider,
+});
+```
+
+`molliePayments` returns the version 2 interface, so a block that needs saved
+methods and mandates works with it. The adapter needs `Temporal`; on a runtime
+without it pass `temporal` from `temporal-polyfill`.
