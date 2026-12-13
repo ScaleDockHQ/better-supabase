@@ -31,7 +31,9 @@ text columns. `defaultSort` must be one of the `sorts`.
 
 `parse` accepts `URLSearchParams`, a Next.js `searchParams` record, or typed
 input. Facet values can be comma-separated or repeated
-(`?status=active,lead` or `?status=active&status=lead`).
+(`?status=active,lead` or `?status=active&status=lead`). A comma inside a
+value is written `\,` and a backslash `\\` (`?company=Acme\, Inc.`); the
+list's own URLs escape them.
 
 ```ts title="app/customers/page.tsx"
 export default async function Page({ searchParams }: PageProps<'/customers'>) {

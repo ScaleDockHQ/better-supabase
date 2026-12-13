@@ -56,6 +56,7 @@ import {
   first,
   intParser,
   isSearchParams,
+  joinList,
   listParser,
   MAX_FILTER_PARAM,
   getRecord,
@@ -1253,7 +1254,7 @@ export function defineListQuery<
         const values = query.facets?.[facet.key as F];
 
         if (values && values.length > 0) {
-          params.set(facet.key, values.join(","));
+          params.set(facet.key, joinList(values));
         }
       }
 
