@@ -272,6 +272,44 @@ const caoRules = {
 };
 ```
 
+### Rule sets per contract type
+
+A collective agreement or contract type changes the base rules.
+`defineWorkingTimeRuleSet(base, cao)` returns a new rule set: a rule with the id
+of a base rule replaces it in place, other rules are added, and `remove` drops
+base rules by id. `checkWorkingTimeByContract(roster, sets, contractTypes)`
+checks each employee against the set of that employee's contract type, where
+`sets` is `{ default, byContractType }` and `contractTypes` maps an employee id
+to a contract type. The report adds `ruleSetByEmployee`.
+
+```ts
+import {
+  checkWorkingTimeByContract,
+  defineWorkingTimeRuleSet,
+  DUTCH_WORKING_TIME_RULES,
+  warnPlannedShift,
+} from "better-supabase/blocks/shifts";
+
+const care = defineWorkingTimeRuleSet(DUTCH_WORKING_TIME_RULES, {
+  name: "Care CAO",
+  rules: [
+    { id: "atw.shift_length", kind: "max_shift_length", minutes: 9 * 60 },
+    { id: "cao.week", kind: "max_week", minutes: 40 * 60 },
+  ],
+});
+
+const sets = { default: DUTCH_WORKING_TIME_RULES, byContractType: { care } };
+const report = checkWorkingTimeByContract(roster, sets, { [userId]: "care" });
+```
+
+`warnPlannedShift(roster, shift, sets, contractTypes)` is the check to run when
+a planner adds or moves a shift. It returns the violations that involve the
+shift, so the roster can mark that shift before it is saved. It is a warning and
+never refuses the shift. A shift in `roster` with the same id is replaced, which
+covers a move. `diffWorkingTimeReports(before, after)` returns the violations an
+edit added and resolved, with the new `count` and the `delta`, for the live
+counter next to the roster.
+
 ## Time entries
 
 With time-entries installed, run `toTimeEntries` with the service role, for

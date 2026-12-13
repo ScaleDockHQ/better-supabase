@@ -71,3 +71,16 @@ export {
   type WorkingTimeRuleSet,
   type WorkingTimeViolation,
 } from "./working-time.ts";
+
+export {
+  checkWorkingTimeByContract,
+  defineWorkingTimeRuleSet,
+  diffWorkingTimeReports,
+  ruleSetForContract,
+  warnPlannedShift,
+  type CaoRuleSet,
+  type ContractWorkingTimeReport,
+  type PlannedShiftWarning,
+  type WorkingTimeReportDiff,
+  type WorkingTimeRuleSets,
+} from "./working-time-cao.ts";

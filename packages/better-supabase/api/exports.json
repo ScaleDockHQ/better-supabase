@@ -14077,11 +14077,15 @@
   "./blocks/shifts": {
     "values": [
       "checkWorkingTime",
+      "checkWorkingTimeByContract",
       "createShifts",
       "dbTransport",
+      "defineWorkingTimeRuleSet",
+      "diffWorkingTimeReports",
       "DUTCH_WORKING_TIME_RULES",
       "extendBlock",
       "rpcTransport",
+      "ruleSetForContract",
       "shiftAvailabilityInputSchema",
       "shiftFeedIcs",
       "shiftInputSchema",
@@ -14089,6 +14093,7 @@
       "shiftsEvents",
       "shiftTemplateInputSchema",
       "sqlTransport",
+      "warnPlannedShift",
       "withBlockHooks",
       "wrapTransport"
     ],
@@ -14096,7 +14101,10 @@
       "BlockHooks",
       "BlockTransport",
       "BlockTransportMiddleware",
+      "CaoRuleSet",
+      "ContractWorkingTimeReport",
       "MyShift",
+      "PlannedShiftWarning",
       "RosterShift",
       "RpcClient",
       "Shift",
@@ -14125,8 +14133,10 @@
       "ShiftTemplate",
       "ShiftTemplateInput",
       "WorkingTimeReport",
+      "WorkingTimeReportDiff",
       "WorkingTimeRule",
       "WorkingTimeRuleSet",
+      "WorkingTimeRuleSets",
       "WorkingTimeShift",
       "WorkingTimeViolation"
     ]
