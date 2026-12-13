@@ -4842,7 +4842,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "inventory",
         "outbox",
         "audit",
-        "qualifications"
+        "qualifications",
+        "tasks"
       ],
       "modes": [
         "managed",

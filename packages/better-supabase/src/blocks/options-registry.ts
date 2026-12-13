@@ -68,6 +68,7 @@ import type { LeaveSqlOptions } from "./leave/options.ts";
 import type { LegalEntitiesSqlOptions } from "./legal-entities/options.ts";
 import type { LimsSqlOptions } from "./lims/options.ts";
 import type { MailSyncSqlOptions } from "./mail-sync/options.ts";
+import type { MaintenanceSqlOptions } from "./maintenance/options.ts";
 import type { ManufacturingSqlOptions } from "./manufacturing/options.ts";
 import type { MedicationsSqlOptions } from "./medications/options.ts";
 import type { MeetingsSqlOptions } from "./meetings/options.ts";
@@ -219,6 +220,7 @@ import { leaveSqlOptions } from "./leave/options.ts";
 import { legalEntitiesSqlOptions } from "./legal-entities/options.ts";
 import { limsSqlOptions } from "./lims/options.ts";
 import { mailSyncSqlOptions } from "./mail-sync/options.ts";
+import { maintenanceSqlOptions } from "./maintenance/options.ts";
 import { manufacturingSqlOptions } from "./manufacturing/options.ts";
 import { medicationsSqlOptions } from "./medications/options.ts";
 import { meetingsSqlOptions } from "./meetings/options.ts";
@@ -401,7 +403,7 @@ export interface BlockOptionsRegistry {
   readonly incidents: None;
   readonly inspections: InspectionsSqlOptions;
   readonly meetings: MeetingsSqlOptions;
-  readonly maintenance: Record<never, never>;
+  readonly maintenance: MaintenanceSqlOptions;
   readonly dam: Record<never, never>;
   readonly lims: LimsSqlOptions;
   readonly appraisals: Record<never, never>;
@@ -637,7 +639,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   identities: identitiesSqlOptions,
   "legal-entities": legalEntitiesSqlOptions,
   "mail-sync": mailSyncSqlOptions,
-  maintenance: NO_OPTIONS,
+  maintenance: maintenanceSqlOptions,
   dam: NO_OPTIONS,
   lims: limsSqlOptions,
   appraisals: NO_OPTIONS,
