@@ -1,6 +1,6 @@
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:799ffe1d1bed89d8a67b1af6107b31c807ffc6daa3c60b3802d30e131d3e54ac
+-- @bsb-hash sha256:2dc1a0b64de0ff6ab00694bfdde9468ddcb79ae5dc559370e4c4fe27b311fc58
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -536,6 +536,14 @@ begin
   if better_supabase.user_disabled(new_owner) then
     raise exception 'The new owner is disabled' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   -- One statement for both rows, so a statement-level guard on the number of
   -- owners sees the transfer as a whole.
   update "public"."memberships" m set "role" = case
@@ -602,6 +610,14 @@ begin
   if better_supabase.user_disabled(new_owner) then
     raise exception 'The new owner is disabled' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   select coalesce(array_agg(m."user_id"), '{}') into v_previous from "public"."memberships" m
   where m."organization_id" = organization and m."user_id" <> new_owner and (select r."key" from "better_supabase"."roles" r where r."id" = m."role") = 'owner';
   update "public"."memberships" m set "role" = case

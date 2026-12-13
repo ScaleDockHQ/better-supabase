@@ -220,7 +220,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   reports:
     "check_report_definition complete_report_export delete_report delete_report_dashboard fail_report_export get_report get_report_dashboard get_report_export list_report_dashboards list_reports report_entities request_report_export run_report run_report_dashboard run_report_export run_saved_report save_report save_report_dashboard",
   leave:
-    "accrue_leave accrue_leave_plan adjust_leave_balance archive_leave_type cancel_leave_request close_leave_year get_leave_request leave_balances leave_ledger_entries leave_working_days list_leave_requests list_leave_types page_leave_requests request_leave restore_leave_type split_leave_request update_leave_request upsert_leave_type",
+    "accrue_leave accrue_leave_plan adjust_leave_balance archive_leave_type cancel_leave_request close_leave_year get_leave_request leave_balances leave_calendar leave_ledger_entries leave_working_days list_leave_requests list_leave_types page_leave_requests request_leave restore_leave_type split_leave_request update_leave_request upsert_leave_type",
   "row-scopes":
     "assign_row_scope list_row_scopes revoke_row_scope row_scope_kinds",
   ledger:

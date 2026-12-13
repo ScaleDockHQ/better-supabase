@@ -8281,6 +8281,16 @@
               },
               "soleOwnedPermission": {
                 "type": "string"
+              },
+              "transferOwnershipRoles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "transferOwnershipSignedInWithin": {
+                "type": "string"
               }
             }
           }

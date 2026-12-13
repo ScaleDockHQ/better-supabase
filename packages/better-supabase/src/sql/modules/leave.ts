@@ -32,6 +32,7 @@ import {
 } from "./approvals-tenant.ts";
 import { appFunction, deciderCall, managerDecides } from "./direct-approver.ts";
 import { leaveBalanceFunctions, unpostTaken } from "./leave-balances.ts";
+import { leaveCalendar } from "./leave-calendar.ts";
 import {
   LEAVE_CONTRIBUTES,
   RESERVED,
@@ -1358,7 +1359,7 @@ ${
 end;
 $$;
 ${userGrant(`${fn("cancel_leave_request")}(uuid)`)}
-${statusMode ? decide : selfDecides}${editFunctions}${leaveFeed(ctx)}
+${statusMode ? decide : selfDecides}${editFunctions}${leaveFeed(ctx)}${leaveCalendar(ctx, read, mineRow)}
 -- Requests that overlap a date range, earliest first: the caller's, or
 -- everyone's with the read permission.
 ${owner.employee ? `drop function if exists ${fn("list_leave_requests")}(${listBase});\n` : ""}create or replace function ${fn("list_leave_requests")}(tenant ${idType}, user_id uuid default null, status text default null, starts date default null, ends date default null, everyone boolean default false, page_size integer default 100${owner.employee ? ", employee_id uuid default null" : ""})

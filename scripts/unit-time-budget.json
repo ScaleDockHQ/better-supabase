@@ -2776,7 +2776,7 @@
       "packages/better-supabase/tests/sql/modules/subscriptions-run.test.ts > subscriptions in Postgres > refuses a stale plan write and accepts a current one": 8288,
       "packages/better-supabase/tests/sql/modules/sync-db.test.ts > sync in Postgres > syncs once, retries per record and keeps secrets away": 11718,
       "packages/better-supabase/tests/sql/modules/tasks-adopt.test.ts > tasks over an app table with its own states > creates, closes and reopens work items through the value map": 8774,
-      "packages/better-supabase/tests/sql/modules/tasks-lines.test.ts > priced task material lines > prices, totals and invoices material lines": 10625,
+      "packages/better-supabase/tests/sql/modules/tasks-lines.test.ts > priced task material lines > prices, totals and invoices material lines": 10700,
       "packages/better-supabase/tests/sql/modules/teams-employees-app.test.ts > teams with employees over the app's team_members > removes members and users of a user-only table that have an employee record": 9732,
       "packages/better-supabase/tests/sql/modules/teams-employees.test.ts > teams with employees > backfills, adds employees with or without an account and keeps them through account changes": 11834,
       "packages/better-supabase/tests/sql/modules/teams-employees.test.ts > teams with employees > keeps user-only rows cascading with the membership": 9527,
