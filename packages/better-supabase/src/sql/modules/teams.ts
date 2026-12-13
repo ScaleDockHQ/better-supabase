@@ -564,7 +564,7 @@ begin
   insert into ${members} (${memberTeam}, ${memberUser}, ${memberTenant})
   values (create_team_member.team, create_team_member.member, v_tenant)
   on conflict do nothing;
-  ${record(ctx, "team_member.added", "create_team_member.team", "v_tenant", undefined, "create_team_member.member")}
+  ${whenFound(record(ctx, "team_member.added", "create_team_member.team", "v_tenant", undefined, "create_team_member.member"))}
   return true;
 end;
 $$;
@@ -589,8 +589,12 @@ begin
   end if;
   delete from ${members}
   where ${memberTeam} = delete_team_member.team and ${memberUser} = delete_team_member.member;
+  -- The record's perform sets found, so found is read before it.
+  if not found then
+    return false;
+  end if;
   ${record(ctx, "team_member.deleted", "delete_team_member.team", "v_tenant", undefined, "delete_team_member.member")}
-  return found;
+  return true;
 end;
 $$;
 ${userGrant(`${fn("delete_team_member")}(${idType}, uuid)`)}
@@ -766,7 +770,7 @@ begin
   insert into ${members} (${m("team")}, ${m("user")}, ${m("employee")}, ${m("tenant")})
   values (create_team_member.team, v_user, v_employee, v_tenant)
   on conflict do nothing;
-  ${record(ctx, "team_member.added", "create_team_member.team", "v_tenant", undefined, "v_user", "v_employee")}
+  ${whenFound(record(ctx, "team_member.added", "create_team_member.team", "v_tenant", undefined, "v_user", "v_employee"))}
   return true;
 end;
 $$;
@@ -910,6 +914,22 @@ function inboxTeamKey(ctx: BlockSqlContext, teams: string, id: string): string {
   return `alter table ${inbox.table("conversations")}
   add constraint conversations_team_fkey
   foreign key (${inbox.col("conversations", "team")}) references ${teams} (${id}) on delete set null;`;
+}
+
+/**
+ * `statement` only when the statement before it changed a row: an insert with
+ * `on conflict do nothing` that met an existing member records nothing, so a
+ * repeated add emits no second event. Without outbox or audit the record
+ * renders an empty statement, which is kept as it is.
+ */
+function whenFound(statement: string): string {
+  const trimmed = statement.trim();
+
+  return trimmed === "" || trimmed === "null;"
+    ? statement
+    : `if found then
+    ${statement}
+  end if;`;
 }
 
 function record(
