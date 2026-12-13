@@ -6266,7 +6266,12 @@
           "options": {
             "type": "object",
             "additionalProperties": false,
-            "properties": {}
+            "properties": {
+              "storage": {
+                "type": "string",
+                "default": "block"
+              }
+            }
           }
         }
       },
