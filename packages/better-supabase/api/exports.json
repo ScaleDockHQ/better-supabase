@@ -14987,10 +14987,12 @@
   },
   "./blocks/time-rules": {
     "values": [
+      "allowanceRule",
       "createTimeRules",
       "dbTransport",
       "extendBlock",
       "rpcTransport",
+      "settleAllowances",
       "sqlTransport",
       "timeRuleProfileInputSchema",
       "timeRulesBlock",
@@ -14999,10 +15001,17 @@
       "wrapTransport"
     ],
     "types": [
+      "AllowanceCredit",
+      "AllowancePayout",
+      "AllowanceRuleInput",
+      "AllowanceSettlement",
+      "AllowanceSettlementResult",
+      "AllowanceTotal",
       "BlockHooks",
       "BlockTransport",
       "BlockTransportMiddleware",
       "RpcClient",
+      "SettleAllowancesInput",
       "TimeRule",
       "TimeRuleConditions",
       "TimeRuleDiff",
