@@ -78,7 +78,7 @@ describe("project budgets on Postgres", () => {
           check(`
   v_project := (better_supabase.upsert_project('${TENANT}', null, jsonb_build_object('key', 'ALPHA', 'name', 'Alpha')) ->> 'id')::uuid;
   v_task := (better_supabase.create_task('${TENANT}', jsonb_build_object('title', 'Build', 'projectId', v_project), '{}'::uuid[]) ->> 'id')::uuid;
-  perform better_supabase.set_time_rate('${TENANT}', 10000, 'EUR', null, null, null, null, 6000);
+  perform better_supabase.set_time_rate('${TENANT}', 10000, 'EUR', null, null, null, current_date - 1, 6000);
   perform better_supabase.log_time('${TENANT}', now() - interval '3 hours', now() - interval '1 hour', 'task', v_task::text, true, null, null, 'build');
   perform better_supabase.log_time('${TENANT}', now() - interval '1 hour', now(), 'project', v_project::text, true, null, null, 'plan');
   v_budget := better_supabase.save_project_budget('${TENANT}', v_project,
