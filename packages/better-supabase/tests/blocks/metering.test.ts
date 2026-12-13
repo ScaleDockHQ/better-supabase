@@ -182,6 +182,24 @@ describe("meteringHooks", () => {
 
     expect(await gate?.before?.([], info)).toBe(refusal);
   });
+
+  it("runs the user's after when the meter's after fails, then reports the failure", async () => {
+    const user = vi.fn();
+
+    const merged = mergeHooks(
+      {
+        after: () => {
+          throw new Error("usage down");
+        },
+      },
+      { after: user },
+    );
+
+    await expect(
+      merged?.after?.({ ok: true, data: null, error: null }, [], info),
+    ).rejects.toThrow("usage down");
+    expect(user).toHaveBeenCalledOnce();
+  });
 });
 
 describe("createBlocks metering", () => {

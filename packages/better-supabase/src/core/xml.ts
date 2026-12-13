@@ -50,8 +50,9 @@ export async function getXmlParser(
 export type Child = string | undefined;
 
 /**
- * An element. Text content is escaped; an array holds rendered children, and an
- * element whose content is `undefined` or has no children renders nothing.
+ * An element. Text content is escaped; an array holds rendered children. An
+ * element whose content is `undefined`, empty text or no children renders
+ * nothing, since Peppol forbids empty elements (PEPPOL-EN16931-R008).
  */
 export function el(
   name: string,
@@ -67,7 +68,7 @@ export function el(
       ? escapeXml(content)
       : content.filter((child) => child !== undefined && child !== "").join("");
 
-  if (typeof content !== "string" && body === "") {
+  if (body === "") {
     return "";
   }
 

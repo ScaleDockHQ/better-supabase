@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_FILTER_PARAM,
   UNSET,
+  all,
   countsOf,
   facetSchema,
   filterParser,
+  listParser,
 } from "../../src/list/list-params.ts";
 
 describe("countsOf", () => {
@@ -48,5 +50,38 @@ describe("filterParser", () => {
   it("refuses an oversized, undecodable or non-group value", () => {
     expect(filterParser.parse("x".repeat(MAX_FILTER_PARAM + 1))).toBeNull();
     expect(filterParser.parse("not a filter")).toBeNull();
+  });
+});
+
+describe("listParser", () => {
+  it("keeps a facet value with a comma whole through a round trip", () => {
+    const values = ["Acme, Inc.", "a\\b", "plain"];
+    const text = listParser.serialize(values);
+
+    expect(listParser.parse(text)).toEqual(values);
+    expect(all([text, "other"])).toEqual([...values, "other"]);
+  });
+
+  it("still splits plain comma-joined and repeated values", () => {
+    expect(all("open, closed")).toEqual(["open", "closed"]);
+    expect(all(["open", "closed,won"])).toEqual(["open", "closed", "won"]);
+  });
+});
+
+describe("countsOf with keys an object inherits", () => {
+  it("counts values named like Object.prototype members", () => {
+    const facet = { key: "tag", column: "tag", nullable: false };
+
+    const counts = countsOf(facet, [
+      { tag: "__proto__", _count: 2 },
+      { tag: "constructor", _count: 3 },
+      { tag: "toString", _count: 1 },
+    ]);
+
+    expect(Object.entries(counts)).toEqual([
+      ["__proto__", 2],
+      ["constructor", 3],
+      ["toString", 1],
+    ]);
   });
 });

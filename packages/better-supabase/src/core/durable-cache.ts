@@ -11,6 +11,11 @@ import { VERSION } from "./version.ts";
  * seconds.
  */
 export interface DurableCacheEnvelope {
+  /**
+   * When the fill started reading. A tag expired after it expires the entry,
+   * even when the fill finished later, so a fill that raced a write is never
+   * served as fresh.
+   */
   readonly storedAt: number;
   readonly revalidate: number;
   /** The fill's value as JSON gives it back; absent for `undefined`. */
@@ -328,7 +333,7 @@ export function createDurableCache(options: DurableCacheOptions): DurableCache {
     const fillMs = now() - started;
 
     const envelope: DurableCacheEnvelope = {
-      storedAt: now(),
+      storedAt: started,
       revalidate: call.revalidate,
       ...(value === undefined ? {} : { value }),
     };
@@ -504,6 +509,15 @@ interface MemoryEntry {
 }
 
 /**
+ * When a store records `value` as stored: an envelope's `storedAt` (when its
+ * fill started reading), else `at`. A tag counts against an entry only when it
+ * expired after this time, in every store.
+ */
+function storedAtOf(value: unknown, at: number): number {
+  return isDurableCacheEnvelope(value) ? Math.min(value.storedAt, at) : at;
+}
+
+/**
  * A `DurableCacheStore` in this process, for development and tests. Entries end
  * with the process, and each instance has its own.
  */
@@ -523,7 +537,7 @@ export function memoryDurableCacheStore(
       if (
         !entry ||
         at >= entry.expiresAt ||
-        entry.tags.some((tag) => (expired.get(tag) ?? -1) >= entry.storedAt)
+        entry.tags.some((tag) => (expired.get(tag) ?? -1) > entry.storedAt)
       ) {
         entries.delete(key);
 
@@ -538,7 +552,7 @@ export function memoryDurableCacheStore(
       entries.set(key, {
         value,
         tags: [...setOptions.tags],
-        storedAt: at,
+        storedAt: storedAtOf(value, at),
         expiresAt: at + setOptions.ttl * 1000,
       });
 

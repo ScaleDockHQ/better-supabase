@@ -40,4 +40,19 @@ describe("jcs", () => {
     expect(() => jcs(Number.NaN)).toThrow(TypeError);
     expect(() => jcs({ a: Number.POSITIVE_INFINITY })).toThrow(TypeError);
   });
+
+  it("writes a value with toJSON as JSON.stringify does", () => {
+    const at = new Date(0);
+    const instant = Temporal.Instant.fromEpochMilliseconds(1000);
+
+    expect(jcs({ a: at, b: instant })).toBe(
+      '{"a":"1970-01-01T00:00:00.000Z","b":"1970-01-01T00:00:01Z"}',
+    );
+    expect(jcs({ a: new Date(0) })).not.toBe(jcs({ a: new Date(1) }));
+  });
+
+  it("rejects objects that are not plain, which JSON would write as {}", () => {
+    expect(() => jcs(new Map([["a", 1]]))).toThrow(TypeError);
+    expect(() => jcs({ a: new Set([1]) })).toThrow(TypeError);
+  });
 });

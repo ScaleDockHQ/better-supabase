@@ -282,8 +282,8 @@ export interface ResolveAuthOptions {
   /**
    * The verified-token memo (ADR 0095): a token it holds skips the signature
    * and schema checks. A hit skips the audience, issuer and schema checks too,
-   * so one memo serves one verifier configuration; `createServer` owns one per
-   * server. Without it every call verifies.
+   * so one memo serves one verifier configuration; `createServer` keys the
+   * process memo by `verifierFingerprint`. Without it every call verifies.
    */
   readonly memo?: SessionMemo<VerifiedUser>;
 }
@@ -351,6 +351,45 @@ function jwksOf(options: ResolveAuthOptions): JwksSource {
   }
 
   return options.jwks ?? options.env.jwks ?? options.env.jwksUrl;
+}
+
+/** FNV-1a as 8 hex digits, so a fingerprint never holds a secret as given. */
+function digest(text: string): string {
+  let hash = 0x81_1c_9d_c5;
+
+  for (let index = 0; index < text.length; index += 1) {
+    // oxlint-disable-next-line eslint/no-bitwise -- FNV-1a works on 32-bit integers.
+    hash ^= text.codePointAt(index) ?? 0;
+    // oxlint-disable-next-line eslint/no-bitwise -- FNV-1a works on 32-bit integers.
+    hash = Math.imul(hash, 0x01_00_01_93) >>> 0;
+  }
+
+  return hash.toString(16).padStart(8, "0");
+}
+
+/**
+ * Names what a verification depends on: the project URL (the default issuer),
+ * `issuer`, `audience`, the loopback aliases, the key source (the JWKS URL, or
+ * a digest of an inline set) and a digest of `jwtSecret`. Two configurations
+ * with the same fingerprint accept the same tokens, so they may share
+ * verified-token memo entries. The claims schema counts only by its presence:
+ * the proxy and the render are separate module graphs (ADR 0340) and build
+ * equal schemas as different objects.
+ */
+export function verifierFingerprint(options: ResolveAuthOptions): string {
+  const source = jwksOf(options);
+
+  return JSON.stringify([
+    options.env.url,
+    options.issuer ?? null,
+    options.audience ?? null,
+    options.loopbackAliases ?? null,
+    source instanceof URL
+      ? source.href
+      : `inline:${digest(JSON.stringify(source))}`,
+    options.jwtSecret === undefined ? null : digest(options.jwtSecret),
+    options.claims !== undefined,
+  ]);
 }
 
 /** The `iss` the verifier requires: only one the app set. */

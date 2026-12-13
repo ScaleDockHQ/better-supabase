@@ -87,6 +87,18 @@ describe("decimals", () => {
       "EUR\u00A019.99",
     );
   });
+
+  it("shows the ISO 4217 minor units where CLDR shows fewer", () => {
+    // IQD has 3 minor units in ISO 4217 and 0 digits in CLDR.
+    expect(formatMoney(money(1_234_567n, "IQD"), "en-US")).toBe(
+      "IQD\u00A01,234.567",
+    );
+    expect(
+      formatMoney(money(1_234_567n, "IQD"), "en-US", {
+        maximumFractionDigits: 0,
+      }),
+    ).toBe("IQD\u00A01,235");
+  });
 });
 
 describe("JSON", () => {

@@ -73,7 +73,7 @@ import { PRIMARY_COOKIE } from "better-supabase/server";
 if (ctx.replica?.wrote) {
   response.headers.append(
     "set-cookie",
-    `${PRIMARY_COOKIE}=${Date.now() + 5000}; Path=/; Max-Age=5; HttpOnly; SameSite=Lax`,
+    `${PRIMARY_COOKIE}=${Date.now() + 5000}; Path=/; Max-Age=5; HttpOnly; Secure; SameSite=Lax`,
   );
 }
 ```

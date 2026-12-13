@@ -10,7 +10,11 @@ import type { BetterSupabaseEnv, EnvSource } from "../env/index.ts";
 import type { LiteBackend } from "./lite.ts";
 import type { ResolveRequestOptions, ServerOptions } from "./server-types.ts";
 
-import { prefetchJwks, resolveAuth } from "../auth/resolve.ts";
+import {
+  prefetchJwks,
+  resolveAuth,
+  verifierFingerprint,
+} from "../auth/resolve.ts";
 import { processSessionMemo } from "../auth/snapshot.ts";
 import { getEnv } from "../env/index.ts";
 import { liteBackend } from "./lite.ts";
@@ -101,13 +105,26 @@ export function sessionsRuntime<C, P, V extends AuthzVersionCache>(
     }
   }
 
-  /** The one verified-token memo: the proxy, contexts and `getClaims` share it. */
+  /**
+   * The one verified-token memo: the proxy, contexts and `getClaims` share it.
+   * Its entries are kept per verifier configuration, so another server in the
+   * process with other keys, issuer or audience never reads them.
+   */
   const verifiedTokens =
     options.sessions === false
       ? undefined
       : processSessionMemo<VerifiedUser>(
           (user) => user.expiresAt,
           options.sessions,
+          () => {
+            const claims = options.auth?.claims ?? betterSupabase.claimsSchema;
+
+            return verifierFingerprint({
+              ...(lite ? lite.auth() : options.auth),
+              ...(claims ? { claims } : {}),
+              env: env(),
+            });
+          },
         );
 
   const resolve = async (

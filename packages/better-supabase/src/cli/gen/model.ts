@@ -449,8 +449,13 @@ function draftTables(ctx: ModelContext): DraftTable[] {
         udt,
       );
 
+      // Codec columns are read with a text cast, which turns an array into a
+      // Postgres array literal (`{1,2}`) that no codec parses, so an array
+      // column keeps its JSON type.
       const codec =
-        override || values || storage ? undefined : codecFor(udt, config);
+        override || values || storage || column.isArray
+          ? undefined
+          : codecFor(udt, config);
 
       const base =
         override ??

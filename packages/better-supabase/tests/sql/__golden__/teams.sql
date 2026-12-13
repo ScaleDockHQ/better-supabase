@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:cfcdecce3d0e981c91662749d5087e7ff96a972a2e1ded0bfb337ff7737f3fc6
+-- @bsb-hash sha256:73f45347e43c4f6fb52f08e3329e77b9ba8d23db71f03acc8deefa5d681c7197
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -304,8 +304,12 @@ begin
   end if;
   delete from "better_supabase"."team_members"
   where "team_id" = delete_team_member.team and "user_id" = delete_team_member.member;
+  -- The record's perform sets found, so found is read before it.
+  if not found then
+    return false;
+  end if;
   null;
-  return found;
+  return true;
 end;
 $$;
 revoke execute on function "better_supabase"."delete_team_member"(uuid, uuid) from public, anon;
@@ -686,7 +690,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:bee15b27d8238d5ddd6eacc9d3a552c1dc4636f78a8b1fee75fb84c6f13d28ce
+-- @bsb-hash sha256:79022a8cefd48a44aab19c1662212bb75bb007b40f31a371568ddd363aa82e84
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1061,7 +1065,8 @@ begin
   insert into "better_supabase"."team_members" ("team_id", "user_id", "employee_id", "tenant_id")
   values (create_team_member.team, v_user, v_employee, v_tenant)
   on conflict do nothing;
-  perform "better_supabase".emit_event('team_member.added', jsonb_build_object('organizationId', v_tenant, 'id', create_team_member.team, 'userId', v_user, 'employeeId', v_employee), 'teams/' || (create_team_member.team)::text, (v_tenant)::text, null, 'better-supabase/teams');
+  if found then
+    perform "better_supabase".emit_event('team_member.added', jsonb_build_object('organizationId', v_tenant, 'id', create_team_member.team, 'userId', v_user, 'employeeId', v_employee), 'teams/' || (create_team_member.team)::text, (v_tenant)::text, null, 'better-supabase/teams');
   perform better_supabase.audit_event(
     event_type => 'team_member.added',
     category => 'membership',
@@ -1070,6 +1075,7 @@ begin
     tenant => (v_tenant)::uuid,
     metadata => jsonb_build_object('organizationId', v_tenant, 'id', create_team_member.team, 'userId', v_user, 'employeeId', v_employee)
   );
+  end if;
   return true;
 end;
 $$;
@@ -1559,7 +1565,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:3c65150227a8708483d34f0e084a137410a5e3ee97fe4b4cf5f0bc2fd51ee0d5
+-- @bsb-hash sha256:cf88eaaa786ce428b47f098117bd1e9db057f1796c2b43e011925fb94c4fe7a3
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1867,8 +1873,12 @@ begin
   end if;
   delete from "app_private"."team_members"
   where "team_id" = delete_team_member.team and "user_id" = delete_team_member.member;
+  -- The record's perform sets found, so found is read before it.
+  if not found then
+    return false;
+  end if;
   null;
-  return found;
+  return true;
 end;
 $$;
 revoke execute on function "app_private"."delete_team_member"(uuid, uuid) from public, anon;
@@ -2249,7 +2259,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:133afc79fd2cce5f261de8b410856df86b2d40f76872c6ce3fc5cdb9ffeb85ea
+-- @bsb-hash sha256:e439b5664456a2392d12d4ca046eaf4bced20f4f894aaa995e9b6709362449a0
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2552,8 +2562,12 @@ begin
   end if;
   delete from "better_supabase"."team_members"
   where "team_id" = delete_team_member.team and "user_id" = delete_team_member.member;
+  -- The record's perform sets found, so found is read before it.
+  if not found then
+    return false;
+  end if;
   null;
-  return found;
+  return true;
 end;
 $$;
 revoke execute on function "better_supabase"."delete_team_member"(uuid, uuid) from public, anon;
@@ -3031,7 +3045,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:944af12774a92903983e7ecee185bbc7049f00ba9ffcafa751ad6f36f9dfed0f
+-- @bsb-hash sha256:9bfe1db56826d9e82b939b8f5cac28f4c96ec5d8af99ee67393b0097f38b0f0c
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3317,8 +3331,12 @@ begin
   end if;
   delete from "better_supabase"."team_members"
   where "team_id" = delete_team_member.team and "user_id" = delete_team_member.member;
+  -- The record's perform sets found, so found is read before it.
+  if not found then
+    return false;
+  end if;
   null;
-  return found;
+  return true;
 end;
 $$;
 revoke execute on function "better_supabase"."delete_team_member"(uuid, uuid) from public, anon;
@@ -3699,7 +3717,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:87ab368711c50e846b9a4ad122f7e7b20ef36d6d306913c0532c5b99e236c3a1
+-- @bsb-hash sha256:86368b1268fe3d4f791791b81f75094b86c0cf639c1480157a4619efb16cd001
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4002,8 +4020,12 @@ begin
   end if;
   delete from "better_supabase"."team_members"
   where "team_id" = delete_team_member.team and "user_id" = delete_team_member.member;
+  -- The record's perform sets found, so found is read before it.
+  if not found then
+    return false;
+  end if;
   null;
-  return found;
+  return true;
 end;
 $$;
 revoke execute on function "better_supabase"."delete_team_member"(uuid, uuid) from public, anon;

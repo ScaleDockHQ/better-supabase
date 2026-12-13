@@ -2,7 +2,13 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
+import {
+  fail,
+  lockTable,
+  SERVICE_CALLER,
+  serviceGrant,
+  userGrant,
+} from "../shared.ts";
 import { partnerPermission, partnerTenantRef } from "./partners-manage.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -155,11 +161,13 @@ create table if not exists ${contracts} (
   stripe_schedule_id text,
   metered_mode text not null default 'none' check (metered_mode in ('mixed', 'separate', 'none'))
 );
+${lockTable(contracts)}
 
 create or replace function ${schema}.billing_discount_within_cap(party text, discount_bps integer)
 returns boolean
 language sql
 immutable
+set search_path = ''
 as $$
   select case party
     when 'partner' then ${capLiteral(config.caps.partner)} is null or discount_bps <= ${capLiteral(config.caps.partner)}
@@ -171,6 +179,7 @@ $$;
 create or replace function ${schema}.billing_contracts_cap()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   if not ${schema}.billing_discount_within_cap(new.offered_by, new.discount_bps) then
@@ -397,6 +406,7 @@ create table if not exists ${rates} (
   rate_bps integer not null check (rate_bps between 0 and 10000),
   primary key (partner_id, year)
 );
+${lockTable(rates)}
 
 create table if not exists ${entries} (
   id uuid primary key default gen_random_uuid(),
@@ -412,10 +422,12 @@ create table if not exists ${entries} (
   status text not null default 'pending' check (status in ('pending', 'approved', 'paid')),
   unique (document_id, contract_id)
 );
+${lockTable(entries)}
 
 create or replace function ${schema}.partner_commission_entries_guard()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   if tg_op = 'DELETE' then
@@ -468,14 +480,18 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_updated bigint;
 begin
   if not (${SERVICE_CALLER} or ${isPlatform}(${sqlString(statusPermission)})) then
     ${fail("BILLING_FORBIDDEN", "Not allowed to change a commission status")}
   end if;
   perform set_config('better_supabase.commission_status', '1', true);
   update ${entries} e set status = set_partner_commission_status.status where e.id = set_partner_commission_status.id;
+  -- Read before the perform below, which sets found.
+  get diagnostics v_updated = row_count;
   perform set_config('better_supabase.commission_status', '', true);
-  if not found then
+  if v_updated = 0 then
     ${fail("BILLING_COMMISSION_MISSING", "No such commission entry")}
   end if;
 end;

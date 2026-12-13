@@ -183,8 +183,10 @@ the collections as an ISO 20022 `pain.008.001.08` file for your bank. It
 takes the creditor, its creditor identifier and the debits with their mandate
 reference and signature date, and groups them into one payment block per
 scheme (`CORE`, `B2B`) and sequence type, each with its count and control sum.
-Names are cut to the SEPA character set; it throws a `RangeError` for a
-currency other than EUR, a bad IBAN or a repeated end-to-end id.
+Names are cut to the SEPA character set; ids are kept as given. It throws a
+`RangeError` for a currency other than EUR, a bad IBAN, a repeated end-to-end
+id, and a message, end-to-end or mandate id with a character outside the SEPA
+set, a space, a `/` at either end or `//`.
 
 ```ts title="lib/sepa-file.ts"
 const xml = sepaDirectDebitXml({

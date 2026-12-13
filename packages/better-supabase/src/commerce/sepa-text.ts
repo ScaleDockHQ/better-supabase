@@ -56,14 +56,29 @@ export function bicTag(value: string | undefined, field: string): string {
   return `<FinInstnId>${tag("BICFI", text)}</FinInstnId>`;
 }
 
+/** The SEPA restricted character set, without the space. */
+const IDENTIFIER = /^[a-zA-Z0-9/\-?:().,'+]+$/;
+
+/**
+ * An id the bank matches as given (MsgId, EndToEndId, MndtId): 1 to 35
+ * characters of the SEPA set, no space, and no `/` at either end or `//` (EPC).
+ * It is never transliterated, since a changed mandate or end-to-end id no
+ * longer matches the one stored and signed.
+ */
 export function identifier(value: string, field: string): string {
   const text = value.trim();
 
-  if (text.length < 1 || text.length > 35 || text.includes(" ")) {
+  if (text.length < 1 || text.length > 35 || !IDENTIFIER.test(text)) {
     throw new RangeError(
-      `${field} is 1 to 35 characters without spaces: "${value}"`,
+      `${field} is 1 to 35 characters of a-z, A-Z, 0-9 and / - ? : ( ) . , ' +, without spaces: "${value}"`,
     );
   }
 
-  return sepaText(text, 35);
+  if (text.startsWith("/") || text.endsWith("/") || text.includes("//")) {
+    throw new RangeError(
+      `${field} can't start or end with "/" or hold "//": "${value}"`,
+    );
+  }
+
+  return text;
 }

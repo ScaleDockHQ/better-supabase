@@ -337,6 +337,13 @@ export function sessionMemo<T>(
 export function processSessionMemo<T>(
   expiresAt: (value: T) => number | null,
   options?: SessionMemoOptions,
+  /**
+   * Names the verifier configuration (`verifierFingerprint`). A hit skips the
+   * signature, audience and issuer checks, so entries are kept apart per
+   * configuration: two servers in one process share an entry only when they
+   * verify alike. Read on the first lookup, so it may load the environment.
+   */
+  partition?: () => string,
 ): SessionMemo<T> {
   const given = options ?? {};
 
@@ -357,7 +364,36 @@ export function processSessionMemo<T>(
     shared.count(given.counters);
   }
 
-  return shared;
+  return partition ? partitioned(shared, partition) : shared;
+}
+
+/** A view of `memo` whose keys carry `partition()`, read once. */
+function partitioned<T>(
+  memo: SessionMemo<T>,
+  partition: () => string,
+): SessionMemo<T> {
+  let prefix: string | undefined;
+
+  const key = (token: string): string => {
+    prefix ??= `${partition()}\u0000`;
+
+    return `${prefix}${token}`;
+  };
+
+  return {
+    get: (token, load) => memo.get(key(token), load),
+    seed: (token, value) => memo.seed(key(token), value),
+    count: (counters) => {
+      memo.count(counters);
+    },
+    evict: (match) => {
+      memo.evict(match);
+    },
+    clear: () => {
+      memo.clear();
+    },
+    stats: () => memo.stats(),
+  };
 }
 
 /** Drops the process-wide memo. Tests call it so one file cannot seed the next. */

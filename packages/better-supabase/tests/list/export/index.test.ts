@@ -104,6 +104,15 @@ describe("exportListCsv", () => {
     });
 
     expect(response.status).toBe(403);
+    expect(response.headers.get("content-type")).toBe(
+      "application/problem+json",
+    );
+    expect(await response.json()).toMatchObject({
+      status: 403,
+      title: expect.any(String),
+      type: expect.any(String),
+      detail: "no",
+    });
   });
 });
 
