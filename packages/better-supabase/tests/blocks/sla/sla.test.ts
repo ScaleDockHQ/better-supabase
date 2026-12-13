@@ -31,6 +31,8 @@ const CLOCK = {
   started_at: "2026-10-15T09:00:00Z",
   due_at: "2026-10-16T09:00:00Z",
   secondsLeft: 3600,
+  elapsedSeconds: 14_400,
+  pausedSeconds: 3600,
   paused_at: "2026-10-15T12:00:00Z",
   warned_at: null,
   breached_at: null,
@@ -38,6 +40,20 @@ const CLOCK = {
 };
 
 describe("sla block", () => {
+  it("exposes the actual and the pause-excluded duration", async () => {
+    const t = transport({ sla_clocks_of: () => [CLOCK] });
+
+    const [clock] = await createSla({ transport: t })
+      .clocks({ type: "ticket", id: "t1" })
+      .orThrow();
+
+    expect(clock).toMatchObject({
+      elapsedSeconds: 14_400,
+      pausedSeconds: 3600,
+      activeSeconds: 10_800,
+    });
+  });
+
   it("saves a policy with the attributes it names", async () => {
     const t = transport({
       upsert_sla_policy: () => ({

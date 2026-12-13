@@ -155,3 +155,13 @@ export {
   type GeoJsonPlace,
   type GeoJsonPoint,
 } from "../../core/geojson.ts";
+
+export {
+  completionGateHooks,
+  missingCompletionEvidence,
+  type CompletionEvidence,
+  type CompletionGateOptions,
+  type CompletionGates,
+  type CompletionRequirement,
+  type MissingEvidence,
+} from "./completion-gates.ts";

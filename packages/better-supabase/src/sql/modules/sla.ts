@@ -823,12 +823,13 @@ begin
     and x.${k("metAt")} is null and ${metric("x")} = any (v_meet)
     and now() > x.${k("dueAt")} + coalesce(now() - x.${k("pausedAt")}, interval '0');
   for v_clock in
-    update ${t("clocks")} x set ${k("metAt")} = now(), ${k("pausedAt")} = null${
-      ctx.has("clocks", "failedAt")
-        ? `,
+    update ${t("clocks")} x set ${k("metAt")} = now(), ${k("pausedAt")} = null,
+      ${k("pausedSeconds")} = x.${k("pausedSeconds")} + coalesce(extract(epoch from now() - x.${k("pausedAt")})::integer, 0)${
+        ctx.has("clocks", "failedAt")
+          ? `,
       ${k("failedAt")} = case when x.${k("id")} = any (v_late) then coalesce(x.${k("failedAt")}, now()) else x.${k("failedAt")} end`
-        : ""
-    },
+          : ""
+      },
       ${k("breachedAt")} = case when x.${k("id")} = any (v_fresh) then now() else x.${k("breachedAt")} end
     where x.${k("subjectType")} = record_sla_event.subject_type and x.${k("subjectId")} = record_sla_event.subject_id
       and x.${k("metAt")} is null and ${metric("x")} = any (v_meet)
@@ -863,7 +864,9 @@ ${userGrant(`${fn("record_sla_event")}(text, text, text)`)}
 
 -- A record's clocks the caller can see, newest first, with their state:
 -- running, paused, met, breached; whether it failed (breached once, even if
--- met since: the flag stays); and the seconds left.
+-- met since: the flag stays); the seconds left; and the seconds since the
+-- start, in total (elapsedSeconds) and paused (pausedSeconds, the open pause
+-- included), until the clock was met.
 create or replace function ${fn("sla_clocks_of")}(subject_type text, subject_id text)
 returns jsonb
 language sql
@@ -878,7 +881,9 @@ as $$
       when x.${k("dueAt")} < now() then 'breached'
       else 'running' end,
     'failed', ${ctx.has("clocks", "failedAt") ? `x.${k("failedAt")} is not null or ` : ""}x.${k("breachedAt")} is not null or (x.${k("metAt")} is null and x.${k("pausedAt")} is null and x.${k("dueAt")} < now()),
-    'secondsLeft', case when x.${k("metAt")} is null then extract(epoch from x.${k("dueAt")} - coalesce(x.${k("pausedAt")}, now()))::integer end
+    'secondsLeft', case when x.${k("metAt")} is null then extract(epoch from x.${k("dueAt")} - coalesce(x.${k("pausedAt")}, now()))::integer end,
+    'elapsedSeconds', extract(epoch from coalesce(x.${k("metAt")}, now()) - x.${k("startedAt")})::integer,
+    'pausedSeconds', x.${k("pausedSeconds")} + case when x.${k("metAt")} is null and x.${k("pausedAt")} is not null then extract(epoch from now() - x.${k("pausedAt")})::integer else 0 end
   ) order by x.${clockOrder} desc, x.${k("metric")}), '[]'::jsonb)
   from ${t("clocks")} x
   where x.${k("subjectType")} = sla_clocks_of.subject_type and x.${k("subjectId")} = sla_clocks_of.subject_id

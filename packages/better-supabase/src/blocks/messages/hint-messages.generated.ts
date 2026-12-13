@@ -699,6 +699,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "DISPATCH_BOOKINGS_MISSING": "Install the bookings block to link work orders to it.",
   "DISPATCH_BOOKING_INVALID": "A substatus has 1 to 60 characters.",
   "DISPATCH_CATALOG_MISSING": "Install the catalog block to link work orders to it.",
+  "DISPATCH_EVIDENCE_MISSING": "Dispatch evidence missing.",
   "DISPATCH_FORBIDDEN": "Not allowed to manage work orders.",
   "DISPATCH_INVALID": "A work order needs a title of 1 to 200 characters and a known priority.",
   "DISPATCH_INVENTORY_MISSING": "Install the inventory block to link work orders to it.",

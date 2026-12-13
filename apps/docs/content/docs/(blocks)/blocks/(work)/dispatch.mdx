@@ -156,6 +156,50 @@ Each step stamps its time (`enRouteAt`, `arrivedAt`, `completedAt`,
 `cancelledAt`) and records `work_order.status_changed` with `from` and `to`.
 Setting the status a work order already has changes nothing.
 
+### Completion gates
+
+A completion gate refuses `done` until a work order has the evidence its work
+type needs: a number of photos, a submitted form, or the customer's signature.
+Gates are data per work type, and a type without an entry has no gate.
+
+```ts
+import {
+  completionGateHooks,
+  createDispatch,
+} from "better-supabase/blocks/dispatch";
+
+const dispatch = createDispatch({
+  transport,
+  tenant: organizationId,
+  hooks: completionGateHooks({
+    gates: {
+      boiler_service: [
+        { kind: "photo", min: 2 },
+        { kind: "form", formKey: "gas-safety" },
+        { kind: "signature" },
+      ],
+    },
+    resolve: async (workOrderId) => ({
+      workType: await workTypeOf(workOrderId),
+      evidence: await evidenceOf(workOrderId),
+    }),
+  }),
+});
+```
+
+`resolve` returns the work order's type, such as from an extra column, and
+its evidence: the count of photo attachments, the keys of the submitted forms
+and whether the customer signed. When something is missing, `setStatus` to
+`done` returns an `invalid_input` error without calling the database. Its
+message lists what is missing, and its `fields` hold one entry per missing
+piece with the code `DISPATCH_EVIDENCE_MISSING` and the path
+`["evidence", "photo"]`, `["evidence", "form"]` or `["evidence", "signature"]`.
+`missingCompletionEvidence(requirements, evidence)` returns the same list for a
+checklist on the technician's screen.
+
+The gate runs in the client. A caller that calls the database function
+directly passes it, so give technicians the client, not the RPC.
+
 ## The board and the day plan
 
 ```ts

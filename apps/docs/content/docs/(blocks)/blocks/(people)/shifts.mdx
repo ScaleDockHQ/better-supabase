@@ -212,6 +212,66 @@ days by default. `hours` sums each member's planned hours in the week, breaks
 taken off, next to the hours of their employee contract when the employees
 block keeps contracts.
 
+## Working-time rules
+
+`checkWorkingTime(roster, ruleSet)` checks a roster against working-time
+rules and returns each violation, with the shifts that cause it, a `count`
+for a live badge next to the roster, and counts `byShift` and `byEmployee`.
+Run it on every change to the roster in the browser or on the server; it is a
+pure function and reads no tables.
+
+`DUTCH_WORKING_TIME_RULES` holds the Dutch Working Hours Act
+(Arbeidstijdenwet) for adults:
+
+| Rule id                  | Rule                                                    |
+| ------------------------ | ------------------------------------------------------- |
+| `atw.rest`               | at least 11 hours rest between shifts, once in 7 days 8 |
+| `atw.shift_length`       | at most 12 hours a shift                                |
+| `atw.night_shift_length` | at most 10 hours a night shift                          |
+| `atw.week_hours`         | at most 60 hours a week                                 |
+| `atw.average_week_hours` | at most 48 hours a week on average over any 16 weeks    |
+| `atw.night_shifts`       | at most 36 night shifts in any 16 weeks                 |
+
+A night shift has more than an hour of work between 00:00 and 06:00. Times
+are local wall-clock times, so convert the shifts' instants first. A week runs
+Monday to Sunday, and a shift counts in the week it starts.
+
+```ts
+import {
+  checkWorkingTime,
+  DUTCH_WORKING_TIME_RULES,
+} from "better-supabase/blocks/shifts";
+
+const local = (at: Temporal.Instant) =>
+  at.toZonedDateTimeISO("Europe/Amsterdam").toPlainDateTime();
+
+const report = checkWorkingTime(
+  assignments.map((a) => ({
+    id: a.shiftId,
+    employeeId: a.userId,
+    start: local(a.startsAt),
+    end: local(a.endsAt),
+  })),
+  DUTCH_WORKING_TIME_RULES,
+);
+
+report.count; // violations in the roster
+```
+
+Rule sets are data. A collective agreement (CAO) adds its own rules with its
+own ids: `min_rest`, `max_shift_length` (with `night: true` for night shifts
+only), `max_week`, `max_average_week` and `max_night_shifts`.
+
+```ts
+const caoRules = {
+  ...DUTCH_WORKING_TIME_RULES,
+  rules: [
+    ...DUTCH_WORKING_TIME_RULES.rules,
+    { id: "cao.shift_length", kind: "max_shift_length", minutes: 9 * 60 },
+  ],
+};
+```
+
 ## Time entries
 
 With time-entries installed, run `toTimeEntries` with the service role, for
