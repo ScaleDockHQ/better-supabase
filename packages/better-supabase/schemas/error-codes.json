@@ -6023,6 +6023,10 @@
     "message": "max_uses must be at least 1"
   },
   {
+    "code": "SHARE_MAX_USES_UNSUPPORTED",
+    "message": "max_uses needs a use_count column on the links table"
+  },
+  {
     "code": "SHARE_NOT_FOUND",
     "message": "share link not found"
   },

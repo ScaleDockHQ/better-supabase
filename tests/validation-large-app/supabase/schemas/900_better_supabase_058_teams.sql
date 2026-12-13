@@ -1,6 +1,6 @@
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:423dafe6bbb486a66525cc00088925bf465fe83d65fe0d058c3e1614c54b59df
+-- @bsb-hash sha256:a7d4b9275aede54ff621657872186bb415af2001882609e866ec1baa4b8fff60
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -274,7 +274,8 @@ begin
   insert into "large_app"."team_members" ("team_id", "user_id", "tenant_id")
   values (create_team_member.team, create_team_member.member, v_tenant)
   on conflict do nothing;
-  perform "better_supabase".emit_event('team_member.added', jsonb_build_object('organizationId', v_tenant, 'id', create_team_member.team, 'userId', create_team_member.member), 'teams/' || (create_team_member.team)::text, (v_tenant)::text, null, 'domain');
+  if found then
+    perform "better_supabase".emit_event('team_member.added', jsonb_build_object('organizationId', v_tenant, 'id', create_team_member.team, 'userId', create_team_member.member), 'teams/' || (create_team_member.team)::text, (v_tenant)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'team_member.added',
     category => 'membership',
@@ -283,6 +284,7 @@ begin
     tenant => (v_tenant)::uuid,
     metadata => jsonb_build_object('organizationId', v_tenant, 'id', create_team_member.team, 'userId', create_team_member.member)
   );
+  end if;
   return true;
 end;
 $$;
@@ -313,6 +315,10 @@ begin
   end if;
   delete from "large_app"."team_members"
   where "team_id" = delete_team_member.team and "user_id" = delete_team_member.member;
+  -- The record's perform sets found, so found is read before it.
+  if not found then
+    return false;
+  end if;
   perform "better_supabase".emit_event('team_member.deleted', jsonb_build_object('organizationId', v_tenant, 'id', delete_team_member.team, 'userId', delete_team_member.member), 'teams/' || (delete_team_member.team)::text, (v_tenant)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'team_member.deleted',
@@ -322,7 +328,7 @@ begin
     tenant => (v_tenant)::uuid,
     metadata => jsonb_build_object('organizationId', v_tenant, 'id', delete_team_member.team, 'userId', delete_team_member.member)
   );
-  return found;
+  return true;
 end;
 $$;
 revoke execute on function "better_supabase"."delete_team_member"(uuid, uuid) from public, anon;
