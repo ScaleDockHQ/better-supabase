@@ -205,6 +205,19 @@ invoice's company. Clear one with `null`. `eInvoiceEndpoints(invoiceId)`
 returns both for an invoice. They are rows of `e_invoice_endpoints`, so
 tables you own keep their columns.
 
+### OIN and GLN
+
+A government customer is reached by its OIN (scheme `0190`, 20 digits) and many
+retailers and hospitals by a GLN (scheme `0088`, 13 digits with a GS1 mod-10
+check digit). `endpointOfOin(oin)` and `endpointOfGln(gln)` return the
+participant id for a number, ignoring spaces and dashes, and throw a
+`RangeError` for a number that fails its check. `isValidOin` and `isValidGln`
+are the checks. `routingEndpoint({ oin, gln, endpoint })` picks what to route
+to: the OIN first, then the GLN, then the stored endpoint.
+`setEInvoiceEndpoint` runs the same check on a `0088` or `0190` id and refuses
+a wrong one with `E_INVOICE_ENDPOINT_INVALID` before it reaches the database,
+so a customer's OIN or GLN is stored as its company's endpoint.
+
 ## Send
 
 The library sends nothing itself. An `EInvoiceChannel` is the port to your
@@ -308,6 +321,52 @@ pending delivery and applies the answer, recording
 `invoice.e_invoice_approved`. `eInvoiceDeliveries({ organizationId, ...filter })`
 reads the log.
 
+### Invoice responses and the timeline
+
+The buyer answers with a Peppol BIS Invoice Response, and the receiver's access
+point with a Message Level Response (MLR). Both are a UBL `ApplicationResponse`.
+`readApplicationResponse(xml)` reads one into its `kind`, `code`, the number of
+the invoice it answers, its sender and receiver and its reasons (a status
+reason code and text). The codes are `AB` (acknowledged), `IP` (in process),
+`UQ` (under query), `CA` (conditionally accepted), `RE` (rejected), `AP`
+(accepted) and `PD` (paid); `INVOICE_RESPONSE_CODES` names them.
+
+`applyInvoiceResponse({ channel, messageId, response })` applies a response to
+its delivery: `AP`, `CA` and `PD` approve it, `RE` rejects it with the reasons
+joined, and `AB`, `IP` and `UQ` change nothing. The delivery log keeps only
+`approved` or `rejected`, so keep the responses you read, with their time, to
+show the whole story.
+
+`peppolTimeline(events)` turns the delivery states and the responses you kept
+into the steps an invoice screen shows: `received`, `in_process`,
+`under_query`, `accepted`, `conditionally_accepted`, `rejected` (with its
+reason) and `paid`. Steps are in time order, an MLR `RE` counts as rejected, an
+MLR `AB` or `AP` as received, and `paid` stays once reached.
+
+```ts
+import {
+  peppolTimeline,
+  readApplicationResponse,
+} from "better-supabase/e-invoicing";
+
+const response = await readApplicationResponse(xml);
+await invoices.applyInvoiceResponse({ channel: "ap", messageId, response });
+
+const { steps, current } = peppolTimeline([
+  { source: "delivery", state: "delivered", at: deliveredAt },
+  {
+    source: "invoice_response",
+    code: response.code,
+    reasons: response.reasons,
+    at: response.issuedAt!,
+  },
+]);
+```
+
+The library follows Peppol BIS Invoice Response 3 and the MLR profile of
+the Peppol Post-Award specifications (docs.peppol.eu/poacc/billing/3.0/). It
+doesn't store the responses and doesn't send responses to a seller yet.
+
 ## Webhooks
 
 `eInvoiceWebhook({ channel, invoices, readUbl })` returns a `Request` handler
@@ -365,6 +424,16 @@ of the organization. A document with an unknown sender or one that doesn't
 parse stays in the log as `unmatched` with the reason, and
 `invoice.e_invoice_received` is recorded for each bill created. A replay adds
 nothing.
+
+The bill is a draft. `acceptEInvoice({ organizationId, invoiceId })` accepts it
+in one step: it issues the bill and moves its received document to `approved`.
+A bill that did not arrive over the network is `E_INVOICE_DELIVERY_NOT_FOUND`,
+and one that was already approved or rejected is `E_INVOICE_STATE_INVALID`. To
+turn a document into a bill without a channel, read it with `fromUbl` and call
+`invoices.create` with `bill.input` and `bill.lines`.
+
+EN 16931 validation runs before a document leaves: pass `validator` to
+`sendEInvoice` (see [Validate](#validate)).
 
 ## Test a channel
 

@@ -11,6 +11,7 @@ import type {
 } from "../../e-invoicing/channel.ts";
 import type { EInvoiceEndpoint } from "../../e-invoicing/party.ts";
 import type { UblBill } from "../../e-invoicing/read.ts";
+import type { ApplicationResponse } from "../../e-invoicing/response.ts";
 import type {
   EInvoiceValidation,
   EInvoiceValidator,
@@ -25,6 +26,8 @@ import {
   eInvoiceChannelOf,
   eInvoiceFormatOf,
 } from "../../e-invoicing/channel.ts";
+import { participantIdProblem } from "../../e-invoicing/identifier.ts";
+import { invoiceResponseStatus } from "../../e-invoicing/response.ts";
 import { eInvoiceValidatorOf } from "../../e-invoicing/validate.ts";
 import { compact } from "../sales-shared.ts";
 import {
@@ -184,6 +187,32 @@ export interface InvoiceEDelivery<I> {
     readonly reason?: string;
     readonly organizationId?: string;
   }): AsyncResult<EInvoiceStatusApplied>;
+  /**
+   * Applies a Peppol invoice response (read with `readApplicationResponse`) to
+   * the delivery it answers: `AP`, `CA` and `PD` approve it, `RE` rejects it
+   * with the reasons, and `AB`, `IP` and `UQ` change nothing. Works like
+   * `applyEInvoiceStatus`.
+   */
+  applyInvoiceResponse(input: {
+    readonly channel: string;
+    readonly messageId: string;
+    readonly response: Pick<ApplicationResponse, "code" | "reasons">;
+    readonly organizationId?: string;
+  }): AsyncResult<EInvoiceStatusApplied>;
+  /**
+   * Accepts a purchase bill that arrived over the network in one step: issues
+   * the draft bill and moves its received document to `approved`. A bill with
+   * no received document is `E_INVOICE_DELIVERY_NOT_FOUND`, one already
+   * approved or rejected `E_INVOICE_STATE_INVALID`. Needs `invoices.send`.
+   */
+  acceptEInvoice(input: {
+    readonly organizationId: string;
+    readonly invoiceId: string;
+    readonly issuedOn?: Temporal.PlainDate | undefined;
+  }): AsyncResult<{
+    readonly invoice: I;
+    readonly delivery: EInvoiceDeliveryRecord;
+  }>;
   /** The delivery a channel knows by a message id, or `undefined`. */
   findEInvoiceDelivery(input: {
     readonly channel: string;
@@ -412,6 +441,10 @@ export function invoiceEDelivery<F extends object>(
     input: InvoiceInput<F>;
     lines: readonly LineInput[];
   }) => AsyncResult<Invoice<F>>,
+  issue: (input: {
+    invoiceId: string;
+    issuedOn?: Temporal.PlainDate | undefined;
+  }) => AsyncResult<Invoice<F>>,
 ): InvoiceEDelivery<Invoice<F>> {
   const record = (
     organizationId: string,
@@ -614,6 +647,58 @@ export function invoiceEDelivery<F extends object>(
           reason: reason ?? null,
         }).map((moved) => ({ delivery: moved, changed: true }));
       }),
+    applyInvoiceResponse: ({ response, ...input }) =>
+      client.applyEInvoiceStatus({
+        ...input,
+        ...invoiceResponseStatus(response),
+      }),
+    acceptEInvoice: ({ organizationId, invoiceId, issuedOn }) =>
+      AsyncResult.from(async () => {
+        const rows = await client.eInvoiceDeliveries({
+          organizationId,
+          direction: "inbound",
+          invoiceId,
+        });
+
+        if (!rows.ok) {
+          return rows;
+        }
+
+        const row = rows.data[0];
+
+        if (row === undefined) {
+          return err({
+            kind: "not_found",
+            message: `invoice ${invoiceId} has no received e-invoice`,
+            status: 404,
+            hint: "E_INVOICE_DELIVERY_NOT_FOUND",
+          });
+        }
+
+        if (!canMoveEInvoiceDelivery(row.state, "approved")) {
+          return invalid(
+            `the received e-invoice is ${row.state}, so it can't be accepted`,
+            "E_INVOICE_STATE_INVALID",
+          );
+        }
+
+        const issued = await issue({ invoiceId, issuedOn });
+
+        if (!issued.ok) {
+          return issued;
+        }
+
+        const moved = await move({ delivery: row.id, state: "approved" });
+
+        if (!moved.ok) {
+          return err({
+            ...moved.error,
+            message: `bill ${invoiceId} was issued, but approving its e-invoice failed: ${moved.error.message}`,
+          });
+        }
+
+        return ok({ invoice: issued.data, delivery: moved.data });
+      }),
     findEInvoiceDelivery: ({ channel, messageId, organizationId }) =>
       call(
         "find_e_invoice_delivery",
@@ -802,8 +887,22 @@ export function invoiceEDelivery<F extends object>(
 
         return ok({ created, skipped, unmatched });
       }),
-    setEInvoiceEndpoint: ({ organizationId, partyKind, partyId, endpoint }) =>
-      call(
+    setEInvoiceEndpoint: ({ organizationId, partyKind, partyId, endpoint }) => {
+      const problem =
+        endpoint === null ? undefined : participantIdProblem(endpoint);
+
+      if (problem !== undefined) {
+        return AsyncResult.from(() =>
+          Promise.resolve(
+            invalid(
+              `${endpoint?.scheme}:${endpoint?.id} is not valid: ${problem}`,
+              "E_INVOICE_ENDPOINT_INVALID",
+            ),
+          ),
+        );
+      }
+
+      return call(
         "set_invoice_e_endpoint",
         {
           tenant: organizationId,
@@ -813,7 +912,8 @@ export function invoiceEDelivery<F extends object>(
           endpoint_id: endpoint?.id ?? null,
         },
         (value) => endpointOf(value) ?? null,
-      ),
+      );
+    },
     eInvoiceEndpoints: (invoiceId) =>
       call("e_invoice_endpoints", { invoice: invoiceId }, endpointsOf),
     registerEInvoiceParticipant: ({
