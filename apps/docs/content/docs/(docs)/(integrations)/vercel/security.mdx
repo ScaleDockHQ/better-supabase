@@ -14,7 +14,7 @@ that passed.
 pnpm add botid @vercel/firewall
 ```
 
-`botid` (`>=1.5.13 <2`) and `@vercel/firewall` (`>=1.2.6 <2`) are optional
+`botid` (`>=1.5.13 <2`) and `@vercel/firewall` (`>=1.2.6 <3`) are optional
 peers, and you need only the one you use. The entry never imports them: you
 pass `checkBotId` and `checkRateLimit` in, so the entry has no Vercel code of
 its own and the guards run on every runtime.

@@ -62,15 +62,29 @@ same turbo. Remove the entries after 2026-12-07 08:17 UTC. The entries ADR
 0210, ADR 1097, ADR 1105 and ADR 1248 granted are gone (ADR 1097 and ADR 1105
 record the removal on 2026-11-24).
 
-`trustPolicyExclude` holds five entries, all present in the lockfile:
+`trustPolicyExclude` holds ten entries, all present in the lockfile:
 
-| Entry                      | Justified by | Remove after         |
-| -------------------------- | ------------ | -------------------- |
-| `@vercel/oidc@4.0.9`       | 1097         | 2026-12-12 15:58 UTC |
-| `@vercel/cli-config@0.4.0` | 1097         | 2026-12-12 16:00 UTC |
-| `@vercel/connect@2.9.6`    | 1270         | 2026-12-25 20:47 UTC |
-| `@vercel/oidc@5.0.0`       | 1270         | 2026-12-25 20:49 UTC |
-| `@vercel/functions@3.12.0` | 1270         | 2026-12-27 19:05 UTC |
+| Entry                        | Justified by        | Remove after         |
+| ---------------------------- | ------------------- | -------------------- |
+| `@vercel/oidc@5.0.0`         | 1270                | 2026-12-25 20:49 UTC |
+| `@vercel/functions@3.12.0`   | 1270                | 2026-12-27 19:05 UTC |
+| `@vercel/cli-exec@2.0.0`     | 2026-12-13 approval | 2027-01-10 01:11 UTC |
+| `@vercel/detect-agent@2.0.0` | 2026-12-13 approval | 2027-01-10 01:12 UTC |
+| `@vercel/cli-config@0.5.1`   | 2026-12-13 approval | 2027-01-10 01:12 UTC |
+| `@vercel/functions@4.0.0`    | 2026-12-13 approval | 2027-01-10 01:13 UTC |
+| `@vercel/passport@2.0.0`     | 2026-12-13 approval | 2027-01-10 01:13 UTC |
+| `@vercel/connect@3.0.0`      | 2026-12-13 approval | 2027-01-10 01:14 UTC |
+| `@vercel/firewall@2.0.0`     | 2026-12-13 approval | 2027-01-10 01:14 UTC |
+| `@vercel/oidc@6.0.0`         | 2026-12-13 approval | 2027-01-10 01:15 UTC |
+
+On 2026-12-13 the maintainer approved taking the Vercel majors of 2026-12-11
+before the 30-day window trusts them. They ship without provenance, like the
+releases ADR 1270 covers. `workflow` 5.8.0 still pins `@vercel/functions`
+3.12.0, so the ADR 1270 pair stays until its date. `@vercel/connect@2.9.6`,
+`@vercel/oidc@4.0.9` and `@vercel/cli-config@0.4.0` left the list:
+`@vercel/connect` moved to 3.0.0 and the other two are past their dates.
+`@vercel/kms` 1.0.0, `@vercel/sandbox` 5.3.1, `@vercel/drives` and
+`@vercel/oidc-verify` install without an entry.
 
 The three ADR 1023 entries and the other ADR 1097 entries are gone. The
 comment above the key still names ADR 1023, although none of its entries
