@@ -38,8 +38,8 @@ catalog:
   "@expo/log-box": 58.0.15
   "@expo/metro-runtime": 58.0.18
   "@manypkg/get-packages": 3.1.0
-  "@json-render/core": 0.23.2
-  "@json-render/react": 0.23.2
+  "@json-render/core": 0.24.0
+  "@json-render/react": 0.24.0
   "@modelcontextprotocol/client": 2.4.0
   "@modelcontextprotocol/server": 2.4.0
   "@nestjs/common": 12.6.3
@@ -99,10 +99,10 @@ catalog:
   "@vercel/functions": 3.12.0
   "@vercel/kms": 0.3.13
   "@vercel/passport": 1.2.0
-  "@vercel/queue": 0.11.1
-  "@vercel/sandbox": 5.0.0
-  "@vercel/schedules": 0.0.3
-  "@vercel/sdk": 1.28.71
+  "@vercel/queue": 0.12.0
+  "@vercel/sandbox": 5.1.0
+  "@vercel/schedules": 0.0.4
+  "@vercel/sdk": 1.28.75
   "@vercel/speed-insights": 2.1.1
   "@vitejs/plugin-react": 6.3.1
   # The World's `if not exists` DDL can't alter existing columns, so a
@@ -127,11 +127,11 @@ catalog:
   # 4.0 is the `latest` dist-tag; it makes jiti optional, so .ts configs load
   # through Node's type stripping (docs/decisions/0003-cli-package.md).
   c12: 4.0.0-rc.4
-  "@chat-adapter/catalog": 4.45.0
-  "@chat-adapter/state-pg": 4.45.0
-  "@chat-adapter/tests": 4.45.0
-  "@chat-adapter/whatsapp": 4.45.0
-  chat: 4.45.0
+  "@chat-adapter/catalog": 4.48.0
+  "@chat-adapter/state-pg": 4.48.0
+  "@chat-adapter/tests": 4.48.0
+  "@chat-adapter/whatsapp": 4.48.0
+  chat: 4.48.0
   citty: 0.2.2
   class-variance-authority: 0.7.1
   clsx: 2.1.1
@@ -225,7 +225,7 @@ catalog:
   sonner: 2.0.8
   # Lints new migrations in database.yml (`pnpm exec squawk`, .squawk.toml).
   squawk-cli: 2.74.0
-  streamdown: 2.8.1
+  streamdown: 2.8.2
   stripe: 23.2.0
   # debug's optional peer. Pinned to the copy the examples resolve, so
   # better-supabase and the Next.js examples share one next instance.
@@ -380,7 +380,7 @@ catalogs:
     "@supabase-labs/middleware-openfeature": ">=0.2.0 <0.3"
     "@powersync/common": ">=2.5.0 <3"
     "@vercel/connect": ">=2.9.6 <3"
-    "@vercel/queue": ">=0.11.0 <0.12"
+    "@vercel/queue": ">=0.11.0 <0.13"
     # 4.0 talks to api.vercel.com over undici 8 and needs Node 22.19 or later.
     # <6 keeps 4.1, which eve 1.6 bundles, next to the catalog's 5.0.
     "@vercel/sandbox": ">=4.1.0 <6"
