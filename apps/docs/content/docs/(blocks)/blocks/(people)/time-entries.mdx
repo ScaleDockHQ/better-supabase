@@ -267,6 +267,46 @@ without an account. In SQL, `log_time`, `list_time_entries`, `get_timesheet`,
 
 Errors carry these hints: `TIME_FORBIDDEN`, `TIME_SUBJECT_INVALID`, `TIME_ENTRY_INVALID`, `TIME_ENTRY_OVERLAP`, `TIME_ENTRY_NOT_FOUND`, `TIME_USER_INVALID`, `TIME_NO_TIMER`, `TIME_PERIOD_LOCKED`, `TIME_ENTRIES_TIMESHEET_NOT_FOUND`, `TIME_ENTRIES_TIMESHEET_TIMER_RUNNING`, `TIME_ENTRIES_TIMESHEET_SUBMITTED`, `TIME_ENTRIES_TIMESHEET_APPROVED`, `TIME_ENTRIES_TIMESHEET_NOT_APPROVED`, without approvals `TIMESHEET_NOT_SUBMITTED`, and per employee `TIME_EMPLOYEE_MISSING`, `TIME_EMPLOYEE_INVALID` and `TIMESHEET_IN_APPROVAL`.
 
+## Plus-minus hours
+
+`hoursBalance` from `better-supabase/blocks/time-entries` is a pure function
+that computes the plus-minus hours of one contract per week or per day. It reads
+no tables: pass the minutes worked per day, which you sum from entries (and from
+leave or sick days that count as worked), and the contract's expected hours as a
+`schedule` (minutes per ISO weekday, 1 is Monday) or as `minutesPerWeek`, which
+is spread over Monday to Friday.
+
+```ts
+import {
+  hoursBalance,
+  summarizeHoursBalances,
+} from "better-supabase/blocks/time-entries";
+
+const balance = hoursBalance({
+  contract: { id: contractId, minutesPerWeek: 40 * 60, openingBalance: 120 },
+  period: "week",
+  from: "2026-01-05",
+  asOf: "2026-04-12",
+  worked: days, // [{ on: "2026-01-05", minutes: 510 }, ...]
+  holidays: ["2026-04-03", "2026-04-06"],
+  carryOver: { maxPlus: 40 * 60, maxMinus: 20 * 60 },
+});
+
+balance.balance; // minutes, plus when more was worked than expected
+balance.periods; // expected, worked, delta and balance per week
+```
+
+Days before `startOn`, after `endOn`, after `asOf` and the listed holidays expect
+nothing. `carryOver` caps the balance at the end of each period: `maxPlus`
+holds back overtime that is paid out or forfeited (`forfeitedPlus`), and
+`maxMinus` writes off minus hours (`forgivenMinus`). Both are reported so that a
+payroll run can pay or settle them.
+
+`summarizeHoursBalances(balances, { threshold })` is the read model for a
+dashboard: a row per contract with its balance, the last period's change and a
+status, the number of contracts in plus and in minus, the totals of each, and the
+contracts whose balance is beyond the threshold in minutes.
+
 ## Events and hooks
 
 The module records `time_entry.started`, `time_entry.recorded` (with `seconds`, `billable`, `rate` as text and `rateCurrency`), `time_entry.updated`, `time_entry.archived`, `time_entry.restored` and `time_entry.purged`, each with the entry's `subjectType`, `subjectId` and `startedAt`, so an [outbox](/docs/blocks/outbox) consumer can add up hours per record or feed billable hours to a usage meter. It records `timesheet.submitted`, `timesheet.approved`, `timesheet.reopened`, `timesheet.withdrawn` and, without approvals, `timesheet.rejected` with the `week` and `approvalId`, and audits them. It calls `before_time_entry_save`, `after_time_entry_save`, `before_timesheet_submit` and `after_timesheet_submit`.

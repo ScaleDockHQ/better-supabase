@@ -10077,8 +10077,10 @@
     "values": [
       "createTimeEntries",
       "dbTransport",
+      "hoursBalance",
       "rpcTransport",
       "sqlTransport",
+      "summarizeHoursBalances",
       "TIME_ENTRIES_METRIC_EVENTS",
       "timeEntriesBlock",
       "timeEntriesEvents",
@@ -10087,7 +10089,15 @@
       "toWeeklyGrid"
     ],
     "types": [
+      "BalanceMinutes",
       "BlockTransport",
+      "CarryOverRule",
+      "HoursBalance",
+      "HoursBalanceInput",
+      "HoursBalancePeriod",
+      "HoursBalanceRow",
+      "HoursBalanceSummary",
+      "HoursContract",
       "LogTimeInput",
       "TimeEntries",
       "TimeEntriesEvents",

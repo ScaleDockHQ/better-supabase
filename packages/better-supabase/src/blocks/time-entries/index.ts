@@ -45,3 +45,16 @@ export { timeEntriesBlock } from "./manifest.ts";
 export { timeEntriesEvents } from "./events.ts";
 
 export type { TimeEntriesEvents } from "./events.ts";
+
+export {
+  hoursBalance,
+  summarizeHoursBalances,
+  type BalanceMinutes,
+  type CarryOverRule,
+  type HoursBalance,
+  type HoursBalanceInput,
+  type HoursBalancePeriod,
+  type HoursBalanceRow,
+  type HoursBalanceSummary,
+  type HoursContract,
+} from "./hours-balance.ts";
