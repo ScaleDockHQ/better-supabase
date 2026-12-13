@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:552e0c03d145caa02ab36def44771bde98582da965ed86cdf7d564c365c90c74
+-- @bsb-hash sha256:89933c82b8c9384a2d1bd11d10e43d80cf462d2af19a0afa6bb7eb7ad7fc21fd
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1365,6 +1365,28 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   perform "better_supabase".emit_event('invoice.issued', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'total', v_row."total"::text, 'currency', v_row."currency", 'dueOn', v_row."due_on"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
+  -- An invoice with nothing to pay, such as a final invoice its deposits
+  -- cover, is paid the moment it is issued: no payment can settle it later.
+  if v_row."kind" <> 'credit_note' and (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total") <= 0 then
+  update "better_supabase"."invoices" x set
+    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" in ('issued', 'partially_paid', 'paid') then
+    update "better_supabase"."invoices" x set
+      "status" = case
+      when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
+      when x."paid_total" > 0 then 'partially_paid'
+      else 'issued' end,
+      "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
+    where x."id" = v_row."id"
+    returning * into v_row;
+  end if;
+    if v_row."status" = 'paid' then
+      perform "better_supabase".emit_event('invoice.paid', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'total', v_row."total"::text), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
+    end if;
+  end if;
   if v_row."kind" = 'credit_note' then
     v_was := v_original."status"::text;
     update "better_supabase"."invoices" x set "credited_total" = x."credited_total" + v_row."total", "updated_at" = now()
@@ -1379,7 +1401,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_original."id"
@@ -1524,7 +1546,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_row."id"
@@ -2147,7 +2169,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_original."id"
@@ -2313,7 +2335,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_row."id"
@@ -2397,7 +2419,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_row."id"
@@ -2480,7 +2502,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_row."id"
@@ -2557,7 +2579,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_row."id"
@@ -3036,7 +3058,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_row."id"
@@ -3139,8 +3161,9 @@ $$;
 revoke execute on function "better_supabase"."set_invoice_dunning_levels"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."set_invoice_dunning_levels"(uuid, jsonb) to authenticated, service_role;
 
--- Raises each overdue invoice with a balance to the highest reminder level it
--- has reached (one organization, or all), adds the level's fee as a charge,
+-- Raises each overdue invoice with a balance to its next reminder level (one
+-- organization, or all), one level a run, so no reminder is skipped and each
+-- level waits its gap after the one before. It adds the level's fee as a charge,
 -- notifies who created the invoice and records invoice.dunning_escalated with
 -- the level's template key, for a sink that sends the reminder. Each
 -- organization's invoices go into one run (invoice_dunning_runs) with the
@@ -3169,11 +3192,15 @@ begin
       and x."collection_status" is null
       and (x."dunning_paused_until" is null or x."dunning_paused_until" < v_today)
       and (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") > 0
-      and exists (select 1 from "better_supabase"."invoice_dunning_levels" l where l."tenant_id" = x."tenant_id" and l."level" > x."dunning_level" and x."due_on" + l."days_after_due" <= v_today)
+      and exists (select 1 from "better_supabase"."invoice_dunning_levels" l where l."tenant_id" = x."tenant_id" and l."level" > x."dunning_level" and x."due_on" + l."days_after_due" <= v_today
+      and (x."dunning_level" = 0 or x."dunning_at" is null
+        or x."dunning_at"::date + (l."days_after_due" - coalesce((select p."days_after_due" from "better_supabase"."invoice_dunning_levels" p where p."tenant_id" = x."tenant_id" and p."level" = x."dunning_level"), 0)) <= v_today))
     order by x."tenant_id", x."due_on", x."id"
     for update of x skip locked
   loop
-    select l.* into v_level from "better_supabase"."invoice_dunning_levels" l where l."tenant_id" = v_row."tenant_id" and l."level" > v_row."dunning_level" and v_row."due_on" + l."days_after_due" <= v_today order by l."level" desc limit 1;
+    select l.* into v_level from "better_supabase"."invoice_dunning_levels" l where l."tenant_id" = v_row."tenant_id" and l."level" > v_row."dunning_level" and v_row."due_on" + l."days_after_due" <= v_today
+      and (v_row."dunning_level" = 0 or v_row."dunning_at" is null
+        or v_row."dunning_at"::date + (l."days_after_due" - coalesce((select p."days_after_due" from "better_supabase"."invoice_dunning_levels" p where p."tenant_id" = v_row."tenant_id" and p."level" = v_row."dunning_level"), 0)) <= v_today) order by l."level" limit 1;
     update "better_supabase"."invoices" x set
       "dunning_level" = v_level."level",
       "dunning_at" = now(),
@@ -4830,7 +4857,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_row."id"
@@ -4864,7 +4891,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_row."id"
@@ -4993,7 +5020,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_row."id"
@@ -5018,7 +5045,7 @@ begin
     update "better_supabase"."invoices" x set
       "status" = case
       when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
-      when x."paid_total" > 0 or x."credited_total" > 0 then 'partially_paid'
+      when x."paid_total" > 0 then 'partially_paid'
       else 'issued' end,
       "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
     where x."id" = v_row."id"

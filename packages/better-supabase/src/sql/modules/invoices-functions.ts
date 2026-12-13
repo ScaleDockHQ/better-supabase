@@ -495,7 +495,7 @@ export function invoiceFunctions(
         "status",
         `case${creditedOn ? `\n      when ${fullyCredited("x")} then 'credited'` : ""}
       when ${balance("x")} <= 0 then 'paid'${writtenOff ? `\n      when ${st(`x.${i("status")}`, ["uncollectible"])} then 'uncollectible'` : ""}
-      when x.${i("paidTotal")} > 0 or x.${i("creditedTotal")} > 0 then 'partially_paid'
+      when x.${i("paidTotal")} > 0 then 'partially_paid'
       else 'issued' end`,
       )},
       ${i("paidAt")} = case${creditedOn ? ` when ${fullyCredited("x")} then x.${i("paidAt")}` : ""} when ${balance("x")} <= 0 then coalesce(x.${i("paidAt")}, now()) end
@@ -1016,6 +1016,13 @@ begin
   where x.${i("id")} = v_row.${i("id")}
   returning * into v_row;
   ${record("invoice.issued", "v_row", `, 'total', v_row.${i("total")}::text, 'currency', v_row.${i("currency")}, 'dueOn', v_row.${i("dueOn")}`)}
+  -- An invoice with nothing to pay, such as a final invoice its deposits
+  -- cover, is paid the moment it is issued: no payment can settle it later.
+  if ${kd(`v_row.${i("kind")}`, ["credit_note"], true)} and ${balance("v_row")} <= 0 then${settle("v_row")}
+    if ${st(`v_row.${i("status")}`, ["paid"])} then
+      ${record("invoice.paid", "v_row", `, 'total', v_row.${i("total")}::text`)}
+    end if;
+  end if;
   if ${kd(`v_row.${i("kind")}`, ["credit_note"])} then
     v_was := v_original.${i("status")}::text;
     update ${t("invoices")} x set ${i("creditedTotal")} = x.${i("creditedTotal")} + v_row.${i("total")}, ${i("updatedAt")} = now()
