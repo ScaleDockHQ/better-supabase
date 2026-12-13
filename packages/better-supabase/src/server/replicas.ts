@@ -59,17 +59,23 @@ export function pinnedUntil(
   return value !== undefined && Number.isFinite(until) ? until : 0;
 }
 
-/** Options of the `bsb-primary-until` cookie. */
+/**
+ * Options of the `bsb-primary-until` cookie. `Secure`, so a network attacker
+ * can't read or plant it over plain HTTP; browsers accept it on
+ * `http://localhost`, a secure context.
+ */
 function primaryCookieOptions(pinMs: number): {
   readonly path: "/";
   readonly maxAge: number;
   readonly httpOnly: true;
+  readonly secure: true;
   readonly sameSite: "lax";
 } {
   return {
     path: "/",
     maxAge: Math.max(1, Math.ceil(pinMs / 1000)),
     httpOnly: true,
+    secure: true,
     sameSite: "lax",
   };
 }
