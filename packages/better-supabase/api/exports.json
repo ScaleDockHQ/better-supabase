@@ -14066,8 +14066,10 @@
   },
   "./blocks/shifts": {
     "values": [
+      "checkWorkingTime",
       "createShifts",
       "dbTransport",
+      "DUTCH_WORKING_TIME_RULES",
       "extendBlock",
       "rpcTransport",
       "shiftAvailabilityInputSchema",
@@ -14111,7 +14113,12 @@
       "ShiftSwapRequestedEventData",
       "ShiftSwapStatus",
       "ShiftTemplate",
-      "ShiftTemplateInput"
+      "ShiftTemplateInput",
+      "WorkingTimeReport",
+      "WorkingTimeRule",
+      "WorkingTimeRuleSet",
+      "WorkingTimeShift",
+      "WorkingTimeViolation"
     ]
   },
   "./blocks/consents": {
