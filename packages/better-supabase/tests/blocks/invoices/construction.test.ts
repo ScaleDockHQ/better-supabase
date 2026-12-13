@@ -142,7 +142,7 @@ describe("manDayStatement", () => {
 
     expect(statement.warnings).toEqual([
       {
-        code: "ID_NOT_VERIFIED",
+        code: "id_not_verified",
         workerId: "w2",
         message: "B. de Vries has no identity check on record",
       },

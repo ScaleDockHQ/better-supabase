@@ -166,7 +166,7 @@ export interface ManDayWeek {
 }
 
 export interface ManDayWarning {
-  readonly code: "ID_NOT_VERIFIED";
+  readonly code: "id_not_verified";
   readonly workerId: string;
   readonly message: string;
 }
@@ -258,7 +258,7 @@ export function manDayStatement(input: {
 
       if (worker.idVerifiedOn === undefined) {
         warned.set(worker.entry.workerId, {
-          code: "ID_NOT_VERIFIED",
+          code: "id_not_verified",
           workerId: worker.entry.workerId,
           message: `${worker.entry.workerName} has no identity check on record`,
         });
