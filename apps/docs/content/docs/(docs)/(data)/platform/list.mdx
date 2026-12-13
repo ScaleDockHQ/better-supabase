@@ -437,7 +437,8 @@ The definition describes itself:
 
 `exportListCsv` turns a cursor list into a CSV download. It reads the list one page at a time and
 streams the file, so a large list is never held in memory. The first page is read before the response
-starts, so a failed read is an ordinary error response with the error's status, not a broken file.
+starts, so a failed read is an `application/problem+json` response (RFC 9457) with the error's status,
+not a broken file.
 
 ```ts
 import { exportListCsv } from "better-supabase/list/export";
