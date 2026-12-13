@@ -120,14 +120,29 @@ export function toDecimal(value: Money): string {
 
 /**
  * Formats with `Intl.NumberFormat`, passing the exact decimal string so large
- * amounts keep every digit.
+ * amounts keep every digit, with the currency's ISO 4217 minor units unless
+ * `options` sets the digits.
  */
 export function formatMoney(
   value: Money,
   locale?: Intl.LocalesArgument,
   options: Omit<Intl.NumberFormatOptions, "style" | "currency"> = {},
 ): string {
+  // The amount has the ISO 4217 minor units; CLDR shows fewer digits for a
+  // few currencies (IQD has 3, CLDR 0), so they are set unless the caller
+  // asks for other digits.
+  const digits = minorUnits(value.currency);
+
+  const asked =
+    options.minimumFractionDigits !== undefined ||
+    options.maximumFractionDigits !== undefined ||
+    options.minimumSignificantDigits !== undefined ||
+    options.maximumSignificantDigits !== undefined;
+
   return new Intl.NumberFormat(locale, {
+    ...(asked
+      ? {}
+      : { minimumFractionDigits: digits, maximumFractionDigits: digits }),
     ...options,
     style: "currency",
     currency: value.currency,
