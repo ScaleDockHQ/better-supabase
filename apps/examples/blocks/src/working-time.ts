@@ -9,7 +9,7 @@ import {
 } from "better-supabase/blocks/shifts";
 
 /** The Working Hours Act plus a collective agreement's 9-hour shift cap. */
-export const careRules: WorkingTimeRuleSet = {
+const careRules: WorkingTimeRuleSet = {
   ...DUTCH_WORKING_TIME_RULES,
   name: "Arbeidstijdenwet with CAO",
   rules: [

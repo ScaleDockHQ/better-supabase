@@ -45,7 +45,7 @@ export function finalReminderClaim(invoice: OverdueInvoice, asOf: string) {
  * A Dutch track: a friendly email, the 14-day letter, then a final letter with
  * costs.
  */
-export const dutchTrack = defineDunningTrack({
+const dutchTrack = defineDunningTrack({
   minIntervalDays: 7,
   locale: "nl-NL",
   steps: [
