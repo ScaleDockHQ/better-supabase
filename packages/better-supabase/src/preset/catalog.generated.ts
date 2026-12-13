@@ -38188,6 +38188,12 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "entityTypes": [
         {
+          "name": "DossierInvoiceInput"
+        },
+        {
+          "name": "DunningBundleInvoice"
+        },
+        {
           "name": "EInvoiceDelivery"
         },
         {
@@ -38253,6 +38259,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "InvoiceDirection"
+        },
+        {
+          "name": "InvoiceDispute"
         },
         {
           "name": "InvoiceDunning"
