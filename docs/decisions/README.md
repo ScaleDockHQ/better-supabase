@@ -855,3 +855,4 @@ the living record first; the archived file has the detail of that one step.
 | [1391](1391-budget-projects-in-a-block-and-read-actuals-from-time.md)                   | Project budgets live in their own block and read actuals from time entries, the rate card and invoices                     |
 | [1392](1392-record-attendance-sick-leave-and-holidays-as-three-blocks.md)               | Attendance, sick leave and public holidays are three blocks, and the older blocks keep their own holiday handling          |
 | [1393](1393-turn-logged-hours-into-hour-types-without-changing-entries.md)              | Time rules turn logged hours into hour types in reversible runs and never change the time entries                          |
+| [1394](1394-provider-adapters-are-separate-packages.md)                                 | Provider adapters are separate private packages `@better-supabase/<provider>` that depend on better-supabase as a peer     |
