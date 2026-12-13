@@ -8464,6 +8464,8 @@
       "LeaveAdjustedEventData",
       "LeaveAdjustment",
       "LeaveBalance",
+      "LeaveCalendar",
+      "LeaveCalendarEntry",
       "LeaveEvents",
       "LeaveFeed",
       "LeaveFeedBusy",

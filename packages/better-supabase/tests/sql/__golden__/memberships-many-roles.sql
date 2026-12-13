@@ -991,7 +991,7 @@ on conflict (name) do update
 -- ==== organizations
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:c9571e8d9097af9a18713b82a037d8dba9f9d313a77896137d2ff14af3ecf303
+-- @bsb-hash sha256:3e8d6f6ff0ef783a25064e957fcb43aa8b28f07aca81babc63588ed20b863ff1
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1500,6 +1500,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   insert into "better_supabase"."membership_roles" ("organization_id", "user_id", "role") values (organization, new_owner, 'owner')
   on conflict do nothing;
   if me is not null and me <> new_owner and exists (
@@ -1561,6 +1569,14 @@ begin
   if exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = organization and m."user_id" = new_owner and m."disabled_at" is not null) then
     raise exception 'The new owner is suspended' using errcode = '42501', hint = 'ORGANIZATION_MEMBER_SUSPENDED';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_ownership_transfer"(uuid, uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)
+        using organization, new_owner, former_role;
+    end if;
+  end;
   select coalesce(array_agg(m."user_id"), '{}') into v_previous from "better_supabase"."memberships" m
   where m."organization_id" = organization and m."user_id" <> new_owner and exists (select 1 from "better_supabase"."membership_roles" mr where mr."organization_id" = m."organization_id" and mr."user_id" = m."user_id" and mr."role" = 'owner');
   insert into "better_supabase"."membership_roles" ("organization_id", "user_id", "role") values (organization, new_owner, 'owner')
