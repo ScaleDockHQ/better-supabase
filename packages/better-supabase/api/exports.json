@@ -5308,6 +5308,7 @@
   "./workflow-sdk": {
     "values": [
       "APPROVAL_OUTCOME_EVENTS",
+      "ApprovalDecisionInvalidError",
       "approvalWaiter",
       "authorizeHook",
       "cancelRuns",
@@ -5326,6 +5327,7 @@
       "STREAM_TAIL_INDEX_HEADER",
       "wakeOnApproval",
       "WORKFLOW_ATTRIBUTES",
+      "WORKFLOW_SDK_ENGINE",
       "workflowContext",
       "WorkflowRunKeysMissingError",
       "workflowSdkEvents",
@@ -5335,9 +5337,13 @@
       "ApprovalHandle",
       "ApprovalOutcome",
       "ApprovalOutcomeEvent",
+      "ApprovalWaitCheckedOptions",
+      "ApprovalWaitCheckedResult",
       "ApprovalWaiter",
+      "ApprovalWaitInvalid",
       "ApprovalWaitOptions",
       "ApprovalWaitResult",
+      "ApprovalWakeOptions",
       "AuthorizeHookOptions",
       "CancelRunsOptions",
       "CancelRunsResult",
@@ -5365,6 +5371,7 @@
       "WorkflowRunAs",
       "WorkflowRunAsFor",
       "WorkflowRunKeys",
+      "WorkflowRunMirror",
       "WorkflowSdkEvents",
       "WorkflowSdkRunEventData",
       "WorkflowStarterOptions",
@@ -5377,6 +5384,9 @@
     ],
     "types": [
       "ApprovalHandle",
+      "ApprovalWaitCheckedOptions",
+      "ApprovalWaitCheckedResult",
+      "ApprovalWaitInvalid",
       "ApprovalWaitOptions",
       "ApprovalWaitResult",
       "WorkflowApprovalWaiter"
