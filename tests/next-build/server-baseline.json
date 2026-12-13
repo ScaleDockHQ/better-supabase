@@ -1089,10 +1089,10 @@
     "raw": 3252651
   },
   "/api/invoices/[id]/send/route": {
-    "raw": 3272235
+    "raw": 3272864
   },
   "/api/invoices/[id]/ubl/route": {
-    "raw": 3263765
+    "raw": 3264393
   },
   "/api/jobs/drain/route": {
     "raw": 5430800
@@ -1266,7 +1266,7 @@
     "raw": 1316267
   },
   "/api/webhooks/e-invoices/route": {
-    "raw": 3272070
+    "raw": 3272699
   },
   "/api/webhooks/inbox/route": {
     "raw": 3559010
