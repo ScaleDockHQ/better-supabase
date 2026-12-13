@@ -1,5 +1,53 @@
 # better-supabase
 
+## 0.111.0
+
+### Minor Changes
+
+- [#1420](https://github.com/ScaleDockHQ/better-supabase/pull/1420) [`a979215`](https://github.com/ScaleDockHQ/better-supabase/commit/a979215ae11d9bbe333c17086b3d40cc665d2841) Thanks [@martijn00](https://github.com/martijn00)! - The banking block exports SEPA direct debit helpers. `mandateSequence` picks a collection's sequence type (FRST, RCUR, FNAL or OOFF) from a mandate and refuses a revoked or completed one, `revokeMandate` records a revocation, and `directDebitBatch` writes a pain.008 file for the bank and returns the mandates counted on.
+
+- [#1420](https://github.com/ScaleDockHQ/better-supabase/pull/1420) [`0d577d3`](https://github.com/ScaleDockHQ/better-supabase/commit/0d577d3ed5e3c42dd918dfcb545735fbecfd271f) Thanks [@martijn00](https://github.com/martijn00)! - The dispatch block adds completion gates. `completionGateHooks` refuses moving a work order to `done` until its work type's required evidence is there (a number of photos, a submitted form or the customer's signature), with an `invalid_input` error that lists each missing piece. `missingCompletionEvidence` returns the same list for a checklist.
+
+- [#1420](https://github.com/ScaleDockHQ/better-supabase/pull/1420) [`32fb2be`](https://github.com/ScaleDockHQ/better-supabase/commit/32fb2be728262c476a5b7726142a85813900d562) Thanks [@martijn00](https://github.com/martijn00)! - The invoices block adds dunning tracks. `defineDunningTrack` gives each reminder step a channel (email, SMS, letter, registered email or voice), a payment term, a tone and a locale, with a minimum interval between reminders, and `nextDunningStep` decides what one invoice gets on a day, honoring customer exclusion, pause reason codes with a resume date, the 14-day letter and WIK collection costs. `dunningLevelsOf` and `dunningTrackFromLevels` convert to and from the existing dunning levels.
+
+- [#1420](https://github.com/ScaleDockHQ/better-supabase/pull/1420) [`8ca51ec`](https://github.com/ScaleDockHQ/better-supabase/commit/8ca51ecabd6bc3deabb4b609c60c2c961236d259) Thanks [@martijn00](https://github.com/martijn00)! - The invoices block exports pure functions for Dutch collections: `wikCollectionCosts` applies the WIK collection-cost scale (at least EUR 40, at most EUR 6,775, with VAT only when the creditor cannot deduct it), `wikChargeableFrom` applies the 14-day notice a consumer must get first, `wikCollectionCostCharge` returns the charge for `charge()` in the dunning flow, and `lateInterest` computes statutory or commercial interest per day, compounded yearly, from the dated `STATUTORY_INTEREST_RATES` and `COMMERCIAL_INTEREST_RATES` tables or the app's own.
+
+- [#1420](https://github.com/ScaleDockHQ/better-supabase/pull/1420) [`ec74a14`](https://github.com/ScaleDockHQ/better-supabase/commit/ec74a14f3ebb8b6786f36182e0d95701c7e1aa5e) Thanks [@martijn00](https://github.com/martijn00)! - The leave block exports `leaveBalances`, which keeps statutory and extra-statutory leave apart, each with its own expiry (6 months after the year and 5 years by default, both configurable), and uses the earliest-expiring days first. `proRataEntitlement` gives the entitlement for someone who starts or leaves during the year.
+
+- [#1420](https://github.com/ScaleDockHQ/better-supabase/pull/1420) [`6c01563`](https://github.com/ScaleDockHQ/better-supabase/commit/6c0156395cff79246f423f735ec6db38122823dd) Thanks [@martijn00](https://github.com/martijn00)! - The shifts block exports `checkWorkingTime`, which checks a roster against a rule set and returns the violations per shift and per employee with a live count. `DUTCH_WORKING_TIME_RULES` holds the Dutch Working Hours Act: 11 hours rest (once in 7 days 8), 12 hours a shift, 10 a night shift, 60 hours a week, 48 on average over 16 weeks and 36 night shifts in 16 weeks. Rule sets are data, so a collective agreement adds its own rules.
+
+- [#1420](https://github.com/ScaleDockHQ/better-supabase/pull/1420) [`a3f728a`](https://github.com/ScaleDockHQ/better-supabase/commit/a3f728a18a9a8901fc72a9af12e4b26cb3a7c74d) Thanks [@martijn00](https://github.com/martijn00)! - The sick-leave block exports `poortwachterTimeline`, which computes the Dutch Gatekeeper Improvement Act deadlines (problem analysis, action plan, UWV report, first-year evaluation and the WIA application, whose week is configurable) from the dates of a person's cases, joins sickness that starts again within 4 weeks, and suspends or cancels open deadlines after recovery. `poortwachterTasks` returns a task for each upcoming deadline. No diagnosis is stored.
+
+- [#1420](https://github.com/ScaleDockHQ/better-supabase/pull/1420) [`c9fa09a`](https://github.com/ScaleDockHQ/better-supabase/commit/c9fa09a4f32004a315f41d4044e01c8c983c53ec) Thanks [@martijn00](https://github.com/martijn00)! - SLA clocks report both durations: `elapsedSeconds` is the actual time from the start, pauses included, `pausedSeconds` the time paused, and `activeSeconds` the adjusted time without the pauses. A clock that is met while paused now adds that last pause to its stored paused time.
+
+### Patch Changes
+
+- [#1421](https://github.com/ScaleDockHQ/better-supabase/pull/1421) [`d8e5274`](https://github.com/ScaleDockHQ/better-supabase/commit/d8e527489197f266319b0c4ef94ea6ee2086192b) Thanks [@martijn00](https://github.com/martijn00)! - Fixes from a review of the library and its blocks.
+  
+  - Session memos in one process are now kept per verifier setup, so two servers with a different issuer, audience, JWKS or secret no longer share a verified session.
+  - Array columns keep their JSON types instead of a codec, and a bigint or Temporal value the database sends that can't be parsed is an `invalid_value` error in the result.
+  - The durable cache dates an entry from the start of its fill, so a slow fill can't overwrite a newer entry.
+  - The canonical JSON behind version, signature and agent checkout hashes calls `toJSON` and throws for a `Map`, a `Set` or another object that is not plain JSON.
+  - E-invoices support the VAT categories O, L and M, and the validator checks BR-CO-17 with the one-unit tolerance of EN 16931. `toUbl` throws when a category's line tax drifts by a whole unit or more from its booked tax.
+  - SEPA identifiers are checked against the SEPA character set, and a pain.008 creation time keeps its zone.
+  - The issuer check treats every 10.x address as private.
+  - Phone normalizing drops a `(0)` trunk prefix in international numbers and reads 11-digit NANP numbers, and name casing reads letters from every script.
+  - A CSV export whose first page fails answers with `application/problem+json`.
+  - List filter values can hold commas, written as `\,`, and facet counts no longer reach prototype keys.
+  - XML output drops characters XML 1.0 can't hold and leaves out empty elements.
+  - `formatMoney` uses the currency's minor units unless you pass digits.
+  - The read-replica cookie is always `Secure`.
+  - A failing usage meter no longer stops the app's own `after` hook.
+  - Teams: deleting a member who is not on the team returns `false` and records nothing, and adding a member who is already on it records no second event.
+  - Billing: a status change for a commission entry that does not exist raises `BILLING_COMMISSION_MISSING`, and the contract and commission tables have RLS on.
+  - Leases: a renewal that overlaps another active lease of the unit raises `LEASE_OVERLAP`.
+  - Record retention goes on past records that keep failing, so they no longer hold back the records behind them.
+  - Share links: `maxUses` on a links table without `use_count` raises `SHARE_MAX_USES_UNSUPPORTED` instead of creating a link that never runs out.
+
+- [#1423](https://github.com/ScaleDockHQ/better-supabase/pull/1423) [`85645a2`](https://github.com/ScaleDockHQ/better-supabase/commit/85645a264ba9c81034e0652bb55efacd97d2553d) Thanks [@martijn00](https://github.com/martijn00)! - The optional Vercel peers now accept their latest majors: `@vercel/connect` up to 3, `@vercel/functions` up to 4, `@vercel/firewall` and `@vercel/passport` up to 2, and `@vercel/kms` up to 1. The CLI's agent detection now recognizes GitHub Copilot CLI from `COPILOT_CLI` or `COPILOT_AGENT_SESSION_ID`, as `@vercel/detect-agent` 2 does, instead of `COPILOT_MODEL`, `COPILOT_ALLOW_ALL` and `COPILOT_GITHUB_TOKEN`. With `@vercel/functions` 3.13 or later, Runtime Cache keys are hashed with SHA-256, so entries written by an earlier version miss once after the upgrade.
+
+- [#1419](https://github.com/ScaleDockHQ/better-supabase/pull/1419) [`bc9c100`](https://github.com/ScaleDockHQ/better-supabase/commit/bc9c1007a4f114e4de3b7e617ef99ebb015283e1) Thanks [@martijn00](https://github.com/martijn00)! - The `@vercel/queue` peer range now admits 0.12. The Chat SDK, json-render, streamdown, `@vercel/sandbox`, `@vercel/schedules` and `@vercel/sdk` move to their latest releases that pass the release-age and trust checks.
+
 ## 0.110.0
 
 ### Minor Changes
