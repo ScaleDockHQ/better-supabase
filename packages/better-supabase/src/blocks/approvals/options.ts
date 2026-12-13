@@ -1,5 +1,5 @@
-import type { ApprovalLinkOptions } from "../../sql/modules/approvals-links.ts";
 import type { BlockOptionsSchema } from "../options.ts";
+import type { ApprovalLinkOptions } from "./option-types.ts";
 
 import { blockOptions, option } from "../options.ts";
 

@@ -1,3 +1,7 @@
+import type {
+  CaseKindDefinition,
+  CaseKindList,
+} from "../../blocks/cases/option-types.ts";
 import type { BlockSqlContext, ExtraColumn } from "../context.ts";
 
 import { isRecord } from "../../core/guards.ts";
@@ -6,6 +10,11 @@ import { recordGuard } from "../record-guard.ts";
 import { entityType } from "../resolved-names.ts";
 import { extraFieldsJson, fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
+
+export type {
+  CaseKindDefinition,
+  CaseKindList,
+} from "../../blocks/cases/option-types.ts";
 
 const WHERE = "blocks.cases.options";
 
@@ -24,31 +33,6 @@ const DEFAULT_SOURCES: readonly string[] = [
   "regulator",
   "employee",
   "anonymous",
-];
-
-/** A kind each organization starts with (`options.kinds`). */
-export interface CaseKindDefinition {
-  /** Lowercase letters, digits and underscores, such as `near_miss`. */
-  readonly key: string;
-  readonly name: string;
-  /** 1 to 6 capital letters that start the case numbers, such as `NC`. */
-  readonly prefix: string;
-  /** Days after the required actions are done that effectiveness is due. */
-  readonly effectivenessAfterDays?: number;
-  /** Default true. */
-  readonly requiresRootCause?: boolean;
-  /** Default true. */
-  readonly requiresActions?: boolean;
-  /** Default false. */
-  readonly requiresEffectiveness?: boolean;
-  /** The documents the case affects need a new effective version. Default false. */
-  readonly requiresRevisions?: boolean;
-}
-
-/** One or more case kinds. */
-export type CaseKindList = readonly [
-  CaseKindDefinition,
-  ...CaseKindDefinition[],
 ];
 
 /** The kinds `options.kinds` falls back to. */

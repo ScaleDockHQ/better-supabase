@@ -1,5 +1,5 @@
-import type { CaseKindDefinition } from "../../sql/modules/cases-sql.ts";
 import type { BlockOptionsSchema } from "../options.ts";
+import type { CaseKindDefinition } from "./option-types.ts";
 
 import { blockOptions, option } from "../options.ts";
 

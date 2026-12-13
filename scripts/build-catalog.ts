@@ -990,6 +990,15 @@ export function formatBlockCatalog(blockCatalog: Catalog): string {
   ].join("\n");
 }
 
+// Turbo runs `catalog` (a dependency of knip and the marketing tasks) and
+// `catalog:check` in the same pass, so rewriting an unchanged file could let the
+// check, or a typecheck, read it while it is empty.
+function writeIfChanged(file: string, contents: string): void {
+  if (!existsSync(file) || readFileSync(file, "utf-8") !== contents) {
+    writeFileSync(file, contents);
+  }
+}
+
 if (import.meta.main) {
   try {
     const presetCatalog = buildPresetCatalog();
@@ -1084,14 +1093,14 @@ if (import.meta.main) {
         exit(1);
       }
     } else {
-      writeFileSync(PRESET_CATALOG_FILE, preset);
-      writeFileSync(BLOCK_CATALOG_FILE, blocksFile);
-      writeFileSync(NAME_REGISTRY_FILE, nameSets);
-      writeFileSync(HINT_CODES_FILE, hints);
+      writeIfChanged(PRESET_CATALOG_FILE, preset);
+      writeIfChanged(BLOCK_CATALOG_FILE, blocksFile);
+      writeIfChanged(NAME_REGISTRY_FILE, nameSets);
+      writeIfChanged(HINT_CODES_FILE, hints);
       mkdirSync(dirname(HINT_MESSAGES_FILE), { recursive: true });
-      writeFileSync(HINT_MESSAGES_FILE, hintMessages);
+      writeIfChanged(HINT_MESSAGES_FILE, hintMessages);
       mkdirSync(dirname(CATALOG_FILE), { recursive: true });
-      writeFileSync(CATALOG_FILE, formatCatalog(blockCatalog));
+      writeIfChanged(CATALOG_FILE, formatCatalog(blockCatalog));
 
       const page = withAdoptableTables(readFileSync(OWN_SCHEMAS_PAGE, "utf-8"));
 
@@ -1101,7 +1110,7 @@ if (import.meta.main) {
         );
       }
 
-      writeFileSync(OWN_SCHEMAS_PAGE, page);
+      writeIfChanged(OWN_SCHEMAS_PAGE, page);
 
       for (const [file, updated] of [
         [MATRIX_PAGE, withModuleMatrix(readFileSync(MATRIX_PAGE, "utf-8"))],
@@ -1121,7 +1130,7 @@ if (import.meta.main) {
           throw new Error(`build-catalog: ${file} lost its generated markers.`);
         }
 
-        writeFileSync(file, updated);
+        writeIfChanged(file, updated);
       }
     }
   } catch (error) {

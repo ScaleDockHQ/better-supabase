@@ -1,5 +1,5 @@
-import type { RiskMatrixDefinition } from "../../sql/modules/risks-sql.ts";
 import type { BlockOptionsSchema } from "../options.ts";
+import type { RiskMatrixDefinition } from "./option-types.ts";
 
 import { blockOptions, option } from "../options.ts";
 
