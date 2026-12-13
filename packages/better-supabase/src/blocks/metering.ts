@@ -1,22 +1,13 @@
 import type { BlockMethodHooks } from "../core/block-hooks.ts";
 import type { DbError } from "../core/errors.ts";
+import type { BlockQuota } from "./quota.ts";
 import type { Usage, UsageStatus } from "./usage/usage.ts";
 
 import { dbError } from "../core/errors.ts";
 import { isRecord } from "../core/guards.ts";
 import { nowInstant } from "../core/temporal.ts";
 
-/**
- * The one shape of a `quota` option: the usage meter a feature counts against
- * (`blocks.drive.options.quota`). A block option that limits use is named
- * `quota` and takes this.
- */
-export interface BlockQuota {
-  /** A meter of the `usage` block. */
-  readonly meter: string;
-  /** What one use counts as. Default 1. */
-  readonly quantity?: number;
-}
+export type { BlockQuota } from "./quota.ts";
 
 /**
  * What a method declares about a plan limit (`limits` in a manifest). With

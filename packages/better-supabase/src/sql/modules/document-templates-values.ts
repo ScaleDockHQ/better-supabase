@@ -1,3 +1,6 @@
+import type { DocumentVariableType } from "../../blocks/document-templates/option-types.ts";
+
+export type { DocumentVariableType } from "../../blocks/document-templates/option-types.ts";
 // The document templates block's fixed values: the document types, the
 // variable contract and the template grammar's names. This file imports
 // nothing, so the client entry can read it without the SQL builders, and the
@@ -40,16 +43,6 @@ export const DOCUMENT_TEMPLATE_ISSUES = [
 
 export type DocumentTemplateIssueCode =
   (typeof DOCUMENT_TEMPLATE_ISSUES)[number];
-
-/** What a variable holds. `money` is a bigint in minor units, as text. */
-export type DocumentVariableType =
-  | "string"
-  | "number"
-  | "boolean"
-  | "money"
-  | "date"
-  | "object"
-  | "list";
 
 export interface DocumentVariable {
   /** A dotted path; a list item's field is `list[].field`. */

@@ -2802,8 +2802,6 @@
       "packages/better-supabase/tests/sql/registry.test.ts > renderBlocks > keeps statements a schema diff skips out of the schema files": 41239,
       "packages/better-supabase/tests/sql/registry.test.ts > renderBlocks > numbers files by registry position so paths stay stable": 23936,
       "packages/better-supabase/tests/sql/registry.test.ts > renderBlocks > wraps auth calls in policies so Postgres evaluates them once": 22235,
-      "packages/better-supabase/tests/sql/render-golden-1.test.ts > SQL module output > updated-at renders the golden SQL": 24667,
-      "packages/better-supabase/tests/sql/render-golden-2.test.ts > SQL module output > oauth-server renders the golden SQL": 26147,
       "packages/better-supabase/tests/sql/render-golden-2.test.ts > SQL module output > quotes renders the golden SQL": 20113,
       "packages/better-supabase/tests/sql/render-golden-2.test.ts > SQL module output > security-events renders the golden SQL": 20477,
       "packages/better-supabase/tests/sql/render-golden-2.test.ts > SQL module output > tasks renders the golden SQL": 27235,

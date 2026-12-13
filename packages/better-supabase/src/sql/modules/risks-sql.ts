@@ -1,3 +1,8 @@
+import type {
+  RiskMatrixBand,
+  RiskMatrixDefinition,
+  RiskMatrixLevel,
+} from "../../blocks/risks/option-types.ts";
 import type { BlockSqlContext, ExtraColumn } from "../context.ts";
 
 import { isRecord } from "../../core/guards.ts";
@@ -5,6 +10,14 @@ import { sqlString } from "../../core/template.ts";
 import { recordGuard } from "../record-guard.ts";
 import { extraFieldsJson, fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
+
+export type {
+  RiskMatrixBand,
+  RiskMatrixDefinition,
+  RiskMatrixLevel,
+} from "../../blocks/risks/option-types.ts";
+
+export { RISK_SCORINGS } from "../../blocks/risks/option-types.ts";
 
 const WHERE = "blocks.risks.options";
 
@@ -25,9 +38,6 @@ export const RISK_TREATMENTS = [
   "avoid",
 ] as const;
 
-/** How a matrix turns a likelihood and an impact into a score. */
-export const RISK_SCORINGS = ["product", "sum"] as const;
-
 /** The keys the risk reads return next to the extra columns. */
 const RISK_RESERVED = ["fields", "inherent", "residual", "matrix"] as const;
 
@@ -41,30 +51,6 @@ const DEFAULT_CATEGORIES: readonly string[] = [
   "financial",
   "strategic",
 ];
-
-/** A level of a matrix axis. */
-export interface RiskMatrixLevel {
-  readonly value: number;
-  readonly label: string;
-}
-
-/** A band of scores, such as `high` for 10 to 16. */
-export interface RiskMatrixBand {
-  readonly key: string;
-  readonly label: string;
-  readonly min: number;
-  readonly max: number;
-}
-
-/** `options.defaultMatrix`: the matrix each organization starts with. */
-export interface RiskMatrixDefinition {
-  readonly key: string;
-  readonly name: string;
-  readonly likelihoodLevels: readonly RiskMatrixLevel[];
-  readonly impactLevels: readonly RiskMatrixLevel[];
-  readonly bands: readonly RiskMatrixBand[];
-  readonly scoring: (typeof RISK_SCORINGS)[number];
-}
 
 const levels = (labels: readonly string[]): readonly RiskMatrixLevel[] =>
   labels.map((label, index) => ({ value: index + 1, label }));

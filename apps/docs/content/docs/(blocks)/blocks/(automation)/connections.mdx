@@ -40,6 +40,20 @@ Exports leave out `credential_ref`, and the organization purge in
 [data lifecycle](/docs/blocks/data-lifecycle#credentials) revokes each
 connection's credential before it deletes the rows.
 
+## Which block holds the account
+
+Four blocks keep an account at an outside system, each for its own job:
+
+| Block                                   | Use it for                                                                                              |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `connections`                           | An OAuth account whose data you pull in on a schedule, such as a Google calendar, with its sync cursors |
+| [`sync`](/docs/blocks/sync)             | Pushing your own records out to a system such as an accounting package, with id maps and retries        |
+| [`mail-sync`](/docs/blocks/mail-sync)   | A member's mailbox, read into threads on the records they concern                                       |
+| [`connectors`](/docs/blocks/connectors) | MCP servers your assistants call, with each user's grant                                                |
+
+An app that pulls a calendar and pushes invoices to an accounting package
+installs `connections` and `sync`; each keeps its own account rows.
+
 ## Connect and disconnect
 
 ```ts title="lib/connections.ts"

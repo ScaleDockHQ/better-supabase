@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { BlockSqlLayout } from "../../src/sql/module-types.ts";
 
@@ -184,6 +184,15 @@ function render(variant: Variant, module: string): string {
 
 export function registerGoldenSnapshots(names: readonly string[]): void {
   describe("SQL module output", () => {
+    // The shared variants render every module at once. Rendered here, no
+    // module test pays for them, so adding a module moves no cost onto the
+    // first test of a half (oauth-server took 26 s on a CI shard).
+    beforeAll(() => {
+      for (const variant of VARIANTS.filter((each) => each.shared)) {
+        filesOf(variant, "");
+      }
+    }, 180_000);
+
     // A module renders once per variant: up to 15 s in the unit time budget,
     // and past the 20 s default on a loaded CI shard (tasks in run 48764787332).
     it.each(names)(
