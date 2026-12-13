@@ -427,6 +427,10 @@ trustPolicyExclude:
   - "@vercel/oidc@4.0.9"
   # Pinned by @vercel/oidc 4.0.9; trusted after 2026-12-12 16:00 UTC.
   - "@vercel/cli-config@0.4.0"
+  # The @vercel/functions pin (ADR 1291); trusted after 2027-01-10 01:13 UTC.
+  - "@vercel/functions@4.0.0"
+  # The @vercel/connect pin (ADR 1291); trusted after 2027-01-10 01:14 UTC.
+  - "@vercel/connect@3.0.0"
 # The native TypeScript 7 compiler resolves its platform binary from the root.
 publicHoistPattern:
   - "@typescript/*"
