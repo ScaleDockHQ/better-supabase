@@ -200,6 +200,28 @@ describe("toUbl", () => {
     expect(tags(document.xml, "cbc:PayableAmount")).toEqual(["27.80"]);
   });
 
+  it("states the tax an app rounded once per VAT group", () => {
+    // Two lines of 2.50 at 21%: 0.53 each per line, 1.05 over the group.
+    const document = toUbl(
+      invoice({
+        lines: [line("Part 1", 1, 250, 2100), line("Part 2", 1, 250, 2100)],
+        totals: {
+          listTotal: eur(500),
+          discountTotal: eur(0),
+          subtotal: eur(500),
+          taxTotal: eur(105),
+          total: eur(605),
+        },
+      }),
+      { seller, buyer },
+    );
+
+    expect(tags(document.xml, "cbc:TaxAmount")).toEqual(["1.05", "1.05"]);
+    expect(tags(document.xml, "cbc:TaxableAmount")).toEqual(["5.00"]);
+    expect(tags(document.xml, "cbc:PayableAmount")).toEqual(["6.05"]);
+    expect(document.xml).not.toContain("PayableRoundingAmount");
+  });
+
   it("refuses an invoice with charges added after issue", () => {
     const charged = invoice({
       charges: [{ id: "fee-1", amount: eur(500), description: "Reminder fee" }],
