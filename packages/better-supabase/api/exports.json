@@ -15027,6 +15027,10 @@
       "createSickLeave",
       "dbTransport",
       "extendBlock",
+      "POORTWACHTER_JOIN_DAYS",
+      "POORTWACHTER_MILESTONES",
+      "poortwachterTasks",
+      "poortwachterTimeline",
       "reportSickInputSchema",
       "rpcTransport",
       "sickLeaveBlock",
@@ -15039,6 +15043,12 @@
       "BlockHooks",
       "BlockTransport",
       "BlockTransportMiddleware",
+      "PoortwachterInput",
+      "PoortwachterMilestone",
+      "PoortwachterMilestoneDefinition",
+      "PoortwachterMilestoneKey",
+      "PoortwachterTask",
+      "PoortwachterTimeline",
       "ReportSickInput",
       "RpcClient",
       "SickLeave",
@@ -15048,7 +15058,8 @@
       "SickLeaveEvents",
       "SickLeaveOptions",
       "SickLeaveStatus",
-      "SickLeaveUpdate"
+      "SickLeaveUpdate",
+      "SicknessEpisode"
     ]
   },
   "./blocks/project-budgets": {
