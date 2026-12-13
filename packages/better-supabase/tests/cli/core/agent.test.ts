@@ -45,6 +45,8 @@ const SIGNALS = [
   "COPILOT_MODEL",
   "COPILOT_ALLOW_ALL",
   "COPILOT_GITHUB_TOKEN",
+  "COPILOT_CLI",
+  "COPILOT_AGENT_SESSION_ID",
 ] as const;
 
 const SCENARIOS: readonly Readonly<Record<string, string>>[] = [
@@ -69,6 +71,8 @@ const SCENARIOS: readonly Readonly<Record<string, string>>[] = [
   { COPILOT_MODEL: "gpt" },
   { COPILOT_ALLOW_ALL: "1" },
   { COPILOT_GITHUB_TOKEN: "token" },
+  { COPILOT_CLI: "1" },
+  { COPILOT_AGENT_SESSION_ID: "session" },
   { CURSOR_TRACE_ID: "trace", CLAUDECODE: "1" },
   { AI_AGENT: "named", CLAUDECODE: "1" },
 ];

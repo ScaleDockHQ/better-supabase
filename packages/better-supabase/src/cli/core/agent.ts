@@ -74,9 +74,7 @@ export function detectAgent(env: Env, probe: AgentProbe): string | undefined {
     [set(env["CLAUDECODE"]) || set(env["CLAUDE_CODE"]), "claude"],
     [set(env["REPL_ID"]), "replit"],
     [
-      set(env["COPILOT_MODEL"]) ||
-        set(env["COPILOT_ALLOW_ALL"]) ||
-        set(env["COPILOT_GITHUB_TOKEN"]),
+      set(env["COPILOT_CLI"]) || set(env["COPILOT_AGENT_SESSION_ID"]),
       "github-copilot",
     ],
   ];
