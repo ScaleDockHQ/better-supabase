@@ -718,6 +718,143 @@ and the evidence columns you keep (`recipient`, `subject`,
 to `null`. Each value takes the column's type, so `attachments` fills a
 `jsonb` or a `text[]` column.
 
+### A dunning track
+
+A dunning track adds what a reminder needs beyond its level: the channel
+(`email`, `sms`, `letter`, `registered_email` or `voice`), the days the
+reminder gives the customer to pay, its tone (`friendly`, `neutral`, `firm` or
+`final`) and its locale, and the fewest days between two reminders.
+`defineDunningTrack` checks a track and fills the defaults: an `email` step, a
+14-day payment term and a `neutral` tone.
+
+```ts
+import {
+  defineDunningTrack,
+  dunningLevelsOf,
+  nextDunningStep,
+} from "better-supabase/blocks/invoices";
+
+const track = defineDunningTrack({
+  minIntervalDays: 7,
+  locale: "nl-NL",
+  steps: [
+    {
+      daysAfterDue: 3,
+      channel: "email",
+      tone: "friendly",
+      templateKey: "reminder",
+    },
+    {
+      daysAfterDue: 14,
+      channel: "registered_email",
+      tone: "firm",
+      templateKey: "notice",
+      notice: true,
+    },
+    {
+      daysAfterDue: 30,
+      channel: "letter",
+      tone: "final",
+      templateKey: "final-notice",
+      collectionCosts: true,
+      final: true,
+    },
+  ],
+});
+
+await invoices
+  .setDunningLevels(organizationId, dunningLevelsOf(track))
+  .orThrow();
+```
+
+The track stays backward compatible with the levels. `dunningLevelsOf(track)`
+returns the levels `setDunningLevels` stores (days, template, text, fee and
+final), so `runDunning` keeps raising invoices through them, and
+`dunningTrackFromLevels(levels)` turns stored levels into a track of email
+steps. Keep the channel, term, tone, locale and the notice and cost flags with
+the track in your app, such as in a setting.
+
+`nextDunningStep(track, state, asOf)` decides what one invoice gets on a day.
+`state` holds the `dueOn`, the `level` reached, the `lastReminderOn`, a
+`pause`, whether the customer is excluded (`customerExcluded`), and for
+collection costs the `balance`, the `debtor` and the `noticeReceivedOn`. It
+returns `{ action: "send", step, channel, tone, locale, payBy, collectionCosts }`
+or `{ action: "wait", reason }`, where `reason` is `excluded`, `paused`,
+`not_due`, `min_interval` or `done`, with `until` when the wait has an end. An
+invoice moves to the highest step it reached, but never past a `notice` step it
+has not had.
+
+A pause carries a reason code from `DUNNING_PAUSE_REASONS` (`dispute`,
+`payment_plan`, `promise_to_pay`, `debt_counselling`, `bankruptcy`,
+`deceased` or `other`) and a `resumeOn` date; without one it lasts until you
+lift it. Pass the code as the reason of `pauseDunning(invoiceId, until, reason)`
+so the audit log keeps it.
+
+A step with `collectionCosts: true` needs a `notice` step at least 15 days
+before it (the 14 days of the consumer's letter plus the day it arrives).
+`nextDunningStep` adds the WIK charge only once `wikChargeableFrom` allows it
+for the debtor, and only for an EUR balance.
+
+### Dutch collection costs and late interest
+
+For Dutch debts, `better-supabase/blocks/invoices` exports pure functions that
+compute what a creditor may add to an overdue invoice. They work in whole
+minor units and never use floating point.
+
+`wikCollectionCosts(principal, options)` applies the Dutch collection-cost
+scale (the WIK scale, from the Besluit vergoeding voor buitengerechtelijke
+incassokosten, the decree that caps extrajudicial collection costs): 15% over
+the first EUR 2,500, 10% over the next EUR 2,500, 5% over the next EUR 5,000,
+1% over the next EUR 190,000 and 0.5% above that, at least EUR 40 and at most
+EUR 6,775. VAT goes on top only when the creditor cannot deduct VAT: pass
+`creditorDeductsVat: false` with the `vatRateBps` rate. It returns `costs`,
+`vat` and `total` in euro cents.
+
+```ts
+import { wikCollectionCosts } from "better-supabase/blocks/invoices";
+import { money } from "better-supabase/commerce";
+
+wikCollectionCosts(money(250_000n, "EUR")).total; // 375.00 EUR
+```
+
+A consumer may be charged these costs only after a written notice that gives
+14 days to pay, counted from the day after the consumer received it (the
+veertiendagenbrief, or 14-day letter). `wikChargeableFrom({ debtor, noticeReceivedOn, asOf })`
+answers whether a step may charge them on a day, and from when;
+`WIK_CONSUMER_NOTICE_DAYS` holds the 14 days. A business may be charged at once.
+
+`wikCollectionCostCharge({ balance, debtor, noticeReceivedOn, asOf })` adds
+the two together for the dunning flow: it returns the charge to pass to
+`charge()`, or `undefined` while the notice runs. Call it from the outbox sink
+or workflow that sends the final reminder on `invoice.dunning_escalated`:
+
+```ts
+const charge = wikCollectionCostCharge({
+  balance: invoice.balance,
+  debtor: invoice.company ? "business" : "consumer",
+  noticeReceivedOn: noticeLetterReceivedOn,
+  asOf: Temporal.Now.plainDateISO("Europe/Amsterdam"),
+});
+
+if (charge) {
+  await invoices.charge({ invoiceId: invoice.id, charge }).orThrow();
+}
+```
+
+`lateInterest({ principal, from, until, rates })` computes statutory interest
+per day: a day is 1/365 of the yearly rate, the rate follows the dated table,
+and after each full year counted from `from` the year's interest is added to
+the principal, as article 6:119 of the Dutch Civil Code requires. `from` is the
+first day in default and `until` the day of payment, which is not counted. It
+returns the `interest`, the `days`, and the `years` and `periods` it added up.
+
+Two dated tables ship with the block. `STATUTORY_INTEREST_RATES` is the
+wettelijke rente, the statutory rate for consumer debts, and
+`COMMERCIAL_INTEREST_RATES` is the wettelijke handelsrente, the higher rate for
+debts between businesses. Both are snapshots with their source in the code:
+the government changes them on 1 January and 1 July, so keep your own table
+current and pass it as `rates`. A day after the last entry uses the last rate.
+
 ## Discount matrix
 
 With `options.discountMatrix: true` and the [catalog](/docs/blocks/catalog) block installed, `set_invoice_lines` prices each line that names a catalog variant through the [discount matrix](/docs/blocks/catalog#discount-groups-and-the-matrix) for the invoice's company (else its contact) on the day the lines are set. A line without a `discountBps` takes the rule's discount, and a line without a `unitAmount` takes the rule's fixed price. Values on the line win. The option is off by default.

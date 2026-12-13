@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:3df1d60d7aa0e34113af596532095696bfcb65afd05f78c185efa0728dbecfe2
+-- @bsb-hash sha256:0311333ee20e6cae1627f50907229b0e02db05942e686278565ed10f52e693a6
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -503,6 +503,7 @@ begin
     and now() > x."due_at" + coalesce(now() - x."paused_at", interval '0');
   for v_clock in
     update "better_supabase"."sla_clocks" x set "met_at" = now(), "paused_at" = null,
+      "paused_seconds" = x."paused_seconds" + coalesce(extract(epoch from now() - x."paused_at")::integer, 0),
       "failed_at" = case when x."id" = any (v_late) then coalesce(x."failed_at", now()) else x."failed_at" end,
       "breached_at" = case when x."id" = any (v_fresh) then now() else x."breached_at" end
     where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id
@@ -540,7 +541,9 @@ grant execute on function "better_supabase"."record_sla_event"(text, text, text)
 
 -- A record's clocks the caller can see, newest first, with their state:
 -- running, paused, met, breached; whether it failed (breached once, even if
--- met since: the flag stays); and the seconds left.
+-- met since: the flag stays); the seconds left; and the seconds since the
+-- start, in total (elapsedSeconds) and paused (pausedSeconds, the open pause
+-- included), until the clock was met.
 create or replace function "better_supabase"."sla_clocks_of"(subject_type text, subject_id text)
 returns jsonb
 language sql
@@ -555,7 +558,9 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
-    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end
+    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
+    'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
+    'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
   ) order by x."created_at" desc, x."metric"), '[]'::jsonb)
   from "better_supabase"."sla_clocks" x
   where x."subject_type" = sla_clocks_of.subject_type and x."subject_id" = sla_clocks_of.subject_id
@@ -729,7 +734,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:83f383eb9eb34db2379e8b978f9241a56384fe7850c109c73ba2a0b55f110503
+-- @bsb-hash sha256:205e78ee4b48046493c10a9bfc15975a1ef27187edc592fec9af0f0f5d634f3a
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1266,6 +1271,7 @@ begin
     and now() > x."due_at" + coalesce(now() - x."paused_at", interval '0');
   for v_clock in
     update "better_supabase"."sla_clocks" x set "met_at" = now(), "paused_at" = null,
+      "paused_seconds" = x."paused_seconds" + coalesce(extract(epoch from now() - x."paused_at")::integer, 0),
       "failed_at" = case when x."id" = any (v_late) then coalesce(x."failed_at", now()) else x."failed_at" end,
       "breached_at" = case when x."id" = any (v_fresh) then now() else x."breached_at" end
     where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id
@@ -1303,7 +1309,9 @@ grant execute on function "better_supabase"."record_sla_event"(text, text, text)
 
 -- A record's clocks the caller can see, newest first, with their state:
 -- running, paused, met, breached; whether it failed (breached once, even if
--- met since: the flag stays); and the seconds left.
+-- met since: the flag stays); the seconds left; and the seconds since the
+-- start, in total (elapsedSeconds) and paused (pausedSeconds, the open pause
+-- included), until the clock was met.
 create or replace function "better_supabase"."sla_clocks_of"(subject_type text, subject_id text)
 returns jsonb
 language sql
@@ -1318,7 +1326,9 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
-    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end
+    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
+    'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
+    'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
   ) order by x."created_at" desc, x."metric"), '[]'::jsonb)
   from "better_supabase"."sla_clocks" x
   where x."subject_type" = sla_clocks_of.subject_type and x."subject_id" = sla_clocks_of.subject_id
@@ -1538,7 +1548,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:fa220948699ee91c38193c07c3e12af060f93090f7ab2e252c0e8f5878c418ce
+-- @bsb-hash sha256:8829d6632348590dac4ebebe9a6064d3ad1578d065b601f3fafe4a44d8f394b9
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2045,6 +2055,7 @@ begin
     and now() > x."due_at" + coalesce(now() - x."paused_at", interval '0');
   for v_clock in
     update "app_private"."sla_clocks" x set "met_at" = now(), "paused_at" = null,
+      "paused_seconds" = x."paused_seconds" + coalesce(extract(epoch from now() - x."paused_at")::integer, 0),
       "failed_at" = case when x."id" = any (v_late) then coalesce(x."failed_at", now()) else x."failed_at" end,
       "breached_at" = case when x."id" = any (v_fresh) then now() else x."breached_at" end
     where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id
@@ -2082,7 +2093,9 @@ grant execute on function "app_private"."record_sla_event"(text, text, text) to 
 
 -- A record's clocks the caller can see, newest first, with their state:
 -- running, paused, met, breached; whether it failed (breached once, even if
--- met since: the flag stays); and the seconds left.
+-- met since: the flag stays); the seconds left; and the seconds since the
+-- start, in total (elapsedSeconds) and paused (pausedSeconds, the open pause
+-- included), until the clock was met.
 create or replace function "app_private"."sla_clocks_of"(subject_type text, subject_id text)
 returns jsonb
 language sql
@@ -2097,7 +2110,9 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
-    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end
+    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
+    'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
+    'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
   ) order by x."created_at" desc, x."metric"), '[]'::jsonb)
   from "app_private"."sla_clocks" x
   where x."subject_type" = sla_clocks_of.subject_type and x."subject_id" = sla_clocks_of.subject_id
@@ -2271,7 +2286,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:4bd0960cd9637b014b8a25eccaba76586f5c551908c43189b8bb1fbbb50a47f2
+-- @bsb-hash sha256:7fc9360e021dc9d08e08ff7854a2c5c4e188182c2e79065cc64f97d32f4aa6c0
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2773,6 +2788,7 @@ begin
     and now() > x."due_at" + coalesce(now() - x."paused_at", interval '0');
   for v_clock in
     update "better_supabase"."sla_clocks" x set "met_at" = now(), "paused_at" = null,
+      "paused_seconds" = x."paused_seconds" + coalesce(extract(epoch from now() - x."paused_at")::integer, 0),
       "failed_at" = case when x."id" = any (v_late) then coalesce(x."failed_at", now()) else x."failed_at" end,
       "breached_at" = case when x."id" = any (v_fresh) then now() else x."breached_at" end
     where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id
@@ -2810,7 +2826,9 @@ grant execute on function "better_supabase"."record_sla_event"(text, text, text)
 
 -- A record's clocks the caller can see, newest first, with their state:
 -- running, paused, met, breached; whether it failed (breached once, even if
--- met since: the flag stays); and the seconds left.
+-- met since: the flag stays); the seconds left; and the seconds since the
+-- start, in total (elapsedSeconds) and paused (pausedSeconds, the open pause
+-- included), until the clock was met.
 create or replace function "better_supabase"."sla_clocks_of"(subject_type text, subject_id text)
 returns jsonb
 language sql
@@ -2825,7 +2843,9 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
-    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end
+    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
+    'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
+    'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
   ) order by x."created_at" desc, x."metric"), '[]'::jsonb)
   from "better_supabase"."sla_clocks" x
   where x."subject_type" = sla_clocks_of.subject_type and x."subject_id" = sla_clocks_of.subject_id
@@ -3090,7 +3110,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:08252987a16f274a11273755c45ff997648bd6198a483527abc8ad76e905fd3e
+-- @bsb-hash sha256:3443a4e87cd8d9ddd77d5e96bb6a8b774ecaa5508d27d395581ad5cc739c3987
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3581,6 +3601,7 @@ begin
     and now() > x."due_at" + coalesce(now() - x."paused_at", interval '0');
   for v_clock in
     update "better_supabase"."sla_clocks" x set "met_at" = now(), "paused_at" = null,
+      "paused_seconds" = x."paused_seconds" + coalesce(extract(epoch from now() - x."paused_at")::integer, 0),
       "failed_at" = case when x."id" = any (v_late) then coalesce(x."failed_at", now()) else x."failed_at" end,
       "breached_at" = case when x."id" = any (v_fresh) then now() else x."breached_at" end
     where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id
@@ -3618,7 +3639,9 @@ grant execute on function "better_supabase"."record_sla_event"(text, text, text)
 
 -- A record's clocks the caller can see, newest first, with their state:
 -- running, paused, met, breached; whether it failed (breached once, even if
--- met since: the flag stays); and the seconds left.
+-- met since: the flag stays); the seconds left; and the seconds since the
+-- start, in total (elapsedSeconds) and paused (pausedSeconds, the open pause
+-- included), until the clock was met.
 create or replace function "better_supabase"."sla_clocks_of"(subject_type text, subject_id text)
 returns jsonb
 language sql
@@ -3633,7 +3656,9 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
-    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end
+    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
+    'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
+    'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
   ) order by x."created_at" desc, x."metric"), '[]'::jsonb)
   from "better_supabase"."sla_clocks" x
   where x."subject_type" = sla_clocks_of.subject_type and x."subject_id" = sla_clocks_of.subject_id
@@ -3807,7 +3832,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:af0bed31847c2b2a989fae0c5d609a1ae1db0c836fdd74a9f5b7503ea3db640a
+-- @bsb-hash sha256:2e7f73f16fd3146d7256cb80b2d01eb1ab7dba48b0d0bae27929456ec1badd70
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4309,6 +4334,7 @@ begin
     and now() > x."due_at" + coalesce(now() - x."paused_at", interval '0');
   for v_clock in
     update "better_supabase"."sla_clocks" x set "met_at" = now(), "paused_at" = null,
+      "paused_seconds" = x."paused_seconds" + coalesce(extract(epoch from now() - x."paused_at")::integer, 0),
       "failed_at" = case when x."id" = any (v_late) then coalesce(x."failed_at", now()) else x."failed_at" end,
       "breached_at" = case when x."id" = any (v_fresh) then now() else x."breached_at" end
     where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id
@@ -4346,7 +4372,9 @@ grant execute on function "better_supabase"."record_sla_event"(text, text, text)
 
 -- A record's clocks the caller can see, newest first, with their state:
 -- running, paused, met, breached; whether it failed (breached once, even if
--- met since: the flag stays); and the seconds left.
+-- met since: the flag stays); the seconds left; and the seconds since the
+-- start, in total (elapsedSeconds) and paused (pausedSeconds, the open pause
+-- included), until the clock was met.
 create or replace function "better_supabase"."sla_clocks_of"(subject_type text, subject_id text)
 returns jsonb
 language sql
@@ -4361,7 +4389,9 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
-    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end
+    'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
+    'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
+    'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
   ) order by x."created_at" desc, x."metric"), '[]'::jsonb)
   from "better_supabase"."sla_clocks" x
   where x."subject_type" = sla_clocks_of.subject_type and x."subject_id" = sla_clocks_of.subject_id

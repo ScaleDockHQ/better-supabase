@@ -35097,6 +35097,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "ShiftTemplateInput"
+        },
+        {
+          "name": "WorkingTimeShift"
         }
       ],
       "entitySchemas": {
