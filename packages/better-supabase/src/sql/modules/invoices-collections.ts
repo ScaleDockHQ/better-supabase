@@ -495,8 +495,13 @@ function dunningSql(
     `coalesce((select jsonb_agg(${levelJson("l")} order by l.${d("level")}) from ${levels} l where l.${d("tenant")} = ${tenant}), '[]'::jsonb)`;
 
   // The highest level an overdue invoice has reached and not yet been sent.
+  // A level is due once its days after the due date have passed and, after an
+  // earlier reminder, once the gap between the two levels has passed since
+  // that reminder, so the customer always gets the time each step gives.
   const due = (alias: string, today: string): string =>
-    `from ${levels} l where l.${d("tenant")} = ${alias}.${i("tenant")} and l.${d("level")} > ${alias}.${i("dunningLevel")} and ${alias}.${i("dueOn")} + l.${d("daysAfterDue")} <= ${today}`;
+    `from ${levels} l where l.${d("tenant")} = ${alias}.${i("tenant")} and l.${d("level")} > ${alias}.${i("dunningLevel")} and ${alias}.${i("dueOn")} + l.${d("daysAfterDue")} <= ${today}
+      and (${alias}.${i("dunningLevel")} = 0 or ${alias}.${i("dunningAt")} is null
+        or ${alias}.${i("dunningAt")}::date + (l.${d("daysAfterDue")} - coalesce((select p.${d("daysAfterDue")} from ${levels} p where p.${d("tenant")} = ${alias}.${i("tenant")} and p.${d("level")} = ${alias}.${i("dunningLevel")}), 0)) <= ${today})`;
 
   const notify =
     ctx.installed("notifications") && ctx.has("invoices", "createdBy")
@@ -599,8 +604,9 @@ end;
 $$;
 ${userGrant(`${fn("set_invoice_dunning_levels")}(${ctx.idType}, jsonb)`)}
 
--- Raises each overdue invoice with a balance to the highest reminder level it
--- has reached (one organization, or all), adds the level's fee as a charge,
+-- Raises each overdue invoice with a balance to its next reminder level (one
+-- organization, or all), one level a run, so no reminder is skipped and each
+-- level waits its gap after the one before. It adds the level's fee as a charge,
 -- notifies who created the invoice and records invoice.dunning_escalated with
 -- the level's template key, for a sink that sends the reminder. Each
 -- organization's invoices go into one run (invoice_dunning_runs) with the
@@ -629,7 +635,7 @@ begin
     order by x.${i("tenant")}, x.${i("dueOn")}, x.${i("id")}
     for update of x skip locked
   loop
-    select l.* into v_level ${due("v_row", "v_today")} order by l.${d("level")} desc limit 1;
+    select l.* into v_level ${due("v_row", "v_today")} order by l.${d("level")} limit 1;
     update ${t("invoices")} x set
       ${i("dunningLevel")} = v_level.${d("level")},
       ${i("dunningAt")} = now(),

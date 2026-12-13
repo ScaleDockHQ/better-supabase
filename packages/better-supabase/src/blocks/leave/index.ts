@@ -17,6 +17,8 @@ export {
   type LeaveRequestListOptions,
   type LeaveFeed,
   type LeaveFeedBusy,
+  type LeaveCalendar,
+  type LeaveCalendarEntry,
   type LeaveFeedEntry,
   type LeaveStatus,
   type LeaveType,

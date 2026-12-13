@@ -1,10 +1,10 @@
 -- Collections on the fixture (ADR 0149). The Acme owner (…a1) records one
 -- payment over two invoices, keeps the rest as party credit and applies it to
--- a third, sets dunning levels and pauses an invoice; the Acme member (…a2)
+-- a third, sets dunning levels, steps two invoices through them and pauses one; the Acme member (…a2)
 -- can't manage the levels or pause, only the service role runs dunning, and
 -- the Globex owner (…a3) reads none of it. Run with `supabase test db`.
 begin;
-select plan(19);
+select plan(21);
 
 select has_table('better_supabase', 'invoice_dunning_levels', 'dunning levels are a table');
 select col_default_is('better_supabase', 'invoices', 'dunning_level', 0, 'an invoice starts at dunning level 0');
@@ -131,13 +131,28 @@ select is(
 select is(
   (select array_agg(jsonb_build_array(x.dunning_level, (select coalesce(sum(c.amount), 0) from better_supabase.invoice_charges c where c.invoice_id = x.id)) order by t.n)
    from better_supabase.invoices x join t_invoices t using (id) where t.n > 1),
-  array['[2, 500]'::jsonb, '[2, 500]'::jsonb],
-  'an invoice 30 days overdue skips to level 2 and gets its fee once'
+  array['[1, 0]'::jsonb, '[1, 0]'::jsonb],
+  'an invoice 30 days overdue gets the first reminder, not the level it already passed'
 );
 select is(
   better_supabase.run_invoice_dunning('00000000-0000-4000-8000-000000000001'),
   0,
   'a second run raises nothing'
+);
+-- Later runs also reach the fixture's other overdue invoices, so the checks
+-- read these invoices' levels rather than the runs' counts.
+select better_supabase.run_invoice_dunning('00000000-0000-4000-8000-000000000001', current_date + 13);
+select is(
+  (select array_agg(x.dunning_level order by t.n) from better_supabase.invoices x join t_invoices t using (id) where t.n > 1),
+  array[1, 1],
+  'the second level waits the 14 days between the levels'
+);
+select better_supabase.run_invoice_dunning('00000000-0000-4000-8000-000000000001', current_date + 14);
+select is(
+  (select array_agg(jsonb_build_array(x.dunning_level, (select coalesce(sum(c.amount), 0) from better_supabase.invoice_charges c where c.invoice_id = x.id)) order by t.n)
+   from better_supabase.invoices x join t_invoices t using (id) where t.n > 1),
+  array['[2, 500]'::jsonb, '[2, 500]'::jsonb],
+  'the second level follows 14 days after the first reminder and adds its fee once'
 );
 
 reset role;

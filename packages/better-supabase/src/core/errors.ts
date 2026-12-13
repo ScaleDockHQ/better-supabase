@@ -885,6 +885,10 @@ function mapBuiltin(raw: RawDbError): DbError {
     }
   }
 
+  if (code.startsWith("28")) {
+    return dbError("unauthorized", message, base);
+  }
+
   if (code.startsWith("22")) {
     return dbError("invalid_input", message, {
       ...base,
