@@ -138,4 +138,21 @@ describe("normalize", () => {
       last: "Berg",
     });
   });
+
+  it("drops a (0) trunk after the country code and reads a leading 1 as NANP's", () => {
+    expect(normalizePhone("+31 (0)20 123 4567")).toBe("+31201234567");
+    expect(normalizePhone("0031 (0)20 123 4567")).toBe("+31201234567");
+    expect(normalizePhone("1-555-123-4567", { defaultRegion: "US" })).toBe(
+      "+15551234567",
+    );
+    expect(normalizePhone("555-123-4567", { defaultRegion: "US" })).toBe(
+      "+15551234567",
+    );
+  });
+
+  it("turns a shouted name with letters beyond ASCII into words", () => {
+    expect(normalizeName("JAN MÜLLER")).toBe("Jan Müller");
+    expect(normalizeName("ÉLODIE ÇELIK")).toBe("Élodie Çelik");
+    expect(looksShouted("JAN MÜLLER")).toBe(true);
+  });
 });
