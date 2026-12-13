@@ -8440,10 +8440,15 @@
   },
   "./blocks/leave": {
     "values": [
+      "advEntitlement",
+      "ageLeaveEntitlement",
+      "ageOn",
+      "closureLeave",
       "createLeave",
       "dbTransport",
       "DUTCH_LEAVE_EXPIRY",
       "extendBlock",
+      "LEAVE_ENTITLEMENT_KINDS",
       "leaveBalances",
       "leaveBinding",
       "leaveBlock",
@@ -8457,9 +8462,14 @@
       "wrapTransport"
     ],
     "types": [
+      "AdvInput",
+      "AgeLeaveInput",
+      "AgeLeaveTier",
       "BlockHooks",
       "BlockTransport",
       "BlockTransportMiddleware",
+      "ClosureLeaveInput",
+      "CollectiveClosure",
       "Leave",
       "LeaveAccrual",
       "LeaveAccrualLevel",
