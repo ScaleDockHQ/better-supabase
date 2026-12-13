@@ -500,14 +500,18 @@ const addressOf = (a: EInvoiceAddress): Child[] => [
   el("cac:Country", [el("cbc:IdentificationCode", a.country)]),
 ];
 
-function party(value: EInvoiceParty): string {
+/**
+ * The party element. `vat: false` leaves out its VAT id, which a document not
+ * subject to VAT (O) must not state (BR-O-02).
+ */
+function party(value: EInvoiceParty, vat: boolean): string {
   return el("cac:Party", [
     el("cbc:EndpointID", value.endpoint.id, {
       schemeID: value.endpoint.scheme,
     }),
     el("cac:PartyName", [el("cbc:Name", value.name)]),
     el("cac:PostalAddress", addressOf(value.address)),
-    value.vatId === undefined
+    value.vatId === undefined || !vat
       ? undefined
       : el("cac:PartyTaxScheme", [
           el("cbc:CompanyID", value.vatId),
@@ -579,8 +583,11 @@ function attachment(value: UblAttachment): string {
  * amount (BT-114). It throws when the prices include tax, when the stored
  * totals don't follow from the lines, when the invoice has charges added after
  * issue, such as reminder fees, when the currency has more than two decimals,
- * when it has neither a buyer reference nor an order reference, and when a
- * line's VAT category or unit is unknown.
+ * when it has neither a buyer reference nor an order reference, when it mixes
+ * lines not subject to VAT (O) with another category (BR-O-11), when a
+ * category's stated tax is one currency unit or more from its taxable amount
+ * times its rate (BR-CO-17), and when a line's VAT category or unit is unknown.
+ * A document not subject to VAT states no seller or buyer VAT id (BR-O-02).
  */
 export function toUbl(
   invoice: UblSource,
@@ -656,6 +663,13 @@ export function toUbl(
 
   const documentDiscount = invoice.totals.discountTotal.amount - lineDiscounts;
   const groups = groupsOf(counted, documentDiscount);
+  const notSubject = groups.some((group) => group.category === "O");
+
+  if (notSubject && groups.some((group) => group.category !== "O")) {
+    throw new TypeError(
+      "toUbl: a document with lines not subject to VAT (O) can have no other VAT category, BR-O-11; bill the O lines on an invoice of their own",
+    );
+  }
 
   const allowanceTotal = groups.reduce(
     (sum, group) => sum + group.allowance,
@@ -683,6 +697,23 @@ export function toUbl(
     storedTax !== sumOf(perLine) && storedTax === sumOf(perGroup)
       ? perGroup
       : perLine;
+
+  // Each line's tax rounds on its own, so a category's tax can drift from its
+  // taxable amount times its rate by up to half a cent a line. BR-CO-17
+  // allows less than one currency unit; past that a validator rejects it,
+  // and the invoice's own tax can't be restated, so refuse it here.
+  const unit = 10n ** BigInt(minorUnits(currency));
+
+  for (const group of taxed) {
+    const counted = roundDiv(group.taxable * BigInt(group.rateBps), 10_000n);
+    const drift = group.tax - counted;
+
+    if ((drift < 0n ? -drift : drift) >= unit) {
+      throw new TypeError(
+        `toUbl: the ${group.category} tax at ${percentText(group.rateBps)}% is ${amount(group.tax)}, the sum of each line's rounded tax, and BR-CO-17 allows less than one unit from ${amount(counted)}, its taxable amount times its rate; round tax per VAT category on this invoice, or split its lines over several invoices`,
+      );
+    }
+  }
 
   const taxTotal = sumOf(taxed);
   const exclusive = lineTotal - allowanceTotal;
@@ -803,8 +834,8 @@ export function toUbl(
           ]),
         ]),
     ...(options.attachments ?? []).map(attachment),
-    el("cac:AccountingSupplierParty", [party(options.seller)]),
-    el("cac:AccountingCustomerParty", [party(options.buyer)]),
+    el("cac:AccountingSupplierParty", [party(options.seller, !notSubject)]),
+    el("cac:AccountingCustomerParty", [party(options.buyer, !notSubject)]),
     payeeParty(options.payee),
     el("cac:Delivery", [
       el("cbc:ActualDeliveryDate", deliveredOn?.toString()),

@@ -14,19 +14,22 @@ describe("postgresDurableCacheStore", () => {
   it("stores the envelope as JSON bytes with its tags and ttl", async () => {
     const tables = memoryStore();
     const store = postgresDurableCacheStore({ client: tables });
+    const before = Date.now();
 
     await store.set(
       "kept:a",
-      { storedAt: 1, revalidate: 60, value: [1] },
+      { storedAt: before, revalidate: 60, value: [1] },
       { ttl: 600, tags: ["bsb:invoices"] },
     );
 
     const entry = tables.entries.get("kept:a");
     expect(entry?.tags).toEqual(["bsb:invoices"]);
     expect(entry?.meta).toEqual({ kind: "durable" });
-    expect((entry?.expiresAt ?? 0) - (entry?.storedAt ?? 0)).toBe(600_000);
+    // The entry counts as stored when its fill started, the envelope's time.
+    expect(entry?.storedAt).toBe(before);
+    expect(entry?.expiresAt ?? 0).toBeGreaterThanOrEqual(before + 600_000);
     expect(await store.get("kept:a")).toEqual({
-      storedAt: 1,
+      storedAt: before,
       revalidate: 60,
       value: [1],
     });

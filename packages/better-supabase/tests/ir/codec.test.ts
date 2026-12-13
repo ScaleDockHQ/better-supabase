@@ -431,3 +431,13 @@ describe("utcString codec", () => {
     expect(() => utcText("yesterday")).toThrow(DbException);
   });
 });
+
+describe("decodeScalar on text no codec parses", () => {
+  it.each([
+    ["bigint", "{1,2}"],
+    ["instant", '{"2026-01-01 00:00:00+00"}'],
+    ["plainDateTime", "{2026-01-01}"],
+  ] as const)("raises invalid_value for %s %s", (codec, wire) => {
+    expect(() => decodeScalar(codec, wire)).toThrow(DbException);
+  });
+});

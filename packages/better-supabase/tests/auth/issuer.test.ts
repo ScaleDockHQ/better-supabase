@@ -28,4 +28,22 @@ describe("isLoopbackAlias", () => {
       ),
     ).toBe(false);
   });
+
+  it("takes a project on any four-octet private or loopback address as local", () => {
+    for (const host of ["10.0.0.5", "127.0.1.1", "172.16.0.9", "192.168.1.5"]) {
+      expect(
+        isLoopbackAlias(
+          `http://${host}:54321/auth/v1`,
+          "http://127.0.0.1:54321/auth/v1",
+        ),
+      ).toBe(true);
+    }
+
+    expect(
+      isLoopbackAlias(
+        "http://11.0.0.5:54321/auth/v1",
+        "http://127.0.0.1:54321/auth/v1",
+      ),
+    ).toBe(false);
+  });
 });

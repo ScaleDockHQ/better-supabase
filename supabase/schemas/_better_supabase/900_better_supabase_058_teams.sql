@@ -1,6 +1,6 @@
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:4ce63f11ec4512394ce94632856fa99a4169ce6720e88528d19b6aa6de6e3154
+-- @bsb-hash sha256:b2c9477023866bffd79bc000844ddbd7b8ac26405575864d3b4dfd60d6491ef3
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -421,7 +421,8 @@ begin
   insert into "better_supabase"."team_members" ("team_id", "user_id", "employee_id", "tenant_id")
   values (create_team_member.team, v_user, v_employee, v_tenant)
   on conflict do nothing;
-  perform "better_supabase".emit_event('team_member.added', jsonb_build_object('organizationId', v_tenant, 'id', create_team_member.team, 'userId', v_user, 'employeeId', v_employee), 'teams/' || (create_team_member.team)::text, (v_tenant)::text, null, 'better-supabase/teams');
+  if found then
+    perform "better_supabase".emit_event('team_member.added', jsonb_build_object('organizationId', v_tenant, 'id', create_team_member.team, 'userId', v_user, 'employeeId', v_employee), 'teams/' || (create_team_member.team)::text, (v_tenant)::text, null, 'better-supabase/teams');
   perform better_supabase.audit_event(
     event_type => 'team_member.added',
     category => 'membership',
@@ -430,6 +431,7 @@ begin
     tenant => (v_tenant)::uuid,
     metadata => jsonb_build_object('organizationId', v_tenant, 'id', create_team_member.team, 'userId', v_user, 'employeeId', v_employee)
   );
+  end if;
   return true;
 end;
 $$;

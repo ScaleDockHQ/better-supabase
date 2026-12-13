@@ -144,6 +144,22 @@ export function utcText(value: unknown): string {
   return `${seconds}${fraction ? `.${fraction}` : ""}Z`;
 }
 
+/**
+ * `parse()`, with a parse failure as an `invalid_value` error, so a read
+ * returns it in its `Result` instead of rejecting.
+ */
+function parsed<T>(text: string, type: string, parse: () => T): T {
+  try {
+    return parse();
+  } catch (cause) {
+    const reason = cause instanceof Error ? `: ${cause.message}` : "";
+
+    throw new DbException(
+      dbError("invalid_value", `${text} can't be read as a ${type}${reason}`),
+    );
+  }
+}
+
 /** App form of one wire scalar for a column with `codec`. */
 export function decodeScalar(codec: Codec, value: unknown): unknown {
   if (value === null || value === undefined) {
@@ -152,16 +168,26 @@ export function decodeScalar(codec: Codec, value: unknown): unknown {
 
   switch (codec) {
     case "instant": {
-      return temporal().Instant.from(finite(value, "Instant"));
+      const text = finite(value, "Instant");
+      const { Instant } = temporal();
+
+      return parsed(text, "Temporal.Instant", () => Instant.from(text));
     }
 
     case "plainDateTime": {
-      return temporal().PlainDateTime.from(finite(value, "PlainDateTime"));
+      const text = finite(value, "PlainDateTime");
+      const { PlainDateTime } = temporal();
+
+      return parsed(text, "Temporal.PlainDateTime", () =>
+        PlainDateTime.from(text),
+      );
     }
 
     case "bigint": {
       // SAFETY: codec columns are selected with a text cast, so they arrive as strings.
-      return BigInt(value as string);
+      const text = value as string;
+
+      return parsed(text, "bigint", () => BigInt(text));
     }
 
     case "string": {

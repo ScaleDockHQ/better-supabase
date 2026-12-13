@@ -1,6 +1,7 @@
 import type { CursorPage } from "../../core/repository-types.ts";
 import type { Result } from "../../core/result.ts";
 
+import { problemResponse } from "../../core/problem.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 
 /** A page the export reads: what a cursor list returns. */
@@ -81,7 +82,8 @@ const safeName = (name: string): string =>
 /**
  * A CSV download of a cursor list, read page by page so a large list is never
  * held in memory (ADR 0662). The first page is read before the response starts,
- * so a failed read is a normal error response, not a broken file.
+ * so a failed read is an `application/problem+json` response (RFC 9457), not a
+ * broken file.
  */
 export async function exportListCsv<Row>(
   options: ListExportOptions<Row>,
@@ -96,10 +98,7 @@ export async function exportListCsv<Row>(
   const first = await options.page(undefined, size);
 
   if (!first.ok) {
-    return Response.json(
-      { error: first.error },
-      { status: first.error.status },
-    );
+    return problemResponse(first.error);
   }
 
   const encoder = new TextEncoder();

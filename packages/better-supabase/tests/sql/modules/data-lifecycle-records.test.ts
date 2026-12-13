@@ -207,6 +207,46 @@ $$;`,
     expect(stack.url).not.toBe("");
   });
 
+  it("moves past a record that keeps failing to the next due one", async () => {
+    const rendered = files();
+
+    await using stack = await liteStack({
+      driver: "pglite",
+      migrations: [
+        ROLES,
+        ...rendered
+          .filter((file) => file.kind === "schema")
+          .map((file) => file.contents),
+      ],
+      seed: [
+        ...rendered
+          .filter((file) => file.kind === "data")
+          .map((file) => file.contents),
+        SEED,
+        // The oldest due candidate can't be anonymized, and a batch of one
+        // still reaches the next.
+        `alter table public.candidates add constraint candidates_kept
+  check (id <> '${DUE}' or name <> 'Anonymized');
+update public.candidates set legal_hold_until = null where id = '${HELD}';`,
+        `do $$
+declare
+  v_result jsonb;
+begin
+  ${SERVICE}
+  perform better_supabase.set_retention_policy('candidate', interval '6 months', '${TENANT}');
+  v_result := better_supabase.apply_record_retention(1);
+  if v_result <> '{"applied": {"candidate": 1}, "skipped": {"candidate": 1}}'::jsonb
+    or (select name from public.candidates where id = '${HELD}') <> 'Anonymized' then
+    raise exception 'the run returned %', v_result;
+  end if;
+end;
+$$;`,
+      ],
+    });
+
+    expect(stack.url).not.toBe("");
+  });
+
   it("deletes the candidate's applications before the record", () => {
     const sql = sqlOf({
       ...MODULES,

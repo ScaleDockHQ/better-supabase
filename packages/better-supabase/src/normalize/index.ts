@@ -50,7 +50,8 @@ const CALLING: Readonly<Record<string, string>> = {
 /** Particles that sit between a given name and a last name, longest first. */
 const PARTICLES = ["van de", "van der", "van den", "van", "der", "den", "de"];
 
-const SHOUTED_WORD = /^[A-Z]{3,}$/;
+/** Three or more capitals, in any script (`MÜLLER`, `ÇELIK`). */
+const SHOUTED_WORD = /^\p{Lu}{3,}$/u;
 
 /**
  * UTF-8 bytes read as Latin-1. Each replacement is the decoded character, so a
@@ -222,22 +223,28 @@ export function normalizePhone(
   value: string,
   options: PhoneOptions = {},
 ): string {
-  const compact = value.replaceAll(/[\s().-]/g, "");
+  const compact = value.replaceAll(/[\s.-]/g, "");
 
-  const international = compact.startsWith("00")
-    ? `+${compact.slice(2)}`
-    : compact;
+  const prefixed = compact.startsWith("00") ? `+${compact.slice(2)}` : compact;
 
-  if (international.startsWith("+")) {
-    return `+${international.slice(1).replaceAll(/\D/g, "")}`;
+  if (prefixed.startsWith("+")) {
+    // `+31 (0)20 ...`: the trunk 0 in brackets is dialled only within the
+    // country, never after the country code.
+    return `+${prefixed.slice(1).replaceAll("(0)", "").replaceAll(/\D/g, "")}`;
   }
 
-  const digits = international.replaceAll(/\D/g, "");
+  const digits = prefixed.replaceAll(/\D/g, "");
   const region = options.defaultRegion?.toUpperCase();
   const calling = region === undefined ? undefined : CALLING[region];
 
   if (calling !== undefined && digits.startsWith("0")) {
     return `+${calling}${digits.slice(1)}`;
+  }
+
+  // A NANP number written with its leading 1 (`1-555-123-4567`) already
+  // holds the country code.
+  if (calling === "1" && digits.length === 11 && digits.startsWith("1")) {
+    return `+${digits}`;
   }
 
   return calling === undefined ? digits : `+${calling}${digits}`;
@@ -427,13 +434,11 @@ export function detectMojibake(value: string): number {
 
 /** True when most words of three letters or more are all capitals. */
 export function looksShouted(value: string): boolean {
-  const words = value
-    .split(/\s+/u)
-    .filter((word) => word.replaceAll(/[^A-Za-z]/g, "").length >= 3);
+  const letters = (word: string): string => word.replaceAll(/[^\p{L}]/gu, "");
 
-  const shouted = words.filter((word) =>
-    SHOUTED_WORD.test(word.replaceAll(/[^A-Za-z]/g, "")),
-  );
+  const words = value.split(/\s+/u).filter((word) => letters(word).length >= 3);
+
+  const shouted = words.filter((word) => SHOUTED_WORD.test(letters(word)));
 
   return words.length > 0 && shouted.length * 2 >= words.length;
 }

@@ -168,7 +168,7 @@ export const E_INVOICE_RULES: readonly EInvoiceRule[] = [
   {
     id: "BR-CO-17",
     ruleSet: "en16931",
-    text: "each VAT amount is its taxable amount times its rate (within 0.01)",
+    text: "each VAT amount is less than 1.00 from its taxable amount times its rate",
   },
   {
     id: "BR-CO-18",
@@ -471,7 +471,9 @@ function checkCore(root: Tree, credit: boolean, check: Checker): void {
 
     const expected = roundCents((taxable * percent) / (100n * SCALE));
 
-    if (abs(expected - tax) > SCALE / 100n) {
+    // The EN 16931 Schematron accepts a VAT amount less than one unit from
+    // the rounded product, so per-line rounding passes (`toUbl` keeps it).
+    if (abs(expected - tax) >= SCALE) {
       check.fatal(
         "BR-CO-17",
         `category ${text(category, "ID") ?? "?"}: ${show(tax)} against ${show(expected)}`,

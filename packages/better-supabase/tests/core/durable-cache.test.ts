@@ -200,6 +200,36 @@ describe("createDurableCache", () => {
     });
   });
 
+  it("misses after a tag expired while the fill was reading", async () => {
+    const time = clock();
+
+    const cache = createDurableCache({
+      store: memoryDurableCacheStore({ now: time.now }),
+      now: time.now,
+    });
+
+    await cache.serve(
+      call(async () => {
+        // The fill read version 1; a write then commits and expires the tag.
+        time.tick(1);
+        await cache.adapter.invalidate({
+          table: "invoices",
+          tables: ["invoices"],
+          ids: [],
+        });
+        time.tick(1);
+
+        return 1;
+      }),
+    );
+    time.tick(1);
+
+    expect(await cache.serve(call(() => Promise.resolve(2)))).toMatchObject({
+      outcome: "miss",
+      value: 2,
+    });
+  });
+
   it.each([
     [
       "error",

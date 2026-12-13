@@ -13,6 +13,7 @@ import type { EntitySeedJson, EntitySeedValue } from "./entity-ui.ts";
 import { MAX_PAGE_SORTS, sortsOf } from "../core/page-sort.ts";
 import { AsyncResult, err, ok } from "../core/result.ts";
 import { decodeFilterQuery } from "./filter-query.ts";
+import { joinList, splitList } from "./list-params.ts";
 
 /** The version of the `EntityPage` descriptor `gen` reads (ADR 0859). */
 export const ENTITY_PAGE_API_VERSION = 1;
@@ -311,7 +312,7 @@ function valuesOf(
 
   const list = raw === undefined ? [] : typeof raw === "string" ? [raw] : raw;
 
-  return list.flatMap((value) => value.split(",")).filter((v) => v !== "");
+  return list.flatMap(splitList);
 }
 
 function isPlain(value: unknown): value is Record<string, unknown> {
@@ -645,7 +646,7 @@ export function defineEntityListQuery(
 
       for (const [key, values] of Object.entries(page.filters ?? {})) {
         if (values.length > 0) {
-          params.set(key, values.join(","));
+          params.set(key, joinList(values));
         }
       }
 

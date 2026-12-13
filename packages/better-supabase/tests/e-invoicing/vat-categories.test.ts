@@ -412,3 +412,170 @@ describe("coreRulesValidator Peppol rules", () => {
     ).toEqual(["BR-E-05", "BR-E-10"]);
   });
 });
+
+describe("not subject to VAT (O)", () => {
+  const notSubject = (extra: Partial<UblOptions> = {}): UblOptions =>
+    options({ taxCategory: () => "O", ...extra });
+
+  it("leaves out the VAT ids on a document with only O lines (BR-O-02)", async () => {
+    const document = toUbl(invoice(undefined, 0), notSubject());
+
+    expect(document.xml).not.toContain(seller.vatId);
+    expect(document.xml).not.toContain(buyer.vatId);
+    expect(await validate(document.xml)).toEqual([]);
+  });
+
+  it("refuses a document that mixes O with another category (BR-O-11)", () => {
+    const mixed = invoice(undefined, 0, {
+      lines: [
+        {
+          description: "Fee",
+          quantity: 1,
+          unitAmount: eur(10_000),
+          discountBps: 0,
+          taxRateBps: 0,
+          taxCode: "OUT",
+        },
+        {
+          description: "Goods",
+          quantity: 1,
+          unitAmount: eur(10_000),
+          discountBps: 0,
+          taxRateBps: 2100,
+          taxCode: "NL-HIGH",
+        },
+      ],
+      totals: {
+        listTotal: eur(20_000),
+        discountTotal: eur(0),
+        subtotal: eur(20_000),
+        taxTotal: eur(2100),
+        total: eur(22_100),
+      },
+    });
+
+    expect(() =>
+      toUbl(
+        mixed,
+        options({
+          taxCategory: (line) => (line.taxCode === "OUT" ? "O" : "S"),
+        }),
+      ),
+    ).toThrow(/BR-O-11/);
+  });
+
+  it("reports VAT ids, a rate and other categories next to O", async () => {
+    const { xml } = toUbl(invoice(undefined, 0), notSubject());
+
+    const withVat = xml.replace(
+      "<cac:PartyLegalEntity>",
+      `<cac:PartyTaxScheme><cbc:CompanyID>${seller.vatId}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyLegalEntity>`,
+    );
+
+    expect(await validate(withVat)).toEqual(["BR-O-02"]);
+
+    // A standard rated line and a zero rated one, the latter relabelled O.
+    const { xml: two } = toUbl(
+      invoice(undefined, 0, {
+        lines: [
+          {
+            description: "Goods",
+            quantity: 1,
+            unitAmount: eur(10_000),
+            discountBps: 0,
+            taxRateBps: 2100,
+            taxCode: "NL-HIGH",
+          },
+          {
+            description: "Fee",
+            quantity: 1,
+            unitAmount: eur(10_000),
+            discountBps: 0,
+            taxRateBps: 0,
+            taxCode: "NL-ZERO",
+          },
+        ],
+        totals: {
+          listTotal: eur(20_000),
+          discountTotal: eur(0),
+          subtotal: eur(20_000),
+          taxTotal: eur(2100),
+          total: eur(22_100),
+        },
+      }),
+      options(),
+    );
+
+    const relabelled = two
+      .replace(
+        "<cac:ClassifiedTaxCategory><cbc:ID>Z</cbc:ID>",
+        "<cac:ClassifiedTaxCategory><cbc:ID>O</cbc:ID>",
+      )
+      .replace(
+        "<cac:TaxCategory><cbc:ID>Z</cbc:ID>",
+        "<cac:TaxCategory><cbc:ID>O</cbc:ID>",
+      );
+
+    expect(await validate(relabelled)).toEqual(
+      expect.arrayContaining(["BR-O-02", "BR-O-05", "BR-O-11", "BR-O-12"]),
+    );
+  });
+});
+
+describe("BR-CO-17 on many lines", () => {
+  it("refuses a category tax more than 1.00 from its taxable amount times its rate", () => {
+    // 250 lines of 0.05 at 10%: 0.005 tax each, rounded up to 0.01 per line,
+    // 2.50 in all; the 12.50 taxable amount at 10% is 1.25.
+    const lines = Array.from({ length: 250 }, (_, index) => ({
+      description: `Part ${index + 1}`,
+      quantity: 1,
+      unitAmount: eur(5),
+      discountBps: 0,
+      taxRateBps: 1000,
+      taxCode: "NL-HIGH",
+    }));
+
+    const many = (count: number) =>
+      invoice("NL-HIGH", 1000, {
+        lines: lines.slice(0, count),
+        totals: {
+          listTotal: eur(5 * count),
+          discountTotal: eur(0),
+          subtotal: eur(5 * count),
+          taxTotal: eur(count),
+          total: eur(6 * count),
+        },
+      });
+
+    // Without the check the document fails BR-CO-17 and BR-S-09 downstream.
+    expect(() => toUbl(many(250), options())).toThrow(/BR-CO-17/);
+  });
+
+  it("writes and accepts lines whose tax drifts by less than 1.00", async () => {
+    // 150 lines: 1.50 counted per line, 0.75 over the 7.50 taxable amount.
+    const lines = Array.from({ length: 150 }, (_, index) => ({
+      description: `Part ${index + 1}`,
+      quantity: 1,
+      unitAmount: eur(5),
+      discountBps: 0,
+      taxRateBps: 1000,
+      taxCode: "NL-HIGH",
+    }));
+
+    const { xml } = toUbl(
+      invoice("NL-HIGH", 1000, {
+        lines,
+        totals: {
+          listTotal: eur(750),
+          discountTotal: eur(0),
+          subtotal: eur(750),
+          taxTotal: eur(150),
+          total: eur(900),
+        },
+      }),
+      options(),
+    );
+
+    expect(await validate(xml)).toEqual([]);
+  });
+});

@@ -68,7 +68,7 @@ describe("db.$decode", () => {
     expect(!row.ok && row.error.kind).toBe("invalid_value");
   });
 
-  it("returns a failure that is not a database error as an unexpected error", async () => {
+  it("returns text the codec can't parse as an invalid_value error", async () => {
     const row = await coded
       .$decode("tags")
       .row({ id: "t1", created_at: "nope" });
@@ -76,7 +76,7 @@ describe("db.$decode", () => {
     // The message comes from the Temporal engine: the polyfill says
     // "Cannot parse: nope", Node 26's native Temporal a RangeError text.
     expect(!row.ok && row.error).toMatchObject({
-      kind: "unexpected",
+      kind: "invalid_value",
       message: expect.stringMatching(/Cannot parse|Invalid character/),
     });
   });

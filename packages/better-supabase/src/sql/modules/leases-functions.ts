@@ -319,6 +319,14 @@ begin${getLease("renew_lease.lease_id", manage, true)}
   if renew_lease.rent is not null and renew_lease.rent <= 0 then
     ${invalid("LEASE_TERMS_INVALID", "rent is more than zero minor units")}
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('leases.unit:' || v_row.${l("unit")}::text, 0));
+  if exists (
+    select 1 from ${leases} x
+    where x.${l("unit")} = v_row.${l("unit")} and x.${l("id")} <> v_row.${l("id")} and x.${l("status")} = 'active'
+      and daterange(x.${l("startsOn")}, x.${l("endsOn")}) && daterange(v_row.${l("startsOn")}, renew_lease.ends_on)
+  ) then
+    ${fail("LEASE_OVERLAP", "another active lease of this unit overlaps these dates", "23P01")}
+  end if;
   update ${leases} x set ${l("endsOn")} = renew_lease.ends_on, ${l("rent")} = coalesce(renew_lease.rent, x.${l("rent")}),
       ${set("leases", "renewedAt", "now()")}${l("updatedAt")} = now()
     where x.${l("id")} = v_row.${l("id")}

@@ -1989,7 +1989,7 @@ describe("read replicas", () => {
       );
 
       expect(cookie).toMatch(
-        /^bsb-primary-until=\d+; Max-Age=2; Path=\/; HttpOnly; SameSite=Lax$/,
+        /^bsb-primary-until=\d+; Max-Age=2; Path=\/; HttpOnly; Secure; SameSite=Lax$/,
       );
 
       mocks.headers = new Headers({ authorization: `Bearer ${token}` });
@@ -2006,7 +2006,7 @@ describe("read replicas", () => {
       expect(mocks.setCookie).toHaveBeenCalledWith(
         "bsb-primary-until",
         expect.stringMatching(/^\d+$/),
-        { path: "/", maxAge: 2, httpOnly: true, sameSite: "lax" },
+        { path: "/", maxAge: 2, httpOnly: true, secure: true, sameSite: "lax" },
       );
       expect(seen).toEqual([
         "GET abcdefghijklmnopqrst-all.supabase.co",

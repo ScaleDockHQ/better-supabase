@@ -64,6 +64,7 @@ The roles a link may carry depend on its subject type. A type that another block
 | ------------------------------ | ------------------------------------------------------------------------------------ |
 | `SHARE_EXPIRY_INVALID`         | `expiresAt` is not in the future                                                     |
 | `SHARE_MAX_USES_INVALID`       | `maxUses` is below 1                                                                 |
+| `SHARE_MAX_USES_UNSUPPORTED`   | `maxUses` on a links table without a `use_count` column, which can't count uses      |
 | `SHARE_LINK_PASSWORD_INVALID`  | the password is shorter than 8 characters, or the links table has no password column |
 | `SHARE_LINK_DOWNLOAD_INVALID`  | `downloadAllowed: false` on a links table without a `download_allowed` column        |
 | `SHARE_LINK_ROLE_INVALID`      | the subject type's links can't carry the role                                        |

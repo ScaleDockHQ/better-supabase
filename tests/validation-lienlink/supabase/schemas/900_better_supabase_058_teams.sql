@@ -1,6 +1,6 @@
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:cfcdecce3d0e981c91662749d5087e7ff96a972a2e1ded0bfb337ff7737f3fc6
+-- @bsb-hash sha256:73f45347e43c4f6fb52f08e3329e77b9ba8d23db71f03acc8deefa5d681c7197
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -303,8 +303,12 @@ begin
   end if;
   delete from "better_supabase"."team_members"
   where "team_id" = delete_team_member.team and "user_id" = delete_team_member.member;
+  -- The record's perform sets found, so found is read before it.
+  if not found then
+    return false;
+  end if;
   null;
-  return found;
+  return true;
 end;
 $$;
 revoke execute on function "better_supabase"."delete_team_member"(uuid, uuid) from public, anon;

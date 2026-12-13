@@ -1,6 +1,6 @@
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:49aa7635aa4f170c95f5747a0fe1a970a8f65e424b72ad52405a6579a1ba5f9e
+-- @bsb-hash sha256:f08d0e8a861e86dc40d22a161d28c9b85677e819b3311e6178d7b7d959594b59
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -313,6 +313,14 @@ begin
   end if;
   if renew_lease.rent is not null and renew_lease.rent <= 0 then
     raise exception 'rent is more than zero minor units' using errcode = '22023', hint = 'LEASE_TERMS_INVALID';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('leases.unit:' || v_row."unit_id"::text, 0));
+  if exists (
+    select 1 from "better_supabase"."leases" x
+    where x."unit_id" = v_row."unit_id" and x."id" <> v_row."id" and x."status" = 'active'
+      and daterange(x."starts_on", x."ends_on") && daterange(v_row."starts_on", renew_lease.ends_on)
+  ) then
+    raise exception 'another active lease of this unit overlaps these dates' using errcode = '23P01', hint = 'LEASE_OVERLAP';
   end if;
   update "better_supabase"."leases" x set "ends_on" = renew_lease.ends_on, "rent" = coalesce(renew_lease.rent, x."rent"),
       "renewed_at" = now(), "updated_at" = now()

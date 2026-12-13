@@ -19,25 +19,35 @@ import {
 
 /** A VAT category the validator checks, with its EN 16931 rule prefix. */
 interface CategoryRules {
-  readonly code: "S" | "Z" | "E" | "AE" | "K" | "G";
+  readonly code: "S" | "Z" | "E" | "AE" | "K" | "G" | "O" | "L" | "M";
   readonly prefix: string;
   readonly name: string;
-  /** The rate is above 0 (`S`) instead of 0. */
-  readonly rated: boolean;
+  /**
+   * The rate a line, allowance or charge carries: above 0 (`S`), 0, 0 or above
+   * (`L`, `M`), or none at all (`O`).
+   */
+  readonly rate: "positive" | "zero" | "any" | "none";
   /** The breakdown needs an exemption reason, instead of having none. */
   readonly reason: boolean;
-  /** The seller VAT id the -02 rule takes: any tax id, or the VAT id only. */
-  readonly seller: "tax" | "vat";
+  /**
+   * The seller VAT id the -02 rule takes: any tax id, the VAT id only, or no
+   * VAT id of the seller, its tax representative or the buyer at all (`O`).
+   */
+  readonly seller: "tax" | "vat" | "none";
   /** What the -02 rule needs of the buyer. */
   readonly buyer?: "vat" | "vat-or-legal";
 }
+
+/** Whether the category's tax follows its rate, so it is checked per rate. */
+const ratedOf = (rules: CategoryRules): boolean =>
+  rules.rate === "positive" || rules.rate === "any";
 
 const CATEGORY_RULES: readonly CategoryRules[] = [
   {
     code: "S",
     prefix: "BR-S",
     name: "standard rated",
-    rated: true,
+    rate: "positive",
     reason: false,
     seller: "tax",
   },
@@ -45,7 +55,7 @@ const CATEGORY_RULES: readonly CategoryRules[] = [
     code: "Z",
     prefix: "BR-Z",
     name: "zero rated",
-    rated: false,
+    rate: "zero",
     reason: false,
     seller: "tax",
   },
@@ -53,7 +63,7 @@ const CATEGORY_RULES: readonly CategoryRules[] = [
     code: "E",
     prefix: "BR-E",
     name: "exempt",
-    rated: false,
+    rate: "zero",
     reason: true,
     seller: "tax",
   },
@@ -61,7 +71,7 @@ const CATEGORY_RULES: readonly CategoryRules[] = [
     code: "AE",
     prefix: "BR-AE",
     name: "reverse charge",
-    rated: false,
+    rate: "zero",
     reason: true,
     seller: "tax",
     buyer: "vat-or-legal",
@@ -70,7 +80,7 @@ const CATEGORY_RULES: readonly CategoryRules[] = [
     code: "K",
     prefix: "BR-IC",
     name: "intra-community supply",
-    rated: false,
+    rate: "zero",
     reason: true,
     seller: "vat",
     buyer: "vat",
@@ -79,19 +89,54 @@ const CATEGORY_RULES: readonly CategoryRules[] = [
     code: "G",
     prefix: "BR-G",
     name: "export",
-    rated: false,
+    rate: "zero",
     reason: true,
+    seller: "vat",
+  },
+  {
+    code: "O",
+    prefix: "BR-O",
+    name: "not subject to VAT",
+    rate: "none",
+    reason: true,
+    seller: "none",
+  },
+  {
+    code: "L",
+    prefix: "BR-AF",
+    name: "IGIC",
+    rate: "any",
+    reason: false,
+    seller: "vat",
+  },
+  {
+    code: "M",
+    prefix: "BR-AG",
+    name: "IPSI",
+    rate: "any",
+    reason: false,
     seller: "vat",
   },
 ];
 
+/** The words for the rate a category's lines, allowances and charges carry. */
+const RATE_TEXT: Readonly<Record<CategoryRules["rate"], string>> = {
+  positive: "a VAT rate above 0",
+  zero: "a VAT rate of 0",
+  any: "a VAT rate of 0 or above",
+  none: "no VAT rate",
+};
+
 function categoryRuleTexts(rules: CategoryRules): EInvoiceRule[] {
   const { prefix, name } = rules;
+  const rated = ratedOf(rules);
 
   const seller =
     rules.seller === "tax"
-      ? "a seller VAT id, tax registration id or tax representative VAT id"
-      : "a seller VAT id or tax representative VAT id";
+      ? "has a seller VAT id, tax registration id or tax representative VAT id"
+      : rules.seller === "vat"
+        ? "has a seller VAT id or tax representative VAT id"
+        : "has no seller VAT id, tax representative VAT id or buyer VAT id";
 
   const buyer =
     rules.buyer === undefined
@@ -106,34 +151,25 @@ function categoryRuleTexts(rules: CategoryRules): EInvoiceRule[] {
     text,
   });
 
-  return [
+  const texts = [
     rule(
       "01",
-      `an invoice with ${name} lines, allowances or charges has ${rules.code === "S" ? "at least" : "exactly"} one ${name} VAT breakdown`,
+      `an invoice with ${name} lines, allowances or charges has ${rules.rate === "positive" || rules.rate === "any" ? "at least" : "exactly"} one ${name} VAT breakdown`,
     ),
-    rule("02", `an invoice with ${name} lines has ${seller}${buyer}`),
-    rule("03", `an invoice with ${name} allowances has ${seller}${buyer}`),
-    rule("04", `an invoice with ${name} charges has ${seller}${buyer}`),
-    rule(
-      "05",
-      `a ${name} line has a VAT rate ${rules.rated ? "above 0" : "of 0"}`,
-    ),
-    rule(
-      "06",
-      `a ${name} allowance has a VAT rate ${rules.rated ? "above 0" : "of 0"}`,
-    ),
-    rule(
-      "07",
-      `a ${name} charge has a VAT rate ${rules.rated ? "above 0" : "of 0"}`,
-    ),
+    rule("02", `an invoice with ${name} lines ${seller}${buyer}`),
+    rule("03", `an invoice with ${name} allowances ${seller}${buyer}`),
+    rule("04", `an invoice with ${name} charges ${seller}${buyer}`),
+    rule("05", `a ${name} line has ${RATE_TEXT[rules.rate]}`),
+    rule("06", `a ${name} allowance has ${RATE_TEXT[rules.rate]}`),
+    rule("07", `a ${name} charge has ${RATE_TEXT[rules.rate]}`),
     rule(
       "08",
-      `the ${name} taxable amount is the sum of its line net amounts plus charges minus allowances${rules.rated ? ", per rate" : ""}`,
+      `the ${name} taxable amount is the sum of its line net amounts plus charges minus allowances${rated ? ", per rate" : ""}`,
     ),
     rule(
       "09",
-      rules.rated
-        ? `the ${name} VAT amount is its taxable amount times its rate (within 1.00)`
+      rated
+        ? `the ${name} VAT amount is less than 1.00 from its taxable amount times its rate`
         : `the ${name} VAT amount is 0`,
     ),
     rule(
@@ -143,6 +179,28 @@ function categoryRuleTexts(rules: CategoryRules): EInvoiceRule[] {
         : `the ${name} VAT breakdown has no exemption reason`,
     ),
   ];
+
+  return rules.seller === "none"
+    ? [
+        ...texts,
+        rule(
+          "11",
+          `an invoice with a ${name} VAT breakdown has no other VAT breakdown`,
+        ),
+        rule(
+          "12",
+          `an invoice with a ${name} VAT breakdown has no line of another VAT category`,
+        ),
+        rule(
+          "13",
+          `an invoice with a ${name} VAT breakdown has no allowance of another VAT category`,
+        ),
+        rule(
+          "14",
+          `an invoice with a ${name} VAT breakdown has no charge of another VAT category`,
+        ),
+      ]
+    : texts;
 }
 
 /** The amounts EN 16931 states with at most two decimals (BR-DEC-*). */
@@ -307,6 +365,36 @@ function taxedOf(root: Tree, credit: boolean): Taxed[] {
   return [...lines, ...parts];
 }
 
+/** Whether `percent` is a rate a category with `rate` allows. */
+function rateOk(
+  rate: CategoryRules["rate"],
+  percent: bigint | undefined,
+): boolean {
+  switch (rate) {
+    case "positive": {
+      return percent !== undefined && percent > 0n;
+    }
+
+    case "zero": {
+      return percent === 0n;
+    }
+
+    case "any": {
+      return percent !== undefined && percent >= 0n;
+    }
+
+    case "none": {
+      return percent === undefined;
+    }
+
+    default: {
+      const exhaustive: never = rate;
+
+      return exhaustive;
+    }
+  }
+}
+
 /** Whether a party has a tax scheme id, the VAT one only when `vatOnly`. */
 function hasTaxId(party: Tree | undefined, vatOnly: boolean): boolean {
   return children(party, "PartyTaxScheme").some(
@@ -316,7 +404,10 @@ function hasTaxId(party: Tree | undefined, vatOnly: boolean): boolean {
   );
 }
 
-/** The EN 16931 rules of the VAT categories `S`, `Z`, `E`, `AE`, `K` and `G`. */
+/**
+ * The EN 16931 rules of the VAT categories `S`, `Z`, `E`, `AE`, `K`, `G`, `O`,
+ * `L` and `M`.
+ */
 export function checkCategories(
   root: Tree,
   credit: boolean,
@@ -344,16 +435,22 @@ export function checkCategories(
       (subtotal) => text(child(subtotal, "TaxCategory"), "ID") === rules.code,
     );
 
+    const rated = ratedOf(rules);
+
     if (
       own.length > 0 &&
-      (rules.code === "S" ? breakdowns.length === 0 : breakdowns.length !== 1)
+      (rated ? breakdowns.length === 0 : breakdowns.length !== 1)
     ) {
       check.fatal(id("01"), `${breakdowns.length} breakdowns`);
     }
 
     const sellerOk =
-      hasTaxId(seller, rules.seller === "vat") ||
-      hasTaxId(representative, true);
+      rules.seller === "none"
+        ? !hasTaxId(seller, true) &&
+          !hasTaxId(representative, true) &&
+          !hasTaxId(buyer, true)
+        : hasTaxId(seller, rules.seller === "vat") ||
+          hasTaxId(representative, true);
 
     const buyerOk =
       rules.buyer === undefined ||
@@ -382,9 +479,7 @@ export function checkCategories(
             ? "06"
             : "07";
 
-      const ok =
-        item.percent !== undefined &&
-        (rules.rated ? item.percent > 0n : item.percent === 0n);
+      const ok = rateOk(rules.rate, item.percent);
 
       if (!ok) {
         check.fatal(
@@ -402,7 +497,7 @@ export function checkCategories(
 
       const expected = sum(
         own
-          .filter((item) => !rules.rated || item.percent === percent)
+          .filter((item) => !rated || item.percent === percent)
           .map((item) => item.amount),
       );
 
@@ -411,11 +506,11 @@ export function checkCategories(
       }
 
       if (taxable !== undefined && tax !== undefined) {
-        if (rules.rated) {
+        if (rated) {
           if (percent !== undefined) {
             const counted = roundCents((taxable * percent) / (100n * SCALE));
 
-            if (abs(counted - tax) > SCALE) {
+            if (abs(counted - tax) >= SCALE) {
               check.fatal(id("09"), `${show(tax)} against ${show(counted)}`);
             }
           }
@@ -430,6 +525,30 @@ export function checkCategories(
 
       if (reason !== rules.reason) {
         check.fatal(id("10"));
+      }
+    }
+
+    if (rules.seller === "none" && breakdowns.length > 0) {
+      const others = subtotals.filter(
+        (subtotal) => text(child(subtotal, "TaxCategory"), "ID") !== rules.code,
+      );
+
+      if (others.length > 0) {
+        check.fatal(id("11"), `${others.length} other breakdowns`);
+      }
+
+      for (const [source, number] of [
+        ["line", "12"],
+        ["allowance", "13"],
+        ["charge", "14"],
+      ] as const) {
+        const other = taxed.find(
+          (item) => item.source === source && item.category !== rules.code,
+        );
+
+        if (other) {
+          check.fatal(id(number), `${other.at}: ${other.category ?? "none"}`);
+        }
       }
     }
   }

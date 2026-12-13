@@ -26,16 +26,48 @@ export function first(
   return typeof value === "string" ? value : value?.[0];
 }
 
+/**
+ * The values of one list parameter: split on commas, where `\,` is a comma
+ * inside a value and `\\` a backslash (`joinList` writes them).
+ */
+export function splitList(entry: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+
+  for (let index = 0; index < entry.length; index += 1) {
+    const char = entry.charAt(index);
+
+    if (char === "\\" && index + 1 < entry.length) {
+      index += 1;
+      current += entry.charAt(index);
+    } else if (char === ",") {
+      parts.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+
+  parts.push(current);
+
+  return parts.flatMap((part) => {
+    const trimmed = part.trim();
+
+    return trimmed === "" ? [] : [trimmed];
+  });
+}
+
+/** One list parameter from `values`, each comma and backslash escaped. */
+export function joinList(values: readonly string[]): string {
+  return values
+    .map((value) => value.replaceAll("\\", "\\\\").replaceAll(",", "\\,"))
+    .join(",");
+}
+
 export function all(value: string | readonly string[] | undefined): string[] {
   const values = typeof value === "string" ? [value] : [...(value ?? [])];
 
-  return values.flatMap((entry) =>
-    entry.split(",").flatMap((part) => {
-      const trimmed = part.trim();
-
-      return trimmed === "" ? [] : [trimmed];
-    }),
-  );
+  return values.flatMap(splitList);
 }
 
 const isParamValue = (value: unknown): boolean =>
@@ -85,7 +117,7 @@ export const listParser: ParserSpec<readonly string[]> = {
 
     return values.length > 0 ? values : null;
   },
-  serialize: (values) => values.join(","),
+  serialize: joinList,
 };
 
 export const intParser: ParserSpec<number> = {
@@ -116,19 +148,21 @@ export function countsOf(
   facet: FacetInfo,
   groups: readonly Record<string, unknown>[],
 ): Record<string, number> {
-  const counts: Record<string, number> = {};
+  // A Map, so a value such as `__proto__` or `constructor` is a key like any
+  // other; `Object.fromEntries` then defines each as an own property.
+  const counts = new Map<string, number>();
 
   for (const value of facet.values ?? []) {
-    counts[value] = 0;
+    counts.set(value, 0);
   }
 
   for (const group of groups) {
     const raw = group[facet.column];
     const key = raw === null || raw === undefined ? UNSET : String(raw);
-    counts[key] = (counts[key] ?? 0) + Number(group["_count"] ?? 0);
+    counts.set(key, (counts.get(key) ?? 0) + Number(group["_count"] ?? 0));
   }
 
-  return counts;
+  return Object.fromEntries(counts);
 }
 
 export const facetSchema = (facet: FacetInfo): Record<string, unknown> => ({
