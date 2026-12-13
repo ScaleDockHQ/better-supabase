@@ -114,7 +114,7 @@ export interface CompletionGateOptions {
  * `before` hooks for the dispatch client's `setStatus` that refuse the move to
  * `done` while the work order's type lacks evidence. The refusal is an
  * `invalid_input` error whose `fields` name each missing piece with the code
- * `WORK_ORDER_EVIDENCE_MISSING`, at the path `["evidence", kind]`.
+ * `DISPATCH_EVIDENCE_MISSING`, at the path `["evidence", kind]`.
  */
 export function completionGateHooks<F extends object = Record<never, never>>(
   options: CompletionGateOptions,
@@ -143,7 +143,7 @@ export function completionGateHooks<F extends object = Record<never, never>>(
 
         const fields: InputField[] = missing.map((item) => ({
           path: ["evidence", item.kind],
-          code: "WORK_ORDER_EVIDENCE_MISSING",
+          code: "DISPATCH_EVIDENCE_MISSING",
           message: item.message,
         }));
 

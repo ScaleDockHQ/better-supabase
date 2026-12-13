@@ -85,7 +85,7 @@ describe("completionGateHooks", () => {
     expect(result.error).toMatchObject({
       kind: "invalid_input",
       fields: [
-        { path: ["evidence", "photo"], code: "WORK_ORDER_EVIDENCE_MISSING" },
+        { path: ["evidence", "photo"], code: "DISPATCH_EVIDENCE_MISSING" },
       ],
     });
   });
