@@ -102,7 +102,11 @@ export const OPTIONAL_MODULE_PERMISSIONS: Readonly<
     overrideCredit: "tenant",
   },
   approvals: { platform: "platform" },
-  leave: { readConfidential: "tenant", reapprove: "tenant" },
+  leave: {
+    readConfidential: "tenant",
+    reapprove: "tenant",
+    calendar: "tenant",
+  },
   expenses: {
     create: "tenant",
     update: "tenant",

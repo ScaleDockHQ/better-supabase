@@ -8470,6 +8470,8 @@
       "LeaveBalance",
       "LeaveBalances",
       "LeaveBalancesInput",
+      "LeaveCalendar",
+      "LeaveCalendarEntry",
       "LeaveEntitlementKind",
       "LeaveEvents",
       "LeaveExpiryRule",

@@ -496,6 +496,21 @@ describe("mapDbError", () => {
       },
     ],
     [
+      "a raised sign-in requirement",
+      {
+        code: "28000",
+        message: "Sign in again to transfer ownership",
+        hint: "ORGANIZATION_REAUTHENTICATION_REQUIRED",
+      },
+      {
+        kind: "unauthorized",
+        status: 401,
+        code: "28000",
+        message: "Sign in again to transfer ownership",
+        hint: "ORGANIZATION_REAUTHENTICATION_REQUIRED",
+      },
+    ],
+    [
       "a missing JWT secret",
       { code: "PGRST301", message: "JWT invalid" },
       {
