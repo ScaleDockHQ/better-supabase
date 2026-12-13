@@ -1,8 +1,11 @@
+import type { DunningState } from "better-supabase/blocks/invoices";
 import type { Money } from "better-supabase/commerce";
 
 import {
   COMMERCIAL_INTEREST_RATES,
+  defineDunningTrack,
   lateInterest,
+  nextDunningStep,
   wikCollectionCostCharge,
 } from "better-supabase/blocks/invoices";
 
@@ -36,4 +39,36 @@ export function finalReminderClaim(invoice: OverdueInvoice, asOf: string) {
   });
 
   return { collectionCosts: charge?.amount, interest: interest.interest };
+}
+
+/**
+ * A Dutch track: a friendly email, the 14-day letter, then a final letter with
+ * costs.
+ */
+export const dutchTrack = defineDunningTrack({
+  minIntervalDays: 7,
+  locale: "nl-NL",
+  steps: [
+    { daysAfterDue: 3, tone: "friendly", templateKey: "reminder" },
+    {
+      daysAfterDue: 14,
+      channel: "registered_email",
+      tone: "firm",
+      templateKey: "notice",
+      notice: true,
+    },
+    {
+      daysAfterDue: 30,
+      channel: "letter",
+      tone: "final",
+      templateKey: "final-notice",
+      collectionCosts: true,
+      final: true,
+    },
+  ],
+});
+
+/** What the track sends one invoice today. */
+export function todaysReminder(state: DunningState, asOf: string) {
+  return nextDunningStep(dutchTrack, state, asOf);
 }

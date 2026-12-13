@@ -713,6 +713,83 @@ and the evidence columns you keep (`recipient`, `subject`,
 to `null`. Each value takes the column's type, so `attachments` fills a
 `jsonb` or a `text[]` column.
 
+### A dunning track
+
+A dunning track adds what a reminder needs beyond its level: the channel
+(`email`, `sms`, `letter`, `registered_email` or `voice`), the days the
+reminder gives the customer to pay, its tone (`friendly`, `neutral`, `firm` or
+`final`) and its locale, and the fewest days between two reminders.
+`defineDunningTrack` checks a track and fills the defaults: an `email` step, a
+14-day payment term and a `neutral` tone.
+
+```ts
+import {
+  defineDunningTrack,
+  dunningLevelsOf,
+  nextDunningStep,
+} from "better-supabase/blocks/invoices";
+
+const track = defineDunningTrack({
+  minIntervalDays: 7,
+  locale: "nl-NL",
+  steps: [
+    {
+      daysAfterDue: 3,
+      channel: "email",
+      tone: "friendly",
+      templateKey: "reminder",
+    },
+    {
+      daysAfterDue: 14,
+      channel: "registered_email",
+      tone: "firm",
+      templateKey: "notice",
+      notice: true,
+    },
+    {
+      daysAfterDue: 30,
+      channel: "letter",
+      tone: "final",
+      templateKey: "final-notice",
+      collectionCosts: true,
+      final: true,
+    },
+  ],
+});
+
+await invoices
+  .setDunningLevels(organizationId, dunningLevelsOf(track))
+  .orThrow();
+```
+
+The track stays backward compatible with the levels. `dunningLevelsOf(track)`
+returns the levels `setDunningLevels` stores (days, template, text, fee and
+final), so `runDunning` keeps raising invoices through them, and
+`dunningTrackFromLevels(levels)` turns stored levels into a track of email
+steps. Keep the channel, term, tone, locale and the notice and cost flags with
+the track in your app, such as in a setting.
+
+`nextDunningStep(track, state, asOf)` decides what one invoice gets on a day.
+`state` holds the `dueOn`, the `level` reached, the `lastReminderOn`, a
+`pause`, whether the customer is excluded (`customerExcluded`), and for
+collection costs the `balance`, the `debtor` and the `noticeReceivedOn`. It
+returns `{ action: "send", step, channel, tone, locale, payBy, collectionCosts }`
+or `{ action: "wait", reason }`, where `reason` is `excluded`, `paused`,
+`not_due`, `min_interval` or `done`, with `until` when the wait has an end. An
+invoice moves to the highest step it reached, but never past a `notice` step it
+has not had.
+
+A pause carries a reason code from `DUNNING_PAUSE_REASONS` (`dispute`,
+`payment_plan`, `promise_to_pay`, `debt_counselling`, `bankruptcy`,
+`deceased` or `other`) and a `resumeOn` date; without one it lasts until you
+lift it. Pass the code as the reason of `pauseDunning(invoiceId, until, reason)`
+so the audit log keeps it.
+
+A step with `collectionCosts: true` needs a `notice` step at least 15 days
+before it (the 14 days of the consumer's letter plus the day it arrives).
+`nextDunningStep` adds the WIK charge only once `wikChargeableFrom` allows it
+for the debtor, and only for an EUR balance.
+
 ### Dutch collection costs and late interest
 
 For Dutch debts, `better-supabase/blocks/invoices` exports pure functions that
