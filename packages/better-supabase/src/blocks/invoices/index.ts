@@ -156,3 +156,47 @@ export {
   type DunningTrack,
   type DunningTrackInput,
 } from "./dunning-track.ts";
+
+export {
+  planDunningBundles,
+  type DunningBundle,
+  type DunningBundleCustomer,
+  type DunningBundleInvoice,
+  type DunningBundleLine,
+  type DunningBundleOptions,
+  type DunningBundlePlan,
+  type DunningBundleWait,
+} from "./dunning-bundle.ts";
+
+export {
+  buildCollectionDossier,
+  collectionDossierJson,
+  DELIVERY_PROOF_KINDS,
+  type CollectionDossier,
+  type CollectionDossierInput,
+  type DeliveryProofKind,
+  type DossierDeliveryProof,
+  type DossierGap,
+  type DossierInvoiceInput,
+  type DossierReminder,
+} from "./collection-dossier.ts";
+
+export {
+  arrangementProgress,
+  debtorDunningPause,
+  decideArrangement,
+  DISPUTE_REASONS,
+  openDispute,
+  payNowInput,
+  proposePaymentArrangement,
+  resolveDispute,
+  type ArrangementInstalment,
+  type ArrangementLimits,
+  type ArrangementStatus,
+  type DisputeReason,
+  type InvoiceDispute,
+  type PaymentArrangement,
+  type PortalOpenItem,
+  type PortalPayNow,
+  type ProposeArrangementInput,
+} from "./debtor-portal.ts";

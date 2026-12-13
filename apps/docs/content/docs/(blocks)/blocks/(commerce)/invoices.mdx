@@ -795,6 +795,53 @@ before it (the 14 days of the consumer's letter plus the day it arrives).
 `nextDunningStep` adds the WIK charge only once `wikChargeableFrom` allows it
 for the debtor, and only for an EUR balance.
 
+### Bundled reminders
+
+`planDunningBundles(track, invoices, asOf, { customers })` plans a day for many
+invoices and folds those of one customer into one reminder. Each invoice is
+decided with `nextDunningStep`, so its pause, the minimum interval and the
+14-day letter hold. A customer in `customers` can be `excluded`, carry a
+`pause` with a reason code, and have a `lastReminderOn` that counts against the
+minimum interval of every invoice it owes. The result is `{ bundles, waiting }`.
+A bundle takes the channel, tone, term and wording of its leading step, a
+`notice` step first and otherwise the highest level, lists a line per invoice
+with its own step and collection costs, totals what is open per currency, and
+counts the step's fee once. Pass `bundle: false` to get one reminder per
+invoice.
+
+### Handover dossier
+
+`buildCollectionDossier` gathers what an agency or bailiff asks for: the
+invoices (by due date), their reminders and the proofs that each reminder
+arrived (`email_log`, `read_receipt`, `registered_receipt`, `postal_tracking`,
+`sms_report` or `call_log`). It totals the open principal and the reminder fees
+per currency, lists `gaps`, the reminders with no proof, and returns
+`stopReminders`, the invoices whose reminders end with the handover.
+`collectionDossierJson(dossier)` turns it into one JSON file. Build the dossier
+and call `handOverToCollection` with the same invoice ids in one request, which
+stops their dunning in the handover's own transaction.
+
+### Debtor portal
+
+The portal helpers are pure functions for a customer-facing page. A debtor
+proposes a payment arrangement with `proposePaymentArrangement({ invoiceIds,
+balance, instalments, firstDueOn, today })`, which splits the balance over
+monthly instalments (2 to 12 by default, the first within 45 days) and starts
+as `proposed`. Staff answer with `decideArrangement(arrangement, "accept" |
+"reject" | "withdraw", by, on)`, and `arrangementProgress` reports `completed`
+or `defaulted` for an accepted one. `openDispute` records a dispute per invoice
+with a reason (`not_received`, `incorrect_amount`, `already_paid`,
+`not_delivered`, `not_ordered` or `other`, which needs a text), and
+`resolveDispute` closes it.
+
+`debtorDunningPause(invoiceId, { arrangements, disputes })` returns the pause
+for `nextDunningStep`: `dispute` while a dispute is open, `payment_plan` while an
+arrangement is proposed or accepted, and nothing after staff reject it, it
+defaults or it ends. Reminders therefore stay blocked until staff decide.
+`payNowInput({ invoiceId, balance }, { amount, returnUrl })` builds the input of
+`payments.pay` for "pay now" on one open item, with an idempotency key that
+follows the invoice and its balance.
+
 ### Dutch collection costs and late interest
 
 For Dutch debts, `better-supabase/blocks/invoices` exports pure functions that
