@@ -136,3 +136,14 @@ export {
 } from "./provider.ts";
 
 export { pontoProvider, type PontoProviderOptions } from "./ponto.ts";
+
+export {
+  directDebitBatch,
+  mandateSequence,
+  revokeMandate,
+  type DirectDebitBatch,
+  type DirectDebitBatchInput,
+  type DirectDebitCollection,
+  type DirectDebitMandate,
+  type MandateSequenceOptions,
+} from "./direct-debits.ts";
