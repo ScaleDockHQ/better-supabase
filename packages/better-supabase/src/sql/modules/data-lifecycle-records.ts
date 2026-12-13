@@ -525,7 +525,11 @@ function setOf(
   return set;
 }
 
-/** The loop over one rule's due records. */
+/**
+ * The loop over one rule's due records. A record that fails is counted as
+ * skipped and tried again next run, and the loop goes on past it until the
+ * batch is applied, so failing records never hold back the ones behind them.
+ */
 function ruleSql(ctx: BlockSqlContext, rule: RecordRule): string {
   const fn = (name: string): string => ctx.fn(name);
   const log = ctx.table("retentionLog");
@@ -592,8 +596,8 @@ function ruleSql(ctx: BlockSqlContext, rule: RecordRule): string {
             and l.${cl("subjectType")} = ${type} and l.${cl("subjectId")} = r.${rule.id}::text
         )
       order by f.at, r.${rule.id}
-      limit v_batch
     loop
+      exit when v_applied >= v_batch;
       v_blanked := '{}'::jsonb;
       v_removed := '{}'::jsonb;
       begin
