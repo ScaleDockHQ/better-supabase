@@ -11,6 +11,20 @@ const decoder = new TextDecoder();
 
 type Store = ReturnType<typeof storeOf>;
 
+/**
+ * The envelope's `storedAt` (when its fill started reading), else `at`, so a
+ * tag expired while the fill ran expires the entry (`storedAtOf` in
+ * `core/durable-cache.ts`, kept apart so this entry stays small).
+ */
+function storedAtOf(value: unknown, at: number): number {
+  const storedAt =
+    typeof value === "object" && value !== null && "storedAt" in value
+      ? value.storedAt
+      : undefined;
+
+  return typeof storedAt === "number" ? Math.min(storedAt, at) : at;
+}
+
 const leaseOf = (store: Store): DurableCacheLease => ({
   async lease(key, holder, ttlMs) {
     const leased = await store.lease(key, holder, ttlMs);
@@ -82,7 +96,7 @@ export function postgresDurableCacheStore(
         key,
         value: encoder.encode(JSON.stringify(value)),
         tags: setOptions.tags,
-        storedAt: now,
+        storedAt: storedAtOf(value, now),
         expiresAt: now + setOptions.ttl * 1000,
         meta: { kind: "durable" },
       });
