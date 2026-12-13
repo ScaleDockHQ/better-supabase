@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.110.0 (2026-12-13)
+
+- The leave block has a team calendar that needs less than `leave.read`. `calendar({ organizationId, from, to })` and `leave_calendar(tenant, starts, ends)` return `{ entries, truncated }`: the approved leave in a range of up to 400 days with who and when, at most 2,000 requests with `truncated` set past that, but no notes, amounts, balances, pending or rejected requests, and no type for a type in `options.feed.hideTypes` or another member's confidential type. Holders of `leave.read` can call it, and `permissions.calendar` names a key that opens only the calendar, so members can see who is away without reading each other's requests. Without that key nothing changes.
+- The organizations block can restrict `transfer_ownership`. `options.transferOwnershipRoles` lists the roles the new owner must already hold, such as `["admin"]`, and refuses anyone else with `ORGANIZATION_NEW_OWNER_ROLE`. `options.transferOwnershipSignedInWithin`, a positive interval such as `"10 minutes"` that `gen` checks, requires the caller's newest `amr` timestamp to fall inside it and otherwise fails with `ORGANIZATION_REAUTHENTICATION_REQUIRED` (SQLSTATE `28000`). Both are enforced in SQL, so a direct call through the Data API can't skip them. `transfer_ownership` and `transfer_ownership_for` also call a `before_ownership_transfer(organization, new_owner, former_role)` hook before they change any membership. `transfer_ownership_for` deliberately skips both guards. The client now maps SQLSTATE class `28` to an `unauthorized` error that keeps the domain code in `hint`.
+- Type checking an app that imports `better-supabase` no longer loads the ai-chat and usage clients or four block SQL builders: their option types moved to small files of their own. A program that reads one table checks 519 library files instead of 777, with about 58% fewer types. Every type keeps its export path.
+- Four invoice fixes, so the invoices block behaves the way a bookkeeper expects:
+
+  - An invoice issued with nothing to pay, such as a final invoice its deposits cover, is now `paid` at once and records `invoice.paid`. Before, it stayed `issued` and no payment could settle it.
+  - A credit note that covers part of an unpaid invoice now leaves it `issued` with a lower balance. Before, it moved the invoice to `partially_paid` although nothing was paid.
+  - `runDunning()` now raises an invoice one level a run and waits the gap between two levels after the earlier reminder. Before, an invoice already past several levels jumped to the highest one, so the first reminder was never sent.
+  - `toUbl` now accepts an invoice whose stored tax rounds once per VAT category and rate, as EN 16931 counts it (BR-CO-17), and states that rounding. Before, it refused such an invoice because it only counted the tax per line.
+
+  Run `better-supabase upgrade` to rewrite the invoices module, then generate a migration.
+
 ## 0.109.0 (2026-12-12)
 
 - An ai-chat chat can be about one record, such as a customer: `subject` on `chats.create` sets `subject_type` and `subject_id`, the block's `on` limits the record types, `subjectColumns` gives them typed foreign keys and `chats.listForSubject` lists the chats about a record. With the contacts block installed, a contact can take part in a chat as `{ kind: "contact", contactId }`. Run `better-supabase upgrade` and generate a migration: the upgrade adds `ai_chats.subject_type`, `ai_chats.subject_id` and `ai_chat_participants.contact_id`.
