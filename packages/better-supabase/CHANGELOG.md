@@ -1,5 +1,26 @@
 # better-supabase
 
+## 0.110.0
+
+### Minor Changes
+
+- [#1415](https://github.com/ScaleDockHQ/better-supabase/pull/1415) [`c30d7fc`](https://github.com/ScaleDockHQ/better-supabase/commit/c30d7fc15cce0d675fb9b6d8238c4e5fff08963a) Thanks [@mick340](https://github.com/mick340)! - The leave block has a team calendar that needs less than `leave.read`. `calendar({ organizationId, from, to })` and `leave_calendar(tenant, starts, ends)` return `{ entries, truncated }`: the approved leave in a range of up to 400 days with who and when, at most 2,000 requests with `truncated` set past that, but no notes, amounts, balances, pending or rejected requests, and no type for a type in `options.feed.hideTypes` or another member's confidential type. Holders of `leave.read` can call it, and `permissions.calendar` names a key that opens only the calendar, so members can see who is away without reading each other's requests. Without that key nothing changes.
+
+- [#1415](https://github.com/ScaleDockHQ/better-supabase/pull/1415) [`0110104`](https://github.com/ScaleDockHQ/better-supabase/commit/0110104c2db9e44f6ee4be479b15ea71e8dc01ad) Thanks [@mick340](https://github.com/mick340)! - The organizations block can restrict `transfer_ownership`. `options.transferOwnershipRoles` lists the roles the new owner must already hold, such as `["admin"]`, and refuses anyone else with `ORGANIZATION_NEW_OWNER_ROLE`. `options.transferOwnershipSignedInWithin`, a positive interval such as `"10 minutes"` that `gen` checks, requires the caller's newest `amr` timestamp to fall inside it and otherwise fails with `ORGANIZATION_REAUTHENTICATION_REQUIRED` (SQLSTATE `28000`). Both are enforced in SQL, so a direct call through the Data API can't skip them. `transfer_ownership` and `transfer_ownership_for` also call a `before_ownership_transfer(organization, new_owner, former_role)` hook before they change any membership. `transfer_ownership_for` deliberately skips both guards. The client now maps SQLSTATE class `28` to an `unauthorized` error that keeps the domain code in `hint`.
+
+### Patch Changes
+
+- [#1416](https://github.com/ScaleDockHQ/better-supabase/pull/1416) [`ddd65c1`](https://github.com/ScaleDockHQ/better-supabase/commit/ddd65c16960c50872ffdb7ff012dbb7c149f3f29) Thanks [@martijn00](https://github.com/martijn00)! - Type checking an app that imports `better-supabase` no longer loads the ai-chat and usage clients or four block SQL builders: their option types moved to small files of their own. A program that reads one table checks 519 library files instead of 777, with about 58% fewer types. Every type keeps its export path.
+
+- [#1418](https://github.com/ScaleDockHQ/better-supabase/pull/1418) [`c65aff7`](https://github.com/ScaleDockHQ/better-supabase/commit/c65aff7bf57370db1ffa654c8684de99e0b02b62) Thanks [@martijn00](https://github.com/martijn00)! - Four invoice fixes, so the invoices block behaves the way a bookkeeper expects:
+  
+  - An invoice issued with nothing to pay, such as a final invoice its deposits cover, is now `paid` at once and records `invoice.paid`. Before, it stayed `issued` and no payment could settle it.
+  - A credit note that covers part of an unpaid invoice now leaves it `issued` with a lower balance. Before, it moved the invoice to `partially_paid` although nothing was paid.
+  - `runDunning()` now raises an invoice one level a run and waits the gap between two levels after the earlier reminder. Before, an invoice already past several levels jumped to the highest one, so the first reminder was never sent.
+  - `toUbl` now accepts an invoice whose stored tax rounds once per VAT category and rate, as EN 16931 counts it (BR-CO-17), and states that rounding. Before, it refused such an invoice because it only counted the tax per line.
+  
+  Run `better-supabase upgrade` to rewrite the invoices module, then generate a migration.
+
 ## 0.109.0
 
 ### Minor Changes
