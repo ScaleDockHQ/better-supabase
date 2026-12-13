@@ -688,6 +688,13 @@ begin
   if create_share_link.max_uses is not null and create_share_link.max_uses < 1 then
     ${fail("SHARE_MAX_USES_INVALID", "max_uses must be at least 1", "22023")}
   end if;${
+    ctx.has("links", "useCount")
+      ? ""
+      : `
+  if create_share_link.max_uses is not null then
+    ${fail("SHARE_MAX_USES_UNSUPPORTED", "max_uses needs a use_count column on the links table", "0A000")}
+  end if;`
+  }${
     hashed
       ? `
   if create_share_link.token_hash is not null and create_share_link.token_hash !~ '^[0-9a-f]{64}$' then
