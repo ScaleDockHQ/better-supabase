@@ -521,3 +521,61 @@ describe("not subject to VAT (O)", () => {
     );
   });
 });
+
+describe("BR-CO-17 on many lines", () => {
+  it("refuses a category tax more than 1.00 from its taxable amount times its rate", () => {
+    // 250 lines of 0.05 at 10%: 0.005 tax each, rounded up to 0.01 per line,
+    // 2.50 in all; the 12.50 taxable amount at 10% is 1.25.
+    const lines = Array.from({ length: 250 }, (_, index) => ({
+      description: `Part ${index + 1}`,
+      quantity: 1,
+      unitAmount: eur(5),
+      discountBps: 0,
+      taxRateBps: 1000,
+      taxCode: "NL-HIGH",
+    }));
+
+    const many = (count: number) =>
+      invoice("NL-HIGH", 1000, {
+        lines: lines.slice(0, count),
+        totals: {
+          listTotal: eur(5 * count),
+          discountTotal: eur(0),
+          subtotal: eur(5 * count),
+          taxTotal: eur(count),
+          total: eur(6 * count),
+        },
+      });
+
+    // Without the check the document fails BR-CO-17 and BR-S-09 downstream.
+    expect(() => toUbl(many(250), options())).toThrow(/BR-CO-17/);
+  });
+
+  it("writes and accepts lines whose tax drifts by less than 1.00", async () => {
+    // 150 lines: 1.50 counted per line, 0.75 over the 7.50 taxable amount.
+    const lines = Array.from({ length: 150 }, (_, index) => ({
+      description: `Part ${index + 1}`,
+      quantity: 1,
+      unitAmount: eur(5),
+      discountBps: 0,
+      taxRateBps: 1000,
+      taxCode: "NL-HIGH",
+    }));
+
+    const { xml } = toUbl(
+      invoice("NL-HIGH", 1000, {
+        lines,
+        totals: {
+          listTotal: eur(750),
+          discountTotal: eur(0),
+          subtotal: eur(750),
+          taxTotal: eur(150),
+          total: eur(900),
+        },
+      }),
+      options(),
+    );
+
+    expect(await validate(xml)).toEqual([]);
+  });
+});

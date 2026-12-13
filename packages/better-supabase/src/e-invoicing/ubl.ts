@@ -583,8 +583,10 @@ function attachment(value: UblAttachment): string {
  * after issue, such as reminder fees, when the currency has more than two
  * decimals, when it has neither a buyer reference nor an order reference, when
  * it mixes lines not subject to VAT (O) with another category (BR-O-11), and
- * when a line's VAT category or unit is unknown. A document not subject to VAT
- * states no seller or buyer VAT id (BR-O-02).
+ * when a category's tax, summed from the lines, is one currency unit or more
+ * from its taxable amount times its rate (BR-CO-17), and when a line's VAT
+ * category or unit is unknown. A document not subject to VAT states no seller
+ * or buyer VAT id (BR-O-02).
  */
 export function toUbl(
   invoice: UblSource,
@@ -677,6 +679,23 @@ export function toUbl(
     ...group,
     taxable: group.net - group.allowance,
   }));
+
+  // Each line's tax rounds on its own, so a category's tax can drift from its
+  // taxable amount times its rate by up to half a cent a line. BR-CO-17
+  // allows less than one currency unit; past that a validator rejects it,
+  // and the invoice's own tax can't be restated, so refuse it here.
+  const unit = 10n ** BigInt(minorUnits(currency));
+
+  for (const group of taxed) {
+    const counted = roundDiv(group.taxable * BigInt(group.rateBps), 10_000n);
+    const drift = group.tax - counted;
+
+    if ((drift < 0n ? -drift : drift) >= unit) {
+      throw new TypeError(
+        `toUbl: the ${group.category} tax at ${percentText(group.rateBps)}% is ${amount(group.tax)}, the sum of each line's rounded tax, and BR-CO-17 allows less than one unit from ${amount(counted)}, its taxable amount times its rate; round tax per VAT category on this invoice, or split its lines over several invoices`,
+      );
+    }
+  }
 
   const taxTotal = taxed.reduce((sum, group) => sum + group.tax, 0n);
   const exclusive = lineTotal - allowanceTotal;

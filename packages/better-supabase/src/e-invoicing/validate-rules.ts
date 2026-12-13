@@ -169,7 +169,7 @@ function categoryRuleTexts(rules: CategoryRules): EInvoiceRule[] {
     rule(
       "09",
       rated
-        ? `the ${name} VAT amount is its taxable amount times its rate (within 1.00)`
+        ? `the ${name} VAT amount is less than 1.00 from its taxable amount times its rate`
         : `the ${name} VAT amount is 0`,
     ),
     rule(
@@ -510,7 +510,7 @@ export function checkCategories(
           if (percent !== undefined) {
             const counted = roundCents((taxable * percent) / (100n * SCALE));
 
-            if (abs(counted - tax) > SCALE) {
+            if (abs(counted - tax) >= SCALE) {
               check.fatal(id("09"), `${show(tax)} against ${show(counted)}`);
             }
           }
