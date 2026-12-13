@@ -35017,6 +35017,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "OpenShift"
+        },
+        {
+          "name": "PlannedShiftWarning"
+        },
+        {
           "name": "RosterShift",
           "fields": true
         },
