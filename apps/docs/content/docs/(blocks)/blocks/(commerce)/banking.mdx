@@ -254,8 +254,53 @@ the batch as a SEPA credit transfer file in ISO 20022 pain.001.001.09 for a
 euro account. When the debit appears on a statement, match it with the target
 `{ targetType: "payment_batch", targetId }` and a negative amount equal to the
 batch total: the payments are allocated per supplier, the bills are paid and
-the batch is reconciled. Unmatching reverses them. Direct debits (pain.008)
-are not supported.
+the batch is reconciled. Unmatching reverses them.
+
+### Direct debit batches
+
+To collect from customers by SEPA direct debit, keep each customer's mandate
+and export a batch as pain.008 for the bank. A mandate is the debtor's signed
+authorization: its `reference` (the `MndtId`), the `signedOn` date, the
+debtor's name and IBAN, the `scheme` (`sepa_core` or `sepa_b2b`), how many
+`collections` were made under it, and whether it was revoked (`revokedOn`) or
+completed by a final collection (`final`). `better-supabase/blocks/banking`
+exports pure functions over that record. Keep the mandates in your own table.
+
+```ts
+import {
+  directDebitBatch,
+  revokeMandate,
+} from "better-supabase/blocks/banking";
+
+const batch = directDebitBatch({
+  file: {
+    messageId: "DD-2026-11-03",
+    createdAt: Temporal.Now.instant(),
+    collectionOn: "2026-11-03",
+    creditorName: "Acme B.V.",
+    creditorIban: "NL91ABNA0417164300",
+    creditorId: "NL98ZZZ123456780000",
+  },
+  collections: [{ mandate, endToEndId: "INV-1001", amount: invoice.balance }],
+});
+
+batch.xml; // the pain.008.001.08 file for the bank
+```
+
+`mandateSequence(mandate, { last, on })` picks each collection's sequence
+type: `FRST` for the first collection under a mandate, `RCUR` for the ones
+after it, `FNAL` for the last (pass `last: true`) and `OOFF` for a one-off
+mandate. It throws for a mandate revoked on or before the collection day, or
+one already completed. `revokeMandate(mandate, on)` records the debtor's
+revocation.
+
+`directDebitBatch({ file, collections })` gives each collection its
+mandate's sequence on the collection day and writes the file with
+`sepaDirectDebitXml` from `better-supabase/commerce`, which groups the debits
+per scheme and sequence. It returns the `xml`, the `debits` and the
+`mandates` counted on, with `lastCollectedOn` set and `final` after a `FNAL`:
+store them once the bank accepts the file. A mandate named twice in one batch
+throws.
 
 ## Bank feeds
 

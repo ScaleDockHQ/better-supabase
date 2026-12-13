@@ -61,3 +61,13 @@ export type {
 } from "./events.ts";
 
 export { shiftFeedIcs, type ShiftFeedIcsOptions } from "./shifts-ics.ts";
+
+export {
+  checkWorkingTime,
+  DUTCH_WORKING_TIME_RULES,
+  type WorkingTimeShift,
+  type WorkingTimeReport,
+  type WorkingTimeRule,
+  type WorkingTimeRuleSet,
+  type WorkingTimeViolation,
+} from "./working-time.ts";

@@ -125,6 +125,18 @@ export interface SlaClock {
   /** Until the due time; negative once breached, undefined once met. */
   readonly secondsLeft?: number;
   readonly pausedAt?: Temporal.Instant;
+  /**
+   * The actual seconds from the start until the clock was met, or until now,
+   * pauses included.
+   */
+  readonly elapsedSeconds: number;
+  /** The seconds the clock was paused, the open pause included. */
+  readonly pausedSeconds: number;
+  /**
+   * The adjusted duration: `elapsedSeconds` less `pausedSeconds`, the time the
+   * clock ran. Business-hours clocks still count wall-clock seconds here.
+   */
+  readonly activeSeconds: number;
   readonly warnedAt?: Temporal.Instant;
   readonly breachedAt?: Temporal.Instant;
   readonly metAt?: Temporal.Instant;
@@ -314,6 +326,8 @@ function policyOf(value: unknown): SlaPolicy {
 
 function clockOf(value: unknown): SlaClock {
   const row = recordOf(value, "sla clock");
+  const elapsed = minutes(row["elapsedSeconds"]) ?? 0;
+  const paused = minutes(row["pausedSeconds"]) ?? 0;
 
   return compact<SlaClock>({
     id: textOf(row["id"]),
@@ -324,6 +338,9 @@ function clockOf(value: unknown): SlaClock {
     dueAt: requiredInstant(row["due_at"], "dueAt"),
     secondsLeft: minutes(row["secondsLeft"]),
     pausedAt: optionalInstant(row["paused_at"]),
+    elapsedSeconds: elapsed,
+    pausedSeconds: paused,
+    activeSeconds: Math.max(0, elapsed - paused),
     warnedAt: optionalInstant(row["warned_at"]),
     breachedAt: optionalInstant(row["breached_at"]),
     metAt: optionalInstant(row["met_at"]),

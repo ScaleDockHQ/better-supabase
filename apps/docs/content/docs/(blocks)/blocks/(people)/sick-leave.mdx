@@ -79,3 +79,56 @@ const days = await sick
 `calendarDays` counts from the start to the day before the return, or to
 today for an open case. `workingDays` counts Monday to Friday less the public
 holidays of the country and region you pass.
+
+## Gatekeeper deadlines
+
+In the Netherlands, the Gatekeeper Improvement Act (Wet verbetering
+poortwachter) sets what employer and employee must do during the first two
+years of sickness, counted in sick weeks from the first sick day.
+`poortwachterTimeline` computes those deadlines from the cases' dates alone.
+It never needs a diagnosis, and the block stores none.
+
+| Step                    | Dutch term           | Sick week                     |
+| ----------------------- | -------------------- | ----------------------------- |
+| `problem_analysis`      | probleemanalyse      | 6                             |
+| `action_plan`           | plan van aanpak      | 8                             |
+| `uwv_report`            | ziekmelding bij UWV  | 42                            |
+| `first_year_evaluation` | eerstejaarsevaluatie | 52                            |
+| `wia_application`       | WIA aanvraag         | 91, set your own with `weeks` |
+
+The UWV is the Dutch employee insurance agency, and the WIA is the disability
+benefit the person applies for after nearly two years.
+
+```ts
+import {
+  poortwachterTasks,
+  poortwachterTimeline,
+} from "better-supabase/blocks/sick-leave";
+
+const timeline = poortwachterTimeline({
+  episodes: cases.map((c) => ({
+    startedOn: c.startedOn,
+    returnedOn: c.returnedOn,
+  })),
+  asOf: Temporal.Now.plainDateISO("Europe/Amsterdam"),
+  weeks: { wia_application: 91 },
+});
+
+for (const task of poortwachterTasks(timeline)) {
+  await tasks
+    .create({ organizationId, input: { title: task.title, dueOn: task.dueOn } })
+    .orThrow();
+}
+```
+
+Pass the person's cases oldest first. A deadline falls on the last day of its
+sick week. Sickness that starts again less than 4 weeks after recovery
+continues the same case (the 4-week rule): the healthy days in between do not
+count, so the open deadlines move by that many days. Each milestone is
+`upcoming` or `passed` with its `dueOn`. After recovery the case is
+`recovered` until `closesOn`, 4 weeks later, and its open milestones are
+`suspended`; then it is `closed` and they are `cancelled`.
+
+`poortwachterTasks(timeline)` returns a task for each upcoming deadline with a
+`title` and `dueOn` the tasks block's `create` takes. Recompute the timeline
+when a case is reported, recovered or reopened, and replace the open tasks.
