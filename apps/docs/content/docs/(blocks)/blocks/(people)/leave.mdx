@@ -170,6 +170,53 @@ Plans need the ledger-backed balances; with your own balances table (`tables.bal
 
 With the [periods](/docs/blocks/periods) block installed, `request` refuses a request that starts in a `leave_year` period the block locked or closed, with the hint `LEAVE_PERIOD_CLOSED`. A year without a period row stays open.
 
+### Statutory and extra-statutory days
+
+Dutch leave comes in two kinds that expire differently. Statutory days
+(wettelijke vakantiedagen, four times the weekly working hours a year) expire
+6 months after the end of the year they were accrued. Extra-statutory days
+(bovenwettelijke vakantiedagen, what a contract or collective agreement adds)
+expire after 5 years. `better-supabase/blocks/leave` exports pure functions
+that keep the two apart. Amounts are whole units, such as minutes.
+
+```ts
+import {
+  leaveBalances,
+  proRataEntitlement,
+} from "better-supabase/blocks/leave";
+
+const statutory = proRataEntitlement({
+  yearly: 160 * 60,
+  year: 2026,
+  startOn: "2026-07-01",
+});
+
+const balances = leaveBalances({
+  grants: [
+    { kind: "statutory", year: 2026, amount: statutory },
+    { kind: "extra_statutory", year: 2026, amount: 40 * 60 },
+  ],
+  taken: [{ on: "2026-08-03", amount: 8 * 60 }],
+  asOf: "2026-09-01",
+});
+
+balances.statutory; // { remaining, expired }
+```
+
+`leaveBalances({ grants, taken, asOf, expiry })` takes each day off from the
+grants of its year or earlier that have not expired that day, the earliest
+expiry first, so statutory days go before extra-statutory ones of the same
+year. It returns each grant as a lot with `used`, `expired`, `remaining` and
+`expiresOn`, the totals per kind, and `overdrawn` for leave no grant covered.
+`expiry` changes the months per kind, as a collective agreement may;
+`DUTCH_LEAVE_EXPIRY` holds the defaults. Statutory days do not expire when the
+employee could not reasonably take them: pass that grant's own `expiresOn`.
+
+`proRataEntitlement({ yearly, year, startOn, endOn })` gives the entitlement
+for someone who starts or leaves during the year: the calendar days employed
+over the days in the year, rounded half up. `leaveExpiresOn(kind, year)`
+returns the first day a grant can no longer be taken.
+
 ## Configure
 
 ```ts title="better-supabase.config.ts"

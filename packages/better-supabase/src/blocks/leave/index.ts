@@ -56,3 +56,20 @@ export type {
 export { leaveBinding } from "./record-binding.ts";
 
 export { leaveFeedIcs, type LeaveFeedIcsOptions } from "./leave-ics.ts";
+
+export {
+  DUTCH_LEAVE_EXPIRY,
+  leaveBalances,
+  leaveExpiresOn,
+  proRataEntitlement,
+  type LeaveBalances,
+  type LeaveBalancesInput,
+  type LeaveEntitlementKind,
+  type LeaveExpiryRule,
+  type LeaveExpiryRules,
+  type LeaveGrant,
+  type LeaveKindBalance,
+  type LeaveLot,
+  type LeaveTaken,
+  type ProRataInput,
+} from "./leave-balances.ts";
