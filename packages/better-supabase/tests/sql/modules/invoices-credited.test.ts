@@ -99,7 +99,7 @@ const events = (type: string, id: string): string =>
   `(select count(*) from better_supabase.outbox_events e where e.type = '${type}' and e.payload ->> 'invoiceId' = ${id}::text and e.payload ->> 'organizationId' = '${TENANT}')`;
 
 describe("the credited invoice status", BOOT, () => {
-  it("credits unpaid and paid invoices, leaves a partial credit and reverts a voided credit note", async () => {
+  it("credits unpaid and paid invoices, keeps a partly credited invoice issued and reverts a voided credit note", async () => {
     await expect(
       run(`do $$
 declare
@@ -136,7 +136,8 @@ begin
 
   v_partial := ${issued("Partial")};
   perform ${credit("v_partial", 4000)};
-  if ${status("v_partial")} <> 'partially_paid' then
+  -- A partial credit lowers the balance but pays nothing, so the invoice stays issued.
+  if ${status("v_partial")} <> 'issued' or (better_supabase.get_invoice(v_partial) ->> 'balance')::bigint <> 6000 then
     raise exception 'partial: %', ${status("v_partial")};
   end if;
 
@@ -248,6 +249,36 @@ begin
   if not exists (select 1 from better_supabase.outbox_events e where e.type = 'status.changed'
       and e.payload ->> 'subjectId' = v_id::text and e.payload ->> 'from' = 'paid' and e.payload ->> 'to' = 'issued') then
     raise exception 'no status.changed from paid to issued';
+  end if;
+end;
+$$;`,
+        { ...BLOCKS, invoices: {} },
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("marks an invoice with nothing to pay as paid when it is issued", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_zero uuid;
+  v_net uuid;
+begin
+  ${SERVICE}
+  v_zero := (better_supabase.issue_invoice((better_supabase.create_invoice('${TENANT}', '{"title": "Zero", "currency": "EUR"}'::jsonb,
+    '[{"description": "Free", "quantity": 1, "unitAmount": "0"}]'::jsonb) ->> 'id')::uuid, current_date) ->> 'id')::uuid;
+  if ${status("v_zero")} <> 'paid' or (select paid_at from better_supabase.invoices where id = v_zero) is null then
+    raise exception 'zero: %', ${status("v_zero")};
+  end if;
+  if ${events("invoice.issued", "v_zero")} <> 1 or ${events("invoice.paid", "v_zero")} <> 1 then
+    raise exception 'zero events';
+  end if;
+
+  v_net := (better_supabase.issue_invoice((better_supabase.create_invoice('${TENANT}', '{"title": "Deposit covers it", "currency": "EUR"}'::jsonb,
+    '[{"description": "Work", "quantity": 1, "unitAmount": "10000"}, {"description": "Deposit", "quantity": 1, "unitAmount": "-10000"}]'::jsonb) ->> 'id')::uuid, current_date) ->> 'id')::uuid;
+  if ${status("v_net")} <> 'paid' then
+    raise exception 'net zero: %', ${status("v_net")};
   end if;
 end;
 $$;`,

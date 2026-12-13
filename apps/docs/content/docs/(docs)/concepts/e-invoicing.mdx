@@ -101,7 +101,9 @@ throws on a unit it can't read.
 The totals are the invoice's own, to the cent. The invoices block rounds
 each line's tax on its own, and the VAT breakdown sums that tax per category
 and rate, which EN 16931 accepts within one currency unit of the taxable
-amount times the rate (BR-CO-17). The discount on the whole invoice is spread
+amount times the rate (BR-CO-17). An app that counts its own totals and rounds
+the tax once per category and rate gets that rounding on the document
+instead, when its stored tax matches it. The discount on the whole invoice is spread
 over the categories by their net amount, the way the block spreads it. A total
 that differs from the subtotal plus tax by a few cents goes into the rounding
 amount (BT-114), and the payable amount stays the invoice's total.

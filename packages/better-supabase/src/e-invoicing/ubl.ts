@@ -573,12 +573,14 @@ function attachment(value: UblAttachment): string {
  * line's tax rounds on its own and the VAT breakdown sums it per category and
  * rate, which EN 16931 allows within one unit of the rate times the taxable
  * amount (BR-CO-17), so the document states the invoice's own subtotal and tax
- * to the cent. A total that differs from them by a few cents goes into the
- * rounding amount (BT-114). It throws when the prices include tax, when the
- * stored totals don't follow from the lines, when the invoice has charges added
- * after issue, such as reminder fees, when the currency has more than two
- * decimals, when it has neither a buyer reference nor an order reference, and
- * when a line's VAT category or unit is unknown.
+ * to the cent. An invoice whose stored tax rounds once per category and rate
+ * instead, as an app that counts its own totals may store it, is stated that
+ * way. A total that differs from them by a few cents goes into the rounding
+ * amount (BT-114). It throws when the prices include tax, when the stored
+ * totals don't follow from the lines, when the invoice has charges added after
+ * issue, such as reminder fees, when the currency has more than two decimals,
+ * when it has neither a buyer reference nor an order reference, and when a
+ * line's VAT category or unit is unknown.
  */
 export function toUbl(
   invoice: UblSource,
@@ -660,12 +662,29 @@ export function toUbl(
     0n,
   );
 
-  const taxed = groups.map((group) => ({
+  const perLine = groups.map((group) => ({
     ...group,
     taxable: group.net - group.allowance,
   }));
 
-  const taxTotal = taxed.reduce((sum, group) => sum + group.tax, 0n);
+  // An app that rounds the tax once per VAT group, as BR-CO-17 counts it,
+  // stores that sum; the document then states each group's own rounding.
+  const perGroup = perLine.map((group) => ({
+    ...group,
+    tax: roundDiv(group.taxable * BigInt(group.rateBps), 10_000n),
+  }));
+
+  const sumOf = (list: readonly { readonly tax: bigint }[]): bigint =>
+    list.reduce((sum, group) => sum + group.tax, 0n);
+
+  const storedTax = invoice.totals.taxTotal.amount;
+
+  const taxed =
+    storedTax !== sumOf(perLine) && storedTax === sumOf(perGroup)
+      ? perGroup
+      : perLine;
+
+  const taxTotal = sumOf(taxed);
   const exclusive = lineTotal - allowanceTotal;
   const inclusive = exclusive + taxTotal;
   const payable = invoice.totals.total.amount;
