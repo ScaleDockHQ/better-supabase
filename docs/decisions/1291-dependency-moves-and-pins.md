@@ -62,7 +62,7 @@ same turbo. Remove the entries after 2026-12-07 08:17 UTC. The entries ADR
 0210, ADR 1097, ADR 1105 and ADR 1248 granted are gone (ADR 1097 and ADR 1105
 record the removal on 2026-11-24).
 
-`trustPolicyExclude` holds five entries, all present in the lockfile:
+`trustPolicyExclude` holds seven entries, all present in the lockfile:
 
 | Entry                      | Justified by | Remove after         |
 | -------------------------- | ------------ | -------------------- |
@@ -71,6 +71,15 @@ record the removal on 2026-11-24).
 | `@vercel/connect@2.9.6`    | 1270         | 2026-12-25 20:47 UTC |
 | `@vercel/oidc@5.0.0`       | 1270         | 2026-12-25 20:49 UTC |
 | `@vercel/functions@3.12.0` | 1270         | 2026-12-27 19:05 UTC |
+| `@vercel/functions@4.0.0`  | this record  | 2027-01-10 01:13 UTC |
+| `@vercel/connect@3.0.0`    | this record  | 2027-01-10 01:14 UTC |
+
+`@vercel/functions` 4.0.0 and `@vercel/connect` 3.0.0 were published on
+2026-12-11 without the provenance earlier releases carried, and the owner asked
+for the move on 2026-12-13. Both majors only raise the Node.js floor to 22 and
+add options, so the peer ranges move to `>=4.0.0 <5` and `>=3.0.0 <4`.
+`@workflow/core` still depends on `@vercel/functions` `^3.11.1`, so a 3.x copy
+stays in the lockfile beside the catalog pin.
 
 The three ADR 1023 entries and the other ADR 1097 entries are gone. The
 comment above the key still names ADR 1023, although none of its entries
@@ -130,6 +139,7 @@ Checked against `pnpm-workspace.yaml` and the source on 2026-12-06.
 | [1249](archive/1249-supabase-cli-3-3-is-the-floor.md)                                 | 2026-11-25 | Supabase CLI floor 3.3.0, pin 3.4.0, `--stack` flag                                                         | floor in force; pin now 3.5.0                                  |
 | [1270](1270-eve-1-6-and-outbox-subscriptions.md)                                      | 2026-11-29 | eve 1.6.0; subscriptions relayed from the outbox; trust exclusions                                          | done; three trust entries remain                               |
 | [1273](1273-move-to-next-16-5.md)                                                     | 2026-12-05 | Next.js 16.5.0; nightly job against the newest release                                                      | in force                                                       |
+| this record                                                                           | 2026-12-13 | `@vercel/functions` 4.0.0 and `@vercel/connect` 3.0.0, with two trust exclusions until 2027-01-10          | in force                                                       |
 | this record                                                                           | 2026-12-06 | turbo and `eslint-plugin-turbo` 2.11.14, with eight release age exclusions until 2026-12-07 08:17 UTC       | in force                                                       |
 
 ## Alternatives considered

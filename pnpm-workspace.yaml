@@ -92,11 +92,11 @@ catalog:
   "@valibot/to-json-schema": 1.8.1
   "@vercel/analytics": 2.0.1
   "@vercel/blob": 2.9.0
-  "@vercel/connect": 2.9.6
+  "@vercel/connect": 3.0.0
   "@vercel/detect-agent": 1.2.7
   "@vercel/firewall": 1.2.6
-  # @workflow/core depends on ^3.11.1.
-  "@vercel/functions": 3.12.0
+  # @workflow/core depends on ^3.11.1, so a 3.x copy stays in the lockfile.
+  "@vercel/functions": 4.0.0
   "@vercel/kms": 0.3.13
   "@vercel/passport": 1.2.0
   "@vercel/queue": 0.12.0
@@ -379,7 +379,7 @@ catalogs:
     "@openfeature/server-sdk": ">=1.23.0 <2"
     "@supabase-labs/middleware-openfeature": ">=0.2.0 <0.3"
     "@powersync/common": ">=2.5.0 <3"
-    "@vercel/connect": ">=2.9.6 <3"
+    "@vercel/connect": ">=3.0.0 <4"
     "@vercel/queue": ">=0.11.0 <0.13"
     # 4.0 talks to api.vercel.com over undici 8 and needs Node 22.19 or later.
     # <6 keeps 4.1, which eve 1.6 bundles, next to the catalog's 5.0.
@@ -390,7 +390,7 @@ catalogs:
     "@vercel/firewall": ">=1.2.6 <2"
     "@vercel/passport": ">=1.2.0 <2"
     "@vercel/sdk": ">=1.28.69 <2"
-    "@vercel/functions": ">=3.12.0 <4"
+    "@vercel/functions": ">=4.0.0 <5"
     "@vercel/kms": ">=0.3.13 <0.4"
     "@vercel/blob": ">=2.9.0 <3"
     flags: ">=4.5.3 <5"
