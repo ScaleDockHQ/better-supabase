@@ -28,7 +28,7 @@ export const STATUTORY_INTEREST_RATES: readonly InterestRate[] = Object.freeze([
   { from: "2023-07-01", bps: 600 },
   { from: "2024-01-01", bps: 700 },
   { from: "2025-01-01", bps: 600 },
-  { from: "2025-07-01", bps: 400 },
+  { from: "2026-01-01", bps: 400 },
 ]);
 
 /**
@@ -51,6 +51,7 @@ export const COMMERCIAL_INTEREST_RATES: readonly InterestRate[] = Object.freeze(
     { from: "2024-07-01", bps: 1225 },
     { from: "2025-01-01", bps: 1115 },
     { from: "2025-07-01", bps: 1015 },
+    { from: "2026-07-01", bps: 1040 },
   ],
 );
 
