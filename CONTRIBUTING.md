@@ -72,6 +72,7 @@ Before the first `supabase start`, create the stack's ES256 signing key with `pn
 ```text
 packages/better-supabase   the published library, the better-supabase CLI and its consumer skills
 packages/next-config       shared Next.js config for docs and marketing
+packages/mollie            @better-supabase/mollie, a private provider adapter (ADR 1394)
 packages/typescript-config tsconfig presets
 apps/docs                  bettersupabase.com/docs (Fumadocs)
 apps/marketing             bettersupabase.com
