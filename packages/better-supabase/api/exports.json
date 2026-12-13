@@ -10520,6 +10520,7 @@
   "./blocks/invoices": {
     "values": [
       "canMoveEInvoiceDelivery",
+      "COMMERCIAL_INTEREST_RATES",
       "createInvoices",
       "dbTransport",
       "E_INVOICE_DELIVERY_STATES",
@@ -10529,8 +10530,17 @@
       "invoicesBinding",
       "invoicesBlock",
       "invoicesEvents",
+      "lateInterest",
       "rpcTransport",
       "sqlTransport",
+      "STATUTORY_INTEREST_RATES",
+      "WIK_BRACKETS",
+      "WIK_CONSUMER_NOTICE_DAYS",
+      "WIK_MAXIMUM",
+      "WIK_MINIMUM",
+      "wikChargeableFrom",
+      "wikCollectionCostCharge",
+      "wikCollectionCosts",
       "withBlockHooks",
       "wrapTransport"
     ],
@@ -10548,6 +10558,7 @@
       "EInvoiceRegistrationRecord",
       "EInvoiceStatusApplied",
       "EInvoiceSync",
+      "InterestRate",
       "Invoice",
       "InvoiceActorOptions",
       "InvoiceAging",
@@ -10587,6 +10598,10 @@
       "InvoiceTotalsRepair",
       "InvoiceTotalsSnapshot",
       "InvoiceWarning",
+      "LateInterest",
+      "LateInterestInput",
+      "LateInterestPeriod",
+      "LateInterestYear",
       "Line",
       "LineInput",
       "OpenItem",
@@ -10604,7 +10619,14 @@
       "RpcClient",
       "SendEInvoiceOptions",
       "SourceInvoice",
-      "Totals"
+      "Totals",
+      "WikBracket",
+      "WikChargeable",
+      "WikChargeableInput",
+      "WikChargeInput",
+      "WikCosts",
+      "WikDebtor",
+      "WikVatOptions"
     ]
   },
   "./blocks/sla": {

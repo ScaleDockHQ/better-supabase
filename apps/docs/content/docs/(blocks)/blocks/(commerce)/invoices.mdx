@@ -713,6 +713,66 @@ and the evidence columns you keep (`recipient`, `subject`,
 to `null`. Each value takes the column's type, so `attachments` fills a
 `jsonb` or a `text[]` column.
 
+### Dutch collection costs and late interest
+
+For Dutch debts, `better-supabase/blocks/invoices` exports pure functions that
+compute what a creditor may add to an overdue invoice. They work in whole
+minor units and never use floating point.
+
+`wikCollectionCosts(principal, options)` applies the Dutch collection-cost
+scale (the WIK scale, from the Besluit vergoeding voor buitengerechtelijke
+incassokosten, the decree that caps extrajudicial collection costs): 15% over
+the first EUR 2,500, 10% over the next EUR 2,500, 5% over the next EUR 5,000,
+1% over the next EUR 190,000 and 0.5% above that, at least EUR 40 and at most
+EUR 6,775. VAT goes on top only when the creditor cannot deduct VAT: pass
+`creditorDeductsVat: false` with the `vatRateBps` rate. It returns `costs`,
+`vat` and `total` in euro cents.
+
+```ts
+import { wikCollectionCosts } from "better-supabase/blocks/invoices";
+import { money } from "better-supabase/commerce";
+
+wikCollectionCosts(money(250_000n, "EUR")).total; // 375.00 EUR
+```
+
+A consumer may be charged these costs only after a written notice that gives
+14 days to pay, counted from the day after the consumer received it (the
+veertiendagenbrief, or 14-day letter). `wikChargeableFrom({ debtor, noticeReceivedOn, asOf })`
+answers whether a step may charge them on a day, and from when;
+`WIK_CONSUMER_NOTICE_DAYS` holds the 14 days. A business may be charged at once.
+
+`wikCollectionCostCharge({ balance, debtor, noticeReceivedOn, asOf })` adds
+the two together for the dunning flow: it returns the charge to pass to
+`charge()`, or `undefined` while the notice runs. Call it from the outbox sink
+or workflow that sends the final reminder on `invoice.dunning_escalated`:
+
+```ts
+const charge = wikCollectionCostCharge({
+  balance: invoice.balance,
+  debtor: invoice.company ? "business" : "consumer",
+  noticeReceivedOn: noticeLetterReceivedOn,
+  asOf: Temporal.Now.plainDateISO("Europe/Amsterdam"),
+});
+
+if (charge) {
+  await invoices.charge({ invoiceId: invoice.id, charge }).orThrow();
+}
+```
+
+`lateInterest({ principal, from, until, rates })` computes statutory interest
+per day: a day is 1/365 of the yearly rate, the rate follows the dated table,
+and after each full year counted from `from` the year's interest is added to
+the principal, as article 6:119 of the Dutch Civil Code requires. `from` is the
+first day in default and `until` the day of payment, which is not counted. It
+returns the `interest`, the `days`, and the `years` and `periods` it added up.
+
+Two dated tables ship with the block. `STATUTORY_INTEREST_RATES` is the
+wettelijke rente, the statutory rate for consumer debts, and
+`COMMERCIAL_INTEREST_RATES` is the wettelijke handelsrente, the higher rate for
+debts between businesses. Both are snapshots with their source in the code:
+the government changes them on 1 January and 1 July, so keep your own table
+current and pass it as `rates`. A day after the last entry uses the last rate.
+
 ## Discount matrix
 
 With `options.discountMatrix: true` and the [catalog](/docs/blocks/catalog) block installed, `set_invoice_lines` prices each line that names a catalog variant through the [discount matrix](/docs/blocks/catalog#discount-groups-and-the-matrix) for the invoice's company (else its contact) on the day the lines are set. A line without a `discountBps` takes the rule's discount, and a line without a `unitAmount` takes the rule's fixed price. Values on the line win. The option is off by default.

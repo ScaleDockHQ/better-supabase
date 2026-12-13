@@ -109,3 +109,31 @@ export {
 } from "./e-delivery.ts";
 
 export { invoicesBinding } from "./record-binding.ts";
+
+export {
+  WIK_BRACKETS,
+  WIK_CONSUMER_NOTICE_DAYS,
+  WIK_MAXIMUM,
+  WIK_MINIMUM,
+  wikChargeableFrom,
+  wikCollectionCostCharge,
+  wikCollectionCosts,
+  type WikBracket,
+  type WikChargeable,
+  type WikChargeableInput,
+  type WikChargeInput,
+  type WikCosts,
+  type WikDebtor,
+  type WikVatOptions,
+} from "./wik.ts";
+
+export {
+  COMMERCIAL_INTEREST_RATES,
+  lateInterest,
+  STATUTORY_INTEREST_RATES,
+  type InterestRate,
+  type LateInterest,
+  type LateInterestInput,
+  type LateInterestPeriod,
+  type LateInterestYear,
+} from "./interest.ts";
