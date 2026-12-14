@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import { conflict, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -168,10 +169,18 @@ export function billingFunctionsSql(ctx: BlockSqlContext): string {
     ${fail("PROJECT_BUDGET_NOT_FOUND", "the project has no budget", "P0002")}
   end if;`;
 
+  // A reader without read access gets the same answer as for a missing budget;
+  // a reader without manage gets a refusal.
   const manageGuard = (budget: string): string => `
-  if not ${can(`${budget}.${b("tenant")}`, manage)} then
-    ${fail("PROJECT_BUDGET_FORBIDDEN", "not allowed to manage project budgets")}
-  end if;`;
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: `${budget}.${b("tenant")}`,
+    read,
+    write: manage,
+    missing: fail("PROJECT_BUDGET_NOT_FOUND", "the project has no budget", "P0002"),
+    forbidden: fail("PROJECT_BUDGET_FORBIDDEN", "not allowed to manage project budgets"),
+    service: SERVICE_CALLER,
+  })}`;
 
   return `
 -- Sets how a project is billed: attrs is { method (fixed_price,
@@ -305,7 +314,7 @@ begin
       coalesce(v_a ->> 'title', ''), v_a ->> 'kind', coalesce((v_a ->> 'hours')::numeric, 0), coalesce((v_a ->> 'amount')::bigint, 0), v_a ->> 'reason', auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    ${fail("CHANGE_ORDER_INVALID", "a change order has a title, a kind of addition or reduction and hours or an amount above zero", "22023")}
+    ${fail("BUDGET_CHANGE_ORDER_INVALID", "a change order has a title, a kind of addition or reduction and hours or an amount above zero", "22023")}
   end;
   ${changeRecord("change_order.created", "v_row", "'started a change order'")}
   return ${changeJson("v_row")};
@@ -328,7 +337,7 @@ declare
 begin
   select * into v_row from ${changes} x where x.${c("id")} = decide_change_order.change_id for update;
   if not found or not ${can(`v_row.${c("tenant")}`, read)} then
-    ${fail("CHANGE_ORDER_NOT_FOUND", "no such change order you can read", "P0002")}
+    ${fail("BUDGET_CHANGE_ORDER_NOT_FOUND", "no such change order you can read", "P0002")}
   end if;
   if not ${can(`v_row.${c("tenant")}`, manage)} then
     ${fail("PROJECT_BUDGET_FORBIDDEN", "not allowed to manage project budgets")}
@@ -339,9 +348,9 @@ begin
   where k.a = decide_change_order.action and k.f = v_row.${c("status")};
   if v_to is null then
     if decide_change_order.action not in ('submit', 'approve', 'reject', 'withdraw') then
-      ${fail("CHANGE_ORDER_INVALID", "action is submit, approve, reject or withdraw", "22023")}
+      ${fail("BUDGET_CHANGE_ORDER_INVALID", "action is submit, approve, reject or withdraw", "22023")}
     end if;
-    ${conflict("CHANGE_ORDER_STATE", "the change order is not in a state that action applies to")}
+    ${conflict("BUDGET_CHANGE_ORDER_STATE", "the change order is not in a state that action applies to")}
   end if;
   update ${changes} x set ${c("status")} = v_to,
     ${c("submittedAt")} = case when v_to = 'submitted' then now() else x.${c("submittedAt")} end,

@@ -114,7 +114,7 @@ export interface BookingPencils {
   }): AsyncResult<readonly BookingPencil[]>;
   /**
    * Reserves a loan car for a planning item. The car must be a resource of kind
-   * `loan_car`; a busy period fails with `LOAN_CAR_BUSY`.
+   * `loan_car`; a busy period fails with `BOOKING_LOAN_CAR_BUSY`.
    */
   reserveLoanCar(input: LoanCarInput): AsyncResult<LoanCarReservation>;
   /** Hands the car over, takes it back, or cancels a reservation. */

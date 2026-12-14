@@ -155,7 +155,7 @@ the start so a 31st does not drift. Per phase bills complete, unbilled phases.
 A change order is extra work (`addition`) or reduced work (`reduction`) on a
 budget, with hours, an amount and a reason. `createChangeOrder` starts a draft;
 `decideChangeOrder` moves it with `submit`, `withdraw`, `approve` or `reject`,
-and a wrong move fails with `CHANGE_ORDER_STATE`. A decided order is final.
+and a wrong move fails with `BUDGET_CHANGE_ORDER_STATE`. A decided order is final.
 Approving needs `project_budgets.manage`.
 
 ## Budget versus actual
@@ -198,6 +198,6 @@ adds them up.
 | `PROJECT_PHASE_NOT_FOUND`          | no such phase you can read                           |
 | `PROJECT_PHASE_INVALID`            | a phase must be complete before it is billed         |
 | `PROJECT_PHASE_BILLED`             | a billed phase cannot be replaced                    |
-| `CHANGE_ORDER_NOT_FOUND`           | no such change order you can read                    |
-| `CHANGE_ORDER_INVALID`             | the change order is incomplete or the action unknown |
-| `CHANGE_ORDER_STATE`               | the action does not apply to its status              |
+| `BUDGET_CHANGE_ORDER_NOT_FOUND`           | no such change order you can read                    |
+| `BUDGET_CHANGE_ORDER_INVALID`             | the change order is incomplete or the action unknown |
+| `BUDGET_CHANGE_ORDER_STATE`               | the action does not apply to its status              |

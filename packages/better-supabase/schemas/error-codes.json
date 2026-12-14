@@ -923,6 +923,22 @@
     "message": "unknown or expired booking link"
   },
   {
+    "code": "BOOKING_LOAN_CAR_BUSY",
+    "message": "the loan car is already reserved for that period"
+  },
+  {
+    "code": "BOOKING_LOAN_CAR_INVALID",
+    "message": "a reservation needs a start before its end, and a subject with both its type and id"
+  },
+  {
+    "code": "BOOKING_LOAN_CAR_NOT_FOUND",
+    "message": "no such active loan car in this organization"
+  },
+  {
+    "code": "BOOKING_LOAN_CAR_STATE",
+    "message": "the reservation is not in a state that action applies to"
+  },
+  {
     "code": "BOOKING_NOT_FOUND",
     "message": "booking not found"
   },
@@ -1015,6 +1031,18 @@
   },
   {
     "code": "BS429"
+  },
+  {
+    "code": "BUDGET_CHANGE_ORDER_INVALID",
+    "message": "a change order has a title, a kind of addition or reduction and hours or an amount above zero"
+  },
+  {
+    "code": "BUDGET_CHANGE_ORDER_NOT_FOUND",
+    "message": "no such change order you can read"
+  },
+  {
+    "code": "BUDGET_CHANGE_ORDER_STATE",
+    "message": "the change order is not in a state that action applies to"
   },
   {
     "code": "BULK_ACTION_UNKNOWN",
@@ -1473,18 +1501,6 @@
   },
   {
     "code": "CHAIN_FORBIDDEN"
-  },
-  {
-    "code": "CHANGE_ORDER_INVALID",
-    "message": "a change order has a title, a kind of addition or reduction and hours or an amount above zero"
-  },
-  {
-    "code": "CHANGE_ORDER_NOT_FOUND",
-    "message": "no such change order you can read"
-  },
-  {
-    "code": "CHANGE_ORDER_STATE",
-    "message": "the change order is not in a state that action applies to"
   },
   {
     "code": "CHANNELS_FORBIDDEN",
@@ -2112,6 +2128,22 @@
   {
     "code": "DISPATCH_VARIANT_NOT_FOUND",
     "message": "the product variant does not exist in this organization"
+  },
+  {
+    "code": "DISPATCH_WORK_ORDER_DEPENDENCY_INVALID",
+    "message": "behavior is shift, hold or warn"
+  },
+  {
+    "code": "DISPATCH_WORK_ORDER_DEPENDENCY_LOOP",
+    "message": "a work order cannot depend on itself, directly or through others"
+  },
+  {
+    "code": "DISPATCH_WORK_ORDER_NOT_FOUND",
+    "message": "no such work order you can change"
+  },
+  {
+    "code": "DISPATCH_WORK_ORDER_PHASE_INVALID",
+    "message": "phases must be a list"
   },
   {
     "code": "DOCUMENT_COMPACT_INVALID",
@@ -3049,42 +3081,6 @@
   {
     "code": "HOSTNAME_RESERVED",
     "message": "The platform"
-  },
-  {
-    "code": "HOURS_APPROVAL_DECIDED",
-    "message": "the approval was already answered"
-  },
-  {
-    "code": "HOURS_APPROVAL_ENTRY_STATE",
-    "message": "some entries are unknown, not billable, already billed or already sent for approval"
-  },
-  {
-    "code": "HOURS_APPROVAL_INVALID",
-    "message": "name the time entries to send"
-  },
-  {
-    "code": "HOURS_APPROVAL_NOT_FOUND",
-    "message": "no such approval you can answer"
-  },
-  {
-    "code": "HOURS_CARD_CLOSED",
-    "message": "the hours card is closed or expired"
-  },
-  {
-    "code": "HOURS_CARD_ENTRY_STATE",
-    "message": "some entries are unknown, not billable, on another record, already debited or already billed"
-  },
-  {
-    "code": "HOURS_CARD_EXHAUSTED",
-    "message": "the hours card does not hold that many hours"
-  },
-  {
-    "code": "HOURS_CARD_INVALID",
-    "message": "an hours card needs hours above zero, a name up to 200 characters and a record with both its type and id"
-  },
-  {
-    "code": "HOURS_CARD_NOT_FOUND",
-    "message": "no such hours card you can change"
   },
   {
     "code": "HTTP_POST_BACKLOG"
@@ -4224,22 +4220,6 @@
     "message": "no such record, or its lines are locked"
   },
   {
-    "code": "LOAN_CAR_BUSY",
-    "message": "the loan car is already reserved for that period"
-  },
-  {
-    "code": "LOAN_CAR_INVALID",
-    "message": "a reservation needs a start before its end, and a subject with both its type and id"
-  },
-  {
-    "code": "LOAN_CAR_NOT_FOUND",
-    "message": "no such active loan car in this organization"
-  },
-  {
-    "code": "LOAN_CAR_STATE",
-    "message": "the reservation is not in a state that action applies to"
-  },
-  {
     "code": "MAIL_ACCOUNT_NOT_FOUND",
     "message": "no such mailbox of yours"
   },
@@ -5199,6 +5179,34 @@
     "message": "this idempotency key opened a payment for another record or amount"
   },
   {
+    "code": "PAYMENT_MANDATE_ENDED",
+    "message": "the mandate is already revoked or completed"
+  },
+  {
+    "code": "PAYMENT_MANDATE_NOT_ACTIVE",
+    "message": "only an active mandate can be collected"
+  },
+  {
+    "code": "PAYMENT_MANDATE_NOT_COLLECTED",
+    "message": "nothing was collected under this mandate"
+  },
+  {
+    "code": "PAYMENT_MANDATE_NOT_FOUND",
+    "message": "no such payment mandate you can change"
+  },
+  {
+    "code": "PAYMENT_MANDATE_NOT_PENDING",
+    "message": "only a pending mandate waits for its first payment"
+  },
+  {
+    "code": "PAYMENT_MANDATE_PAYMENT_ENDED",
+    "message": "the payment failed or was cancelled"
+  },
+  {
+    "code": "PAYMENT_MANDATE_TAKEN",
+    "message": "this mandate reference is already used"
+  },
+  {
     "code": "PAYMENT_METHOD_NOT_FOUND",
     "message": "no such payment method you can change"
   },
@@ -5233,6 +5241,10 @@
   {
     "code": "PAYMENT_TERM_NOT_FOUND",
     "message": "payment terms not found"
+  },
+  {
+    "code": "PAYMENTS_FORBIDDEN",
+    "message": "not allowed to take payments"
   },
   {
     "code": "PAYROLL_FORBIDDEN",
@@ -7022,6 +7034,42 @@
     "message": "this time overlaps another entry"
   },
   {
+    "code": "TIME_HOURS_APPROVAL_DECIDED",
+    "message": "the approval was already answered"
+  },
+  {
+    "code": "TIME_HOURS_APPROVAL_ENTRY_STATE",
+    "message": "some entries are unknown, not billable, already billed or already sent for approval"
+  },
+  {
+    "code": "TIME_HOURS_APPROVAL_INVALID",
+    "message": "name the time entries to send"
+  },
+  {
+    "code": "TIME_HOURS_APPROVAL_NOT_FOUND",
+    "message": "no such approval you can answer"
+  },
+  {
+    "code": "TIME_HOURS_CARD_CLOSED",
+    "message": "the hours card is closed or expired"
+  },
+  {
+    "code": "TIME_HOURS_CARD_ENTRY_STATE",
+    "message": "some entries are unknown, not billable, on another record, already debited or already billed"
+  },
+  {
+    "code": "TIME_HOURS_CARD_EXHAUSTED",
+    "message": "the hours card does not hold that many hours"
+  },
+  {
+    "code": "TIME_HOURS_CARD_INVALID",
+    "message": "an hours card needs hours above zero, a name up to 200 characters and a record with both its type and id"
+  },
+  {
+    "code": "TIME_HOURS_CARD_NOT_FOUND",
+    "message": "no such hours card you can change"
+  },
+  {
     "code": "TIME_NO_TIMER",
     "message": "no timer is running"
   },
@@ -7299,22 +7347,6 @@
   {
     "code": "WORK_CENTER_NOT_FOUND",
     "message": "no such work center in this organization"
-  },
-  {
-    "code": "WORK_ORDER_DEPENDENCY_INVALID",
-    "message": "behavior is shift, hold or warn"
-  },
-  {
-    "code": "WORK_ORDER_DEPENDENCY_LOOP",
-    "message": "a work order cannot depend on itself, directly or through others"
-  },
-  {
-    "code": "WORK_ORDER_NOT_FOUND",
-    "message": "no such work order you can change"
-  },
-  {
-    "code": "WORK_ORDER_PHASE_INVALID",
-    "message": "phases must be a list"
   },
   {
     "code": "WORKFLOW_COMPILED_FORBIDDEN",

@@ -734,6 +734,107 @@ one period or the whole year.
 The [trial balance recipe](/docs/registry/ui-recipes/trial-balance) renders
 the balance sheet totals, net income, net tax and the trial balance on a page.
 
+## RGS mapping
+
+The Dutch reference chart (RGS) gives every account a code such as `BLimBanRba`
+for a bank balance or `WOmzNop` for turnover. `saveRgsMappings` sets or clears
+the codes of accounts in one call, all or nothing, and `rgsMappings` lists them.
+Name an account by id or by code. A code starts with `B` (balance) or `W`
+(result) followed by 2 to 29 letters.
+
+```ts
+await db.accounting
+  .saveRgsMappings({
+    organizationId,
+    mappings: [
+      { accountCode: "1000", rgsCode: "BLimBanRba" },
+      { accountCode: "8000", rgsCode: "WOmzNop" },
+    ],
+  })
+  .orThrow();
+```
+
+`RGS_REFERENCE` is a small representative subset of the RGS codes, with
+`suggestRgsCode` to propose one from an account's type and name. It is not the
+full RGS release. Check a code against the release you file with before you
+rely on it. The mapping lives in `accounting_rgs_mappings`.
+
+## Controls
+
+`controls` runs rules over the ledger before a VAT return (`scope:
+"vat_return"`) or the year-end close (`scope: "year_end"`), for the dates
+`since` to `until`. Every finding has a code, a severity (`error` or
+`warning`) and a `fix` action that says what to do.
+
+```ts
+const result = await db.accounting
+  .controls({
+    organizationId,
+    scope: "vat_return",
+    since: Temporal.PlainDate.from("2026-10-01"),
+    until: Temporal.PlainDate.from("2026-12-31"),
+  })
+  .orThrow();
+
+result.passed; // true when there is no error
+result.findings; // [{ code: "ACCOUNTING_SUSPENSE_NOT_ZERO", severity: "error", fix, ... }]
+```
+
+| Code                                  | Finds                                                         |
+| ------------------------------------- | ------------------------------------------------------------- |
+| `ACCOUNTING_ACCOUNT_UNMAPPED`         | an account with postings and no RGS code                      |
+| `ACCOUNTING_RGS_SIDE_MISMATCH`        | a code on the balance side for a result account, or the other |
+| `ACCOUNTING_SUSPENSE_NOT_ZERO`        | the suspense account holds a balance                          |
+| `ACCOUNTING_VAT_NOT_RECONCILED`       | the VAT accounts differ from the computed return              |
+| `ACCOUNTING_BANK_NEGATIVE`            | a bank or cash account below zero                             |
+| `ACCOUNTING_JOURNAL_UNBALANCED`       | an entry whose debits and credits differ                      |
+| `ACCOUNTING_POSTING_IN_CLOSED_PERIOD` | an entry posted after its period closed                       |
+| `ACCOUNTING_DRAFT_ENTRIES`            | draft entries are left in the range                           |
+
+`runControls` is the same rule set as a pure function over a snapshot, for
+tests and other sources. VAT reconciliation leaves out the movement of bank
+and cash journals. Pass `tolerance` to accept a difference of a few cents.
+
+## Auto-posting of imported transactions
+
+`runAutoPosting` books imported bank transactions by rules. A rule matches on
+the description, the counterparty name or IBAN, the direction and an amount
+range, and names the account for the other side of the bank line. The highest
+`priority` wins, and equal priorities that both match skip the transaction as
+ambiguous. A transaction id is the entry's `sourceId`, so a second run of the
+same import books nothing twice.
+
+```ts
+const run = await db.accounting
+  .runAutoPosting({
+    organizationId,
+    journalId: bankJournalId,
+    bankAccountId,
+    transactions,
+    rules: [
+      {
+        id: "rent",
+        name: "Office rent",
+        match: { counterpartyName: "Verhuur BV", direction: "out" },
+        accountId: rentAccountId,
+        maxAutoAmount: 300000n,
+      },
+    ],
+  })
+  .orThrow();
+
+run.posted; // [{ transactionId, entryId, ruleId }]
+run.skipped; // [{ transactionId, reason: "NO_RULE_MATCHED" }]
+```
+
+Every run saves a report in `accounting_import_reports`. `importReports` lists
+them and `dailyImportReports` adds the runs of each day together with the
+skipped counts per reason. The reasons are `ALREADY_POSTED`, `ZERO_AMOUNT`,
+`CURRENCY_MISMATCH`, `PERIOD_LOCKED`, `PERIOD_CLOSED`, `NO_RULE_MATCHED`,
+`AMBIGUOUS_RULES`, `RULE_ACCOUNT_MISSING`, `AMOUNT_ABOVE_RULE_LIMIT` and
+`POSTING_FAILED`. Rules are passed in on each call and are not stored, and an
+entry has no tax split: a rule posts the whole amount to its account.
+
 ## Errors
 
 | Hint                               | Cause                                                                          |

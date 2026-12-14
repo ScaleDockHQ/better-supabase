@@ -1,6 +1,6 @@
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:63ef3c10b67c3ea2a77f85dfb5d6cd05fbfa3c85960826cd0f78189639d43b7c
+-- @bsb-hash sha256:bd673504a93bba979227f9188d79a77dc0a349b128d3093caf1aded9ce8bc841
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1922,14 +1922,14 @@ begin
       when 'task' then (select s."organization_id"::text from "public"."tasks" s where s."id" = (v_id)::uuid)
       else null::text
     end) = (create_hours_card.tenant)::text and "better_supabase"."can_subject"(v_type, v_id, 'read'), false) then
-    raise exception 'the record is unknown or not in this organization' using errcode = '22023', hint = 'HOURS_CARD_SUBJECT_INVALID';
+    raise exception 'the record is unknown or not in this organization' using errcode = '22023', hint = 'TIME_HOURS_CARD_SUBJECT_INVALID';
   end if;
   begin
     insert into "better_supabase"."hours_cards" ("tenant_id", "subject_type", "subject_id", "name", "hours", "expires_on", "created_by")
     values (create_hours_card.tenant, v_type, v_id, coalesce(v_a ->> 'name', 'Hours card'), (v_a ->> 'hours')::numeric, (v_a ->> 'expiresOn')::date, auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format then
-    raise exception 'an hours card needs hours above zero, a name up to 200 characters and a record with both its type and id' using errcode = '22023', hint = 'HOURS_CARD_INVALID';
+    raise exception 'an hours card needs hours above zero, a name up to 200 characters and a record with both its type and id' using errcode = '22023', hint = 'TIME_HOURS_CARD_INVALID';
   end;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'name', v_row."name", 'hours', v_row."hours"::text, 'usedSeconds', coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0)::text, 'balanceSeconds', (round(v_row."hours" * 3600) - coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0))::bigint::text, 'expiresOn', v_row."expires_on", 'closedAt', v_row."closed_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
@@ -1982,7 +1982,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."hours_cards" x where x."id" = close_hours_card.card_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'billable_time.manage'), false)) then
-    raise exception 'no such hours card you can change' using errcode = 'P0002', hint = 'HOURS_CARD_NOT_FOUND';
+    raise exception 'no such hours card you can change' using errcode = 'P0002', hint = 'TIME_HOURS_CARD_NOT_FOUND';
   end if;
   update "better_supabase"."hours_cards" x set "closed_at" = coalesce(x."closed_at", now()) where x."id" = v_row."id" returning * into v_row;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'name', v_row."name", 'hours', v_row."hours"::text, 'usedSeconds', coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0)::text, 'balanceSeconds', (round(v_row."hours" * 3600) - coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0))::bigint::text, 'expiresOn', v_row."expires_on", 'closedAt', v_row."closed_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
@@ -2012,13 +2012,13 @@ begin
   end if;
   select * into v_row from "better_supabase"."hours_cards" x where x."id" = debit_hours_card.card_id for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'billable_time.manage'), false)) then
-    raise exception 'no such hours card you can change' using errcode = 'P0002', hint = 'HOURS_CARD_NOT_FOUND';
+    raise exception 'no such hours card you can change' using errcode = 'P0002', hint = 'TIME_HOURS_CARD_NOT_FOUND';
   end if;
   if coalesce(array_length(v_ids, 1), 0) = 0 then
-    raise exception 'name the time entries to debit' using errcode = '22023', hint = 'HOURS_CARD_INVALID';
+    raise exception 'name the time entries to debit' using errcode = '22023', hint = 'TIME_HOURS_CARD_INVALID';
   end if;
   if v_row."closed_at" is not null or (v_row."expires_on" is not null and v_row."expires_on" < current_date) then
-    raise exception 'the hours card is closed or expired' using errcode = 'PT409', hint = 'HOURS_CARD_CLOSED';
+    raise exception 'the hours card is closed or expired' using errcode = 'PT409', hint = 'TIME_HOURS_CARD_CLOSED';
   end if;
   select count(*), coalesce(sum(round(extract(epoch from x."ended_at" - x."started_at"))::bigint), 0) into v_found, v_seconds
   from "better_supabase"."time_entries" x
@@ -2028,11 +2028,11 @@ begin
     and not exists (select 1 from "better_supabase"."hours_card_debits" y where y."entry_id" = x."id")
     and not exists (select 1 from "better_supabase"."time_invoice_entries" y where y."entry_id" = x."id");
   if v_found <> cardinality(v_ids) then
-    raise exception 'some entries are unknown, not billable, on another record, already debited or already billed' using errcode = 'PT409', hint = 'HOURS_CARD_ENTRY_STATE';
+    raise exception 'some entries are unknown, not billable, on another record, already debited or already billed' using errcode = 'PT409', hint = 'TIME_HOURS_CARD_ENTRY_STATE';
   end if;
   v_balance := round(v_row."hours" * 3600)::bigint - coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0);
   if v_seconds > v_balance then
-    raise exception 'the hours card does not hold that many hours' using errcode = 'PT409', hint = 'HOURS_CARD_EXHAUSTED';
+    raise exception 'the hours card does not hold that many hours' using errcode = 'PT409', hint = 'TIME_HOURS_CARD_EXHAUSTED';
   end if;
   insert into "better_supabase"."hours_card_debits" ("entry_id", "tenant_id", "card_id", "seconds")
   select x."id", v_row."tenant_id", v_row."id", round(extract(epoch from x."ended_at" - x."started_at"))::bigint from "better_supabase"."time_entries" x where x."id" = any(v_ids);
@@ -2123,7 +2123,7 @@ begin
     raise exception 'not allowed to ask for approval of hours' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
   end if;
   if coalesce(array_length(v_ids, 1), 0) = 0 then
-    raise exception 'name the time entries to send' using errcode = '22023', hint = 'HOURS_APPROVAL_INVALID';
+    raise exception 'name the time entries to send' using errcode = '22023', hint = 'TIME_HOURS_APPROVAL_INVALID';
   end if;
   if v_type is not null and not coalesce((case v_type
       when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = (v_id)::uuid)
@@ -2196,7 +2196,7 @@ begin
       when 'task' then (select s."organization_id"::text from "public"."tasks" s where s."id" = (v_id)::uuid)
       else null::text
     end) = (request_hours_approval.tenant)::text and "better_supabase"."can_subject"(v_type, v_id, 'read'), false) then
-    raise exception 'the record is unknown or not in this organization' using errcode = '22023', hint = 'HOURS_APPROVAL_SUBJECT_INVALID';
+    raise exception 'the record is unknown or not in this organization' using errcode = '22023', hint = 'TIME_HOURS_APPROVAL_SUBJECT_INVALID';
   end if;
   select count(*) into v_found
   from "better_supabase"."time_entries" x
@@ -2207,7 +2207,7 @@ begin
       select 1 from "better_supabase"."hours_approval_entries" z join "better_supabase"."hours_approvals" h on h."id" = z."approval_id"
       where z."entry_id" = x."id" and h."status" <> 'rejected');
   if v_found <> cardinality(v_ids) then
-    raise exception 'some entries are unknown, not billable, already billed or already sent for approval' using errcode = 'PT409', hint = 'HOURS_APPROVAL_ENTRY_STATE';
+    raise exception 'some entries are unknown, not billable, already billed or already sent for approval' using errcode = 'PT409', hint = 'TIME_HOURS_APPROVAL_ENTRY_STATE';
   end if;
   delete from "better_supabase"."hours_approval_entries" z where z."entry_id" = any(v_ids);
   insert into "better_supabase"."hours_approvals" ("tenant_id", "subject_type", "subject_id", "note", "requested_by")
@@ -2250,14 +2250,14 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if decide_hours_approval.decision is null or decide_hours_approval.decision not in ('approved', 'rejected') then
-    raise exception 'decision is approved or rejected' using errcode = '22023', hint = 'HOURS_APPROVAL_INVALID';
+    raise exception 'decision is approved or rejected' using errcode = '22023', hint = 'TIME_HOURS_APPROVAL_INVALID';
   end if;
   select * into v_row from "better_supabase"."hours_approvals" x where x."id" = decide_hours_approval.approval_id for update;
   if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'billable_time.approve'), false)) or ((v_row."tenant_id")::text, (v_row."subject_type")::text, (v_row."subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)) then
-    raise exception 'no such approval you can answer' using errcode = 'P0002', hint = 'HOURS_APPROVAL_NOT_FOUND';
+    raise exception 'no such approval you can answer' using errcode = 'P0002', hint = 'TIME_HOURS_APPROVAL_NOT_FOUND';
   end if;
   if v_row."status" <> 'pending' then
-    raise exception 'the approval was already answered' using errcode = 'PT409', hint = 'HOURS_APPROVAL_DECIDED';
+    raise exception 'the approval was already answered' using errcode = 'PT409', hint = 'TIME_HOURS_APPROVAL_DECIDED';
   end if;
   update "better_supabase"."hours_approvals" x set "status" = decide_hours_approval.decision, "decided_by" = auth.uid(), "decided_at" = now(), "decision_note" = decide_hours_approval.note
   where x."id" = v_row."id" returning * into v_row;

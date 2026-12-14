@@ -44,7 +44,7 @@ export interface DispatchPlanning {
   }): AsyncResult<readonly WorkOrderPhase[]>;
   /**
    * Makes a work order depend on another. A loop fails with
-   * `WORK_ORDER_DEPENDENCY_LOOP`. Needs `dispatch.manage`.
+   * `DISPATCH_WORK_ORDER_DEPENDENCY_LOOP`. Needs `dispatch.manage`.
    */
   setDependency(input: {
     readonly workOrderId: string;

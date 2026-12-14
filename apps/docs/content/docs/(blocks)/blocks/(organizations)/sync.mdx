@@ -166,6 +166,36 @@ each item and returns its local id so the id map links them.
 seen, by the provider's delivery key. `resolveConflict` and `backoffSeconds` are
 exported for providers that want the same rules.
 
+## Accounting payloads
+
+An accounting adapter takes three entities on `push` and reports payment status
+on one `pull` stream. The payload shapes are versioned in core
+(`ACCOUNTING_PAYLOAD_VERSION`, currently 1), so the same `load` works with
+every adapter.
+
+| Entity    | Payload             | Notes                                                         |
+| --------- | ------------------- | ------------------------------------------------------------- |
+| `contact` | `AccountingContact` | Name, VAT number, Chamber of Commerce number, IBAN, address   |
+| `invoice` | `AccountingInvoice` | Lines with decimal strings; `contactRemoteId` from the id map |
+| `posting` | `AccountingPosting` | A balanced journal entry; debits must equal credits           |
+
+Amounts, quantities and tax rates are decimal strings, such as `"12.50"` and
+`"21"`, and dates are `YYYY-MM-DD`. Push the contact first and pass its remote id
+on the invoice. Your ledger account codes map to the remote ids through
+`settings.ledgerAccounts` on the connection.
+
+The `payments` stream returns items of entity `payment_status` whose data is an
+`AccountingPaymentStatus`: the invoice's remote id, a state (`open`,
+`partially_paid`, `paid` or `void`), the amount paid and the day of the last
+payment. Your `apply` hook matches the remote id to the local invoice.
+
+Core ships `accountingPush` to validate the payloads and route each entity to a
+handler, which takes `{ request, payload }`, `parseAccountingContact`, `parseAccountingInvoice` and
+`parseAccountingPosting` to read them, `syncErrorOfStatus` to turn an HTTP
+status into a `SyncProviderError` kind, and `memoryAccountingProvider` for tests, whose `recordPayment({ invoiceRemoteId, paid, paidOn })` records a payment.
+The provider packages are separate: [Moneybird](/docs/blocks/moneybird),
+[Exact Online](/docs/blocks/exact-online) and others follow, each built from the public API documentation.
+
 ## Options
 
 | Key                | Default | What it sets                                                   |

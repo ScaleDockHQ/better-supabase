@@ -126,9 +126,9 @@ describe("pencil bookings and loan cars", () => {
   v_car := better_supabase.reserve_loan_car('${TENANT}', jsonb_build_object('carId', '${CAR}',
     'startsAt', '2027-04-01T09:00:00Z', 'endsAt', '2027-04-03T17:00:00Z', 'subjectType', 'work_order', 'subjectId', 'w1'));
   if v_car ->> 'status' <> 'reserved' then raise exception 'reserve: %', v_car; end if;
-  ${expectHint(`better_supabase.reserve_loan_car('${TENANT}', jsonb_build_object('carId', '${CAR}', 'startsAt', '2027-04-02T09:00:00Z', 'endsAt', '2027-04-02T10:00:00Z'))`, "LOAN_CAR_BUSY")}
-  ${expectHint(`better_supabase.reserve_loan_car('${TENANT}', jsonb_build_object('carId', '${STAFF}', 'startsAt', '2027-05-01T09:00:00Z', 'endsAt', '2027-05-02T09:00:00Z'))`, "LOAN_CAR_NOT_FOUND")}
-  ${expectHint(`better_supabase.update_loan_car((v_car ->> 'id')::uuid, 'return', 10)`, "LOAN_CAR_STATE")}
+  ${expectHint(`better_supabase.reserve_loan_car('${TENANT}', jsonb_build_object('carId', '${CAR}', 'startsAt', '2027-04-02T09:00:00Z', 'endsAt', '2027-04-02T10:00:00Z'))`, "BOOKING_LOAN_CAR_BUSY")}
+  ${expectHint(`better_supabase.reserve_loan_car('${TENANT}', jsonb_build_object('carId', '${STAFF}', 'startsAt', '2027-05-01T09:00:00Z', 'endsAt', '2027-05-02T09:00:00Z'))`, "BOOKING_LOAN_CAR_NOT_FOUND")}
+  ${expectHint(`better_supabase.update_loan_car((v_car ->> 'id')::uuid, 'return', 10)`, "BOOKING_LOAN_CAR_STATE")}
   v_car := better_supabase.update_loan_car((v_car ->> 'id')::uuid, 'hand_over', 12000);
   v_car := better_supabase.update_loan_car((v_car ->> 'id')::uuid, 'return', 12150);
   if v_car ->> 'status' <> 'returned' or (v_car ->> 'mileageIn')::integer <> 12150 then raise exception 'return: %', v_car; end if;

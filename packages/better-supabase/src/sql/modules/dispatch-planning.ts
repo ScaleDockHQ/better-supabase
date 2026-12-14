@@ -80,7 +80,7 @@ export function planningFunctions(ctx: BlockSqlContext): string {
     `(${SERVICE_CALLER} or ${ctx.can("tenant", tenant, permission)})`;
 
   const missing = fail(
-    "WORK_ORDER_NOT_FOUND",
+    "DISPATCH_WORK_ORDER_NOT_FOUND",
     "no such work order you can change",
     "P0002",
   );
@@ -110,7 +110,7 @@ begin
     ${missing}
   end if;
   if save_work_order_phases.phase_list is null or jsonb_typeof(save_work_order_phases.phase_list) <> 'array' then
-    ${fail("WORK_ORDER_PHASE_INVALID", "phases must be a list", "22023")}
+    ${fail("DISPATCH_WORK_ORDER_PHASE_INVALID", "phases must be a list", "22023")}
   end if;
   delete from ${phases} x where x.${p("workOrder")} = v_order.${w("id")};
   begin
@@ -120,7 +120,7 @@ begin
       v_position := v_position + 1;
     end loop;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    ${fail("WORK_ORDER_PHASE_INVALID", "a phase has a label and hours above zero", "22023")}
+    ${fail("DISPATCH_WORK_ORDER_PHASE_INVALID", "a phase has a label and hours above zero", "22023")}
   end;
   return (select coalesce(jsonb_agg(${phaseJson("y")} order by y.${p("position")}), '[]'::jsonb) from ${phases} y where y.${p("workOrder")} = v_order.${w("id")});
 end;
@@ -150,7 +150,7 @@ begin
     ${missing}
   end if;
   if coalesce(set_work_order_dependency.behavior, 'warn') not in ('shift', 'hold', 'warn') then
-    ${fail("WORK_ORDER_DEPENDENCY_INVALID", "behavior is shift, hold or warn", "22023")}
+    ${fail("DISPATCH_WORK_ORDER_DEPENDENCY_INVALID", "behavior is shift, hold or warn", "22023")}
   end if;
   if v_order.${w("id")} = v_other.${w("id")} or exists (
     with recursive chain(id) as (
@@ -160,7 +160,7 @@ begin
     )
     select 1 from chain where id = v_order.${w("id")}
   ) then
-    ${conflict("WORK_ORDER_DEPENDENCY_LOOP", "a work order cannot depend on itself, directly or through others")}
+    ${conflict("DISPATCH_WORK_ORDER_DEPENDENCY_LOOP", "a work order cannot depend on itself, directly or through others")}
   end if;
   insert into ${deps} (${d("tenant")}, ${d("workOrder")}, ${d("dependsOn")}, ${d("behavior")})
   values (v_order.${w("tenant")}, v_order.${w("id")}, v_other.${w("id")}, coalesce(set_work_order_dependency.behavior, 'warn'))

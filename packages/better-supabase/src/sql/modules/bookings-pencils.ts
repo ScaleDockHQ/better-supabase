@@ -393,14 +393,14 @@ begin
   end if;
   select * into v_car from ${p.resources} x where x.${r("id")} = (v_a ->> 'carId')::uuid and x.${r("tenant")} = reserve_loan_car.tenant for update;
   if not found or v_car.${r("kind")} <> 'loan_car' or not v_car.${r("active")} then
-    ${fail("LOAN_CAR_NOT_FOUND", "no such active loan car in this organization", "P0002")}
+    ${fail("BOOKING_LOAN_CAR_NOT_FOUND", "no such active loan car in this organization", "P0002")}
   end if;
   if exists (
     select 1 from ${cars} y
     where y.${c("car")} = v_car.${r("id")} and y.${c("status")} in ('reserved', 'out')
       and tstzrange(y.${c("startsAt")}, y.${c("endsAt")}) && tstzrange((v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz)
   ) then
-    ${conflict("LOAN_CAR_BUSY", "the loan car is already reserved for that period")}
+    ${conflict("BOOKING_LOAN_CAR_BUSY", "the loan car is already reserved for that period")}
   end if;
   begin
     insert into ${cars} (${c("tenant")}, ${c("car")}, ${c("booking")}, ${c("subjectType")}, ${c("subjectId")}, ${c("startsAt")}, ${c("endsAt")}, ${c("createdBy")})
@@ -408,7 +408,7 @@ begin
       (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz, auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
-    ${fail("LOAN_CAR_INVALID", "a reservation needs a start before its end, and a subject with both its type and id", "22023")}
+    ${fail("BOOKING_LOAN_CAR_INVALID", "a reservation needs a start before its end, and a subject with both its type and id", "22023")}
   end;
   ${carRecord("booking_loan_car.reserved")}
   return ${carJson("v_row")};
@@ -431,7 +431,7 @@ declare
 begin
   select * into v_row from ${cars} x where x.${c("id")} = update_loan_car.reservation_id for update;
   if not found or not ${allowed(p.scope, `v_row.${c("tenant")}`, p.manage)} then
-    ${fail("LOAN_CAR_NOT_FOUND", "no such reservation you can change", "P0002")}
+    ${fail("BOOKING_LOAN_CAR_NOT_FOUND", "no such reservation you can change", "P0002")}
   end if;
   v_to := case
     when update_loan_car.action = 'hand_over' and v_row.${c("status")} = 'reserved' then 'out'
@@ -440,9 +440,9 @@ begin
   end;
   if v_to is null then
     if update_loan_car.action not in ('hand_over', 'return', 'cancel') then
-      ${fail("LOAN_CAR_INVALID", "action is hand_over, return or cancel", "22023")}
+      ${fail("BOOKING_LOAN_CAR_INVALID", "action is hand_over, return or cancel", "22023")}
     end if;
-    ${conflict("LOAN_CAR_STATE", "the reservation is not in a state that action applies to")}
+    ${conflict("BOOKING_LOAN_CAR_STATE", "the reservation is not in a state that action applies to")}
   end if;
   begin
     update ${cars} x set ${c("status")} = v_to,
@@ -450,7 +450,7 @@ begin
       ${c("mileageIn")} = case when v_to = 'returned' then update_loan_car.mileage else x.${c("mileageIn")} end
     where x.${c("id")} = v_row.${c("id")} returning * into v_row;
   exception when check_violation then
-    ${fail("LOAN_CAR_INVALID", "mileage is zero or more, and a car returns with at least the mileage it left with", "22023")}
+    ${fail("BOOKING_LOAN_CAR_INVALID", "mileage is zero or more, and a car returns with at least the mileage it left with", "22023")}
   end;
   if v_to = 'returned' then
     ${carRecord("booking_loan_car.returned")}

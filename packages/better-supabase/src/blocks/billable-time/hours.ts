@@ -79,7 +79,7 @@ export interface BillableTimeHours {
   /** Closes a card so it takes no more debits. Needs `billable_time.manage`. */
   closeHoursCard(cardId: string): AsyncResult<HoursCard>;
   /**
-   * Debits entries from a card, once each. Fails with `HOURS_CARD_EXHAUSTED`
+   * Debits entries from a card, once each. Fails with `TIME_HOURS_CARD_EXHAUSTED`
    * when the card lacks the hours. Needs `billable_time.manage`.
    */
   debitHoursCard(input: {

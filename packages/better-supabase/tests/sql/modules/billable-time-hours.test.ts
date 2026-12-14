@@ -101,17 +101,17 @@ describe("hours cards and customer approval of hours", () => {
   if v_card ->> 'balanceSeconds' <> '7200' or v_card ->> 'usedSeconds' <> '7200' then raise exception 'after debit: %', v_card; end if;
   begin
     perform better_supabase.debit_hours_card((v_card ->> 'id')::uuid, jsonb_build_array('${E2}'));
-    raise exception 'expected HOURS_CARD_EXHAUSTED';
+    raise exception 'expected TIME_HOURS_CARD_EXHAUSTED';
   exception when others then
     get stacked diagnostics v_hint = pg_exception_hint;
-    if v_hint is distinct from 'HOURS_CARD_EXHAUSTED' then raise exception 'got %: %', v_hint, sqlerrm; end if;
+    if v_hint is distinct from 'TIME_HOURS_CARD_EXHAUSTED' then raise exception 'got %: %', v_hint, sqlerrm; end if;
   end;
   begin
     perform better_supabase.debit_hours_card((v_card ->> 'id')::uuid, jsonb_build_array('${E1}'));
-    raise exception 'expected HOURS_CARD_ENTRY_STATE';
+    raise exception 'expected TIME_HOURS_CARD_ENTRY_STATE';
   exception when others then
     get stacked diagnostics v_hint = pg_exception_hint;
-    if v_hint is distinct from 'HOURS_CARD_ENTRY_STATE' then raise exception 'got %: %', v_hint, sqlerrm; end if;
+    if v_hint is distinct from 'TIME_HOURS_CARD_ENTRY_STATE' then raise exception 'got %: %', v_hint, sqlerrm; end if;
   end;
   v_cards := better_supabase.credit_hours_card('${TENANT}', jsonb_build_array('${E1}'));
   if v_cards -> 0 ->> 'balanceSeconds' <> '14400' then raise exception 'after credit: %', v_cards; end if;
@@ -150,10 +150,10 @@ describe("hours cards and customer approval of hours", () => {
   if jsonb_array_length(v_unbilled -> 'lines') <> 2 then raise exception 'approved hours are billable: %', v_unbilled; end if;
   begin
     perform better_supabase.decide_hours_approval((v_appr ->> 'id')::uuid, 'rejected');
-    raise exception 'expected HOURS_APPROVAL_DECIDED';
+    raise exception 'expected TIME_HOURS_APPROVAL_DECIDED';
   exception when others then
     get stacked diagnostics v_hint = pg_exception_hint;
-    if v_hint is distinct from 'HOURS_APPROVAL_DECIDED' then raise exception 'got %: %', v_hint, sqlerrm; end if;
+    if v_hint is distinct from 'TIME_HOURS_APPROVAL_DECIDED' then raise exception 'got %: %', v_hint, sqlerrm; end if;
   end;
   v_appr := better_supabase.request_hours_approval('${TENANT}', jsonb_build_object('entryIds', jsonb_build_array('${E3}')));
   perform better_supabase.decide_hours_approval((v_appr ->> 'id')::uuid, 'rejected', 'too many');

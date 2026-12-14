@@ -1,8 +1,8 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:d523572f08767959923ccf24717bc4792a9e7ed6f05a3521a7e8d644810a2360
--- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
+-- @bsb-hash sha256:4814b32aeb0083907c37c38ecd07665d14301b334acd176fdf163272d7c55b9f
+-- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -186,6 +186,57 @@ create index "payment_provider_events_target_idx" on "better_supabase"."payment_
 alter table "better_supabase"."payment_provider_events" enable row level security;
 revoke all on "better_supabase"."payment_provider_events" from public, anon, authenticated;
 grant all on "better_supabase"."payment_provider_events" to service_role;
+
+-- A SEPA direct debit mandate the tenant keeps for a payer (a registered
+-- subject): the unique mandate reference (MndtId), the day the debtor signed,
+-- the debtor's account, how many collections were made under it, and its
+-- revocation. capture_id is the small online payment that captured it:
+-- the mandate is pending until that payment succeeds. The retry columns hold
+-- the policy after a reversal (storno): retry_after_days days after it, at
+-- most retry_max_attempts times, then request_due asks for a payment request.
+create table "better_supabase"."payment_mandates" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "payer_type" text not null,
+  "payer_id" text not null,
+  "provider" text constraint bsb_payment_mandates_provider_check check ("provider" is null or length("provider") >= 1 and length("provider") <= 40),
+  "reference" text not null constraint bsb_payment_mandates_reference_check check (length("reference") >= 1 and length("reference") <= 35
+    and "reference" ~ '^[A-Za-z0-9/?:().,''+-]+$' and "reference" !~ '^/|/$|//'),
+  "scheme" text not null default 'sepa_core' constraint bsb_payment_mandates_scheme_check check ("scheme" in ('sepa_core', 'sepa_b2b')),
+  "signed_on" date not null,
+  "debtor_name" text not null constraint bsb_payment_mandates_debtor_name_check check (length("debtor_name") >= 1 and length("debtor_name") <= 70),
+  "debtor_iban" text not null constraint bsb_payment_mandates_debtor_iban_check check ("debtor_iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
+  "debtor_bic" text constraint bsb_payment_mandates_debtor_bic_check check ("debtor_bic" is null or "debtor_bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
+  "one_off" boolean not null default false,
+  "status" text not null default 'pending' constraint bsb_payment_mandates_status_check check ("status" in ('pending', 'active', 'revoked', 'completed')),
+  "collections" integer not null default 0 constraint bsb_payment_mandates_collections_check check ("collections" >= 0),
+  "last_collected_on" date,
+  "final" boolean not null default false,
+  "capture_id" uuid references "better_supabase"."payments" ("id") on delete set null,
+  "activated_at" timestamptz,
+  "revoked_on" date,
+  "revoked_reason" text constraint bsb_payment_mandates_revoked_reason_check check ("revoked_reason" is null or length("revoked_reason") <= 1000),
+  "retry_after_days" integer not null default 3 constraint bsb_payment_mandates_retry_after_days_check check ("retry_after_days" >= 1 and "retry_after_days" <= 60),
+  "retry_max_attempts" integer not null default 3 constraint bsb_payment_mandates_retry_max_attempts_check check ("retry_max_attempts" >= 0 and "retry_max_attempts" <= 10),
+  "retry_attempts" integer not null default 0 constraint bsb_payment_mandates_retry_attempts_check check ("retry_attempts" >= 0),
+  "reversed_on" date,
+  "next_retry_on" date,
+  "request_due" boolean not null default false,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "reference")
+);
+create index "payment_mandates_payer_idx" on "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id");
+create index "payment_mandates_retry_idx" on "better_supabase"."payment_mandates" ("tenant_id", "next_retry_on") where "next_retry_on" is not null;
+create index "payment_mandates_capture_idx" on "better_supabase"."payment_mandates" ("capture_id") where "capture_id" is not null;
+alter table "better_supabase"."payment_mandates" enable row level security;
+revoke all on "better_supabase"."payment_mandates" from public, anon, authenticated;
+grant select on "better_supabase"."payment_mandates" to authenticated;
+grant all on "better_supabase"."payment_mandates" to service_role;
+create policy bsb_payment_mandates_read on "better_supabase"."payment_mandates"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- Connects or updates a tenant's provider account, such as a Stripe Connect
 -- account: reference is the provider's account id, credential_ref names a
@@ -399,6 +450,7 @@ declare
   v_captured bigint;
   v_refunded bigint;
   v_settle boolean;
+  v_mandate "better_supabase"."payment_mandates"%rowtype;
 begin
   select * into v_old from "better_supabase"."payments" x where x."id" = payment_apply.payment_id for update;
   if not found then
@@ -444,6 +496,16 @@ begin
       else
         null;
     end case;
+  end if;
+  if v_row."status" = 'succeeded' and v_old."status" is distinct from 'succeeded' then
+    select * into v_mandate from "better_supabase"."payment_mandates" m
+      where m."capture_id" = v_row."id" and m."status" = 'pending' for update;
+    if found then
+      update "better_supabase"."payment_mandates" m set "status" = 'active', "activated_at" = now(), "updated_at" = now()
+        where m."id" = v_mandate."id"
+        returning * into v_mandate;
+      null;
+    end if;
   end if;
   if v_row."status" = 'succeeded' and v_row."settled_at" is null and v_row."captured" > 0 and coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     v_settle := false;
@@ -1209,6 +1271,412 @@ $$;
 revoke execute on function "better_supabase"."apply_payment_event"(text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) to service_role;
 
+-- Saves a SEPA mandate for a payer (a registered subject). mandate:
+-- { reference (default MND- and 16 characters), scheme (sepa_core, the
+-- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
+-- debtorBic, oneOff, provider, activated (default false: the mandate waits for
+-- its first online payment, see link_payment_mandate), retryAfterDays (3),
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
+create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_mandate jsonb := coalesce(create_payment_mandate.mandate, '{}'::jsonb);
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_reference text := coalesce(nullif(trim(v_mandate ->> 'reference'), ''), 'MND-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)));
+  v_iban text := upper(regexp_replace(coalesce(v_mandate ->> 'debtorIban', ''), '\s', '', 'g'));
+  v_bic text := nullif(upper(trim(v_mandate ->> 'debtorBic')), '');
+  v_signed date;
+  v_after integer;
+  v_max integer;
+  v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', create_payment_mandate.tenant, 'payments.write'), false)) then
+    raise exception 'not allowed to take payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  if create_payment_mandate.payer_type is null or create_payment_mandate.payer_id is null
+    or not false then
+    raise exception 'the payer is unknown or not in this organization' using errcode = '22023', hint = 'PAYMENT_SUBJECT_INVALID';
+  end if;
+  begin
+    v_signed := coalesce((v_mandate ->> 'signedOn')::date, current_date);
+    v_after := coalesce((v_mandate ->> 'retryAfterDays')::integer, 3);
+    v_max := coalesce((v_mandate ->> 'retryMaxAttempts')::integer, 3);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'signedOn is a date and the retry numbers are whole numbers' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  if v_signed > current_date then
+    raise exception 'a mandate is signed on or before today' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if v_after < 1 or v_after > 60 or v_max < 0 or v_max > 10 then
+    raise exception 'retryAfterDays is 1 to 60 and retryMaxAttempts 0 to 10' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if coalesce(v_mandate ->> 'scheme', 'sepa_core') not in ('sepa_core', 'sepa_b2b')
+    or v_iban !~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$' or coalesce(trim(v_mandate ->> 'debtorName'), '') = ''
+    or length(trim(v_mandate ->> 'debtorName')) > 70
+    or (v_bic is not null and v_bic !~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$')
+    or length(v_reference) > 35 or v_reference !~ '^[A-Za-z0-9/?:().,''+-]+$' or v_reference ~ '^/|/$|//' then
+    raise exception 'a mandate has a scheme, a reference of at most 35 SEPA characters, the debtor''s name and a valid IBAN' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id", "provider", "reference", "scheme",
+      "signed_on", "debtor_name", "debtor_iban", "debtor_bic", "one_off", "status", "activated_at",
+      "retry_after_days", "retry_max_attempts", "created_by")
+    values (create_payment_mandate.tenant, create_payment_mandate.payer_type, create_payment_mandate.payer_id,
+      nullif(trim(v_mandate ->> 'provider'), ''), v_reference, coalesce(v_mandate ->> 'scheme', 'sepa_core'),
+      v_signed, trim(v_mandate ->> 'debtorName'), v_iban, v_bic, coalesce((v_mandate ->> 'oneOff')::boolean, false),
+      case when v_active then 'active' else 'pending' end, case when v_active then now() end,
+      v_after, v_max, auth.uid())
+    returning * into v_row;
+  exception
+    when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
+      raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
+  end;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) to authenticated, service_role;
+
+-- Names the online payment that captures a pending mandate. The mandate turns
+-- active when that payment succeeds, or at once when it already has.
+create or replace function "better_supabase"."link_payment_mandate"(mandate_id uuid, payment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_payment "better_supabase"."payments"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = link_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  select * into v_payment from "better_supabase"."payments" y where y."id" = link_payment_mandate.payment_id and y."tenant_id" = v_row."tenant_id";
+  if not found then
+    raise exception 'no such payment you can read' using errcode = 'P0002', hint = 'PAYMENT_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pending' then
+    raise exception 'only a pending mandate waits for its first payment' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_PENDING';
+  end if;
+  if v_payment."status" in ('failed', 'cancelled') then
+    raise exception 'the payment failed or was cancelled' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_PAYMENT_ENDED';
+  end if;
+  update "better_supabase"."payment_mandates" x set "capture_id" = v_payment."id",
+    "provider" = coalesce(x."provider", v_payment."provider"),
+    "status" = case when v_payment."status" = 'succeeded' then 'active' else x."status" end,
+    "activated_at" = case when v_payment."status" = 'succeeded' then now() else x."activated_at" end,
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" = 'active' then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."get_payment_mandate"(mandate_id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+begin
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = get_payment_mandate.mandate_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.read'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_payment_mandate"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_payment_mandate"(uuid) to authenticated, service_role;
+
+-- A tenant's mandates, newest first. filters is { payerType, payerId, status,
+-- retryDueOn (a date: the mandates whose retry is due on or before it),
+-- requestDue (true: those that wait for a payment request), limit }.
+create or replace function "better_supabase"."list_payment_mandates"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_payment_mandates.filters, '{}'::jsonb);
+  v_due date;
+  v_limit integer;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_mandates.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  begin
+    v_due := (v_filters ->> 'retryDueOn')::date;
+    v_limit := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'retryDueOn is a date and limit a whole number' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', s."id", 'organizationId', s."tenant_id", 'payerType', s."payer_type",
+      'payerId', s."payer_id", 'provider', s."provider", 'reference', s."reference",
+      'scheme', s."scheme", 'signedOn', s."signed_on", 'debtorName', s."debtor_name",
+      'debtorIban', s."debtor_iban", 'debtorBic', s."debtor_bic", 'oneOff', s."one_off",
+      'status', s."status",
+      'sequence', case when s."one_off" then 'OOFF' when s."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', s."collections", 'lastCollectedOn', s."last_collected_on", 'final', s."final",
+      'firstPaymentId', s."capture_id", 'activatedAt', s."activated_at",
+      'revokedOn', s."revoked_on", 'revokedReason', s."revoked_reason",
+      'retryAfterDays', s."retry_after_days", 'retryMaxAttempts', s."retry_max_attempts",
+      'retryAttempts', s."retry_attempts", 'reversedOn', s."reversed_on",
+      'nextRetryOn', s."next_retry_on", 'requestDue', s."request_due",
+      'createdBy', s."created_by", 'createdAt', s."created_at", 'updatedAt', s."updated_at") order by s."created_at" desc, s."id")
+    from (select * from "better_supabase"."payment_mandates" x
+      where x."tenant_id" = list_payment_mandates.tenant
+        and (v_filters ->> 'payerType' is null or x."payer_type" = v_filters ->> 'payerType')
+        and (v_filters ->> 'payerId' is null or x."payer_id" = v_filters ->> 'payerId')
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_due is null or (x."next_retry_on" is not null and x."next_retry_on" <= v_due))
+        and (coalesce((v_filters ->> 'requestDue')::boolean, false) = false or x."request_due")
+      order by x."created_at" desc, x."id"
+      limit v_limit) s), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) to authenticated, service_role;
+
+-- Revokes a mandate from a day on (default today): no collection on or after
+-- it, and no retry. A revoked or completed mandate is a conflict.
+create or replace function "better_supabase"."revoke_payment_mandate"(mandate_id uuid, revoked_on date default null, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = revoke_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" in ('revoked', 'completed') then
+    raise exception 'the mandate is already revoked or completed' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_ENDED';
+  end if;
+  update "better_supabase"."payment_mandates" x set "status" = 'revoked', "revoked_on" = coalesce(revoke_payment_mandate.revoked_on, current_date),
+    "revoked_reason" = left(nullif(trim(revoke_payment_mandate.reason), ''), 1000),
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) from public, anon;
+grant execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) to authenticated, service_role;
+
+-- Counts a collection under an active mandate, as directDebitBatch does once
+-- the bank accepts the file: the next sequence is RCUR, or the mandate
+-- completes on a one-off or a final collection. A collection made while a
+-- retry waits is that retry; any other collection starts the retry count over.
+create or replace function "better_supabase"."record_payment_mandate_collection"(mandate_id uuid, collected_on date default null, final boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_on date := coalesce(record_payment_mandate_collection.collected_on, current_date);
+  v_retry boolean;
+  v_end boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = record_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'active' or (v_row."revoked_on" is not null and v_row."revoked_on" <= v_on) then
+    raise exception 'only an active mandate can be collected' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_ACTIVE';
+  end if;
+  v_retry := v_row."next_retry_on" is not null or v_row."request_due";
+  v_end := v_row."one_off" or coalesce(record_payment_mandate_collection.final, false);
+  update "better_supabase"."payment_mandates" x set "collections" = x."collections" + 1, "last_collected_on" = v_on,
+    "final" = v_end and not x."one_off", "status" = case when v_end then 'completed' else x."status" end,
+    "retry_attempts" = case when v_retry then x."retry_attempts" else 0 end,
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
+-- A collection came back (a storno). While retryable is true, the mandate is
+-- active and fewer than retry_max_attempts retries were made, the next try is
+-- retry_after_days after reversed_on (next_retry_on). Past that, or for a
+-- reason a retry can't fix (retryable false: no mandate, closed account),
+-- request_due is set: the payer is asked to pay online instead.
+create or replace function "better_supabase"."reverse_payment_mandate_collection"(mandate_id uuid, reversed_on date default null, retryable boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_on date := coalesce(reverse_payment_mandate_collection.reversed_on, current_date);
+  v_retry boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = reverse_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."collections" = 0 then
+    raise exception 'nothing was collected under this mandate' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_COLLECTED';
+  end if;
+  v_retry := coalesce(reverse_payment_mandate_collection.retryable, true) and v_row."status" = 'active'
+    and v_row."retry_attempts" < v_row."retry_max_attempts";
+  update "better_supabase"."payment_mandates" x set "reversed_on" = v_on,
+    "retry_attempts" = case when v_retry then x."retry_attempts" + 1 else x."retry_attempts" end,
+    "next_retry_on" = case when v_retry then v_on + x."retry_after_days" end,
+    "request_due" = not v_retry, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1292,6 +1760,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."payment_methods" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_methods" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."payment_mandates" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_mandates" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."payment_mandates" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_mandates" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."payment_accounts"
   for each row
@@ -1306,6 +1790,9 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_disput
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_methods"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_mandates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
@@ -1326,8 +1813,8 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:6856d60d181a19334a57ee762653b87c4a663f8796f847a99d68e3c6b3420088
--- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
+-- @bsb-hash sha256:1d3f370126f85de0dd7e94feff1329d8ba6a24db9644f0ab3e76791bc26455f6
+-- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -1511,6 +1998,57 @@ create index "payment_provider_events_target_idx" on "better_supabase"."payment_
 alter table "better_supabase"."payment_provider_events" enable row level security;
 revoke all on "better_supabase"."payment_provider_events" from public, anon, authenticated;
 grant all on "better_supabase"."payment_provider_events" to service_role;
+
+-- A SEPA direct debit mandate the tenant keeps for a payer (a registered
+-- subject): the unique mandate reference (MndtId), the day the debtor signed,
+-- the debtor's account, how many collections were made under it, and its
+-- revocation. capture_id is the small online payment that captured it:
+-- the mandate is pending until that payment succeeds. The retry columns hold
+-- the policy after a reversal (storno): retry_after_days days after it, at
+-- most retry_max_attempts times, then request_due asks for a payment request.
+create table "better_supabase"."payment_mandates" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "payer_type" text not null,
+  "payer_id" text not null,
+  "provider" text constraint bsb_payment_mandates_provider_check check ("provider" is null or length("provider") >= 1 and length("provider") <= 40),
+  "reference" text not null constraint bsb_payment_mandates_reference_check check (length("reference") >= 1 and length("reference") <= 35
+    and "reference" ~ '^[A-Za-z0-9/?:().,''+-]+$' and "reference" !~ '^/|/$|//'),
+  "scheme" text not null default 'sepa_core' constraint bsb_payment_mandates_scheme_check check ("scheme" in ('sepa_core', 'sepa_b2b')),
+  "signed_on" date not null,
+  "debtor_name" text not null constraint bsb_payment_mandates_debtor_name_check check (length("debtor_name") >= 1 and length("debtor_name") <= 70),
+  "debtor_iban" text not null constraint bsb_payment_mandates_debtor_iban_check check ("debtor_iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
+  "debtor_bic" text constraint bsb_payment_mandates_debtor_bic_check check ("debtor_bic" is null or "debtor_bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
+  "one_off" boolean not null default false,
+  "status" text not null default 'pending' constraint bsb_payment_mandates_status_check check ("status" in ('pending', 'active', 'revoked', 'completed')),
+  "collections" integer not null default 0 constraint bsb_payment_mandates_collections_check check ("collections" >= 0),
+  "last_collected_on" date,
+  "final" boolean not null default false,
+  "capture_id" uuid references "better_supabase"."payments" ("id") on delete set null,
+  "activated_at" timestamptz,
+  "revoked_on" date,
+  "revoked_reason" text constraint bsb_payment_mandates_revoked_reason_check check ("revoked_reason" is null or length("revoked_reason") <= 1000),
+  "retry_after_days" integer not null default 3 constraint bsb_payment_mandates_retry_after_days_check check ("retry_after_days" >= 1 and "retry_after_days" <= 60),
+  "retry_max_attempts" integer not null default 3 constraint bsb_payment_mandates_retry_max_attempts_check check ("retry_max_attempts" >= 0 and "retry_max_attempts" <= 10),
+  "retry_attempts" integer not null default 0 constraint bsb_payment_mandates_retry_attempts_check check ("retry_attempts" >= 0),
+  "reversed_on" date,
+  "next_retry_on" date,
+  "request_due" boolean not null default false,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "reference")
+);
+create index "payment_mandates_payer_idx" on "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id");
+create index "payment_mandates_retry_idx" on "better_supabase"."payment_mandates" ("tenant_id", "next_retry_on") where "next_retry_on" is not null;
+create index "payment_mandates_capture_idx" on "better_supabase"."payment_mandates" ("capture_id") where "capture_id" is not null;
+alter table "better_supabase"."payment_mandates" enable row level security;
+revoke all on "better_supabase"."payment_mandates" from public, anon, authenticated;
+grant select on "better_supabase"."payment_mandates" to authenticated;
+grant all on "better_supabase"."payment_mandates" to service_role;
+create policy bsb_payment_mandates_read on "better_supabase"."payment_mandates"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- Connects or updates a tenant's provider account, such as a Stripe Connect
 -- account: reference is the provider's account id, credential_ref names a
@@ -1753,6 +2291,7 @@ declare
   v_captured bigint;
   v_refunded bigint;
   v_settle boolean;
+  v_mandate "better_supabase"."payment_mandates"%rowtype;
 begin
   select * into v_old from "better_supabase"."payments" x where x."id" = payment_apply.payment_id for update;
   if not found then
@@ -1798,6 +2337,26 @@ begin
       else
         null;
     end case;
+  end if;
+  if v_row."status" = 'succeeded' and v_old."status" is distinct from 'succeeded' then
+    select * into v_mandate from "better_supabase"."payment_mandates" m
+      where m."capture_id" = v_row."id" and m."status" = 'pending' for update;
+    if found then
+      update "better_supabase"."payment_mandates" m set "status" = 'active', "activated_at" = now(), "updated_at" = now()
+        where m."id" = v_mandate."id"
+        returning * into v_mandate;
+      perform "better_supabase".emit_event('payment_mandate.activated', jsonb_build_object('organizationId', v_mandate."tenant_id", 'id', v_mandate."id", 'payerType', v_mandate."payer_type", 'payerId', v_mandate."payer_id", 'reference', v_mandate."reference", 'status', v_mandate."status", 'collections', v_mandate."collections", 'retryAttempts', v_mandate."retry_attempts", 'nextRetryOn', v_mandate."next_retry_on", 'requestDue', v_mandate."request_due"), 'payment-mandates/' || v_mandate."id"::text, (v_mandate."tenant_id")::text, null, 'better-supabase/payments');
+  perform better_supabase.audit_event(
+    event_type => 'payment_mandate.activated',
+    category => 'billing',
+    target_type => 'payment_mandate',
+    record_id => v_mandate."id"::text,
+    target_label => v_mandate."reference",
+    summary => 'activated a payment mandate',
+    tenant => (v_mandate."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_mandate."tenant_id", 'id', v_mandate."id", 'payerType', v_mandate."payer_type", 'payerId', v_mandate."payer_id", 'reference', v_mandate."reference", 'status', v_mandate."status", 'collections', v_mandate."collections", 'retryAttempts', v_mandate."retry_attempts", 'nextRetryOn', v_mandate."next_retry_on", 'requestDue', v_mandate."request_due")
+  );
+    end if;
   end if;
   if v_row."status" = 'succeeded' and v_row."settled_at" is null and v_row."captured" > 0 and coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     v_settle := false;
@@ -2629,6 +3188,452 @@ $$;
 revoke execute on function "better_supabase"."apply_payment_event"(text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) to service_role;
 
+-- Saves a SEPA mandate for a payer (a registered subject). mandate:
+-- { reference (default MND- and 16 characters), scheme (sepa_core, the
+-- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
+-- debtorBic, oneOff, provider, activated (default false: the mandate waits for
+-- its first online payment, see link_payment_mandate), retryAfterDays (3),
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
+create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_mandate jsonb := coalesce(create_payment_mandate.mandate, '{}'::jsonb);
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_reference text := coalesce(nullif(trim(v_mandate ->> 'reference'), ''), 'MND-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)));
+  v_iban text := upper(regexp_replace(coalesce(v_mandate ->> 'debtorIban', ''), '\s', '', 'g'));
+  v_bic text := nullif(upper(trim(v_mandate ->> 'debtorBic')), '');
+  v_signed date;
+  v_after integer;
+  v_max integer;
+  v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', create_payment_mandate.tenant, 'payments.write'), false)) then
+    raise exception 'not allowed to take payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  if create_payment_mandate.payer_type is null or create_payment_mandate.payer_id is null
+    or not false then
+    raise exception 'the payer is unknown or not in this organization' using errcode = '22023', hint = 'PAYMENT_SUBJECT_INVALID';
+  end if;
+  begin
+    v_signed := coalesce((v_mandate ->> 'signedOn')::date, current_date);
+    v_after := coalesce((v_mandate ->> 'retryAfterDays')::integer, 3);
+    v_max := coalesce((v_mandate ->> 'retryMaxAttempts')::integer, 3);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'signedOn is a date and the retry numbers are whole numbers' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  if v_signed > current_date then
+    raise exception 'a mandate is signed on or before today' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if v_after < 1 or v_after > 60 or v_max < 0 or v_max > 10 then
+    raise exception 'retryAfterDays is 1 to 60 and retryMaxAttempts 0 to 10' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if coalesce(v_mandate ->> 'scheme', 'sepa_core') not in ('sepa_core', 'sepa_b2b')
+    or v_iban !~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$' or coalesce(trim(v_mandate ->> 'debtorName'), '') = ''
+    or length(trim(v_mandate ->> 'debtorName')) > 70
+    or (v_bic is not null and v_bic !~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$')
+    or length(v_reference) > 35 or v_reference !~ '^[A-Za-z0-9/?:().,''+-]+$' or v_reference ~ '^/|/$|//' then
+    raise exception 'a mandate has a scheme, a reference of at most 35 SEPA characters, the debtor''s name and a valid IBAN' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id", "provider", "reference", "scheme",
+      "signed_on", "debtor_name", "debtor_iban", "debtor_bic", "one_off", "status", "activated_at",
+      "retry_after_days", "retry_max_attempts", "created_by")
+    values (create_payment_mandate.tenant, create_payment_mandate.payer_type, create_payment_mandate.payer_id,
+      nullif(trim(v_mandate ->> 'provider'), ''), v_reference, coalesce(v_mandate ->> 'scheme', 'sepa_core'),
+      v_signed, trim(v_mandate ->> 'debtorName'), v_iban, v_bic, coalesce((v_mandate ->> 'oneOff')::boolean, false),
+      case when v_active then 'active' else 'pending' end, case when v_active then now() end,
+      v_after, v_max, auth.uid())
+    returning * into v_row;
+  exception
+    when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
+      raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
+  end;
+  perform "better_supabase".emit_event('payment_mandate.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  perform better_supabase.audit_event(
+    event_type => 'payment_mandate.created',
+    category => 'billing',
+    target_type => 'payment_mandate',
+    record_id => v_row."id"::text,
+    target_label => v_row."reference",
+    summary => 'created a payment mandate',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due")
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) to authenticated, service_role;
+
+-- Names the online payment that captures a pending mandate. The mandate turns
+-- active when that payment succeeds, or at once when it already has.
+create or replace function "better_supabase"."link_payment_mandate"(mandate_id uuid, payment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_payment "better_supabase"."payments"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = link_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  select * into v_payment from "better_supabase"."payments" y where y."id" = link_payment_mandate.payment_id and y."tenant_id" = v_row."tenant_id";
+  if not found then
+    raise exception 'no such payment you can read' using errcode = 'P0002', hint = 'PAYMENT_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pending' then
+    raise exception 'only a pending mandate waits for its first payment' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_PENDING';
+  end if;
+  if v_payment."status" in ('failed', 'cancelled') then
+    raise exception 'the payment failed or was cancelled' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_PAYMENT_ENDED';
+  end if;
+  update "better_supabase"."payment_mandates" x set "capture_id" = v_payment."id",
+    "provider" = coalesce(x."provider", v_payment."provider"),
+    "status" = case when v_payment."status" = 'succeeded' then 'active' else x."status" end,
+    "activated_at" = case when v_payment."status" = 'succeeded' then now() else x."activated_at" end,
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" = 'active' then
+    perform "better_supabase".emit_event('payment_mandate.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  perform better_supabase.audit_event(
+    event_type => 'payment_mandate.activated',
+    category => 'billing',
+    target_type => 'payment_mandate',
+    record_id => v_row."id"::text,
+    target_label => v_row."reference",
+    summary => 'activated a payment mandate',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due")
+  );
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."get_payment_mandate"(mandate_id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+begin
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = get_payment_mandate.mandate_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.read'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_payment_mandate"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_payment_mandate"(uuid) to authenticated, service_role;
+
+-- A tenant's mandates, newest first. filters is { payerType, payerId, status,
+-- retryDueOn (a date: the mandates whose retry is due on or before it),
+-- requestDue (true: those that wait for a payment request), limit }.
+create or replace function "better_supabase"."list_payment_mandates"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_payment_mandates.filters, '{}'::jsonb);
+  v_due date;
+  v_limit integer;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_mandates.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  begin
+    v_due := (v_filters ->> 'retryDueOn')::date;
+    v_limit := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'retryDueOn is a date and limit a whole number' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', s."id", 'organizationId', s."tenant_id", 'payerType', s."payer_type",
+      'payerId', s."payer_id", 'provider', s."provider", 'reference', s."reference",
+      'scheme', s."scheme", 'signedOn', s."signed_on", 'debtorName', s."debtor_name",
+      'debtorIban', s."debtor_iban", 'debtorBic', s."debtor_bic", 'oneOff', s."one_off",
+      'status', s."status",
+      'sequence', case when s."one_off" then 'OOFF' when s."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', s."collections", 'lastCollectedOn', s."last_collected_on", 'final', s."final",
+      'firstPaymentId', s."capture_id", 'activatedAt', s."activated_at",
+      'revokedOn', s."revoked_on", 'revokedReason', s."revoked_reason",
+      'retryAfterDays', s."retry_after_days", 'retryMaxAttempts', s."retry_max_attempts",
+      'retryAttempts', s."retry_attempts", 'reversedOn', s."reversed_on",
+      'nextRetryOn', s."next_retry_on", 'requestDue', s."request_due",
+      'createdBy', s."created_by", 'createdAt', s."created_at", 'updatedAt', s."updated_at") order by s."created_at" desc, s."id")
+    from (select * from "better_supabase"."payment_mandates" x
+      where x."tenant_id" = list_payment_mandates.tenant
+        and (v_filters ->> 'payerType' is null or x."payer_type" = v_filters ->> 'payerType')
+        and (v_filters ->> 'payerId' is null or x."payer_id" = v_filters ->> 'payerId')
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_due is null or (x."next_retry_on" is not null and x."next_retry_on" <= v_due))
+        and (coalesce((v_filters ->> 'requestDue')::boolean, false) = false or x."request_due")
+      order by x."created_at" desc, x."id"
+      limit v_limit) s), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) to authenticated, service_role;
+
+-- Revokes a mandate from a day on (default today): no collection on or after
+-- it, and no retry. A revoked or completed mandate is a conflict.
+create or replace function "better_supabase"."revoke_payment_mandate"(mandate_id uuid, revoked_on date default null, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = revoke_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" in ('revoked', 'completed') then
+    raise exception 'the mandate is already revoked or completed' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_ENDED';
+  end if;
+  update "better_supabase"."payment_mandates" x set "status" = 'revoked', "revoked_on" = coalesce(revoke_payment_mandate.revoked_on, current_date),
+    "revoked_reason" = left(nullif(trim(revoke_payment_mandate.reason), ''), 1000),
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  perform "better_supabase".emit_event('payment_mandate.revoked', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  perform better_supabase.audit_event(
+    event_type => 'payment_mandate.revoked',
+    category => 'billing',
+    target_type => 'payment_mandate',
+    record_id => v_row."id"::text,
+    target_label => v_row."reference",
+    summary => 'revoked a payment mandate',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due")
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) from public, anon;
+grant execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) to authenticated, service_role;
+
+-- Counts a collection under an active mandate, as directDebitBatch does once
+-- the bank accepts the file: the next sequence is RCUR, or the mandate
+-- completes on a one-off or a final collection. A collection made while a
+-- retry waits is that retry; any other collection starts the retry count over.
+create or replace function "better_supabase"."record_payment_mandate_collection"(mandate_id uuid, collected_on date default null, final boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_on date := coalesce(record_payment_mandate_collection.collected_on, current_date);
+  v_retry boolean;
+  v_end boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = record_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'active' or (v_row."revoked_on" is not null and v_row."revoked_on" <= v_on) then
+    raise exception 'only an active mandate can be collected' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_ACTIVE';
+  end if;
+  v_retry := v_row."next_retry_on" is not null or v_row."request_due";
+  v_end := v_row."one_off" or coalesce(record_payment_mandate_collection.final, false);
+  update "better_supabase"."payment_mandates" x set "collections" = x."collections" + 1, "last_collected_on" = v_on,
+    "final" = v_end and not x."one_off", "status" = case when v_end then 'completed' else x."status" end,
+    "retry_attempts" = case when v_retry then x."retry_attempts" else 0 end,
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  perform "better_supabase".emit_event('payment_mandate.collected', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
+-- A collection came back (a storno). While retryable is true, the mandate is
+-- active and fewer than retry_max_attempts retries were made, the next try is
+-- retry_after_days after reversed_on (next_retry_on). Past that, or for a
+-- reason a retry can't fix (retryable false: no mandate, closed account),
+-- request_due is set: the payer is asked to pay online instead.
+create or replace function "better_supabase"."reverse_payment_mandate_collection"(mandate_id uuid, reversed_on date default null, retryable boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_on date := coalesce(reverse_payment_mandate_collection.reversed_on, current_date);
+  v_retry boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = reverse_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."collections" = 0 then
+    raise exception 'nothing was collected under this mandate' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_COLLECTED';
+  end if;
+  v_retry := coalesce(reverse_payment_mandate_collection.retryable, true) and v_row."status" = 'active'
+    and v_row."retry_attempts" < v_row."retry_max_attempts";
+  update "better_supabase"."payment_mandates" x set "reversed_on" = v_on,
+    "retry_attempts" = case when v_retry then x."retry_attempts" + 1 else x."retry_attempts" end,
+    "next_retry_on" = case when v_retry then v_on + x."retry_after_days" end,
+    "request_due" = not v_retry, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  perform "better_supabase".emit_event('payment_mandate.reversed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  perform better_supabase.audit_event(
+    event_type => 'payment_mandate.reversed',
+    category => 'billing',
+    target_type => 'payment_mandate',
+    record_id => v_row."id"::text,
+    target_label => v_row."reference",
+    summary => 'recorded a payment mandate reversal',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due")
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2712,6 +3717,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."payment_methods" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_methods" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."payment_mandates" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_mandates" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."payment_mandates" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_mandates" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."payment_accounts"
   for each row
@@ -2728,6 +3749,9 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_disput
 create trigger bsb_updated_at before update on "better_supabase"."payment_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_mandates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment","event_prefix":"payment"}');
@@ -2735,6 +3759,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_disputes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_dispute","event_prefix":"payment_dispute"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_account","event_prefix":"payment_account"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_methods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_method","event_prefix":"payment_method"}');
+create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_mandates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_mandate","event_prefix":"payment_mandate"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
@@ -2753,8 +3778,8 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:0fcd985503856d80b7637084695121966952377df90af5a1832cb15115b64993
--- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
+-- @bsb-hash sha256:8c995554c5c94063230fa54aced9e9e48bb0ddf2312a07f5123b9fb46b88d6e6
+-- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -2943,6 +3968,57 @@ create index "payment_provider_events_target_idx" on "app_private"."payment_prov
 alter table "app_private"."payment_provider_events" enable row level security;
 revoke all on "app_private"."payment_provider_events" from public, anon, authenticated;
 grant all on "app_private"."payment_provider_events" to service_role;
+
+-- A SEPA direct debit mandate the tenant keeps for a payer (a registered
+-- subject): the unique mandate reference (MndtId), the day the debtor signed,
+-- the debtor's account, how many collections were made under it, and its
+-- revocation. capture_id is the small online payment that captured it:
+-- the mandate is pending until that payment succeeds. The retry columns hold
+-- the policy after a reversal (storno): retry_after_days days after it, at
+-- most retry_max_attempts times, then request_due asks for a payment request.
+create table "app_private"."payment_mandates" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "payer_type" text not null,
+  "payer_id" text not null,
+  "provider" text constraint bsb_payment_mandates_provider_check check ("provider" is null or length("provider") >= 1 and length("provider") <= 40),
+  "reference" text not null constraint bsb_payment_mandates_reference_check check (length("reference") >= 1 and length("reference") <= 35
+    and "reference" ~ '^[A-Za-z0-9/?:().,''+-]+$' and "reference" !~ '^/|/$|//'),
+  "scheme" text not null default 'sepa_core' constraint bsb_payment_mandates_scheme_check check ("scheme" in ('sepa_core', 'sepa_b2b')),
+  "signed_on" date not null,
+  "debtor_name" text not null constraint bsb_payment_mandates_debtor_name_check check (length("debtor_name") >= 1 and length("debtor_name") <= 70),
+  "debtor_iban" text not null constraint bsb_payment_mandates_debtor_iban_check check ("debtor_iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
+  "debtor_bic" text constraint bsb_payment_mandates_debtor_bic_check check ("debtor_bic" is null or "debtor_bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
+  "one_off" boolean not null default false,
+  "status" text not null default 'pending' constraint bsb_payment_mandates_status_check check ("status" in ('pending', 'active', 'revoked', 'completed')),
+  "collections" integer not null default 0 constraint bsb_payment_mandates_collections_check check ("collections" >= 0),
+  "last_collected_on" date,
+  "final" boolean not null default false,
+  "capture_id" uuid references "app_private"."payments" ("id") on delete set null,
+  "activated_at" timestamptz,
+  "revoked_on" date,
+  "revoked_reason" text constraint bsb_payment_mandates_revoked_reason_check check ("revoked_reason" is null or length("revoked_reason") <= 1000),
+  "retry_after_days" integer not null default 3 constraint bsb_payment_mandates_retry_after_days_check check ("retry_after_days" >= 1 and "retry_after_days" <= 60),
+  "retry_max_attempts" integer not null default 3 constraint bsb_payment_mandates_retry_max_attempts_check check ("retry_max_attempts" >= 0 and "retry_max_attempts" <= 10),
+  "retry_attempts" integer not null default 0 constraint bsb_payment_mandates_retry_attempts_check check ("retry_attempts" >= 0),
+  "reversed_on" date,
+  "next_retry_on" date,
+  "request_due" boolean not null default false,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "reference")
+);
+create index "payment_mandates_payer_idx" on "app_private"."payment_mandates" ("tenant_id", "payer_type", "payer_id");
+create index "payment_mandates_retry_idx" on "app_private"."payment_mandates" ("tenant_id", "next_retry_on") where "next_retry_on" is not null;
+create index "payment_mandates_capture_idx" on "app_private"."payment_mandates" ("capture_id") where "capture_id" is not null;
+alter table "app_private"."payment_mandates" enable row level security;
+revoke all on "app_private"."payment_mandates" from public, anon, authenticated;
+grant select on "app_private"."payment_mandates" to authenticated;
+grant all on "app_private"."payment_mandates" to service_role;
+create policy bsb_payment_mandates_read on "app_private"."payment_mandates"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- Connects or updates a tenant's provider account, such as a Stripe Connect
 -- account: reference is the provider's account id, credential_ref names a
@@ -3156,6 +4232,7 @@ declare
   v_captured bigint;
   v_refunded bigint;
   v_settle boolean;
+  v_mandate "app_private"."payment_mandates"%rowtype;
 begin
   select * into v_old from "app_private"."payments" x where x."id" = payment_apply.payment_id for update;
   if not found then
@@ -3201,6 +4278,16 @@ begin
       else
         null;
     end case;
+  end if;
+  if v_row."status" = 'succeeded' and v_old."status" is distinct from 'succeeded' then
+    select * into v_mandate from "app_private"."payment_mandates" m
+      where m."capture_id" = v_row."id" and m."status" = 'pending' for update;
+    if found then
+      update "app_private"."payment_mandates" m set "status" = 'active', "activated_at" = now(), "updated_at" = now()
+        where m."id" = v_mandate."id"
+        returning * into v_mandate;
+      null;
+    end if;
   end if;
   if v_row."status" = 'succeeded' and v_row."settled_at" is null and v_row."captured" > 0 and coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     v_settle := false;
@@ -3966,6 +5053,412 @@ $$;
 revoke execute on function "app_private"."apply_payment_event"(text, jsonb) from public, anon, authenticated;
 grant execute on function "app_private"."apply_payment_event"(text, jsonb) to service_role;
 
+-- Saves a SEPA mandate for a payer (a registered subject). mandate:
+-- { reference (default MND- and 16 characters), scheme (sepa_core, the
+-- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
+-- debtorBic, oneOff, provider, activated (default false: the mandate waits for
+-- its first online payment, see link_payment_mandate), retryAfterDays (3),
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
+create or replace function "app_private"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_mandate jsonb := coalesce(create_payment_mandate.mandate, '{}'::jsonb);
+  v_row "app_private"."payment_mandates"%rowtype;
+  v_reference text := coalesce(nullif(trim(v_mandate ->> 'reference'), ''), 'MND-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)));
+  v_iban text := upper(regexp_replace(coalesce(v_mandate ->> 'debtorIban', ''), '\s', '', 'g'));
+  v_bic text := nullif(upper(trim(v_mandate ->> 'debtorBic')), '');
+  v_signed date;
+  v_after integer;
+  v_max integer;
+  v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', create_payment_mandate.tenant, 'payments.write'), false)) then
+    raise exception 'not allowed to take payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  if create_payment_mandate.payer_type is null or create_payment_mandate.payer_id is null
+    or not false then
+    raise exception 'the payer is unknown or not in this organization' using errcode = '22023', hint = 'PAYMENT_SUBJECT_INVALID';
+  end if;
+  begin
+    v_signed := coalesce((v_mandate ->> 'signedOn')::date, current_date);
+    v_after := coalesce((v_mandate ->> 'retryAfterDays')::integer, 3);
+    v_max := coalesce((v_mandate ->> 'retryMaxAttempts')::integer, 3);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'signedOn is a date and the retry numbers are whole numbers' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  if v_signed > current_date then
+    raise exception 'a mandate is signed on or before today' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if v_after < 1 or v_after > 60 or v_max < 0 or v_max > 10 then
+    raise exception 'retryAfterDays is 1 to 60 and retryMaxAttempts 0 to 10' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if coalesce(v_mandate ->> 'scheme', 'sepa_core') not in ('sepa_core', 'sepa_b2b')
+    or v_iban !~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$' or coalesce(trim(v_mandate ->> 'debtorName'), '') = ''
+    or length(trim(v_mandate ->> 'debtorName')) > 70
+    or (v_bic is not null and v_bic !~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$')
+    or length(v_reference) > 35 or v_reference !~ '^[A-Za-z0-9/?:().,''+-]+$' or v_reference ~ '^/|/$|//' then
+    raise exception 'a mandate has a scheme, a reference of at most 35 SEPA characters, the debtor''s name and a valid IBAN' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  begin
+    insert into "app_private"."payment_mandates" ("tenant_id", "payer_type", "payer_id", "provider", "reference", "scheme",
+      "signed_on", "debtor_name", "debtor_iban", "debtor_bic", "one_off", "status", "activated_at",
+      "retry_after_days", "retry_max_attempts", "created_by")
+    values (create_payment_mandate.tenant, create_payment_mandate.payer_type, create_payment_mandate.payer_id,
+      nullif(trim(v_mandate ->> 'provider'), ''), v_reference, coalesce(v_mandate ->> 'scheme', 'sepa_core'),
+      v_signed, trim(v_mandate ->> 'debtorName'), v_iban, v_bic, coalesce((v_mandate ->> 'oneOff')::boolean, false),
+      case when v_active then 'active' else 'pending' end, case when v_active then now() end,
+      v_after, v_max, auth.uid())
+    returning * into v_row;
+  exception
+    when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "app_private"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
+      raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
+  end;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."create_payment_mandate"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "app_private"."create_payment_mandate"(uuid, text, text, jsonb) to authenticated, service_role;
+
+-- Names the online payment that captures a pending mandate. The mandate turns
+-- active when that payment succeeds, or at once when it already has.
+create or replace function "app_private"."link_payment_mandate"(mandate_id uuid, payment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."payment_mandates"%rowtype;
+  v_payment "app_private"."payments"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."payment_mandates" x where x."id" = link_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  select * into v_payment from "app_private"."payments" y where y."id" = link_payment_mandate.payment_id and y."tenant_id" = v_row."tenant_id";
+  if not found then
+    raise exception 'no such payment you can read' using errcode = 'P0002', hint = 'PAYMENT_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pending' then
+    raise exception 'only a pending mandate waits for its first payment' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_PENDING';
+  end if;
+  if v_payment."status" in ('failed', 'cancelled') then
+    raise exception 'the payment failed or was cancelled' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_PAYMENT_ENDED';
+  end if;
+  update "app_private"."payment_mandates" x set "capture_id" = v_payment."id",
+    "provider" = coalesce(x."provider", v_payment."provider"),
+    "status" = case when v_payment."status" = 'succeeded' then 'active' else x."status" end,
+    "activated_at" = case when v_payment."status" = 'succeeded' then now() else x."activated_at" end,
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" = 'active' then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."link_payment_mandate"(uuid, uuid) from public, anon;
+grant execute on function "app_private"."link_payment_mandate"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "app_private"."get_payment_mandate"(mandate_id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."payment_mandates"%rowtype;
+begin
+  select * into v_row from "app_private"."payment_mandates" x where x."id" = get_payment_mandate.mandate_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.read'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."get_payment_mandate"(uuid) from public, anon;
+grant execute on function "app_private"."get_payment_mandate"(uuid) to authenticated, service_role;
+
+-- A tenant's mandates, newest first. filters is { payerType, payerId, status,
+-- retryDueOn (a date: the mandates whose retry is due on or before it),
+-- requestDue (true: those that wait for a payment request), limit }.
+create or replace function "app_private"."list_payment_mandates"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_payment_mandates.filters, '{}'::jsonb);
+  v_due date;
+  v_limit integer;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_mandates.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  begin
+    v_due := (v_filters ->> 'retryDueOn')::date;
+    v_limit := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'retryDueOn is a date and limit a whole number' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', s."id", 'organizationId', s."tenant_id", 'payerType', s."payer_type",
+      'payerId', s."payer_id", 'provider', s."provider", 'reference', s."reference",
+      'scheme', s."scheme", 'signedOn', s."signed_on", 'debtorName', s."debtor_name",
+      'debtorIban', s."debtor_iban", 'debtorBic', s."debtor_bic", 'oneOff', s."one_off",
+      'status', s."status",
+      'sequence', case when s."one_off" then 'OOFF' when s."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', s."collections", 'lastCollectedOn', s."last_collected_on", 'final', s."final",
+      'firstPaymentId', s."capture_id", 'activatedAt', s."activated_at",
+      'revokedOn', s."revoked_on", 'revokedReason', s."revoked_reason",
+      'retryAfterDays', s."retry_after_days", 'retryMaxAttempts', s."retry_max_attempts",
+      'retryAttempts', s."retry_attempts", 'reversedOn', s."reversed_on",
+      'nextRetryOn', s."next_retry_on", 'requestDue', s."request_due",
+      'createdBy', s."created_by", 'createdAt', s."created_at", 'updatedAt', s."updated_at") order by s."created_at" desc, s."id")
+    from (select * from "app_private"."payment_mandates" x
+      where x."tenant_id" = list_payment_mandates.tenant
+        and (v_filters ->> 'payerType' is null or x."payer_type" = v_filters ->> 'payerType')
+        and (v_filters ->> 'payerId' is null or x."payer_id" = v_filters ->> 'payerId')
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_due is null or (x."next_retry_on" is not null and x."next_retry_on" <= v_due))
+        and (coalesce((v_filters ->> 'requestDue')::boolean, false) = false or x."request_due")
+      order by x."created_at" desc, x."id"
+      limit v_limit) s), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."list_payment_mandates"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."list_payment_mandates"(uuid, jsonb) to authenticated, service_role;
+
+-- Revokes a mandate from a day on (default today): no collection on or after
+-- it, and no retry. A revoked or completed mandate is a conflict.
+create or replace function "app_private"."revoke_payment_mandate"(mandate_id uuid, revoked_on date default null, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."payment_mandates"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."payment_mandates" x where x."id" = revoke_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" in ('revoked', 'completed') then
+    raise exception 'the mandate is already revoked or completed' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_ENDED';
+  end if;
+  update "app_private"."payment_mandates" x set "status" = 'revoked', "revoked_on" = coalesce(revoke_payment_mandate.revoked_on, current_date),
+    "revoked_reason" = left(nullif(trim(revoke_payment_mandate.reason), ''), 1000),
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."revoke_payment_mandate"(uuid, date, text) from public, anon;
+grant execute on function "app_private"."revoke_payment_mandate"(uuid, date, text) to authenticated, service_role;
+
+-- Counts a collection under an active mandate, as directDebitBatch does once
+-- the bank accepts the file: the next sequence is RCUR, or the mandate
+-- completes on a one-off or a final collection. A collection made while a
+-- retry waits is that retry; any other collection starts the retry count over.
+create or replace function "app_private"."record_payment_mandate_collection"(mandate_id uuid, collected_on date default null, final boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."payment_mandates"%rowtype;
+  v_on date := coalesce(record_payment_mandate_collection.collected_on, current_date);
+  v_retry boolean;
+  v_end boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."payment_mandates" x where x."id" = record_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'active' or (v_row."revoked_on" is not null and v_row."revoked_on" <= v_on) then
+    raise exception 'only an active mandate can be collected' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_ACTIVE';
+  end if;
+  v_retry := v_row."next_retry_on" is not null or v_row."request_due";
+  v_end := v_row."one_off" or coalesce(record_payment_mandate_collection.final, false);
+  update "app_private"."payment_mandates" x set "collections" = x."collections" + 1, "last_collected_on" = v_on,
+    "final" = v_end and not x."one_off", "status" = case when v_end then 'completed' else x."status" end,
+    "retry_attempts" = case when v_retry then x."retry_attempts" else 0 end,
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."record_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "app_private"."record_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
+-- A collection came back (a storno). While retryable is true, the mandate is
+-- active and fewer than retry_max_attempts retries were made, the next try is
+-- retry_after_days after reversed_on (next_retry_on). Past that, or for a
+-- reason a retry can't fix (retryable false: no mandate, closed account),
+-- request_due is set: the payer is asked to pay online instead.
+create or replace function "app_private"."reverse_payment_mandate_collection"(mandate_id uuid, reversed_on date default null, retryable boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."payment_mandates"%rowtype;
+  v_on date := coalesce(reverse_payment_mandate_collection.reversed_on, current_date);
+  v_retry boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."payment_mandates" x where x."id" = reverse_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."collections" = 0 then
+    raise exception 'nothing was collected under this mandate' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_COLLECTED';
+  end if;
+  v_retry := coalesce(reverse_payment_mandate_collection.retryable, true) and v_row."status" = 'active'
+    and v_row."retry_attempts" < v_row."retry_max_attempts";
+  update "app_private"."payment_mandates" x set "reversed_on" = v_on,
+    "retry_attempts" = case when v_retry then x."retry_attempts" + 1 else x."retry_attempts" end,
+    "next_retry_on" = case when v_retry then v_on + x."retry_after_days" end,
+    "request_due" = not v_retry, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."reverse_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "app_private"."reverse_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4049,6 +5542,22 @@ create policy bsb_tenant_scope_update on "app_private"."payment_methods" as rest
 create policy bsb_tenant_scope_delete on "app_private"."payment_methods" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."payment_mandates" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."payment_mandates" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."payment_mandates" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."payment_mandates" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "app_private"."payment_accounts"
   for each row
@@ -4063,6 +5572,9 @@ create trigger bsb_updated_at before update on "app_private"."payment_disputes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "app_private"."payment_methods"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."payment_mandates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
@@ -4083,8 +5595,8 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:6e494eab591024c2dddbe1c95589002ad34cb1e70c6e98e309b390740871c321
--- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
+-- @bsb-hash sha256:35b530524a95db54d7017217c81f3b4dfc4c674760ef2c4c310ec632b5862e48
+-- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -4269,6 +5781,57 @@ alter table "better_supabase"."payment_provider_events" enable row level securit
 revoke all on "better_supabase"."payment_provider_events" from public, anon, authenticated;
 grant all on "better_supabase"."payment_provider_events" to service_role;
 
+-- A SEPA direct debit mandate the tenant keeps for a payer (a registered
+-- subject): the unique mandate reference (MndtId), the day the debtor signed,
+-- the debtor's account, how many collections were made under it, and its
+-- revocation. capture_id is the small online payment that captured it:
+-- the mandate is pending until that payment succeeds. The retry columns hold
+-- the policy after a reversal (storno): retry_after_days days after it, at
+-- most retry_max_attempts times, then request_due asks for a payment request.
+create table "better_supabase"."payment_mandates" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "payer_type" text not null,
+  "payer_id" text not null,
+  "provider" text constraint bsb_payment_mandates_provider_check check ("provider" is null or length("provider") >= 1 and length("provider") <= 40),
+  "reference" text not null constraint bsb_payment_mandates_reference_check check (length("reference") >= 1 and length("reference") <= 35
+    and "reference" ~ '^[A-Za-z0-9/?:().,''+-]+$' and "reference" !~ '^/|/$|//'),
+  "scheme" text not null default 'sepa_core' constraint bsb_payment_mandates_scheme_check check ("scheme" in ('sepa_core', 'sepa_b2b')),
+  "signed_on" date not null,
+  "debtor_name" text not null constraint bsb_payment_mandates_debtor_name_check check (length("debtor_name") >= 1 and length("debtor_name") <= 70),
+  "debtor_iban" text not null constraint bsb_payment_mandates_debtor_iban_check check ("debtor_iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
+  "debtor_bic" text constraint bsb_payment_mandates_debtor_bic_check check ("debtor_bic" is null or "debtor_bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
+  "one_off" boolean not null default false,
+  "status" text not null default 'pending' constraint bsb_payment_mandates_status_check check ("status" in ('pending', 'active', 'revoked', 'completed')),
+  "collections" integer not null default 0 constraint bsb_payment_mandates_collections_check check ("collections" >= 0),
+  "last_collected_on" date,
+  "final" boolean not null default false,
+  "capture_id" uuid references "better_supabase"."payments" ("id") on delete set null,
+  "activated_at" timestamptz,
+  "revoked_on" date,
+  "revoked_reason" text constraint bsb_payment_mandates_revoked_reason_check check ("revoked_reason" is null or length("revoked_reason") <= 1000),
+  "retry_after_days" integer not null default 3 constraint bsb_payment_mandates_retry_after_days_check check ("retry_after_days" >= 1 and "retry_after_days" <= 60),
+  "retry_max_attempts" integer not null default 3 constraint bsb_payment_mandates_retry_max_attempts_check check ("retry_max_attempts" >= 0 and "retry_max_attempts" <= 10),
+  "retry_attempts" integer not null default 0 constraint bsb_payment_mandates_retry_attempts_check check ("retry_attempts" >= 0),
+  "reversed_on" date,
+  "next_retry_on" date,
+  "request_due" boolean not null default false,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "reference")
+);
+create index "payment_mandates_payer_idx" on "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id");
+create index "payment_mandates_retry_idx" on "better_supabase"."payment_mandates" ("tenant_id", "next_retry_on") where "next_retry_on" is not null;
+create index "payment_mandates_capture_idx" on "better_supabase"."payment_mandates" ("capture_id") where "capture_id" is not null;
+alter table "better_supabase"."payment_mandates" enable row level security;
+revoke all on "better_supabase"."payment_mandates" from public, anon, authenticated;
+grant select on "better_supabase"."payment_mandates" to authenticated;
+grant all on "better_supabase"."payment_mandates" to service_role;
+create policy bsb_payment_mandates_read on "better_supabase"."payment_mandates"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
+
 -- Connects or updates a tenant's provider account, such as a Stripe Connect
 -- account: reference is the provider's account id, credential_ref names a
 -- key in the credentials block for a tenant that brings its own. The first
@@ -4481,6 +6044,7 @@ declare
   v_captured bigint;
   v_refunded bigint;
   v_settle boolean;
+  v_mandate "better_supabase"."payment_mandates"%rowtype;
 begin
   select * into v_old from "better_supabase"."payments" x where x."id" = payment_apply.payment_id for update;
   if not found then
@@ -4526,6 +6090,16 @@ begin
       else
         null;
     end case;
+  end if;
+  if v_row."status" = 'succeeded' and v_old."status" is distinct from 'succeeded' then
+    select * into v_mandate from "better_supabase"."payment_mandates" m
+      where m."capture_id" = v_row."id" and m."status" = 'pending' for update;
+    if found then
+      update "better_supabase"."payment_mandates" m set "status" = 'active', "activated_at" = now(), "updated_at" = now()
+        where m."id" = v_mandate."id"
+        returning * into v_mandate;
+      null;
+    end if;
   end if;
   if v_row."status" = 'succeeded' and v_row."settled_at" is null and v_row."captured" > 0 and coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     v_settle := false;
@@ -5291,6 +6865,412 @@ $$;
 revoke execute on function "better_supabase"."apply_payment_event"(text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) to service_role;
 
+-- Saves a SEPA mandate for a payer (a registered subject). mandate:
+-- { reference (default MND- and 16 characters), scheme (sepa_core, the
+-- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
+-- debtorBic, oneOff, provider, activated (default false: the mandate waits for
+-- its first online payment, see link_payment_mandate), retryAfterDays (3),
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
+create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_mandate jsonb := coalesce(create_payment_mandate.mandate, '{}'::jsonb);
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_reference text := coalesce(nullif(trim(v_mandate ->> 'reference'), ''), 'MND-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)));
+  v_iban text := upper(regexp_replace(coalesce(v_mandate ->> 'debtorIban', ''), '\s', '', 'g'));
+  v_bic text := nullif(upper(trim(v_mandate ->> 'debtorBic')), '');
+  v_signed date;
+  v_after integer;
+  v_max integer;
+  v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', create_payment_mandate.tenant, 'payments.write'), false)) then
+    raise exception 'not allowed to take payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  if create_payment_mandate.payer_type is null or create_payment_mandate.payer_id is null
+    or not false then
+    raise exception 'the payer is unknown or not in this organization' using errcode = '22023', hint = 'PAYMENT_SUBJECT_INVALID';
+  end if;
+  begin
+    v_signed := coalesce((v_mandate ->> 'signedOn')::date, current_date);
+    v_after := coalesce((v_mandate ->> 'retryAfterDays')::integer, 3);
+    v_max := coalesce((v_mandate ->> 'retryMaxAttempts')::integer, 3);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'signedOn is a date and the retry numbers are whole numbers' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  if v_signed > current_date then
+    raise exception 'a mandate is signed on or before today' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if v_after < 1 or v_after > 60 or v_max < 0 or v_max > 10 then
+    raise exception 'retryAfterDays is 1 to 60 and retryMaxAttempts 0 to 10' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if coalesce(v_mandate ->> 'scheme', 'sepa_core') not in ('sepa_core', 'sepa_b2b')
+    or v_iban !~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$' or coalesce(trim(v_mandate ->> 'debtorName'), '') = ''
+    or length(trim(v_mandate ->> 'debtorName')) > 70
+    or (v_bic is not null and v_bic !~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$')
+    or length(v_reference) > 35 or v_reference !~ '^[A-Za-z0-9/?:().,''+-]+$' or v_reference ~ '^/|/$|//' then
+    raise exception 'a mandate has a scheme, a reference of at most 35 SEPA characters, the debtor''s name and a valid IBAN' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id", "provider", "reference", "scheme",
+      "signed_on", "debtor_name", "debtor_iban", "debtor_bic", "one_off", "status", "activated_at",
+      "retry_after_days", "retry_max_attempts", "created_by")
+    values (create_payment_mandate.tenant, create_payment_mandate.payer_type, create_payment_mandate.payer_id,
+      nullif(trim(v_mandate ->> 'provider'), ''), v_reference, coalesce(v_mandate ->> 'scheme', 'sepa_core'),
+      v_signed, trim(v_mandate ->> 'debtorName'), v_iban, v_bic, coalesce((v_mandate ->> 'oneOff')::boolean, false),
+      case when v_active then 'active' else 'pending' end, case when v_active then now() end,
+      v_after, v_max, auth.uid())
+    returning * into v_row;
+  exception
+    when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
+      raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
+  end;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) to authenticated, service_role;
+
+-- Names the online payment that captures a pending mandate. The mandate turns
+-- active when that payment succeeds, or at once when it already has.
+create or replace function "better_supabase"."link_payment_mandate"(mandate_id uuid, payment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_payment "better_supabase"."payments"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = link_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  select * into v_payment from "better_supabase"."payments" y where y."id" = link_payment_mandate.payment_id and y."tenant_id" = v_row."tenant_id";
+  if not found then
+    raise exception 'no such payment you can read' using errcode = 'P0002', hint = 'PAYMENT_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pending' then
+    raise exception 'only a pending mandate waits for its first payment' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_PENDING';
+  end if;
+  if v_payment."status" in ('failed', 'cancelled') then
+    raise exception 'the payment failed or was cancelled' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_PAYMENT_ENDED';
+  end if;
+  update "better_supabase"."payment_mandates" x set "capture_id" = v_payment."id",
+    "provider" = coalesce(x."provider", v_payment."provider"),
+    "status" = case when v_payment."status" = 'succeeded' then 'active' else x."status" end,
+    "activated_at" = case when v_payment."status" = 'succeeded' then now() else x."activated_at" end,
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" = 'active' then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."get_payment_mandate"(mandate_id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+begin
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = get_payment_mandate.mandate_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.read'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_payment_mandate"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_payment_mandate"(uuid) to authenticated, service_role;
+
+-- A tenant's mandates, newest first. filters is { payerType, payerId, status,
+-- retryDueOn (a date: the mandates whose retry is due on or before it),
+-- requestDue (true: those that wait for a payment request), limit }.
+create or replace function "better_supabase"."list_payment_mandates"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_payment_mandates.filters, '{}'::jsonb);
+  v_due date;
+  v_limit integer;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_mandates.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  begin
+    v_due := (v_filters ->> 'retryDueOn')::date;
+    v_limit := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'retryDueOn is a date and limit a whole number' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', s."id", 'organizationId', s."tenant_id", 'payerType', s."payer_type",
+      'payerId', s."payer_id", 'provider', s."provider", 'reference', s."reference",
+      'scheme', s."scheme", 'signedOn', s."signed_on", 'debtorName', s."debtor_name",
+      'debtorIban', s."debtor_iban", 'debtorBic', s."debtor_bic", 'oneOff', s."one_off",
+      'status', s."status",
+      'sequence', case when s."one_off" then 'OOFF' when s."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', s."collections", 'lastCollectedOn', s."last_collected_on", 'final', s."final",
+      'firstPaymentId', s."capture_id", 'activatedAt', s."activated_at",
+      'revokedOn', s."revoked_on", 'revokedReason', s."revoked_reason",
+      'retryAfterDays', s."retry_after_days", 'retryMaxAttempts', s."retry_max_attempts",
+      'retryAttempts', s."retry_attempts", 'reversedOn', s."reversed_on",
+      'nextRetryOn', s."next_retry_on", 'requestDue', s."request_due",
+      'createdBy', s."created_by", 'createdAt', s."created_at", 'updatedAt', s."updated_at") order by s."created_at" desc, s."id")
+    from (select * from "better_supabase"."payment_mandates" x
+      where x."tenant_id" = list_payment_mandates.tenant
+        and (v_filters ->> 'payerType' is null or x."payer_type" = v_filters ->> 'payerType')
+        and (v_filters ->> 'payerId' is null or x."payer_id" = v_filters ->> 'payerId')
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_due is null or (x."next_retry_on" is not null and x."next_retry_on" <= v_due))
+        and (coalesce((v_filters ->> 'requestDue')::boolean, false) = false or x."request_due")
+      order by x."created_at" desc, x."id"
+      limit v_limit) s), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) to authenticated, service_role;
+
+-- Revokes a mandate from a day on (default today): no collection on or after
+-- it, and no retry. A revoked or completed mandate is a conflict.
+create or replace function "better_supabase"."revoke_payment_mandate"(mandate_id uuid, revoked_on date default null, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = revoke_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" in ('revoked', 'completed') then
+    raise exception 'the mandate is already revoked or completed' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_ENDED';
+  end if;
+  update "better_supabase"."payment_mandates" x set "status" = 'revoked', "revoked_on" = coalesce(revoke_payment_mandate.revoked_on, current_date),
+    "revoked_reason" = left(nullif(trim(revoke_payment_mandate.reason), ''), 1000),
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) from public, anon;
+grant execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) to authenticated, service_role;
+
+-- Counts a collection under an active mandate, as directDebitBatch does once
+-- the bank accepts the file: the next sequence is RCUR, or the mandate
+-- completes on a one-off or a final collection. A collection made while a
+-- retry waits is that retry; any other collection starts the retry count over.
+create or replace function "better_supabase"."record_payment_mandate_collection"(mandate_id uuid, collected_on date default null, final boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_on date := coalesce(record_payment_mandate_collection.collected_on, current_date);
+  v_retry boolean;
+  v_end boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = record_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'active' or (v_row."revoked_on" is not null and v_row."revoked_on" <= v_on) then
+    raise exception 'only an active mandate can be collected' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_ACTIVE';
+  end if;
+  v_retry := v_row."next_retry_on" is not null or v_row."request_due";
+  v_end := v_row."one_off" or coalesce(record_payment_mandate_collection.final, false);
+  update "better_supabase"."payment_mandates" x set "collections" = x."collections" + 1, "last_collected_on" = v_on,
+    "final" = v_end and not x."one_off", "status" = case when v_end then 'completed' else x."status" end,
+    "retry_attempts" = case when v_retry then x."retry_attempts" else 0 end,
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
+-- A collection came back (a storno). While retryable is true, the mandate is
+-- active and fewer than retry_max_attempts retries were made, the next try is
+-- retry_after_days after reversed_on (next_retry_on). Past that, or for a
+-- reason a retry can't fix (retryable false: no mandate, closed account),
+-- request_due is set: the payer is asked to pay online instead.
+create or replace function "better_supabase"."reverse_payment_mandate_collection"(mandate_id uuid, reversed_on date default null, retryable boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_on date := coalesce(reverse_payment_mandate_collection.reversed_on, current_date);
+  v_retry boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = reverse_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."collections" = 0 then
+    raise exception 'nothing was collected under this mandate' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_COLLECTED';
+  end if;
+  v_retry := coalesce(reverse_payment_mandate_collection.retryable, true) and v_row."status" = 'active'
+    and v_row."retry_attempts" < v_row."retry_max_attempts";
+  update "better_supabase"."payment_mandates" x set "reversed_on" = v_on,
+    "retry_attempts" = case when v_retry then x."retry_attempts" + 1 else x."retry_attempts" end,
+    "next_retry_on" = case when v_retry then v_on + x."retry_after_days" end,
+    "request_due" = not v_retry, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -5374,6 +7354,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."payment_methods" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_methods" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."payment_mandates" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_mandates" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."payment_mandates" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_mandates" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."payment_accounts"
   for each row
@@ -5388,6 +7384,9 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_disput
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_methods"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_mandates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
@@ -5527,6 +7526,71 @@ as $$ select "better_supabase"."apply_payment_event"($1, $2) $$;
 revoke execute on function "api"."apply_payment_event"(text, jsonb) from public, anon, authenticated;
 grant execute on function "api"."apply_payment_event"(text, jsonb) to service_role;
 
+create or replace function "api"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."create_payment_mandate"($1, $2, $3, $4) $$;
+revoke execute on function "api"."create_payment_mandate"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "api"."create_payment_mandate"(uuid, text, text, jsonb) to authenticated, service_role;
+
+create or replace function "api"."link_payment_mandate"(mandate_id uuid, payment_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."link_payment_mandate"($1, $2) $$;
+revoke execute on function "api"."link_payment_mandate"(uuid, uuid) from public, anon;
+grant execute on function "api"."link_payment_mandate"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "api"."get_payment_mandate"(mandate_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_payment_mandate"($1) $$;
+revoke execute on function "api"."get_payment_mandate"(uuid) from public, anon;
+grant execute on function "api"."get_payment_mandate"(uuid) to authenticated, service_role;
+
+create or replace function "api"."list_payment_mandates"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_payment_mandates"($1, $2) $$;
+revoke execute on function "api"."list_payment_mandates"(uuid, jsonb) from public, anon;
+grant execute on function "api"."list_payment_mandates"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."revoke_payment_mandate"(mandate_id uuid, revoked_on date default null, reason text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."revoke_payment_mandate"($1, $2, $3) $$;
+revoke execute on function "api"."revoke_payment_mandate"(uuid, date, text) from public, anon;
+grant execute on function "api"."revoke_payment_mandate"(uuid, date, text) to authenticated, service_role;
+
+create or replace function "api"."record_payment_mandate_collection"(mandate_id uuid, collected_on date default null, final boolean default false)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_payment_mandate_collection"($1, $2, $3) $$;
+revoke execute on function "api"."record_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "api"."record_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
+create or replace function "api"."reverse_payment_mandate_collection"(mandate_id uuid, reversed_on date default null, retryable boolean default true)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."reverse_payment_mandate_collection"($1, $2, $3) $$;
+revoke execute on function "api"."reverse_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "api"."reverse_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block-data payments
@@ -5544,8 +7608,8 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:a6da92f8a6e2222512a1da5d001f647751c684b547f784f232a1241f926071b1
--- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
+-- @bsb-hash sha256:3ef63ea93ada0ec50870f6ce84e31c2978aa5495a122d99852fbf194820c762c
+-- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -5708,6 +7772,53 @@ create index if not exists "payment_provider_events_target_idx" on "better_supab
 alter table "better_supabase"."payment_provider_events" enable row level security;
 grant all on "better_supabase"."payment_provider_events" to service_role;
 
+-- A SEPA direct debit mandate the tenant keeps for a payer (a registered
+-- subject): the unique mandate reference (MndtId), the day the debtor signed,
+-- the debtor's account, how many collections were made under it, and its
+-- revocation. capture_id is the small online payment that captured it:
+-- the mandate is pending until that payment succeeds. The retry columns hold
+-- the policy after a reversal (storno): retry_after_days days after it, at
+-- most retry_max_attempts times, then request_due asks for a payment request.
+-- better_supabase.payment_mandates is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."payment_mandates" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."payment_mandates" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."payment_mandates" add column if not exists "payer_type" text;
+alter table "better_supabase"."payment_mandates" add column if not exists "payer_id" text;
+alter table "better_supabase"."payment_mandates" add column if not exists "provider" text constraint bsb_payment_mandates_provider_check check ("provider" is null or length("provider") >= 1 and length("provider") <= 40);
+alter table "better_supabase"."payment_mandates" add column if not exists "reference" text constraint bsb_payment_mandates_reference_check check (length("reference") >= 1 and length("reference") <= 35 and "reference" ~ '^[A-Za-z0-9/?:().,''+-]+$' and "reference" !~ '^/|/$|//');
+alter table "better_supabase"."payment_mandates" add column if not exists "scheme" text not null default 'sepa_core' constraint bsb_payment_mandates_scheme_check check ("scheme" in ('sepa_core', 'sepa_b2b'));
+alter table "better_supabase"."payment_mandates" add column if not exists "signed_on" date;
+alter table "better_supabase"."payment_mandates" add column if not exists "debtor_name" text constraint bsb_payment_mandates_debtor_name_check check (length("debtor_name") >= 1 and length("debtor_name") <= 70);
+alter table "better_supabase"."payment_mandates" add column if not exists "debtor_iban" text constraint bsb_payment_mandates_debtor_iban_check check ("debtor_iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$');
+alter table "better_supabase"."payment_mandates" add column if not exists "debtor_bic" text constraint bsb_payment_mandates_debtor_bic_check check ("debtor_bic" is null or "debtor_bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$');
+alter table "better_supabase"."payment_mandates" add column if not exists "one_off" boolean not null default false;
+alter table "better_supabase"."payment_mandates" add column if not exists "status" text not null default 'pending' constraint bsb_payment_mandates_status_check check ("status" in ('pending', 'active', 'revoked', 'completed'));
+alter table "better_supabase"."payment_mandates" add column if not exists "collections" integer not null default 0 constraint bsb_payment_mandates_collections_check check ("collections" >= 0);
+alter table "better_supabase"."payment_mandates" add column if not exists "last_collected_on" date;
+alter table "better_supabase"."payment_mandates" add column if not exists "final" boolean not null default false;
+alter table "better_supabase"."payment_mandates" add column if not exists "capture_id" uuid references "better_supabase"."payments" ("id") on delete set null;
+alter table "better_supabase"."payment_mandates" add column if not exists "activated_at" timestamptz;
+alter table "better_supabase"."payment_mandates" add column if not exists "revoked_on" date;
+alter table "better_supabase"."payment_mandates" add column if not exists "revoked_reason" text constraint bsb_payment_mandates_revoked_reason_check check ("revoked_reason" is null or length("revoked_reason") <= 1000);
+alter table "better_supabase"."payment_mandates" add column if not exists "retry_after_days" integer not null default 3 constraint bsb_payment_mandates_retry_after_days_check check ("retry_after_days" >= 1 and "retry_after_days" <= 60);
+alter table "better_supabase"."payment_mandates" add column if not exists "retry_max_attempts" integer not null default 3 constraint bsb_payment_mandates_retry_max_attempts_check check ("retry_max_attempts" >= 0 and "retry_max_attempts" <= 10);
+alter table "better_supabase"."payment_mandates" add column if not exists "retry_attempts" integer not null default 0 constraint bsb_payment_mandates_retry_attempts_check check ("retry_attempts" >= 0);
+alter table "better_supabase"."payment_mandates" add column if not exists "reversed_on" date;
+alter table "better_supabase"."payment_mandates" add column if not exists "next_retry_on" date;
+alter table "better_supabase"."payment_mandates" add column if not exists "request_due" boolean not null default false;
+alter table "better_supabase"."payment_mandates" add column if not exists "created_by" uuid;
+alter table "better_supabase"."payment_mandates" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."payment_mandates" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "payment_mandates_payer_idx" on "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id");
+create index if not exists "payment_mandates_retry_idx" on "better_supabase"."payment_mandates" ("tenant_id", "next_retry_on") where "next_retry_on" is not null;
+create index if not exists "payment_mandates_capture_idx" on "better_supabase"."payment_mandates" ("capture_id") where "capture_id" is not null;
+alter table "better_supabase"."payment_mandates" enable row level security;
+grant select on "better_supabase"."payment_mandates" to authenticated;
+grant all on "better_supabase"."payment_mandates" to service_role;
+create policy bsb_payment_mandates_select on "better_supabase"."payment_mandates"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
+
 -- Connects or updates a tenant's provider account, such as a Stripe Connect
 -- account: reference is the provider's account id, credential_ref names a
 -- key in the credentials block for a tenant that brings its own. The first
@@ -5920,6 +8031,7 @@ declare
   v_captured bigint;
   v_refunded bigint;
   v_settle boolean;
+  v_mandate "better_supabase"."payment_mandates"%rowtype;
 begin
   select * into v_old from "better_supabase"."payments" x where x."id" = payment_apply.payment_id for update;
   if not found then
@@ -5965,6 +8077,16 @@ begin
       else
         null;
     end case;
+  end if;
+  if v_row."status" = 'succeeded' and v_old."status" is distinct from 'succeeded' then
+    select * into v_mandate from "better_supabase"."payment_mandates" m
+      where m."capture_id" = v_row."id" and m."status" = 'pending' for update;
+    if found then
+      update "better_supabase"."payment_mandates" m set "status" = 'active', "activated_at" = now(), "updated_at" = now()
+        where m."id" = v_mandate."id"
+        returning * into v_mandate;
+      null;
+    end if;
   end if;
   if v_row."status" = 'succeeded' and v_row."settled_at" is null and v_row."captured" > 0 and coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     v_settle := false;
@@ -6730,6 +8852,412 @@ $$;
 revoke execute on function "better_supabase"."apply_payment_event"(text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) to service_role;
 
+-- Saves a SEPA mandate for a payer (a registered subject). mandate:
+-- { reference (default MND- and 16 characters), scheme (sepa_core, the
+-- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
+-- debtorBic, oneOff, provider, activated (default false: the mandate waits for
+-- its first online payment, see link_payment_mandate), retryAfterDays (3),
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
+create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_mandate jsonb := coalesce(create_payment_mandate.mandate, '{}'::jsonb);
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_reference text := coalesce(nullif(trim(v_mandate ->> 'reference'), ''), 'MND-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)));
+  v_iban text := upper(regexp_replace(coalesce(v_mandate ->> 'debtorIban', ''), '\s', '', 'g'));
+  v_bic text := nullif(upper(trim(v_mandate ->> 'debtorBic')), '');
+  v_signed date;
+  v_after integer;
+  v_max integer;
+  v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', create_payment_mandate.tenant, 'payments.write'), false)) then
+    raise exception 'not allowed to take payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  if create_payment_mandate.payer_type is null or create_payment_mandate.payer_id is null
+    or not false then
+    raise exception 'the payer is unknown or not in this organization' using errcode = '22023', hint = 'PAYMENT_SUBJECT_INVALID';
+  end if;
+  begin
+    v_signed := coalesce((v_mandate ->> 'signedOn')::date, current_date);
+    v_after := coalesce((v_mandate ->> 'retryAfterDays')::integer, 3);
+    v_max := coalesce((v_mandate ->> 'retryMaxAttempts')::integer, 3);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'signedOn is a date and the retry numbers are whole numbers' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  if v_signed > current_date then
+    raise exception 'a mandate is signed on or before today' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if v_after < 1 or v_after > 60 or v_max < 0 or v_max > 10 then
+    raise exception 'retryAfterDays is 1 to 60 and retryMaxAttempts 0 to 10' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if coalesce(v_mandate ->> 'scheme', 'sepa_core') not in ('sepa_core', 'sepa_b2b')
+    or v_iban !~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$' or coalesce(trim(v_mandate ->> 'debtorName'), '') = ''
+    or length(trim(v_mandate ->> 'debtorName')) > 70
+    or (v_bic is not null and v_bic !~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$')
+    or length(v_reference) > 35 or v_reference !~ '^[A-Za-z0-9/?:().,''+-]+$' or v_reference ~ '^/|/$|//' then
+    raise exception 'a mandate has a scheme, a reference of at most 35 SEPA characters, the debtor''s name and a valid IBAN' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id", "provider", "reference", "scheme",
+      "signed_on", "debtor_name", "debtor_iban", "debtor_bic", "one_off", "status", "activated_at",
+      "retry_after_days", "retry_max_attempts", "created_by")
+    values (create_payment_mandate.tenant, create_payment_mandate.payer_type, create_payment_mandate.payer_id,
+      nullif(trim(v_mandate ->> 'provider'), ''), v_reference, coalesce(v_mandate ->> 'scheme', 'sepa_core'),
+      v_signed, trim(v_mandate ->> 'debtorName'), v_iban, v_bic, coalesce((v_mandate ->> 'oneOff')::boolean, false),
+      case when v_active then 'active' else 'pending' end, case when v_active then now() end,
+      v_after, v_max, auth.uid())
+    returning * into v_row;
+  exception
+    when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
+      raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
+  end;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) to authenticated, service_role;
+
+-- Names the online payment that captures a pending mandate. The mandate turns
+-- active when that payment succeeds, or at once when it already has.
+create or replace function "better_supabase"."link_payment_mandate"(mandate_id uuid, payment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_payment "better_supabase"."payments"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = link_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  select * into v_payment from "better_supabase"."payments" y where y."id" = link_payment_mandate.payment_id and y."tenant_id" = v_row."tenant_id";
+  if not found then
+    raise exception 'no such payment you can read' using errcode = 'P0002', hint = 'PAYMENT_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pending' then
+    raise exception 'only a pending mandate waits for its first payment' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_PENDING';
+  end if;
+  if v_payment."status" in ('failed', 'cancelled') then
+    raise exception 'the payment failed or was cancelled' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_PAYMENT_ENDED';
+  end if;
+  update "better_supabase"."payment_mandates" x set "capture_id" = v_payment."id",
+    "provider" = coalesce(x."provider", v_payment."provider"),
+    "status" = case when v_payment."status" = 'succeeded' then 'active' else x."status" end,
+    "activated_at" = case when v_payment."status" = 'succeeded' then now() else x."activated_at" end,
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" = 'active' then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."get_payment_mandate"(mandate_id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+begin
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = get_payment_mandate.mandate_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.read'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_payment_mandate"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_payment_mandate"(uuid) to authenticated, service_role;
+
+-- A tenant's mandates, newest first. filters is { payerType, payerId, status,
+-- retryDueOn (a date: the mandates whose retry is due on or before it),
+-- requestDue (true: those that wait for a payment request), limit }.
+create or replace function "better_supabase"."list_payment_mandates"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_payment_mandates.filters, '{}'::jsonb);
+  v_due date;
+  v_limit integer;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_mandates.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  begin
+    v_due := (v_filters ->> 'retryDueOn')::date;
+    v_limit := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'retryDueOn is a date and limit a whole number' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', s."id", 'organizationId', s."tenant_id", 'payerType', s."payer_type",
+      'payerId', s."payer_id", 'provider', s."provider", 'reference', s."reference",
+      'scheme', s."scheme", 'signedOn', s."signed_on", 'debtorName', s."debtor_name",
+      'debtorIban', s."debtor_iban", 'debtorBic', s."debtor_bic", 'oneOff', s."one_off",
+      'status', s."status",
+      'sequence', case when s."one_off" then 'OOFF' when s."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', s."collections", 'lastCollectedOn', s."last_collected_on", 'final', s."final",
+      'firstPaymentId', s."capture_id", 'activatedAt', s."activated_at",
+      'revokedOn', s."revoked_on", 'revokedReason', s."revoked_reason",
+      'retryAfterDays', s."retry_after_days", 'retryMaxAttempts', s."retry_max_attempts",
+      'retryAttempts', s."retry_attempts", 'reversedOn', s."reversed_on",
+      'nextRetryOn', s."next_retry_on", 'requestDue', s."request_due",
+      'createdBy', s."created_by", 'createdAt', s."created_at", 'updatedAt', s."updated_at") order by s."created_at" desc, s."id")
+    from (select * from "better_supabase"."payment_mandates" x
+      where x."tenant_id" = list_payment_mandates.tenant
+        and (v_filters ->> 'payerType' is null or x."payer_type" = v_filters ->> 'payerType')
+        and (v_filters ->> 'payerId' is null or x."payer_id" = v_filters ->> 'payerId')
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_due is null or (x."next_retry_on" is not null and x."next_retry_on" <= v_due))
+        and (coalesce((v_filters ->> 'requestDue')::boolean, false) = false or x."request_due")
+      order by x."created_at" desc, x."id"
+      limit v_limit) s), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) to authenticated, service_role;
+
+-- Revokes a mandate from a day on (default today): no collection on or after
+-- it, and no retry. A revoked or completed mandate is a conflict.
+create or replace function "better_supabase"."revoke_payment_mandate"(mandate_id uuid, revoked_on date default null, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = revoke_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" in ('revoked', 'completed') then
+    raise exception 'the mandate is already revoked or completed' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_ENDED';
+  end if;
+  update "better_supabase"."payment_mandates" x set "status" = 'revoked', "revoked_on" = coalesce(revoke_payment_mandate.revoked_on, current_date),
+    "revoked_reason" = left(nullif(trim(revoke_payment_mandate.reason), ''), 1000),
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) from public, anon;
+grant execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) to authenticated, service_role;
+
+-- Counts a collection under an active mandate, as directDebitBatch does once
+-- the bank accepts the file: the next sequence is RCUR, or the mandate
+-- completes on a one-off or a final collection. A collection made while a
+-- retry waits is that retry; any other collection starts the retry count over.
+create or replace function "better_supabase"."record_payment_mandate_collection"(mandate_id uuid, collected_on date default null, final boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_on date := coalesce(record_payment_mandate_collection.collected_on, current_date);
+  v_retry boolean;
+  v_end boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = record_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'active' or (v_row."revoked_on" is not null and v_row."revoked_on" <= v_on) then
+    raise exception 'only an active mandate can be collected' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_ACTIVE';
+  end if;
+  v_retry := v_row."next_retry_on" is not null or v_row."request_due";
+  v_end := v_row."one_off" or coalesce(record_payment_mandate_collection.final, false);
+  update "better_supabase"."payment_mandates" x set "collections" = x."collections" + 1, "last_collected_on" = v_on,
+    "final" = v_end and not x."one_off", "status" = case when v_end then 'completed' else x."status" end,
+    "retry_attempts" = case when v_retry then x."retry_attempts" else 0 end,
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
+-- A collection came back (a storno). While retryable is true, the mandate is
+-- active and fewer than retry_max_attempts retries were made, the next try is
+-- retry_after_days after reversed_on (next_retry_on). Past that, or for a
+-- reason a retry can't fix (retryable false: no mandate, closed account),
+-- request_due is set: the payer is asked to pay online instead.
+create or replace function "better_supabase"."reverse_payment_mandate_collection"(mandate_id uuid, reversed_on date default null, retryable boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_on date := coalesce(reverse_payment_mandate_collection.reversed_on, current_date);
+  v_retry boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = reverse_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."collections" = 0 then
+    raise exception 'nothing was collected under this mandate' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_COLLECTED';
+  end if;
+  v_retry := coalesce(reverse_payment_mandate_collection.retryable, true) and v_row."status" = 'active'
+    and v_row."retry_attempts" < v_row."retry_max_attempts";
+  update "better_supabase"."payment_mandates" x set "reversed_on" = v_on,
+    "retry_attempts" = case when v_retry then x."retry_attempts" + 1 else x."retry_attempts" end,
+    "next_retry_on" = case when v_retry then v_on + x."retry_after_days" end,
+    "request_due" = not v_retry, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -6813,6 +9341,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."payment_methods" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_methods" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."payment_mandates" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_mandates" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."payment_mandates" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_mandates" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."payment_accounts"
   for each row
@@ -6827,6 +9371,9 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_disput
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_methods"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_mandates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
@@ -6847,8 +9394,8 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:d2d3ea7e3617e36997ebd43c965c455bc9c0372232f16780048331baf8d0a58f
--- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
+-- @bsb-hash sha256:5dc38cabd3f0a9c563ca4bb779522bb88cea1a0691d4c4b5f9305dc9b2458d81
+-- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -7032,6 +9579,57 @@ create index "payment_provider_events_target_idx" on "better_supabase"."payment_
 alter table "better_supabase"."payment_provider_events" enable row level security;
 revoke all on "better_supabase"."payment_provider_events" from public, anon, authenticated;
 grant all on "better_supabase"."payment_provider_events" to service_role;
+
+-- A SEPA direct debit mandate the tenant keeps for a payer (a registered
+-- subject): the unique mandate reference (MndtId), the day the debtor signed,
+-- the debtor's account, how many collections were made under it, and its
+-- revocation. capture_id is the small online payment that captured it:
+-- the mandate is pending until that payment succeeds. The retry columns hold
+-- the policy after a reversal (storno): retry_after_days days after it, at
+-- most retry_max_attempts times, then request_due asks for a payment request.
+create table "better_supabase"."payment_mandates" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "payer_type" text not null,
+  "payer_id" text not null,
+  "provider" text constraint bsb_payment_mandates_provider_check check ("provider" is null or length("provider") >= 1 and length("provider") <= 40),
+  "reference" text not null constraint bsb_payment_mandates_reference_check check (length("reference") >= 1 and length("reference") <= 35
+    and "reference" ~ '^[A-Za-z0-9/?:().,''+-]+$' and "reference" !~ '^/|/$|//'),
+  "scheme" text not null default 'sepa_core' constraint bsb_payment_mandates_scheme_check check ("scheme" in ('sepa_core', 'sepa_b2b')),
+  "signed_on" date not null,
+  "debtor_name" text not null constraint bsb_payment_mandates_debtor_name_check check (length("debtor_name") >= 1 and length("debtor_name") <= 70),
+  "debtor_iban" text not null constraint bsb_payment_mandates_debtor_iban_check check ("debtor_iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
+  "debtor_bic" text constraint bsb_payment_mandates_debtor_bic_check check ("debtor_bic" is null or "debtor_bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
+  "one_off" boolean not null default false,
+  "status" text not null default 'pending' constraint bsb_payment_mandates_status_check check ("status" in ('pending', 'active', 'revoked', 'completed')),
+  "collections" integer not null default 0 constraint bsb_payment_mandates_collections_check check ("collections" >= 0),
+  "last_collected_on" date,
+  "final" boolean not null default false,
+  "capture_id" uuid references "better_supabase"."payments" ("id") on delete set null,
+  "activated_at" timestamptz,
+  "revoked_on" date,
+  "revoked_reason" text constraint bsb_payment_mandates_revoked_reason_check check ("revoked_reason" is null or length("revoked_reason") <= 1000),
+  "retry_after_days" integer not null default 3 constraint bsb_payment_mandates_retry_after_days_check check ("retry_after_days" >= 1 and "retry_after_days" <= 60),
+  "retry_max_attempts" integer not null default 3 constraint bsb_payment_mandates_retry_max_attempts_check check ("retry_max_attempts" >= 0 and "retry_max_attempts" <= 10),
+  "retry_attempts" integer not null default 0 constraint bsb_payment_mandates_retry_attempts_check check ("retry_attempts" >= 0),
+  "reversed_on" date,
+  "next_retry_on" date,
+  "request_due" boolean not null default false,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("org_id", "reference")
+);
+create index "payment_mandates_payer_idx" on "better_supabase"."payment_mandates" ("org_id", "payer_type", "payer_id");
+create index "payment_mandates_retry_idx" on "better_supabase"."payment_mandates" ("org_id", "next_retry_on") where "next_retry_on" is not null;
+create index "payment_mandates_capture_idx" on "better_supabase"."payment_mandates" ("capture_id") where "capture_id" is not null;
+alter table "better_supabase"."payment_mandates" enable row level security;
+revoke all on "better_supabase"."payment_mandates" from public, anon, authenticated;
+grant select on "better_supabase"."payment_mandates" to authenticated;
+grant all on "better_supabase"."payment_mandates" to service_role;
+create policy bsb_payment_mandates_read on "better_supabase"."payment_mandates"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- Connects or updates a tenant's provider account, such as a Stripe Connect
 -- account: reference is the provider's account id, credential_ref names a
@@ -7245,6 +9843,7 @@ declare
   v_captured bigint;
   v_refunded bigint;
   v_settle boolean;
+  v_mandate "better_supabase"."payment_mandates"%rowtype;
 begin
   select * into v_old from "better_supabase"."payments" x where x."id" = payment_apply.payment_id for update;
   if not found then
@@ -7290,6 +9889,16 @@ begin
       else
         null;
     end case;
+  end if;
+  if v_row."status" = 'succeeded' and v_old."status" is distinct from 'succeeded' then
+    select * into v_mandate from "better_supabase"."payment_mandates" m
+      where m."capture_id" = v_row."id" and m."status" = 'pending' for update;
+    if found then
+      update "better_supabase"."payment_mandates" m set "status" = 'active', "activated_at" = now(), "updated_at" = now()
+        where m."id" = v_mandate."id"
+        returning * into v_mandate;
+      null;
+    end if;
   end if;
   if v_row."status" = 'succeeded' and v_row."settled_at" is null and v_row."captured" > 0 and coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     v_settle := false;
@@ -8055,6 +10664,412 @@ $$;
 revoke execute on function "better_supabase"."apply_payment_event"(text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) to service_role;
 
+-- Saves a SEPA mandate for a payer (a registered subject). mandate:
+-- { reference (default MND- and 16 characters), scheme (sepa_core, the
+-- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
+-- debtorBic, oneOff, provider, activated (default false: the mandate waits for
+-- its first online payment, see link_payment_mandate), retryAfterDays (3),
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
+create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_mandate jsonb := coalesce(create_payment_mandate.mandate, '{}'::jsonb);
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_reference text := coalesce(nullif(trim(v_mandate ->> 'reference'), ''), 'MND-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)));
+  v_iban text := upper(regexp_replace(coalesce(v_mandate ->> 'debtorIban', ''), '\s', '', 'g'));
+  v_bic text := nullif(upper(trim(v_mandate ->> 'debtorBic')), '');
+  v_signed date;
+  v_after integer;
+  v_max integer;
+  v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', create_payment_mandate.tenant, 'payments.write'), false)) then
+    raise exception 'not allowed to take payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  if create_payment_mandate.payer_type is null or create_payment_mandate.payer_id is null
+    or not false then
+    raise exception 'the payer is unknown or not in this organization' using errcode = '22023', hint = 'PAYMENT_SUBJECT_INVALID';
+  end if;
+  begin
+    v_signed := coalesce((v_mandate ->> 'signedOn')::date, current_date);
+    v_after := coalesce((v_mandate ->> 'retryAfterDays')::integer, 3);
+    v_max := coalesce((v_mandate ->> 'retryMaxAttempts')::integer, 3);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'signedOn is a date and the retry numbers are whole numbers' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  if v_signed > current_date then
+    raise exception 'a mandate is signed on or before today' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if v_after < 1 or v_after > 60 or v_max < 0 or v_max > 10 then
+    raise exception 'retryAfterDays is 1 to 60 and retryMaxAttempts 0 to 10' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  if coalesce(v_mandate ->> 'scheme', 'sepa_core') not in ('sepa_core', 'sepa_b2b')
+    or v_iban !~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$' or coalesce(trim(v_mandate ->> 'debtorName'), '') = ''
+    or length(trim(v_mandate ->> 'debtorName')) > 70
+    or (v_bic is not null and v_bic !~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$')
+    or length(v_reference) > 35 or v_reference !~ '^[A-Za-z0-9/?:().,''+-]+$' or v_reference ~ '^/|/$|//' then
+    raise exception 'a mandate has a scheme, a reference of at most 35 SEPA characters, the debtor''s name and a valid IBAN' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."payment_mandates" ("org_id", "payer_type", "payer_id", "provider", "reference", "scheme",
+      "signed_on", "debtor_name", "debtor_iban", "debtor_bic", "one_off", "status", "activated_at",
+      "retry_after_days", "retry_max_attempts", "created_by")
+    values (create_payment_mandate.tenant, create_payment_mandate.payer_type, create_payment_mandate.payer_id,
+      nullif(trim(v_mandate ->> 'provider'), ''), v_reference, coalesce(v_mandate ->> 'scheme', 'sepa_core'),
+      v_signed, trim(v_mandate ->> 'debtorName'), v_iban, v_bic, coalesce((v_mandate ->> 'oneOff')::boolean, false),
+      case when v_active then 'active' else 'pending' end, case when v_active then now() end,
+      v_after, v_max, auth.uid())
+    returning * into v_row;
+  exception
+    when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."org_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
+      raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
+  end;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) to authenticated, service_role;
+
+-- Names the online payment that captures a pending mandate. The mandate turns
+-- active when that payment succeeds, or at once when it already has.
+create or replace function "better_supabase"."link_payment_mandate"(mandate_id uuid, payment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_payment "better_supabase"."payments"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = link_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  select * into v_payment from "better_supabase"."payments" y where y."id" = link_payment_mandate.payment_id and y."org_id" = v_row."org_id";
+  if not found then
+    raise exception 'no such payment you can read' using errcode = 'P0002', hint = 'PAYMENT_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pending' then
+    raise exception 'only a pending mandate waits for its first payment' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_PENDING';
+  end if;
+  if v_payment."status" in ('failed', 'cancelled') then
+    raise exception 'the payment failed or was cancelled' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_PAYMENT_ENDED';
+  end if;
+  update "better_supabase"."payment_mandates" x set "capture_id" = v_payment."id",
+    "provider" = coalesce(x."provider", v_payment."provider"),
+    "status" = case when v_payment."status" = 'succeeded' then 'active' else x."status" end,
+    "activated_at" = case when v_payment."status" = 'succeeded' then now() else x."activated_at" end,
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" = 'active' then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."get_payment_mandate"(mandate_id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+begin
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = get_payment_mandate.mandate_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'payments.read'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_payment_mandate"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_payment_mandate"(uuid) to authenticated, service_role;
+
+-- A tenant's mandates, newest first. filters is { payerType, payerId, status,
+-- retryDueOn (a date: the mandates whose retry is due on or before it),
+-- requestDue (true: those that wait for a payment request), limit }.
+create or replace function "better_supabase"."list_payment_mandates"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_payment_mandates.filters, '{}'::jsonb);
+  v_due date;
+  v_limit integer;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_mandates.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  begin
+    v_due := (v_filters ->> 'retryDueOn')::date;
+    v_limit := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
+  exception
+    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+      raise exception 'retryDueOn is a date and limit a whole number' using errcode = '22023', hint = 'PAYMENT_MANDATE_INVALID';
+  end;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', s."id", 'organizationId', s."org_id", 'payerType', s."payer_type",
+      'payerId', s."payer_id", 'provider', s."provider", 'reference', s."reference",
+      'scheme', s."scheme", 'signedOn', s."signed_on", 'debtorName', s."debtor_name",
+      'debtorIban', s."debtor_iban", 'debtorBic', s."debtor_bic", 'oneOff', s."one_off",
+      'status', s."status",
+      'sequence', case when s."one_off" then 'OOFF' when s."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', s."collections", 'lastCollectedOn', s."last_collected_on", 'final', s."final",
+      'firstPaymentId', s."capture_id", 'activatedAt', s."activated_at",
+      'revokedOn', s."revoked_on", 'revokedReason', s."revoked_reason",
+      'retryAfterDays', s."retry_after_days", 'retryMaxAttempts', s."retry_max_attempts",
+      'retryAttempts', s."retry_attempts", 'reversedOn', s."reversed_on",
+      'nextRetryOn', s."next_retry_on", 'requestDue', s."request_due",
+      'createdBy', s."created_by", 'createdAt', s."created_at", 'updatedAt', s."updated_at") order by s."created_at" desc, s."id")
+    from (select * from "better_supabase"."payment_mandates" x
+      where x."org_id" = list_payment_mandates.tenant
+        and (v_filters ->> 'payerType' is null or x."payer_type" = v_filters ->> 'payerType')
+        and (v_filters ->> 'payerId' is null or x."payer_id" = v_filters ->> 'payerId')
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_due is null or (x."next_retry_on" is not null and x."next_retry_on" <= v_due))
+        and (coalesce((v_filters ->> 'requestDue')::boolean, false) = false or x."request_due")
+      order by x."created_at" desc, x."id"
+      limit v_limit) s), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) to authenticated, service_role;
+
+-- Revokes a mandate from a day on (default today): no collection on or after
+-- it, and no retry. A revoked or completed mandate is a conflict.
+create or replace function "better_supabase"."revoke_payment_mandate"(mandate_id uuid, revoked_on date default null, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = revoke_payment_mandate.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" in ('revoked', 'completed') then
+    raise exception 'the mandate is already revoked or completed' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_ENDED';
+  end if;
+  update "better_supabase"."payment_mandates" x set "status" = 'revoked', "revoked_on" = coalesce(revoke_payment_mandate.revoked_on, current_date),
+    "revoked_reason" = left(nullif(trim(revoke_payment_mandate.reason), ''), 1000),
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) from public, anon;
+grant execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) to authenticated, service_role;
+
+-- Counts a collection under an active mandate, as directDebitBatch does once
+-- the bank accepts the file: the next sequence is RCUR, or the mandate
+-- completes on a one-off or a final collection. A collection made while a
+-- retry waits is that retry; any other collection starts the retry count over.
+create or replace function "better_supabase"."record_payment_mandate_collection"(mandate_id uuid, collected_on date default null, final boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_on date := coalesce(record_payment_mandate_collection.collected_on, current_date);
+  v_retry boolean;
+  v_end boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = record_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'active' or (v_row."revoked_on" is not null and v_row."revoked_on" <= v_on) then
+    raise exception 'only an active mandate can be collected' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_ACTIVE';
+  end if;
+  v_retry := v_row."next_retry_on" is not null or v_row."request_due";
+  v_end := v_row."one_off" or coalesce(record_payment_mandate_collection.final, false);
+  update "better_supabase"."payment_mandates" x set "collections" = x."collections" + 1, "last_collected_on" = v_on,
+    "final" = v_end and not x."one_off", "status" = case when v_end then 'completed' else x."status" end,
+    "retry_attempts" = case when v_retry then x."retry_attempts" else 0 end,
+    "next_retry_on" = null, "request_due" = false, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
+-- A collection came back (a storno). While retryable is true, the mandate is
+-- active and fewer than retry_max_attempts retries were made, the next try is
+-- retry_after_days after reversed_on (next_retry_on). Past that, or for a
+-- reason a retry can't fix (retryable false: no mandate, closed account),
+-- request_due is set: the payer is asked to pay online instead.
+create or replace function "better_supabase"."reverse_payment_mandate_collection"(mandate_id uuid, reversed_on date default null, retryable boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."payment_mandates"%rowtype;
+  v_on date := coalesce(reverse_payment_mandate_collection.reversed_on, current_date);
+  v_retry boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."payment_mandates" x where x."id" = reverse_payment_mandate_collection.mandate_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'payments.write'), false)) then
+    raise exception 'no such payment mandate you can change' using errcode = 'P0002', hint = 'PAYMENT_MANDATE_NOT_FOUND';
+  end if;
+  if v_row."collections" = 0 then
+    raise exception 'nothing was collected under this mandate' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_NOT_COLLECTED';
+  end if;
+  v_retry := coalesce(reverse_payment_mandate_collection.retryable, true) and v_row."status" = 'active'
+    and v_row."retry_attempts" < v_row."retry_max_attempts";
+  update "better_supabase"."payment_mandates" x set "reversed_on" = v_on,
+    "retry_attempts" = case when v_retry then x."retry_attempts" + 1 else x."retry_attempts" end,
+    "next_retry_on" = case when v_retry then v_on + x."retry_after_days" end,
+    "request_due" = not v_retry, "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) from public, anon;
+grant execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -8138,6 +11153,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."payment_methods" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_methods" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."payment_mandates" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_mandates" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."payment_mandates" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_mandates" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."payment_accounts"
   for each row
@@ -8152,6 +11183,9 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_disput
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_methods"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_mandates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 

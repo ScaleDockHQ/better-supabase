@@ -120,7 +120,7 @@ export interface ProjectBudgetsChanges {
   createChangeOrder(input: ChangeOrderInput): AsyncResult<ChangeOrder>;
   /**
    * Submits, withdraws, approves or rejects a change order. A decided one is
-   * final; a wrong move fails with `CHANGE_ORDER_STATE`.
+   * final; a wrong move fails with `BUDGET_CHANGE_ORDER_STATE`.
    */
   decideChangeOrder(input: {
     readonly changeOrderId: string;

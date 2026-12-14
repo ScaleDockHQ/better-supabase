@@ -1,6 +1,6 @@
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:516d8b63c9a6d35679750911859519e2ab189a03190882078812950f5121b6a9
+-- @bsb-hash sha256:eddad1150d11333bdec87ea8bc9243e8c5d98893502550be6c35bce4b50a811f
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2018,10 +2018,10 @@ begin
   end if;
   select * into v_order from "better_supabase"."work_orders" x where x."id" = save_work_order_phases.order_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
-    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'WORK_ORDER_NOT_FOUND';
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
   end if;
   if save_work_order_phases.phase_list is null or jsonb_typeof(save_work_order_phases.phase_list) <> 'array' then
-    raise exception 'phases must be a list' using errcode = '22023', hint = 'WORK_ORDER_PHASE_INVALID';
+    raise exception 'phases must be a list' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
   end if;
   delete from "better_supabase"."work_order_phases" x where x."work_order_id" = v_order."id";
   begin
@@ -2031,7 +2031,7 @@ begin
       v_position := v_position + 1;
     end loop;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a phase has a label and hours above zero' using errcode = '22023', hint = 'WORK_ORDER_PHASE_INVALID';
+    raise exception 'a phase has a label and hours above zero' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
   end;
   return (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."work_order_id" = v_order."id");
 end;
@@ -2058,14 +2058,14 @@ begin
   end if;
   select * into v_order from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.order_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
-    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'WORK_ORDER_NOT_FOUND';
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
   end if;
   select * into v_other from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.blocker_id and x."tenant_id" = v_order."tenant_id";
   if not found then
-    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'WORK_ORDER_NOT_FOUND';
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
   end if;
   if coalesce(set_work_order_dependency.behavior, 'warn') not in ('shift', 'hold', 'warn') then
-    raise exception 'behavior is shift, hold or warn' using errcode = '22023', hint = 'WORK_ORDER_DEPENDENCY_INVALID';
+    raise exception 'behavior is shift, hold or warn' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_INVALID';
   end if;
   if v_order."id" = v_other."id" or exists (
     with recursive chain(id) as (
@@ -2075,7 +2075,7 @@ begin
     )
     select 1 from chain where id = v_order."id"
   ) then
-    raise exception 'a work order cannot depend on itself, directly or through others' using errcode = 'PT409', hint = 'WORK_ORDER_DEPENDENCY_LOOP';
+    raise exception 'a work order cannot depend on itself, directly or through others' using errcode = 'PT409', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_LOOP';
   end if;
   insert into "better_supabase"."work_order_dependencies" ("tenant_id", "work_order_id", "depends_on_id", "behavior")
   values (v_order."tenant_id", v_order."id", v_other."id", coalesce(set_work_order_dependency.behavior, 'warn'))
@@ -2102,7 +2102,7 @@ begin
   end if;
   select * into v_order from "better_supabase"."work_orders" x where x."id" = remove_work_order_dependency.order_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
-    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'WORK_ORDER_NOT_FOUND';
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
   end if;
   delete from "better_supabase"."work_order_dependencies" x where x."work_order_id" = v_order."id" and x."depends_on_id" = remove_work_order_dependency.blocker_id;
   return found;

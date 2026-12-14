@@ -26,6 +26,7 @@ import type { Result } from "../../core/result.ts";
 import type { WebhookInput } from "../../core/signatures.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { RecordRef } from "../../schema/types.ts";
+import type { MandateRetryPolicy, PaymentMandates } from "./mandates.ts";
 
 import {
   invalidPaymentAmount,
@@ -49,6 +50,7 @@ import {
   textOf,
 } from "../shared.ts";
 import { paymentListSurface } from "./lists.ts";
+import { mandateMethods } from "./mandates.ts";
 import { stripePaymentsEvents } from "./stripe.ts";
 
 export type PaymentStatus =
@@ -317,6 +319,12 @@ export interface PaymentsOptions<
   /** Receives the errors `after` hooks throw. Default: `console`. */
   readonly logger?: Logger;
   readonly mappers?: readonly ErrorMapper[];
+  /**
+   * The retry policy a new mandate gets after a reversal: collect again
+   * `afterDays` (default 3) later, at most `maxAttempts` (default 3) times,
+   * then a payment request is due.
+   */
+  readonly mandateRetry?: MandateRetryPolicy;
 }
 
 export interface PaymentListOptions {
@@ -325,7 +333,9 @@ export interface PaymentListOptions {
   readonly pageSize?: number;
 }
 
-export interface Payments<F extends object = Record<never, never>> {
+export interface Payments<
+  F extends object = Record<never, never>,
+> extends PaymentMandates {
   /** Connects or updates a provider account. Needs `payments.manage`. */
   saveAccount(input: PaymentAccountInput): AsyncResult<PaymentAccount>;
   accounts(): AsyncResult<readonly PaymentAccount[]>;
@@ -708,6 +718,12 @@ export function createPayments<
     });
 
   const client: Payments<F> = {
+    ...mandateMethods({
+      call,
+      tenant,
+      retry: options.mandateRetry,
+      pay: (input) => client.pay(input),
+    }),
     saveAccount: (input) =>
       tenant().andThen((organizationId) =>
         call(

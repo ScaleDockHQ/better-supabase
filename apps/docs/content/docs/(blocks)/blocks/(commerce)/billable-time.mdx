@@ -281,8 +281,8 @@ An hours card is hours a customer bought in advance. `createHoursCard` sells
 one, `debitHoursCard` takes whole time entries off it, once each, and
 `creditHoursCard` gives them back for a correction. The balance is tracked in
 seconds: `balanceSeconds` is the hours bought less the debits, and a debit that
-would overdraw the card fails with `HOURS_CARD_EXHAUSTED` and changes nothing.
-A closed or expired card takes no debits (`HOURS_CARD_CLOSED`). A card for one
+would overdraw the card fails with `TIME_HOURS_CARD_EXHAUSTED` and changes nothing.
+A closed or expired card takes no debits (`TIME_HOURS_CARD_CLOSED`). A card for one
 customer record only takes entries on that record. All of these need
 `billable_time.manage`, and `hoursCards` reads them with `billable_time.read`.
 
@@ -329,15 +329,15 @@ for the signed-in guest and calls `decideHoursApproval`.
 
 | Code                         | Meaning                                                                 |
 | ---------------------------- | ----------------------------------------------------------------------- |
-| `HOURS_CARD_NOT_FOUND`       | no such card you can change                                             |
-| `HOURS_CARD_INVALID`         | hours above zero, a name, a record with both type and id                |
-| `HOURS_CARD_CLOSED`          | the card is closed or expired                                           |
-| `HOURS_CARD_EXHAUSTED`       | the card does not hold that many hours                                  |
-| `HOURS_CARD_ENTRY_STATE`     | an entry is unknown, not billable, on another record, debited or billed |
-| `HOURS_APPROVAL_INVALID`     | no entries named, or a decision other than approved or rejected         |
-| `HOURS_APPROVAL_ENTRY_STATE` | an entry is unknown, not billable, billed or already sent               |
-| `HOURS_APPROVAL_NOT_FOUND`   | no such approval you can answer                                         |
-| `HOURS_APPROVAL_DECIDED`     | the approval was already answered                                       |
+| `TIME_HOURS_CARD_NOT_FOUND`       | no such card you can change                                             |
+| `TIME_HOURS_CARD_INVALID`         | hours above zero, a name, a record with both type and id                |
+| `TIME_HOURS_CARD_CLOSED`          | the card is closed or expired                                           |
+| `TIME_HOURS_CARD_EXHAUSTED`       | the card does not hold that many hours                                  |
+| `TIME_HOURS_CARD_ENTRY_STATE`     | an entry is unknown, not billable, on another record, debited or billed |
+| `TIME_HOURS_APPROVAL_INVALID`     | no entries named, or a decision other than approved or rejected         |
+| `TIME_HOURS_APPROVAL_ENTRY_STATE` | an entry is unknown, not billable, billed or already sent               |
+| `TIME_HOURS_APPROVAL_NOT_FOUND`   | no such approval you can answer                                         |
+| `TIME_HOURS_APPROVAL_DECIDED`     | the approval was already answered                                       |
 
 ## Events
 

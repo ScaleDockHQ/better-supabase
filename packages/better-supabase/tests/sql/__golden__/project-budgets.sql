@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:0be08c02c659ebeed01477c438ebf00010116d7e19f622f250ef74ae2f22ed1d
+-- @bsb-hash sha256:30f086e8e46668b9d962ca55abd42c2c34c81ccc2320362a9715ae14a282a694
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -702,6 +702,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -820,6 +823,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -831,7 +837,7 @@ begin
       coalesce(v_a ->> 'title', ''), v_a ->> 'kind', coalesce((v_a ->> 'hours')::numeric, 0), coalesce((v_a ->> 'amount')::bigint, 0), v_a ->> 'reason', auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'budgetId', v_row."budget_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'hours', v_row."hours"::text, 'amount', v_row."amount"::text, 'reason', v_row."reason", 'status', v_row."status", 'submittedAt', v_row."submitted_at", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
@@ -861,7 +867,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."project_change_orders" x where x."id" = decide_change_order.change_id for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
-    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'CHANGE_ORDER_NOT_FOUND';
+    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'BUDGET_CHANGE_ORDER_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
@@ -872,9 +878,9 @@ begin
   where k.a = decide_change_order.action and k.f = v_row."status";
   if v_to is null then
     if decide_change_order.action not in ('submit', 'approve', 'reject', 'withdraw') then
-      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
     end if;
-    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'CHANGE_ORDER_STATE';
+    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'BUDGET_CHANGE_ORDER_STATE';
   end if;
   update "better_supabase"."project_change_orders" x set "status" = v_to,
     "submitted_at" = case when v_to = 'submitted' then now() else x."submitted_at" end,
@@ -1033,7 +1039,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:fca65ade6dcd415ed7e42049f27e2964e4ff26b66110a919456d5e7af095003a
+-- @bsb-hash sha256:564569d280166134c622a97002270c5adbad44eb8c2a559bff8679cead80dfce
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1764,6 +1770,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -1882,6 +1891,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -1893,7 +1905,7 @@ begin
       coalesce(v_a ->> 'title', ''), v_a ->> 'kind', coalesce((v_a ->> 'hours')::numeric, 0), coalesce((v_a ->> 'amount')::bigint, 0), v_a ->> 'reason', auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
   end;
   perform "better_supabase".emit_event('change_order.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"), 'change-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
   perform better_supabase.audit_event(
@@ -1933,7 +1945,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."project_change_orders" x where x."id" = decide_change_order.change_id for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
-    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'CHANGE_ORDER_NOT_FOUND';
+    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'BUDGET_CHANGE_ORDER_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
@@ -1944,9 +1956,9 @@ begin
   where k.a = decide_change_order.action and k.f = v_row."status";
   if v_to is null then
     if decide_change_order.action not in ('submit', 'approve', 'reject', 'withdraw') then
-      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
     end if;
-    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'CHANGE_ORDER_STATE';
+    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'BUDGET_CHANGE_ORDER_STATE';
   end if;
   update "better_supabase"."project_change_orders" x set "status" = v_to,
     "submitted_at" = case when v_to = 'submitted' then now() else x."submitted_at" end,
@@ -2138,7 +2150,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:3296339790a1ea37ddb2c360c0ddacaf67c2d9a8dcd3511fde29681cf87af547
+-- @bsb-hash sha256:ef9cedfd2087bdd968fd0e7e0cf1820ea70205af32cf6a4b046a279f82d017b9
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2844,6 +2856,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -2962,6 +2977,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -2973,7 +2991,7 @@ begin
       coalesce(v_a ->> 'title', ''), v_a ->> 'kind', coalesce((v_a ->> 'hours')::numeric, 0), coalesce((v_a ->> 'amount')::bigint, 0), v_a ->> 'reason', auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'budgetId', v_row."budget_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'hours', v_row."hours"::text, 'amount', v_row."amount"::text, 'reason', v_row."reason", 'status', v_row."status", 'submittedAt', v_row."submitted_at", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
@@ -3003,7 +3021,7 @@ begin
   end if;
   select * into v_row from "app_private"."project_change_orders" x where x."id" = decide_change_order.change_id for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
-    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'CHANGE_ORDER_NOT_FOUND';
+    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'BUDGET_CHANGE_ORDER_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
@@ -3014,9 +3032,9 @@ begin
   where k.a = decide_change_order.action and k.f = v_row."status";
   if v_to is null then
     if decide_change_order.action not in ('submit', 'approve', 'reject', 'withdraw') then
-      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
     end if;
-    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'CHANGE_ORDER_STATE';
+    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'BUDGET_CHANGE_ORDER_STATE';
   end if;
   update "app_private"."project_change_orders" x set "status" = v_to,
     "submitted_at" = case when v_to = 'submitted' then now() else x."submitted_at" end,
@@ -3175,7 +3193,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:3d999dd9ce2cc0c0c4ab82e98c1897b244635878a3af548b52f6f85911b7d26d
+-- @bsb-hash sha256:84e82183f1c61ceed3d405d7b58c407f4160d6e8cecc92283e9fab3ea11007f9
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3876,6 +3894,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -3994,6 +4015,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -4005,7 +4029,7 @@ begin
       coalesce(v_a ->> 'title', ''), v_a ->> 'kind', coalesce((v_a ->> 'hours')::numeric, 0), coalesce((v_a ->> 'amount')::bigint, 0), v_a ->> 'reason', auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'budgetId', v_row."budget_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'hours', v_row."hours"::text, 'amount', v_row."amount"::text, 'reason', v_row."reason", 'status', v_row."status", 'submittedAt', v_row."submitted_at", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
@@ -4035,7 +4059,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."project_change_orders" x where x."id" = decide_change_order.change_id for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
-    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'CHANGE_ORDER_NOT_FOUND';
+    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'BUDGET_CHANGE_ORDER_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
@@ -4046,9 +4070,9 @@ begin
   where k.a = decide_change_order.action and k.f = v_row."status";
   if v_to is null then
     if decide_change_order.action not in ('submit', 'approve', 'reject', 'withdraw') then
-      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
     end if;
-    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'CHANGE_ORDER_STATE';
+    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'BUDGET_CHANGE_ORDER_STATE';
   end if;
   update "better_supabase"."project_change_orders" x set "status" = v_to,
     "submitted_at" = case when v_to = 'submitted' then now() else x."submitted_at" end,
@@ -4345,7 +4369,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:461a647ceba7d3a7cc383da88c62a6c479a79c93231d9b95f1454e2d83f1fdd4
+-- @bsb-hash sha256:33051592dc32983c32f81c933412c819c575968dbb5343e44dea6fa2fde22634
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5023,6 +5047,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -5141,6 +5168,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -5152,7 +5182,7 @@ begin
       coalesce(v_a ->> 'title', ''), v_a ->> 'kind', coalesce((v_a ->> 'hours')::numeric, 0), coalesce((v_a ->> 'amount')::bigint, 0), v_a ->> 'reason', auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'budgetId', v_row."budget_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'hours', v_row."hours"::text, 'amount', v_row."amount"::text, 'reason', v_row."reason", 'status', v_row."status", 'submittedAt', v_row."submitted_at", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
@@ -5182,7 +5212,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."project_change_orders" x where x."id" = decide_change_order.change_id for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
-    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'CHANGE_ORDER_NOT_FOUND';
+    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'BUDGET_CHANGE_ORDER_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
@@ -5193,9 +5223,9 @@ begin
   where k.a = decide_change_order.action and k.f = v_row."status";
   if v_to is null then
     if decide_change_order.action not in ('submit', 'approve', 'reject', 'withdraw') then
-      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
     end if;
-    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'CHANGE_ORDER_STATE';
+    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'BUDGET_CHANGE_ORDER_STATE';
   end if;
   update "better_supabase"."project_change_orders" x set "status" = v_to,
     "submitted_at" = case when v_to = 'submitted' then now() else x."submitted_at" end,
@@ -5354,7 +5384,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:0e5e0ec3689dd6ce72ee9d44eed228e58cec3bd19d2bdb93cd1c2e14694cf5b2
+-- @bsb-hash sha256:817a546c1aeac3daf28b53fcc3e2c61d287a0769c7028f78f6d9107640cd5c3c
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6055,6 +6085,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."org_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."org_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -6173,6 +6206,9 @@ begin
   if not found then
     raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."org_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."org_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
   end if;
@@ -6184,7 +6220,7 @@ begin
       coalesce(v_a ->> 'title', ''), v_a ->> 'kind', coalesce((v_a ->> 'hours')::numeric, 0), coalesce((v_a ->> 'amount')::bigint, 0), v_a ->> 'reason', auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
   end;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'budgetId', v_row."budget_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'hours', v_row."hours"::text, 'amount', v_row."amount"::text, 'reason', v_row."reason", 'status', v_row."status", 'submittedAt', v_row."submitted_at", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
@@ -6214,7 +6250,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."project_change_orders" x where x."id" = decide_change_order.change_id for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'project_budgets.read'), false)) then
-    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'CHANGE_ORDER_NOT_FOUND';
+    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'BUDGET_CHANGE_ORDER_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'project_budgets.manage'), false)) then
     raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
@@ -6225,9 +6261,9 @@ begin
   where k.a = decide_change_order.action and k.f = v_row."status";
   if v_to is null then
     if decide_change_order.action not in ('submit', 'approve', 'reject', 'withdraw') then
-      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'CHANGE_ORDER_INVALID';
+      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
     end if;
-    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'CHANGE_ORDER_STATE';
+    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'BUDGET_CHANGE_ORDER_STATE';
   end if;
   update "better_supabase"."project_change_orders" x set "status" = v_to,
     "submitted_at" = case when v_to = 'submitted' then now() else x."submitted_at" end,

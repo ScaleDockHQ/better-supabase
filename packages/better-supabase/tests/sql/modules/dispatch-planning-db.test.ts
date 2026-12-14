@@ -100,7 +100,7 @@ describe("work order phases and dependencies in Postgres", BOOT, () => {
     declare v_hint text;
     begin
       get stacked diagnostics v_hint = pg_exception_hint;
-      assert v_hint = 'WORK_ORDER_DEPENDENCY_LOOP', coalesce(v_hint, sqlerrm);
+      assert v_hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_LOOP', coalesce(v_hint, sqlerrm);
     end;
   end;
   perform better_supabase.set_work_order_dependency(v_ids[3], v_ids[2], 'hold');

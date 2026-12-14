@@ -97,10 +97,10 @@ describe("billing methods and change orders on Postgres", () => {
   if v_change ->> 'number' <> '1' or v_change ->> 'status' <> 'draft' then raise exception 'create: %', v_change; end if;
   begin
     perform better_supabase.decide_change_order((v_change ->> 'id')::uuid, 'approve');
-    raise exception 'expected CHANGE_ORDER_STATE';
+    raise exception 'expected BUDGET_CHANGE_ORDER_STATE';
   exception when others then
     get stacked diagnostics v_hint = pg_exception_hint;
-    if v_hint is distinct from 'CHANGE_ORDER_STATE' then raise exception 'got %: %', v_hint, sqlerrm; end if;
+    if v_hint is distinct from 'BUDGET_CHANGE_ORDER_STATE' then raise exception 'got %: %', v_hint, sqlerrm; end if;
   end;
   perform better_supabase.decide_change_order((v_change ->> 'id')::uuid, 'submit');
   v_change := better_supabase.decide_change_order((v_change ->> 'id')::uuid, 'approve', 'agreed');
@@ -112,10 +112,10 @@ describe("billing methods and change orders on Postgres", () => {
   if jsonb_array_length(better_supabase.list_change_orders(v_project, 'approved')) <> 1 then raise exception 'filter'; end if;
   begin
     perform better_supabase.create_change_order('${TENANT}', v_project, jsonb_build_object('title', 'Nothing', 'kind', 'addition'));
-    raise exception 'expected CHANGE_ORDER_INVALID';
+    raise exception 'expected BUDGET_CHANGE_ORDER_INVALID';
   exception when others then
     get stacked diagnostics v_hint = pg_exception_hint;
-    if v_hint is distinct from 'CHANGE_ORDER_INVALID' then raise exception 'got %: %', v_hint, sqlerrm; end if;
+    if v_hint is distinct from 'BUDGET_CHANGE_ORDER_INVALID' then raise exception 'got %: %', v_hint, sqlerrm; end if;
   end;`),
         ],
       });

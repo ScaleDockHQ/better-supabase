@@ -541,13 +541,13 @@ const draft = autoPlan({
 
 `setPhases` stores a work order's phases (`dispatch.manage`).
 `setDependency` makes a work order depend on another, with a behavior, and
-refuses a loop with `WORK_ORDER_DEPENDENCY_LOOP`; `removeDependency` removes it.
+refuses a loop with `DISPATCH_WORK_ORDER_DEPENDENCY_LOOP`; `removeDependency` removes it.
 
 `moveItem` moves one planned item and applies each dependent's behavior. `shift`
 keeps the gap and moves the dependent too, with its own dependents. `hold`
-leaves it where it is. `warn` leaves it and reports `DEPENDENCY_VIOLATED` when
+leaves it where it is. `warn` leaves it and reports `DISPATCH_DEPENDENCY_VIOLATED` when
 it now starts before the moved item ends. A move that finds no room returns a
-`NO_CAPACITY` warning and moves nothing.
+`DISPATCH_NO_CAPACITY` warning and moves nothing.
 
 `workload` reports hours against capacity per resource and day or week. A period
 over `thresholdBps` of its capacity (default 10000, so full) is flagged

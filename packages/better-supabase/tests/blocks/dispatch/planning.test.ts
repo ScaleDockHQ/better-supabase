@@ -149,7 +149,7 @@ describe("moveItem", () => {
     expect(result.shifted).toEqual(["shift"]);
     expect(result.held).toEqual(["hold"]);
     expect(result.warnings).toEqual([
-      { itemId: "warn", code: "DEPENDENCY_VIOLATED", otherItemId: "a" },
+      { itemId: "warn", code: "DISPATCH_DEPENDENCY_VIOLATED", otherItemId: "a" },
     ]);
   });
 
@@ -164,7 +164,7 @@ describe("moveItem", () => {
     });
 
     expect(result.placements).toEqual([]);
-    expect(result.warnings[0]?.code).toBe("NO_CAPACITY");
+    expect(result.warnings[0]?.code).toBe("DISPATCH_NO_CAPACITY");
   });
 });
 

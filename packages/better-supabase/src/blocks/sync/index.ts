@@ -41,6 +41,35 @@ export {
 } from "./provider.ts";
 
 export {
+  ACCOUNTING_ENTITIES,
+  ACCOUNTING_PAYLOAD_VERSION,
+  ACCOUNTING_PAYMENT_ENTITY,
+  ACCOUNTING_PAYMENT_STREAM,
+  accountingPush,
+  invoiceTotal,
+  isAccountingEntity,
+  memoryAccountingProvider,
+  parseAccountingContact,
+  parseAccountingInvoice,
+  parseAccountingPosting,
+  getLedgerAccounts,
+  retryAfterSecondsOf,
+  settingText,
+  syncErrorOfStatus,
+  type AccountingAddress,
+  type AccountingContact,
+  type AccountingEntity,
+  type AccountingInvoice,
+  type AccountingInvoiceLine,
+  type AccountingPaymentState,
+  type AccountingPaymentStatus,
+  type AccountingPosting,
+  type AccountingPostingLine,
+  type AccountingPushHandlers,
+  type MemoryAccountingProvider,
+} from "./accounting.ts";
+
+export {
   extendBlock,
   withBlockHooks,
   wrapTransport,

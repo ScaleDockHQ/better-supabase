@@ -7,15 +7,20 @@ describe("defineConfig instances", () => {
     defineConfig({
       blocks: {
         tasks: {},
-        maintenance: { block: "tasks", options: { prefix: "MR-" } },
+        repairs: { block: "tasks", options: { prefix: "MR-" } },
       },
     });
 
     defineConfig({
       blocks: {
         // @ts-expect-error -- prefix is a string option of tasks.
-        maintenance: { block: "tasks", options: { prefix: 1 } },
+        repairs: { block: "tasks", options: { prefix: 1 } },
       },
+    });
+
+    defineConfig({
+      // @ts-expect-error -- workItems is "dispatch" or "tasks".
+      blocks: { maintenance: { options: { workItems: "jobs" } } },
     });
   });
 

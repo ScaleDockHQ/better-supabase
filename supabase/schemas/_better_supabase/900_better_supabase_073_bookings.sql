@@ -1,6 +1,6 @@
 -- better-supabase module: bookings
 -- @bsb-block bookings@2 managed
--- @bsb-hash sha256:ac49d6cf5c8172017e43d93f159e45f85c5e45516418a58ef2fec9002ceeca8e
+-- @bsb-hash sha256:1b6e1d009343744cc7087a30b0dab1f6cf688a2cb109920a634a8474047f0de1
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2042,14 +2042,14 @@ begin
   end if;
   select * into v_car from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'carId')::uuid and x."tenant_id" = reserve_loan_car.tenant for update;
   if not found or v_car."kind" <> 'loan_car' or not v_car."active" then
-    raise exception 'no such active loan car in this organization' using errcode = 'P0002', hint = 'LOAN_CAR_NOT_FOUND';
+    raise exception 'no such active loan car in this organization' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
   end if;
   if exists (
     select 1 from "better_supabase"."booking_loan_cars" y
     where y."car_resource_id" = v_car."id" and y."status" in ('reserved', 'out')
       and tstzrange(y."starts_at", y."ends_at") && tstzrange((v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz)
   ) then
-    raise exception 'the loan car is already reserved for that period' using errcode = 'PT409', hint = 'LOAN_CAR_BUSY';
+    raise exception 'the loan car is already reserved for that period' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_BUSY';
   end if;
   begin
     insert into "better_supabase"."booking_loan_cars" ("tenant_id", "car_resource_id", "booking_id", "subject_type", "subject_id", "starts_at", "ends_at", "created_by")
@@ -2057,7 +2057,7 @@ begin
       (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz, auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
-    raise exception 'a reservation needs a start before its end, and a subject with both its type and id' using errcode = '22023', hint = 'LOAN_CAR_INVALID';
+    raise exception 'a reservation needs a start before its end, and a subject with both its type and id' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
   end;
   perform "better_supabase".emit_event('booking_loan_car.reserved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."car_resource_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'booking-loan-cars/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
@@ -2084,7 +2084,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."booking_loan_cars" x where x."id" = update_loan_car.reservation_id for update;
   if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
-    raise exception 'no such reservation you can change' using errcode = 'P0002', hint = 'LOAN_CAR_NOT_FOUND';
+    raise exception 'no such reservation you can change' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
   end if;
   v_to := case
     when update_loan_car.action = 'hand_over' and v_row."status" = 'reserved' then 'out'
@@ -2093,9 +2093,9 @@ begin
   end;
   if v_to is null then
     if update_loan_car.action not in ('hand_over', 'return', 'cancel') then
-      raise exception 'action is hand_over, return or cancel' using errcode = '22023', hint = 'LOAN_CAR_INVALID';
+      raise exception 'action is hand_over, return or cancel' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
     end if;
-    raise exception 'the reservation is not in a state that action applies to' using errcode = 'PT409', hint = 'LOAN_CAR_STATE';
+    raise exception 'the reservation is not in a state that action applies to' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_STATE';
   end if;
   begin
     update "better_supabase"."booking_loan_cars" x set "status" = v_to,
@@ -2103,7 +2103,7 @@ begin
       "mileage_in" = case when v_to = 'returned' then update_loan_car.mileage else x."mileage_in" end
     where x."id" = v_row."id" returning * into v_row;
   exception when check_violation then
-    raise exception 'mileage is zero or more, and a car returns with at least the mileage it left with' using errcode = '22023', hint = 'LOAN_CAR_INVALID';
+    raise exception 'mileage is zero or more, and a car returns with at least the mileage it left with' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
   end;
   if v_to = 'returned' then
     perform "better_supabase".emit_event('booking_loan_car.returned', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."car_resource_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'booking-loan-cars/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');

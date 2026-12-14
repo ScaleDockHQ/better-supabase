@@ -146,6 +146,7 @@ describe("createMaintenance", () => {
       generate_maintenance_work_orders: () => [
         { planId: "p1", workOrderId: "w1" },
       ],
+      generate_maintenance_tasks: () => [{ planId: "p1", taskId: "t1" }],
       create_maintenance_meter: () => METER,
       record_meter_reading: () => METER,
       page_maintenance_meters: () => ({
@@ -161,6 +162,9 @@ describe("createMaintenance", () => {
 
     expect(await maintenance.generateWorkOrders().orThrow()).toEqual([
       { planId: "p1", workOrderId: "w1" },
+    ]);
+    expect(await maintenance.generateTasks().orThrow()).toEqual([
+      { planId: "p1", taskId: "t1" },
     ]);
     await maintenance
       .createMeter({ name: "Press hours", unit: "h", assetId: "a1" })

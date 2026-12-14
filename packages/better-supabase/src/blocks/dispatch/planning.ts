@@ -325,7 +325,7 @@ export function autoPlan(input: AutoPlanInput): DraftPlan {
 /** A note on a move. */
 export interface MoveWarning {
   readonly itemId: string;
-  readonly code: "DEPENDENCY_VIOLATED" | "NO_CAPACITY";
+  readonly code: "DISPATCH_DEPENDENCY_VIOLATED" | "DISPATCH_NO_CAPACITY";
   /** The item it depends on or that moved. */
   readonly otherItemId?: string;
 }
@@ -413,7 +413,7 @@ export function moveItem(input: MoveItemInput): MoveResult {
       placements: [],
       shifted,
       held,
-      warnings: [{ itemId: input.itemId, code: "NO_CAPACITY" }],
+      warnings: [{ itemId: input.itemId, code: "DISPATCH_NO_CAPACITY" }],
     };
   }
 
@@ -457,7 +457,7 @@ export function moveItem(input: MoveItemInput): MoveResult {
         if (next === undefined) {
           warnings.push({
             itemId: item.id,
-            code: "NO_CAPACITY",
+            code: "DISPATCH_NO_CAPACITY",
             otherItemId: predecessorId,
           });
         } else {
@@ -475,7 +475,7 @@ export function moveItem(input: MoveItemInput): MoveResult {
       ) {
         warnings.push({
           itemId: item.id,
-          code: "DEPENDENCY_VIOLATED",
+          code: "DISPATCH_DEPENDENCY_VIOLATED",
           otherItemId: predecessorId,
         });
       }

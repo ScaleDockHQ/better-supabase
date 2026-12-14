@@ -229,13 +229,13 @@ begin
   if not ${can("create_hours_card.tenant", manage)} then
     ${fail("BILLABLE_TIME_FORBIDDEN", "not allowed to sell hours cards")}
   end if;
-  ${subjectCheck("v_type", "v_id", "create_hours_card.tenant", "HOURS_CARD_SUBJECT_INVALID")}
+  ${subjectCheck("v_type", "v_id", "create_hours_card.tenant", "TIME_HOURS_CARD_SUBJECT_INVALID")}
   begin
     insert into ${cards} (${k("tenant")}, ${k("subjectType")}, ${k("subjectId")}, ${k("name")}, ${k("hours")}, ${k("expiresOn")}, ${k("createdBy")})
     values (create_hours_card.tenant, v_type, v_id, coalesce(v_a ->> 'name', 'Hours card'), (v_a ->> 'hours')::numeric, (v_a ->> 'expiresOn')::date, auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format then
-    ${fail("HOURS_CARD_INVALID", "an hours card needs hours above zero, a name up to 200 characters and a record with both its type and id", "22023")}
+    ${fail("TIME_HOURS_CARD_INVALID", "an hours card needs hours above zero, a name up to 200 characters and a record with both its type and id", "22023")}
   end;
   return ${cardJson("v_row")};
 end;
@@ -283,7 +283,7 @@ declare
 begin
   select * into v_row from ${cards} x where x.${k("id")} = close_hours_card.card_id;
   if not found or not ${can(`v_row.${k("tenant")}`, manage)} then
-    ${fail("HOURS_CARD_NOT_FOUND", "no such hours card you can change", "P0002")}
+    ${fail("TIME_HOURS_CARD_NOT_FOUND", "no such hours card you can change", "P0002")}
   end if;
   update ${cards} x set ${k("closedAt")} = coalesce(x.${k("closedAt")}, now()) where x.${k("id")} = v_row.${k("id")} returning * into v_row;
   return ${cardJson("v_row")};
@@ -309,13 +309,13 @@ declare
 begin
   select * into v_row from ${cards} x where x.${k("id")} = debit_hours_card.card_id for update;
   if not found or not ${can(`v_row.${k("tenant")}`, manage)} then
-    ${fail("HOURS_CARD_NOT_FOUND", "no such hours card you can change", "P0002")}
+    ${fail("TIME_HOURS_CARD_NOT_FOUND", "no such hours card you can change", "P0002")}
   end if;
   if coalesce(array_length(v_ids, 1), 0) = 0 then
-    ${fail("HOURS_CARD_INVALID", "name the time entries to debit", "22023")}
+    ${fail("TIME_HOURS_CARD_INVALID", "name the time entries to debit", "22023")}
   end if;
   if v_row.${k("closedAt")} is not null or (v_row.${k("expiresOn")} is not null and v_row.${k("expiresOn")} < current_date) then
-    ${conflict("HOURS_CARD_CLOSED", "the hours card is closed or expired")}
+    ${conflict("TIME_HOURS_CARD_CLOSED", "the hours card is closed or expired")}
   end if;
   select count(*), coalesce(sum(${seconds("x")}), 0) into v_found, v_seconds
   from ${entries} x
@@ -325,11 +325,11 @@ begin
     and not exists (select 1 from ${debits} y where y.${d("entry")} = x.${e("id")})
     and not exists (select 1 from ${billed} y where y.${ctx.col("billed", "entry")} = x.${e("id")});
   if v_found <> cardinality(v_ids) then
-    ${conflict("HOURS_CARD_ENTRY_STATE", "some entries are unknown, not billable, on another record, already debited or already billed")}
+    ${conflict("TIME_HOURS_CARD_ENTRY_STATE", "some entries are unknown, not billable, on another record, already debited or already billed")}
   end if;
   v_balance := round(v_row.${k("hours")} * 3600)::bigint - coalesce((select sum(y.${d("seconds")}) from ${debits} y where y.${d("card")} = v_row.${k("id")}), 0);
   if v_seconds > v_balance then
-    ${conflict("HOURS_CARD_EXHAUSTED", "the hours card does not hold that many hours")}
+    ${conflict("TIME_HOURS_CARD_EXHAUSTED", "the hours card does not hold that many hours")}
   end if;
   insert into ${debits} (${d("entry")}, ${d("tenant")}, ${d("card")}, ${d("seconds")})
   select x.${e("id")}, v_row.${k("tenant")}, v_row.${k("id")}, ${seconds("x")} from ${entries} x where x.${e("id")} = any(v_ids);
@@ -394,9 +394,9 @@ begin
     ${fail("BILLABLE_TIME_FORBIDDEN", "not allowed to ask for approval of hours")}
   end if;
   if coalesce(array_length(v_ids, 1), 0) = 0 then
-    ${fail("HOURS_APPROVAL_INVALID", "name the time entries to send", "22023")}
+    ${fail("TIME_HOURS_APPROVAL_INVALID", "name the time entries to send", "22023")}
   end if;
-  ${subjectCheck("v_type", "v_id", "request_hours_approval.tenant", "HOURS_APPROVAL_SUBJECT_INVALID")}
+  ${subjectCheck("v_type", "v_id", "request_hours_approval.tenant", "TIME_HOURS_APPROVAL_SUBJECT_INVALID")}
   select count(*) into v_found
   from ${entries} x
   where x.${e("id")} = any(v_ids) and x.${e("tenant")} = request_hours_approval.tenant
@@ -406,7 +406,7 @@ begin
       select 1 from ${links} z join ${approvals} h on h.${a("id")} = z.${l("approval")}
       where z.${l("entry")} = x.${e("id")} and h.${a("status")} <> 'rejected');
   if v_found <> cardinality(v_ids) then
-    ${conflict("HOURS_APPROVAL_ENTRY_STATE", "some entries are unknown, not billable, already billed or already sent for approval")}
+    ${conflict("TIME_HOURS_APPROVAL_ENTRY_STATE", "some entries are unknown, not billable, already billed or already sent for approval")}
   end if;
   delete from ${links} z where z.${l("entry")} = any(v_ids);
   insert into ${approvals} (${a("tenant")}, ${a("subjectType")}, ${a("subjectId")}, ${a("note")}, ${a("requestedBy")})
@@ -433,14 +433,14 @@ declare
   v_row ${approvals}%rowtype;
 begin
   if decide_hours_approval.decision is null or decide_hours_approval.decision not in ('approved', 'rejected') then
-    ${fail("HOURS_APPROVAL_INVALID", "decision is approved or rejected", "22023")}
+    ${fail("TIME_HOURS_APPROVAL_INVALID", "decision is approved or rejected", "22023")}
   end if;
   select * into v_row from ${approvals} x where x.${a("id")} = decide_hours_approval.approval_id for update;
   if not found or not (${can(`v_row.${a("tenant")}`, approve)}${ctx.scope.guestParty(`v_row.${a("tenant")}`, `v_row.${a("subjectType")}`, `v_row.${a("subjectId")}`) === "false" ? "" : ` or ${ctx.scope.guestParty(`v_row.${a("tenant")}`, `v_row.${a("subjectType")}`, `v_row.${a("subjectId")}`)}`}) then
-    ${fail("HOURS_APPROVAL_NOT_FOUND", "no such approval you can answer", "P0002")}
+    ${fail("TIME_HOURS_APPROVAL_NOT_FOUND", "no such approval you can answer", "P0002")}
   end if;
   if v_row.${a("status")} <> 'pending' then
-    ${conflict("HOURS_APPROVAL_DECIDED", "the approval was already answered")}
+    ${conflict("TIME_HOURS_APPROVAL_DECIDED", "the approval was already answered")}
   end if;
   update ${approvals} x set ${a("status")} = decide_hours_approval.decision, ${a("decidedBy")} = auth.uid(), ${a("decidedAt")} = now(), ${a("decisionNote")} = decide_hours_approval.note
   where x.${a("id")} = v_row.${a("id")} returning * into v_row;
