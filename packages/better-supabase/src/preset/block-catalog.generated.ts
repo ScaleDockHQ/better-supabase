@@ -1862,6 +1862,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "booking.no_show_recorded",
         "booking.reserved",
         "booking.restored",
+        "booking_loan_car.reserved",
+        "booking_loan_car.returned",
+        "booking_pencil.confirmed",
+        "booking_pencil.created",
+        "booking_pencil.released",
         "booking_waitlist_entry.claimed",
         "booking_waitlist_entry.created",
         "booking_waitlist_entry.expired",
@@ -3456,6 +3461,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [
         "billing_charge.approved",
         "billing_charge.invoiced",
+        "hours_approval.approved",
+        "hours_approval.rejected",
+        "hours_approval.requested",
+        "hours_card.credited",
+        "hours_card.debited",
         "time_entry.invoiced"
       ],
       "subpath": "better-supabase/blocks/billable-time",
@@ -6209,6 +6219,10 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "change_order.approved",
+        "change_order.created",
+        "change_order.rejected",
+        "change_order.submitted",
         "project_budget.created",
         "project_budget.deleted",
         "project_budget.updated"

@@ -681,6 +681,51 @@ category build full booking pages, such as a Calendly-style month calendar
 with a slot picker; their source is licensed per user, so copy them into your
 app from [reui.io](https://reui.io).
 
+## Pencil bookings and loan cars
+
+A pencil is a tentative hold on a resource for a deal or an expected order. It
+blocks nothing. `pencil` creates one with a `source` (such as a deal) and an
+optional `expiresAt`, and answers with `overlaps`, the number of live bookings it
+overlaps. `confirmPencil` books the pencil's service at its start through the
+normal booking path, so the booking can fail the way any booking can and the
+pencil then stays; a decided or expired pencil is a `BOOKING_PENCIL_CLOSED`
+conflict. `releasePencil` gives it up, and `pencils` lists them by status or
+source. A job with the service role calls `expire_booking_pencils` to mark
+overdue ones.
+
+A loan car (courtesy car) is a resource of kind `loan_car`. `reserveLoanCar`
+reserves it for a period on a planning item, a booking or a record such as a
+work order. A car has one reservation at a time (`BOOKING_LOAN_CAR_BUSY`).
+`updateLoanCar` hands it over, takes it back with the mileage, or cancels it.
+
+```ts
+const pencil = await db.bookings
+  .pencil({
+    organizationId,
+    resourceId,
+    serviceId,
+    startsAt,
+    endsAt,
+    source: { type: "deal", id: dealId },
+  })
+  .orThrow();
+
+await db.bookings.confirmPencil({ pencilId: pencil.id }).orThrow();
+
+await db.bookings
+  .reserveLoanCar({
+    organizationId,
+    carId,
+    startsAt,
+    endsAt,
+    subject: { type: "work_order", id },
+  })
+  .orThrow();
+```
+
+Pencils and loan cars need the bookings manage permission. They add the
+`booking_pencils` and `booking_loan_cars` tables.
+
 ## Your own fields
 
 Columns you add to `bookings` with `alter table` in your own schema files are fields of the block ([details](/docs/blocks/sql#columns-your-files-add-to-a-block-table)):,

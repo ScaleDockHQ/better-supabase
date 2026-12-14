@@ -18,6 +18,38 @@ export {
 } from "./project-budgets.ts";
 
 export {
+  planBilling,
+  type BillableEntry,
+  type BillablePhase,
+  type BillingInput,
+  type BillingMethodKind,
+  type BillingPlan,
+  type PlannedBillingLine,
+  type SubscriptionInterval,
+} from "./billing-methods.ts";
+
+export {
+  budgetVsActual,
+  type BudgetVsActual,
+  type ChangeOrder,
+  type ChangeOrderInput,
+  type ChangeOrderStatus,
+  type ProjectBillingMethod,
+  type ProjectBillingMethodInput,
+  type ProjectBudgetsChanges,
+  type ProjectPhaseFee,
+} from "./change-orders.ts";
+
+export {
+  importBudget,
+  importedBudgetTotals,
+  type BudgetImportFormat,
+  type BudgetParser,
+  type ImportedBudget,
+  type ImportedBudgetLine,
+} from "./budget-import.ts";
+
+export {
   extendBlock,
   withBlockHooks,
   wrapTransport,
@@ -42,4 +74,8 @@ export { projectBudgetInputSchema } from "./schemas.ts";
 
 export { projectBudgetsEvents } from "./events.ts";
 
-export type { ProjectBudgetEventData, ProjectBudgetsEvents } from "./events.ts";
+export type {
+  ChangeOrderEventData,
+  ProjectBudgetEventData,
+  ProjectBudgetsEvents,
+} from "./events.ts";

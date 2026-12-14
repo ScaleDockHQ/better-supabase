@@ -227,6 +227,10 @@ may be your own enum or domain.
 - `billable-time`
   - `better_supabase.time_rates`: `id`, `tenant_id`, `user_id`, `subject_type`, `subject_id`, `rate`, `currency`, `effective_from`
   - `better_supabase.time_invoice_entries`: `entry_id`, `tenant_id`, `invoice_id`, `rate`, `currency`, `seconds`
+  - `better_supabase.hours_cards`: `id`, `tenant_id`, `subject_type`, `subject_id`, `name`, `hours`, `expires_on`, `closed_at`, `created_by`, `created_at`
+  - `better_supabase.hours_card_debits`: `entry_id`, `tenant_id`, `card_id`, `seconds`, `created_at`
+  - `better_supabase.hours_approvals`: `id`, `tenant_id`, `subject_type`, `subject_id`, `status`, `note`, `requested_by`, `requested_at`, `decided_by`, `decided_at`, `decision_note`
+  - `better_supabase.hours_approval_entries`: `entry_id`, `tenant_id`, `approval_id`, `seconds`
   - `better_supabase.billing_charge_rules`: `id`, `tenant_id`, `name`, `kind`, `trigger`, `subject_type`, `subject_id`, `ref_type`, `ref_id`, `due_on`, `recurrence`, `percent`, `amount`, `currency`, `markup_bps`, `description`, `active`, `created_by`, `created_at`
   - `better_supabase.billing_charges`: `id`, `tenant_id`, `rule_id`, `kind`, `trigger_key`, `subject_type`, `subject_id`, `source_type`, `source_id`, `source_user`, `amount`, `cost_amount`, `currency`, `description`, `status`, `invoice_id`, `approved_by`, `approved_at`, `created_at`
 - `billing`
@@ -245,6 +249,8 @@ may be your own enum or domain.
   - `better_supabase.booking_policies`: `service_id`, `tenant_id`, `confirmation`, `auto_confirm_percent`, `deposit_amount`, `currency`, `unpaid_hold_for`, `cancel_window`, `late_cancel`, `late_cancel_fee`, `no_show_fee`, `waitlist`, `offer_for`, `waitlist_lock`, `updated_at`
   - `better_supabase.booking_charges`: `id`, `tenant_id`, `booking_id`, `kind`, `amount`, `currency`, `status`, `reference`, `created_at`, `settled_at`
   - `better_supabase.booking_waitlist_entries`: `id`, `tenant_id`, `service_id`, `resource_id`, `starts_at`, `party_size`, `customer_name`, `customer_email`, `customer_id`, `status`, `offer_hash`, `offer_expires_at`, `booking_id`, `created_at`, `updated_at`
+  - `better_supabase.booking_pencils`: `id`, `tenant_id`, `resource_id`, `service_id`, `starts_at`, `ends_at`, `status`, `source_type`, `source_id`, `customer_name`, `customer_email`, `note`, `expires_at`, `booking_id`, `decided_at`, `created_by`, `created_at`
+  - `better_supabase.booking_loan_cars`: `id`, `tenant_id`, `car_resource_id`, `booking_id`, `subject_type`, `subject_id`, `starts_at`, `ends_at`, `status`, `mileage_out`, `mileage_in`, `created_by`, `created_at`
 - `bulk-actions`
   - `better_supabase.bulk_runs`: `id`, `tenant_id`, `subject_type`, `action`, `args`, `ids`, `position`, `succeeded`, `failed`, `results`, `status`, `created_by`, `created_at`, `finished_at`; typed: `status`
 - `calendar`
@@ -405,6 +411,8 @@ may be your own enum or domain.
   - `better_supabase.dispatch_bookings`: `id`, `tenant_id`, `work_order_id`, `technician_id`, `starts_at`, `ends_at`, `status`, `substatus`, `completes_work_order`, `en_route_at`, `arrived_at`, `completed_at`, `cancelled_at`, `note`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.dispatch_booking_journals`: `id`, `tenant_id`, `booking_id`, `kind`, `started_at`, `ended_at`, `billable`, `recorded_by`, `created_at`
   - `better_supabase.work_order_postings`: `id`, `tenant_id`, `work_order_id`, `lines`, `billable_seconds`, `posted_by`, `posted_at`
+  - `better_supabase.work_order_phases`: `id`, `tenant_id`, `work_order_id`, `position`, `label`, `hours`, `resource_id`
+  - `better_supabase.work_order_dependencies`: `tenant_id`, `work_order_id`, `depends_on_id`, `behavior`
   - `better_supabase.work_order_parts`: `id`, `tenant_id`, `work_order_id`, `name`, `quantity`, `asset_id`, `variant_id`, `location_id`, `recorded_by`, `created_at`
 - `document-lifecycle`
   - `better_supabase.lifecycle_documents`: `id`, `tenant_id`, `document_type`, `document_id`, `docstatus`, `name`, `root_name`, `amendment`, `amended_from`, `submitted_at`, `submitted_by`, `cancelled_at`, `cancelled_by`, `cancel_reason`, `created_at`, `updated_at`
@@ -757,6 +765,9 @@ may be your own enum or domain.
   - `better_supabase.profiles`: `id`; typed: `locale`
 - `project-budgets`
   - `better_supabase.project_budgets`: `id`, `tenant_id`, `project_id`, `name`, `currency`, `hours_budget`, `amount_budget`, `warn_bps`, `stop_bps`, `mode`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.project_billing_methods`: `budget_id`, `tenant_id`, `method`, `hours_card_id`, `fee`, `interval`, `starts_on`, `ends_on`, `last_billed_period`, `updated_at`
+  - `better_supabase.project_phase_fees`: `id`, `tenant_id`, `budget_id`, `position`, `label`, `amount`, `completed_at`, `billed_at`
+  - `better_supabase.project_change_orders`: `id`, `tenant_id`, `budget_id`, `number`, `title`, `kind`, `hours`, `amount`, `reason`, `status`, `submitted_at`, `decided_by`, `decided_at`, `decision_note`, `created_by`, `created_at`
   - `better_supabase.project_budget_lines`: `id`, `tenant_id`, `budget_id`, `position`, `kind`, `label`, `task_id`, `user_id`, `hours`, `amount`
 - `projects`
   - `better_supabase.project_updates`: `id`, `tenant_id`, `project_id`, `author_id`, `health`, `body`, `scope_count`, `started_count`, `completed_count`, `created_at`

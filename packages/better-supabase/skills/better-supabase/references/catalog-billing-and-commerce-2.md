@@ -77,7 +77,7 @@ Hours and money budgets per project with lines per work item or person, actuals 
 - Entities: `project_budget`
 - Tables: `project_budgets`
 - Permission keys: `project_budgets.read`, `project_budgets.manage`
-- Events (`ProjectBudgetsEvents`): `project_budget.created`, `project_budget.deleted`, `project_budget.updated`
+- Events (`ProjectBudgetsEvents`): `change_order.approved`, `change_order.created`, `change_order.rejected`, `change_order.submitted`, `project_budget.created`, `project_budget.deleted`, `project_budget.updated`
 
 ## payments
 

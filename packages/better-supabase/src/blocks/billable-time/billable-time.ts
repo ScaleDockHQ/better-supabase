@@ -17,6 +17,7 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { RecordRef } from "../../schema/types.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { BillableTimeHours } from "./hours.ts";
 import type { ProjectCosts } from "./project-costs.ts";
 
 import { bigintOf } from "../../core/block-helpers.ts";
@@ -42,6 +43,7 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import { hoursMethods } from "./hours.ts";
 import { rateListSurface } from "./lists.ts";
 import { projectCostsOf } from "./project-costs.ts";
 
@@ -110,6 +112,11 @@ export interface BillableTimeScope {
   /** Entries that started before this. */
   readonly ends?: Temporal.Instant;
   readonly entryIds?: readonly string[];
+  /**
+   * Only entries a customer approved (`requestHoursApproval`). Entries sent for
+   * approval are held back either way until they are approved.
+   */
+  readonly requireApproval?: boolean;
 }
 
 export interface BillableTimeQuery extends BillableTimeScope {
@@ -311,7 +318,7 @@ export interface ChargeInvoice {
   readonly chargeIds: readonly string[];
 }
 
-export interface BillableTime {
+export interface BillableTime extends BillableTimeHours {
   /** Creates a charge rule, or changes `ruleId`. Needs `billable_time.manage`. */
   saveChargeRule(input: {
     readonly ruleId?: string;
@@ -640,6 +647,7 @@ function scopeArg(scope: BillableTimeScope): Record<string, unknown> {
     ...optional("starts", instantArg(scope.starts) ?? undefined),
     ...optional("ends", instantArg(scope.ends) ?? undefined),
     ...optional("entryIds", scope.entryIds),
+    ...optional("requireApproval", scope.requireApproval),
   };
 }
 
@@ -666,6 +674,7 @@ export function createBillableTime(options: BillableTimeOptions): BillableTime {
   });
 
   const client: BillableTime = {
+    ...hoursMethods(call, tenant),
     saveChargeRule: ({ ruleId, input }) =>
       tenant().andThen((organizationId) =>
         call(

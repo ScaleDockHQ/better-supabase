@@ -27,10 +27,13 @@ every change is audited. Amounts are bigint minor units
 
 ## Tables
 
-| Table                  | Holds                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------ |
-| `project_budgets`      | One budget per project: hours, amount, currency, the warn and stop shares in basis points and the mode |
-| `project_budget_lines` | The lines of a budget: a work item or a person, with hours and an amount                               |
+| Table                     | Holds                                                                                                      |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `project_budgets`         | One budget per project: hours, amount, currency, the warn and stop shares in basis points and the mode     |
+| `project_budget_lines`    | The lines of a budget: a work item or a person, with hours and an amount                                   |
+| `project_billing_methods` | How the project is billed: the method, the hours card, the subscription fee and interval                   |
+| `project_phase_fees`      | The phases of a project billed per phase: a label, an amount, when it was completed and when it was billed |
+| `project_change_orders`   | Extra and reduced work (meer- en minderwerk) with its status and who decided                               |
 
 The budget is separate from the single budget columns of the tasks
 projects table, which stay as they are.
@@ -114,13 +117,87 @@ const preview = await budgets.billingPreview(projectId).orThrow();
 per currency. It creates no invoice: use [billable time](/docs/blocks/billable-time)
 for that.
 
+## Billing methods
+
+`setBillingMethod` links a budget to how the project is billed: `fixed_price`,
+`time_and_materials`, `hours_card` (with `hoursCardId` from the billable-time
+block), `subscription` (a `fee`, an `interval` of `monthly`, `quarterly` or
+`yearly`, `startsOn` and `endsOn`) or `per_phase` (with `phases` of a label and
+an amount). It needs `project_budgets.manage`; `billingMethod` reads it.
+`updatePhase` marks a phase complete or billed, and a phase must be complete
+before it is billed.
+
+`planBilling` is a pure function that says what to invoice next under a
+method. It reads and writes nothing, so pass it what is unbilled and create the
+invoice and the card debits from its plan.
+
+```ts
+const plan = planBilling({
+  method: "hours_card",
+  balanceSeconds: card.balanceSeconds,
+  entries, // [{ id, seconds }]
+  overage: { ratePerHour: 9500n }, // bill what the card cannot cover
+});
+
+plan.debitEntryIds; // debit these with billableTime.debitHoursCard
+plan.lines; // invoice these
+plan.warnings; // "The hours card is used up."
+```
+
+A fixed price bills the rest, or the share complete in basis points. Time and
+materials passes the unbilled lines through. An hours card debits whole entries
+in order and stops at the first that does not fit. A subscription bills every
+period that started on or before the day and is not billed yet, counting from
+the start so a 31st does not drift. Per phase bills complete, unbilled phases.
+
+## Change orders
+
+A change order is extra work (`addition`) or reduced work (`reduction`) on a
+budget, with hours, an amount and a reason. `createChangeOrder` starts a draft;
+`decideChangeOrder` moves it with `submit`, `withdraw`, `approve` or `reject`,
+and a wrong move fails with `BUDGET_CHANGE_ORDER_STATE`. A decided order is final.
+Approving needs `project_budgets.manage`.
+
+## Budget versus actual
+
+`budgetVsActual` is a pure view over `profitability` and `changeOrders`. Only
+approved orders move the budget; submitted ones show as `pending`. It returns
+the base, approved, pending and effective budget, the actual hours and cost, the
+variance (negative when over), the share used against the effective budget and
+the `ok`, `warn` or `stop` status, plus the variance of each line.
+
+```ts
+const view = budgetVsActual({
+  profitability: await db.projectBudgets.profitability(projectId).orThrow(),
+  changeOrders: await db.projectBudgets.changeOrders({ projectId }).orThrow(),
+});
+```
+
+## Import a budget
+
+`BudgetParser` is the port a budget file reader implements, for the CUF and
+IBIS formats. The formats belong to their owners and are not part of the
+library: an adapter package supplies a parser for the version of the format it
+was built against. `importBudget` runs the first parser that accepts the file,
+and `fakeBudgetParser` from `better-supabase/testing` stands in for tests. The
+fake reads a plain test format, not CUF or IBIS. An imported budget is a list
+of lines with hours and amounts for a person to review; `importedBudgetTotals`
+adds them up.
+
 ## Hint codes
 
-| Code                               | Meaning                                     |
-| ---------------------------------- | ------------------------------------------- |
-| `PROJECT_BUDGET_FORBIDDEN`         | the caller lacks the permission             |
-| `PROJECT_BUDGET_PROJECT_NOT_FOUND` | no such project the caller can read         |
-| `PROJECT_BUDGET_NOT_FOUND`         | the project has no budget                   |
-| `PROJECT_BUDGET_INVALID`           | the budget is malformed or mixes currencies |
-| `PROJECT_BUDGET_LINE_INVALID`      | a line does not fit its kind                |
-| `PROJECT_BUDGET_STOPPED`           | the budget is in `stop` mode and is used up |
+| Code                               | Meaning                                              |
+| ---------------------------------- | ---------------------------------------------------- |
+| `PROJECT_BUDGET_FORBIDDEN`         | the caller lacks the permission                      |
+| `PROJECT_BUDGET_PROJECT_NOT_FOUND` | no such project the caller can read                  |
+| `PROJECT_BUDGET_NOT_FOUND`         | the project has no budget                            |
+| `PROJECT_BUDGET_INVALID`           | the budget is malformed or mixes currencies          |
+| `PROJECT_BUDGET_LINE_INVALID`      | a line does not fit its kind                         |
+| `PROJECT_BUDGET_STOPPED`           | the budget is in `stop` mode and is used up          |
+| `PROJECT_BILLING_INVALID`          | the billing method is incomplete                     |
+| `PROJECT_PHASE_NOT_FOUND`          | no such phase you can read                           |
+| `PROJECT_PHASE_INVALID`            | a phase must be complete before it is billed         |
+| `PROJECT_PHASE_BILLED`             | a billed phase cannot be replaced                    |
+| `BUDGET_CHANGE_ORDER_NOT_FOUND`    | no such change order you can read                    |
+| `BUDGET_CHANGE_ORDER_INVALID`      | the change order is incomplete or the action unknown |
+| `BUDGET_CHANGE_ORDER_STATE`        | the action does not apply to its status              |

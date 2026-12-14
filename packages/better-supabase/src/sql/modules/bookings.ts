@@ -40,6 +40,12 @@ import {
 import { catalogLists, customerList } from "./bookings-lists.ts";
 import { bookingPages } from "./bookings-pages.ts";
 import {
+  PENCIL_EVENTS,
+  PENCIL_TABLES,
+  pencilFunctions,
+  pencilTables,
+} from "./bookings-pencils.ts";
+import {
   BOOKINGS_CONTRIBUTES,
   allowed,
   bookingJson as bookingJsonOf,
@@ -73,6 +79,7 @@ const EVENTS: BlockSqlEvents<BookingsEvents> = {
   "booking.rescheduled": { subject: "bookings", payload: PAYLOAD },
   ...archive.ARCHIVE_EVENTS,
   ...CAPACITY_EVENTS,
+  ...PENCIL_EVENTS,
 };
 
 const NAMES: BlockSqlNames = {
@@ -201,6 +208,7 @@ const NAMES: BlockSqlNames = {
     },
     ...SERIES_TABLES,
     ...CAPACITY_TABLES,
+    ...PENCIL_TABLES,
   },
 };
 
@@ -991,8 +999,8 @@ function build(ctx: BlockSqlContext): string {
   };
 
   return `${schemaPreamble(ctx)}
-${tables(p)}${customerEmailChecks(ctx)}
-${seatFunctions(p)}${setup(p)}${slots(p)}${lifecycle(p)}${capacityFunctions(p)}${catalogLists(p)}${customerList(p)}${bookingPages(p)}${publicBooking(p)}${recurringOn(ctx) ? seriesFunctions(p) : ""}${bookWithReminder(ctx)}`;
+${tables(p)}${pencilTables(p)}${customerEmailChecks(ctx)}
+${seatFunctions(p)}${setup(p)}${slots(p)}${lifecycle(p)}${capacityFunctions(p)}${pencilFunctions(p)}${catalogLists(p)}${customerList(p)}${bookingPages(p)}${publicBooking(p)}${recurringOn(ctx) ? seriesFunctions(p) : ""}${bookWithReminder(ctx)}`;
 }
 
 export const BOOKINGS: BlockSqlDefinition = {

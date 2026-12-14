@@ -923,6 +923,22 @@
     "message": "unknown or expired booking link"
   },
   {
+    "code": "BOOKING_LOAN_CAR_BUSY",
+    "message": "the loan car is already reserved for that period"
+  },
+  {
+    "code": "BOOKING_LOAN_CAR_INVALID",
+    "message": "a reservation needs a start before its end, and a subject with both its type and id"
+  },
+  {
+    "code": "BOOKING_LOAN_CAR_NOT_FOUND",
+    "message": "no such active loan car in this organization"
+  },
+  {
+    "code": "BOOKING_LOAN_CAR_STATE",
+    "message": "the reservation is not in a state that action applies to"
+  },
+  {
     "code": "BOOKING_NOT_FOUND",
     "message": "booking not found"
   },
@@ -949,6 +965,18 @@
   {
     "code": "BOOKING_PARTY_UNMOVABLE",
     "message": "a booking for more than one seat can"
+  },
+  {
+    "code": "BOOKING_PENCIL_CLOSED",
+    "message": "the pencil was already decided or has expired"
+  },
+  {
+    "code": "BOOKING_PENCIL_INVALID",
+    "message": "a pencil needs a known resource, a start before its end, and a source with both its type and id"
+  },
+  {
+    "code": "BOOKING_PENCIL_NOT_FOUND",
+    "message": "no such pencil you can change"
   },
   {
     "code": "BOOKING_RANGE_INVALID",
@@ -1003,6 +1031,18 @@
   },
   {
     "code": "BS429"
+  },
+  {
+    "code": "BUDGET_CHANGE_ORDER_INVALID",
+    "message": "a change order has a title, a kind of addition or reduction and hours or an amount above zero"
+  },
+  {
+    "code": "BUDGET_CHANGE_ORDER_NOT_FOUND",
+    "message": "no such change order you can read"
+  },
+  {
+    "code": "BUDGET_CHANGE_ORDER_STATE",
+    "message": "the change order is not in a state that action applies to"
   },
   {
     "code": "BULK_ACTION_UNKNOWN",
@@ -2088,6 +2128,22 @@
   {
     "code": "DISPATCH_VARIANT_NOT_FOUND",
     "message": "the product variant does not exist in this organization"
+  },
+  {
+    "code": "DISPATCH_WORK_ORDER_DEPENDENCY_INVALID",
+    "message": "behavior is shift, hold or warn"
+  },
+  {
+    "code": "DISPATCH_WORK_ORDER_DEPENDENCY_LOOP",
+    "message": "a work order cannot depend on itself, directly or through others"
+  },
+  {
+    "code": "DISPATCH_WORK_ORDER_NOT_FOUND",
+    "message": "no such work order you can change"
+  },
+  {
+    "code": "DISPATCH_WORK_ORDER_PHASE_INVALID",
+    "message": "phases must be a list"
   },
   {
     "code": "DOCUMENT_COMPACT_INVALID",
@@ -5351,6 +5407,10 @@
     "message": "Not allowed to read the members"
   },
   {
+    "code": "PROJECT_BILLING_INVALID",
+    "message": "phases must be a list"
+  },
+  {
     "code": "PROJECT_BUDGET_FORBIDDEN",
     "message": "not allowed to manage project budgets"
   },
@@ -5369,6 +5429,18 @@
   {
     "code": "PROJECT_NOT_FOUND",
     "message": "project not found"
+  },
+  {
+    "code": "PROJECT_PHASE_BILLED",
+    "message": "a billed phase cannot be replaced"
+  },
+  {
+    "code": "PROJECT_PHASE_INVALID",
+    "message": "a phase must be complete before it is billed"
+  },
+  {
+    "code": "PROJECT_PHASE_NOT_FOUND",
+    "message": "no such phase you can read"
   },
   {
     "code": "PROJECT_UPDATE_INVALID",
@@ -6976,6 +7048,42 @@
   {
     "code": "TIME_ENTRY_OVERLAP",
     "message": "this time overlaps another entry"
+  },
+  {
+    "code": "TIME_HOURS_APPROVAL_DECIDED",
+    "message": "the approval was already answered"
+  },
+  {
+    "code": "TIME_HOURS_APPROVAL_ENTRY_STATE",
+    "message": "some entries are unknown, not billable, already billed or already sent for approval"
+  },
+  {
+    "code": "TIME_HOURS_APPROVAL_INVALID",
+    "message": "name the time entries to send"
+  },
+  {
+    "code": "TIME_HOURS_APPROVAL_NOT_FOUND",
+    "message": "no such approval you can answer"
+  },
+  {
+    "code": "TIME_HOURS_CARD_CLOSED",
+    "message": "the hours card is closed or expired"
+  },
+  {
+    "code": "TIME_HOURS_CARD_ENTRY_STATE",
+    "message": "some entries are unknown, not billable, on another record, already debited or already billed"
+  },
+  {
+    "code": "TIME_HOURS_CARD_EXHAUSTED",
+    "message": "the hours card does not hold that many hours"
+  },
+  {
+    "code": "TIME_HOURS_CARD_INVALID",
+    "message": "an hours card needs hours above zero, a name up to 200 characters and a record with both its type and id"
+  },
+  {
+    "code": "TIME_HOURS_CARD_NOT_FOUND",
+    "message": "no such hours card you can change"
   },
   {
     "code": "TIME_NO_TIMER",

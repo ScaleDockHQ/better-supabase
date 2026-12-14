@@ -370,6 +370,12 @@ const OPTIONAL_SUBJECT = new Set([
   "call.completed",
   "call.missed",
   "call.linked",
+  // A loan car reservation and an hours approval name a subject only when they have one.
+  "booking_loan_car.reserved",
+  "booking_loan_car.returned",
+  "hours_approval.requested",
+  "hours_approval.approved",
+  "hours_approval.rejected",
 ]);
 
 interface CatalogEntry {

@@ -99,16 +99,16 @@
     "row-triggers": 24
   },
   "billable-time": {
-    "security-definer-functions": 147,
+    "security-definer-functions": 195,
     "row-triggers": 20,
-    "fractional-number-column": 2,
+    "fractional-number-column": 4,
     "percent-column": 2
   },
   "billing": {
     "security-definer-functions": 120
   },
   "bookings": {
-    "security-definer-functions": 191,
+    "security-definer-functions": 239,
     "row-triggers": 24,
     "percent-column": 2
   },
@@ -222,9 +222,9 @@
     "fractional-number-column": 2
   },
   "dispatch": {
-    "security-definer-functions": 144,
+    "security-definer-functions": 168,
     "row-triggers": 18,
-    "fractional-number-column": 2
+    "fractional-number-column": 4
   },
   "document-lifecycle": {
     "security-definer-functions": 48,
@@ -539,9 +539,9 @@
     "row-triggers": 6
   },
   "project-budgets": {
-    "security-definer-functions": 54,
-    "row-triggers": 6,
-    "fractional-number-column": 4
+    "security-definer-functions": 90,
+    "row-triggers": 12,
+    "fractional-number-column": 6
   },
   "projects": {
     "security-definer-functions": 36,

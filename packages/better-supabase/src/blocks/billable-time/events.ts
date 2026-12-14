@@ -27,9 +27,30 @@ export interface BillingChargeEventData {
   readonly invoiceId?: string;
 }
 
+/** `hours_card.debited` and `hours_card.credited`: entries moved on a card. */
+export interface HoursCardEventData {
+  readonly organizationId: string;
+  readonly cardId: string;
+  /** How many entries were debited or credited. */
+  readonly entries: number;
+}
+
+/** `hours_approval.*`: a customer was asked for, or gave, an answer on hours. */
+export interface HoursApprovalEventData {
+  readonly organizationId: string;
+  readonly approvalId: string;
+  readonly subjectType?: string;
+  readonly subjectId?: string;
+}
+
 /** The events of the `billable-time` block: type to data. */
 export type BillableTimeEvents = {
   readonly "time_entry.invoiced": TimeInvoicedEventData;
+  readonly "hours_card.debited": HoursCardEventData;
+  readonly "hours_card.credited": HoursCardEventData;
+  readonly "hours_approval.requested": HoursApprovalEventData;
+  readonly "hours_approval.approved": HoursApprovalEventData;
+  readonly "hours_approval.rejected": HoursApprovalEventData;
   readonly "billing_charge.approved": BillingChargeEventData;
   readonly "billing_charge.invoiced": BillingChargeEventData;
 };
@@ -37,6 +58,11 @@ export type BillableTimeEvents = {
 /** The `billable-time` block's event types, for its manifest and `onBlockEvent`. */
 export const billableTimeEvents: Events<BillableTimeEvents> = defineEvents({
   "time_entry.invoiced": event<TimeInvoicedEventData>(),
+  "hours_card.debited": event<HoursCardEventData>(),
+  "hours_card.credited": event<HoursCardEventData>(),
+  "hours_approval.requested": event<HoursApprovalEventData>(),
+  "hours_approval.approved": event<HoursApprovalEventData>(),
+  "hours_approval.rejected": event<HoursApprovalEventData>(),
   "billing_charge.approved": event<BillingChargeEventData>(),
   "billing_charge.invoiced": event<BillingChargeEventData>(),
 });

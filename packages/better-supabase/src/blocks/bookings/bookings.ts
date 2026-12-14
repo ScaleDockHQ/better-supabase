@@ -24,6 +24,7 @@ import type {
   BookingPolicyInput,
   BookingWaitlistEntry,
 } from "./capacity.ts";
+import type { BookingPencils } from "./pencils.ts";
 import type {
   BookedSeries,
   BookingRecurrence,
@@ -65,6 +66,7 @@ import {
   waitlistEntryOf,
 } from "./capacity.ts";
 import { bookingListSurface } from "./lists.ts";
+import { pencilMethods } from "./pencils.ts";
 import { bookingOf } from "./rows.ts";
 import { bookingSeriesOf, recurrenceItem } from "./series.ts";
 
@@ -286,7 +288,9 @@ export interface BookingPage {
 }
 
 /** `F` is the extra booking fields `options.fields` describes. */
-export interface Bookings<F extends object = Record<never, never>> {
+export interface Bookings<
+  F extends object = Record<never, never>,
+> extends BookingPencils {
   saveResource(input: {
     organizationId: string;
     input: BookingResourceInput;
@@ -725,6 +729,7 @@ export function createBookings<
   });
 
   const client: Bookings<F> = {
+    ...pencilMethods(call),
     pageBookings: (pageOptions) =>
       bookingPages
         .page(pageOptions)

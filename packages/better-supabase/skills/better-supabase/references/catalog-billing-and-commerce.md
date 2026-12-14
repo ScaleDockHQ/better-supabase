@@ -160,7 +160,7 @@ A rate card for time entries, by member, record or organization with effective d
 - Entities: `time_rate`, `billing_charge_rule`, `billing_charge`
 - Tables: `time_rates`, `billing_charge_rules`, `billing_charges`
 - Permission keys: `billable_time.read`, `billable_time.manage`, `billable_time.invoice`, `billable_time.approve`
-- Events (`BillableTimeEvents`): `billing_charge.approved`, `billing_charge.invoiced`, `time_entry.invoiced`
+- Events (`BillableTimeEvents`): `billing_charge.approved`, `billing_charge.invoiced`, `hours_approval.approved`, `hours_approval.rejected`, `hours_approval.requested`, `hours_card.credited`, `hours_card.debited`, `time_entry.invoiced`
 
 ## leases
 
