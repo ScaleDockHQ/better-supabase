@@ -66,6 +66,7 @@ const RULES: readonly {
   {
     prefixes: [
       "packages/mollie/",
+      "packages/moneybird/",
       "apps/examples/",
       "tests/",
       ".github/workflows/",

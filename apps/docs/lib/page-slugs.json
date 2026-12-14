@@ -165,6 +165,7 @@
   "blocks/mfa",
   "blocks/moderation",
   "blocks/mollie",
+  "blocks/moneybird",
   "blocks/notifications",
   "blocks/numbering",
   "blocks/oauth-server",
