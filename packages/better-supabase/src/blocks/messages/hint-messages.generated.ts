@@ -1977,6 +1977,8 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "SUBSCRIPTION_STATUS_INVALID": "Only a draft subscription can be activated.",
   "SUBSCRIPTION_TERMINATING": "A subscription with a dated termination takes no price or line change; cancel the termination first.",
   "SUBSCRIPTION_UNBILLED": "The subscription has periods to invoice; run the billing first or force the close.",
+  "SYNC_ACCOUNTING_ENTITY_UNKNOWN": "Sync accounting entity unknown.",
+  "SYNC_ACCOUNTING_PAYLOAD_INVALID": "Sync accounting payload invalid.",
   "SYNC_CONNECTION_DISABLED": "The connection is disabled.",
   "SYNC_FORBIDDEN": "Connecting a system needs the sync.manage permission.",
   "SYNC_INVALID": "A provider is a lowercase name.",
