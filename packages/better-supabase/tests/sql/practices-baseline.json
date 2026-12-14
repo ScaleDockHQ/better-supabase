@@ -156,8 +156,8 @@
     "security-definer-functions": 25
   },
   "commissions": {
-    "security-definer-functions": 108,
-    "row-triggers": 6
+    "security-definer-functions": 156,
+    "row-triggers": 12
   },
   "compliance": {
     "security-definer-functions": 96,
@@ -217,7 +217,7 @@
     "row-triggers": 6
   },
   "deals": {
-    "security-definer-functions": 78,
+    "security-definer-functions": 84,
     "row-triggers": 12,
     "fractional-number-column": 2
   },
@@ -569,7 +569,7 @@
     "security-definer-functions": 110
   },
   "quotes": {
-    "security-definer-functions": 151,
+    "security-definer-functions": 205,
     "row-triggers": 18,
     "fractional-number-column": 2
   },
@@ -688,7 +688,7 @@
     "percent-column": 4
   },
   "signatures": {
-    "security-definer-functions": 54
+    "security-definer-functions": 108
   },
   "signing-keys": {
     "security-definer-functions": 45,

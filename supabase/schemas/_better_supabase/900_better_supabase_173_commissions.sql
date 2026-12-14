@@ -1,6 +1,6 @@
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:244381f35fa3c84c508b2c9529394abaced5bdc1d0e2eecf454bcbda3c7117b8
+-- @bsb-hash sha256:22ac62129be340326289e2e7790b4392676e0096564a042fd9ac9b7f1768aed2
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -187,7 +187,7 @@ create table "better_supabase"."commission_payout_assignments" (
   foreign key ("tenant_id", "plan_id") references "better_supabase"."commission_payout_plans" ("tenant_id", "id") on delete cascade
 );
 create index "commission_payout_assignments_seller_idx" on "better_supabase"."commission_payout_assignments" ("tenant_id", "seller_id", "starts_on" desc);
-create index "commission_payout_assignments_plan_idx" on "better_supabase"."commission_payout_assignments" ("plan_id");
+create index "commission_payout_assignments_plan_idx" on "better_supabase"."commission_payout_assignments" ("tenant_id", "plan_id");
 alter table "better_supabase"."commission_payout_assignments" enable row level security;
 revoke all on "better_supabase"."commission_payout_assignments" from public, anon, authenticated;
 grant select on "better_supabase"."commission_payout_assignments" to authenticated;
@@ -216,7 +216,7 @@ create table "better_supabase"."commission_clawbacks" (
   foreign key ("tenant_id", "statement_id") references "better_supabase"."commission_statements" ("tenant_id", "id") on delete no action
 );
 create index "commission_clawbacks_seller_idx" on "better_supabase"."commission_clawbacks" ("tenant_id", "seller_id", "currency", "status");
-create index "commission_clawbacks_statement_idx" on "better_supabase"."commission_clawbacks" ("statement_id") where "statement_id" is not null;
+create index "commission_clawbacks_statement_idx" on "better_supabase"."commission_clawbacks" ("tenant_id", "statement_id");
 alter table "better_supabase"."commission_clawbacks" enable row level security;
 revoke all on "better_supabase"."commission_clawbacks" from public, anon, authenticated;
 grant select on "better_supabase"."commission_clawbacks" to authenticated;

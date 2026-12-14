@@ -8,7 +8,7 @@ import { fail, transitionReasonSql, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
 /** The most quotes one deal can offer as alternatives. */
-export const MAX_ALTERNATIVES = 10;
+const MAX_ALTERNATIVES = 10;
 
 /** Whether the quotes module keeps sets of alternative quotes per deal. */
 export function alternativesOn(ctx: BlockSqlContext): boolean {

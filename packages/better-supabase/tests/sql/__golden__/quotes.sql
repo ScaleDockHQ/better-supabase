@@ -11015,7 +11015,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:614830734d777ca26ca723e47d199cc0fb9495b222896d7577902d5b2bbff0f9
+-- @bsb-hash sha256:9e476c42a4119e95d6d62daab0af874c9595f289b7ba79e1b526d04b69013299
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12660,6 +12660,7 @@ alter table "better_supabase"."quote_line_groups" add column if not exists "titl
 alter table "better_supabase"."quote_line_groups" add column if not exists "hide_detail" boolean not null default false;
 alter table "better_supabase"."quote_line_groups" add column if not exists "position" integer not null default 0;
 create index if not exists "quote_line_groups_tenant_idx" on "better_supabase"."quote_line_groups" ("tenant_id", "quote_id");
+create unique index if not exists "bsb_quote_line_groups_key_key" on "better_supabase"."quote_line_groups" ("quote_id", "key");
 alter table "better_supabase"."quote_line_groups" enable row level security;
 grant select on "better_supabase"."quote_line_groups" to authenticated;
 grant all on "better_supabase"."quote_line_groups" to service_role;
@@ -12678,6 +12679,7 @@ alter table "better_supabase"."quote_line_terms" add column if not exists "billi
 alter table "better_supabase"."quote_line_terms" add column if not exists "pricing" jsonb constraint bsb_quote_line_terms_pricing_check check ("pricing" is null or jsonb_typeof("pricing") = 'object');
 alter table "better_supabase"."quote_line_terms" add column if not exists "continues" boolean not null default true;
 create index if not exists "quote_line_terms_tenant_idx" on "better_supabase"."quote_line_terms" ("tenant_id");
+create unique index if not exists "bsb_quote_line_terms_line_key" on "better_supabase"."quote_line_terms" ("line_id");
 alter table "better_supabase"."quote_line_terms" enable row level security;
 grant select on "better_supabase"."quote_line_terms" to authenticated;
 grant all on "better_supabase"."quote_line_terms" to service_role;

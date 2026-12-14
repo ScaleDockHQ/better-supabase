@@ -13,10 +13,10 @@ import {
 } from "../shared.ts";
 
 /** What a request can ask a signer to prove next to the signature. */
-export const PROOF_KINDS: readonly string[] = ["code", "idin", "voicelog"];
+const PROOF_KINDS: readonly string[] = ["code", "idin", "voicelog"];
 
 /** The states of one proof. */
-export const PROOF_STATUSES: readonly string[] = [
+const PROOF_STATUSES: readonly string[] = [
   "pending",
   "verified",
   "failed",
@@ -25,7 +25,7 @@ export const PROOF_STATUSES: readonly string[] = [
 ];
 
 /** The statuses a request has beyond pending, completed, declined, cancelled. */
-export const REQUEST_STATUSES: readonly string[] = [
+const REQUEST_STATUSES: readonly string[] = [
   "pending",
   "awaiting_verification",
   "completed",
@@ -197,8 +197,10 @@ export function proofFunctions(k: ProofKit): string {
   const signed = ctx.table("signatures");
   const sg = (column: string): string => ctx.col("signatures", column);
 
+  // The built-in sha256 gives the same hex as pgcrypto's digest, and a
+  // language sql body checked at create time needs no extensions schema.
   const hashOf = (request: string, code: string): string =>
-    sha256HexSql(`convert_to(${request}::text || ':' || ${code}, 'UTF8')`);
+    `encode(sha256(convert_to(${request}::text || ':' || ${code}, 'UTF8')), 'hex')`;
 
   const invalid = (hint: string, message: string): string =>
     fail(hint, message, "22023");

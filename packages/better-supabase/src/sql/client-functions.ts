@@ -159,7 +159,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   "clinical-decision-support":
     "archive_care_rule care_decision_context decide_care_alert evaluate_care_rules list_care_alerts list_care_rules purge_care_rule record_care_alerts restore_care_rule upsert_care_rule",
   commissions:
-    "accrue_commission assign_commission_plan build_commission_statement commission_payroll_lines end_commission_assignment finalize_commission_statement get_commission_statement list_commission_plans list_commission_statements list_commissions pay_commission_statement reverse_commission upsert_commission_plan",
+    "accrue_commission assign_commission_payout_plan assign_commission_plan build_commission_statement clawback_commissions commission_payroll_lines end_commission_assignment finalize_commission_statement get_commission_statement list_commission_clawbacks list_commission_plan_versions list_commission_plans list_commission_statements list_commissions pay_commission_statement reverse_commission set_commission_plan_clawback upsert_commission_payout_plan upsert_commission_plan",
   referrals:
     "attribute_referral create_referral_code list_referral_codes list_referrals qualify_referral void_referral",
   periods:
@@ -280,7 +280,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   queue:
     "advance_schedule claim_due_schedules claim_jobs claim_lease complete_job complete_lease enqueue_job enqueue_job_once extend_job_lease extend_lease_claim fail_job get_job job_queue_stats list_dead_jobs list_schedules purge_job_archive ready_job_queues release_lease_claim replay_dead_job retry_dead_jobs schedule_has_work schedule_job unschedule_job unschedule_tenant",
   quotes:
-    "create_quote decide_quote expire_quotes get_quote list_quotes_for_subject page_quotes portal_quote public_quote quote_version quote_versions respond_to_portal_quote respond_to_quote revise_quote send_quote set_quote_lines update_quote withdraw_quote",
+    "choose_quote_continuation create_quote create_quote_alternatives decide_quote expire_quotes get_quote get_quote_alternatives get_quote_line_terms list_quotes_for_subject page_quotes portal_quote public_quote quote_continuing_lines quote_version quote_versions respond_to_portal_quote respond_to_quote revise_quote send_quote set_quote_line_groups set_quote_line_terms set_quote_lines update_quote withdraw_quote",
   rank: "move rebalance_ranks",
   "rate-limit":
     "check_rate_limit check_rate_limits purge_rate_limits set_organization_rate_limit",
@@ -325,7 +325,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   shipments:
     "archive_shipment cancel_shipment create_shipment delete_intrastat_line get_shipment ingest_tracking_events list_shipments list_tracking_events prepare_intrastat receive_shipment_return record_delivery_proof record_tracking_events restore_shipment set_shipment_direction set_shipment_label set_shipment_lines upsert_intrastat_line",
   signatures:
-    "cancel_signature_request create_signature_request decline_signature_request get_signature_request list_signature_requests page_signature_requests seal_signature sign_signature",
+    "attach_signature_voicelog cancel_signature_request create_signature_request decline_signature_request expire_signature_requests get_signature_request issue_signature_code list_signature_proofs list_signature_requests page_signature_requests record_signature_idin require_signature_verification seal_signature sign_signature verify_signature_code",
   "signing-keys":
     "create_signing_key delete_signing_keys note_signing_key_exp purge_signing_keys retire_signing_key revoke_signing_key signing_jwks signing_key",
   sla: "check_sla_clocks delete_sla_calendar list_sla_calendars record_sla_event sla_clocks_of sla_due_at start_sla_clocks upsert_sla_calendar upsert_sla_policy",

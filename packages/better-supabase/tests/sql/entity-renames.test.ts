@@ -109,6 +109,8 @@ describe("blocks.<name>.entities in the SQL", () => {
     // Work order progress, parts, bookings and postings carry `workOrderId`,
     // a key the dispatch client reads.
     dispatch: ["'workOrderId'"],
+    // Quote alternatives name each quote by `quote`, a key the client sends and reads.
+    quotes: ["'quote'"],
     // The enrollment list filters by `sequenceId`, a key the client sends.
     sequences: ["'sequenceId'"],
     // The gift list filters by `pledgeId`, a key the client sends.

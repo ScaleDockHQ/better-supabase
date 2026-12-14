@@ -2620,7 +2620,7 @@ export interface BlockNameRegistry {
     readonly actions: "read" | "request" | "manage";
     readonly hooks: "before_signature_request" | "after_signature_request" | "before_signature_sign" | "after_signature_sign";
     readonly entities: {
-      readonly "signature_request": "id" | "tenant_id" | "subject_type" | "subject_id" | "version_id" | "content_hash" | "signers" | "sign_order" | "status" | "approval_request_id" | "message" | "meaning" | "verification" | "verification_ttl" | "verify_by" | "requested_by" | "created_at" | "completed_at";
+      readonly "signature_request": "id" | "tenant_id" | "subject_type" | "subject_id" | "version_id" | "content_hash" | "signers" | "sign_order" | "status" | "approval_request_id" | "message" | "meaning" | "verification" | "verification_ttl" | "verify_until" | "requested_by" | "created_at" | "completed_at";
     };
     readonly primary: "signature_request";
   };

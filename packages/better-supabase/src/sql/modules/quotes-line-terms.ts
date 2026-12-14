@@ -8,14 +8,14 @@ import { fail, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
 /** How a line is billed once the quote continues. */
-export const BILLING_METHODS: readonly string[] = [
+const BILLING_METHODS: readonly string[] = [
   "fixed",
   "time_and_materials",
   "subscription",
 ];
 
 /** The most tiers a tiered price can have. */
-export const MAX_TIERS = 50;
+const MAX_TIERS = 50;
 
 /**
  * Whether the quotes module keeps line groups and per-line terms: both tables
@@ -78,7 +78,11 @@ create table if not exists ${t("lineGroups")} (
   ${g("position")} integer not null default 0,
   unique (${g("quote")}, ${g("key")})
 );
-create index if not exists ${name("lineGroups", "tenant_idx")} on ${t("lineGroups")} (${g("tenant")}, ${g("quote")});
+create index if not exists ${name("lineGroups", "tenant_idx")} on ${t("lineGroups")} (${g("tenant")}, ${g("quote")});${
+    ctx.owns("lineGroups")
+      ? ""
+      : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("lineGroups").name}_key_key`)} on ${t("lineGroups")} (${g("quote")}, ${g("key")});`
+  }
 ${lockModuleTable(ctx, "lineGroups", { read: true })}
 ${readable("lineGroups", g("quote"))}
 
@@ -93,7 +97,11 @@ create table if not exists ${t("lineTerms")} (
   ${m("pricing")} jsonb check (${m("pricing")} is null or jsonb_typeof(${m("pricing")}) = 'object'),
   ${m("continues")} boolean not null default true
 );
-create index if not exists ${name("lineTerms", "tenant_idx")} on ${t("lineTerms")} (${m("tenant")});
+create index if not exists ${name("lineTerms", "tenant_idx")} on ${t("lineTerms")} (${m("tenant")});${
+    ctx.owns("lineTerms")
+      ? ""
+      : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("lineTerms").name}_line_key`)} on ${t("lineTerms")} (${m("line")});`
+  }
 ${lockModuleTable(ctx, "lineTerms", { read: true })}
 ${renderPolicy(
   makePolicy({

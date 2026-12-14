@@ -146,11 +146,11 @@ declare${START}
     raise exception 'after lock %', v_res;
   end if;
   ${SERVICE}
-  update better_supabase.signature_requests set verify_by = now() - interval '1 minute' where id = v_id;
+  update better_supabase.signature_requests set verify_until = now() - interval '1 minute' where id = v_id;
   v_count := better_supabase.expire_signature_requests();
   if v_count <> 1
     or (select status from better_supabase.signature_requests where id = v_id) <> 'expired' then
-    raise exception 'not expired % %', v_count, (select status || ' ' || coalesce(verify_by::text, '-') from better_supabase.signature_requests where id = v_id);
+    raise exception 'not expired % %', v_count, (select status || ' ' || coalesce(verify_until::text, '-') from better_supabase.signature_requests where id = v_id);
   end if;
 end;
 $$;`),

@@ -3771,7 +3771,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "meaning": "meaning",
               "verification": "verification",
               "verificationTtl": "verification_ttl",
-              "verifyBy": "verify_by",
+              "verifyBy": "verify_until",
               "requestedBy": "requested_by",
               "createdAt": "created_at",
               "completedAt": "completed_at"

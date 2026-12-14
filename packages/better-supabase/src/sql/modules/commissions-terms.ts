@@ -6,11 +6,7 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, lockTable, serviceGrant, userGrant } from "../shared.ts";
 
 /** The clawback states: reversed in place, netted on a later statement, applied. */
-export const CLAWBACK_STATUSES: readonly string[] = [
-  "reversed",
-  "netted",
-  "applied",
-];
+const CLAWBACK_STATUSES: readonly string[] = ["reversed", "netted", "applied"];
 
 /**
  * Whether the commissions tables have the columns and tables for plan versions,
@@ -120,7 +116,7 @@ create table if not exists ${ctx.table("payoutAssignments")} (
   foreign key (${q("tenant")}, ${q("plan")}) references ${ctx.table("payoutPlans")} (${o("tenant")}, ${o("id")}) on delete cascade
 );
 create index if not exists ${name("payoutAssignments", "seller_idx")} on ${ctx.table("payoutAssignments")} (${q("tenant")}, ${q("seller")}, ${q("startsOn")} desc);
-create index if not exists ${name("payoutAssignments", "plan_idx")} on ${ctx.table("payoutAssignments")} (${q("plan")});
+create index if not exists ${name("payoutAssignments", "plan_idx")} on ${ctx.table("payoutAssignments")} (${q("tenant")}, ${q("plan")});
 ${lockTable(ctx.table("payoutAssignments"), { read: true })}
 ${readPolicy("payoutAssignments", q("tenant"), q("seller"))}
 
@@ -144,7 +140,7 @@ create table if not exists ${ctx.table("clawbacks")} (
   foreign key (${w("tenant")}, ${w("statement")}) references ${statements} (${s("tenant")}, ${s("id")}) on delete no action
 );
 create index if not exists ${name("clawbacks", "seller_idx")} on ${ctx.table("clawbacks")} (${w("tenant")}, ${w("seller")}, ${w("currency")}, ${w("status")});
-create index if not exists ${name("clawbacks", "statement_idx")} on ${ctx.table("clawbacks")} (${w("statement")}) where ${w("statement")} is not null;
+create index if not exists ${name("clawbacks", "statement_idx")} on ${ctx.table("clawbacks")} (${w("tenant")}, ${w("statement")});
 ${lockTable(ctx.table("clawbacks"), { read: true })}
 ${readPolicy("clawbacks", w("tenant"), w("seller"))}
 `;
