@@ -399,12 +399,17 @@ begin
   v_failed := false;
   begin
     perform better_supabase.create_payment_mandate('${TENANT}', 'invoice', v_invoice::text,
-      '{"reference": "MND-1", "debtorName": "B", "debtorIban": "NL91ABNA0417164300"}'::jsonb);
+      '{"reference": "MND-1", "debtorName": "B", "debtorIban": "DE89370400440532013000"}'::jsonb);
   exception when sqlstate 'PT409' then
     v_failed := true;
   end;
   if not v_failed then
     raise exception 'a reference was taken twice';
+  end if;
+  if better_supabase.create_payment_mandate('${TENANT}', 'invoice', v_invoice::text,
+    '{"reference": "MND-1", "debtorName": "A. Jansen", "debtorIban": "NL91ABNA0417164300"}'::jsonb) ->> 'id' <> v_mandate ->> 'id'
+    or ${events("payment_mandate.created")} <> 1 then
+    raise exception 'saving the reference again made a second mandate';
   end if;
   v_failed := false;
   begin

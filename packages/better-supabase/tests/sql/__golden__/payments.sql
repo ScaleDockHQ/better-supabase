@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:1f0244c58b29f564ce441a0aec07892bfe1ef1c735c6aaf894857e2093bc4cdf
+-- @bsb-hash sha256:4814b32aeb0083907c37c38ecd07665d14301b334acd176fdf163272d7c55b9f
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -190,7 +190,7 @@ grant all on "better_supabase"."payment_provider_events" to service_role;
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
 -- the debtor's account, how many collections were made under it, and its
--- revocation. first_payment_id is the small online payment that captured it:
+-- revocation. capture_id is the small online payment that captured it:
 -- the mandate is pending until that payment succeeds. The retry columns hold
 -- the policy after a reversal (storno): retry_after_days days after it, at
 -- most retry_max_attempts times, then request_due asks for a payment request.
@@ -1276,7 +1276,8 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
 -- debtorBic, oneOff, provider, activated (default false: the mandate waits for
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
--- retryMaxAttempts (3) }. The reference is unique per tenant.
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
 create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -1338,6 +1339,26 @@ begin
     returning * into v_row;
   exception
     when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
       raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
   end;
   null;
@@ -1792,7 +1813,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:e022f04b2fe79c4980679c913e79b1f83e2a6449e51e0b4e1af4ca9ae123b72c
+-- @bsb-hash sha256:1d3f370126f85de0dd7e94feff1329d8ba6a24db9644f0ab3e76791bc26455f6
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1981,7 +2002,7 @@ grant all on "better_supabase"."payment_provider_events" to service_role;
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
 -- the debtor's account, how many collections were made under it, and its
--- revocation. first_payment_id is the small online payment that captured it:
+-- revocation. capture_id is the small online payment that captured it:
 -- the mandate is pending until that payment succeeds. The retry columns hold
 -- the policy after a reversal (storno): retry_after_days days after it, at
 -- most retry_max_attempts times, then request_due asks for a payment request.
@@ -3172,7 +3193,8 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
 -- debtorBic, oneOff, provider, activated (default false: the mandate waits for
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
--- retryMaxAttempts (3) }. The reference is unique per tenant.
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
 create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -3234,6 +3256,26 @@ begin
     returning * into v_row;
   exception
     when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
       raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
   end;
   perform "better_supabase".emit_event('payment_mandate.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
@@ -3736,7 +3778,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:5c7ea7e071bb96626f29f8b453bc574b9a8ede2dbaa0db68352999a5aa97f48d
+-- @bsb-hash sha256:8c995554c5c94063230fa54aced9e9e48bb0ddf2312a07f5123b9fb46b88d6e6
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3930,7 +3972,7 @@ grant all on "app_private"."payment_provider_events" to service_role;
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
 -- the debtor's account, how many collections were made under it, and its
--- revocation. first_payment_id is the small online payment that captured it:
+-- revocation. capture_id is the small online payment that captured it:
 -- the mandate is pending until that payment succeeds. The retry columns hold
 -- the policy after a reversal (storno): retry_after_days days after it, at
 -- most retry_max_attempts times, then request_due asks for a payment request.
@@ -5016,7 +5058,8 @@ grant execute on function "app_private"."apply_payment_event"(text, jsonb) to se
 -- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
 -- debtorBic, oneOff, provider, activated (default false: the mandate waits for
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
--- retryMaxAttempts (3) }. The reference is unique per tenant.
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
 create or replace function "app_private"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -5078,6 +5121,26 @@ begin
     returning * into v_row;
   exception
     when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "app_private"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
       raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
   end;
   null;
@@ -5532,7 +5595,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:68c1ab8db7518562dc589ade3dd0bc9f77b20f79a78e7edfda39898fc9b6c8c5
+-- @bsb-hash sha256:35b530524a95db54d7017217c81f3b4dfc4c674760ef2c4c310ec632b5862e48
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5721,7 +5784,7 @@ grant all on "better_supabase"."payment_provider_events" to service_role;
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
 -- the debtor's account, how many collections were made under it, and its
--- revocation. first_payment_id is the small online payment that captured it:
+-- revocation. capture_id is the small online payment that captured it:
 -- the mandate is pending until that payment succeeds. The retry columns hold
 -- the policy after a reversal (storno): retry_after_days days after it, at
 -- most retry_max_attempts times, then request_due asks for a payment request.
@@ -6807,7 +6870,8 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
 -- debtorBic, oneOff, provider, activated (default false: the mandate waits for
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
--- retryMaxAttempts (3) }. The reference is unique per tenant.
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
 create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -6869,6 +6933,26 @@ begin
     returning * into v_row;
   exception
     when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
       raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
   end;
   null;
@@ -7524,7 +7608,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:287437a9415e73bc97ee4bff2c6abb181f02376edc19b28e9fac3aaad6a4f120
+-- @bsb-hash sha256:3ef63ea93ada0ec50870f6ce84e31c2978aa5495a122d99852fbf194820c762c
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7691,7 +7775,7 @@ grant all on "better_supabase"."payment_provider_events" to service_role;
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
 -- the debtor's account, how many collections were made under it, and its
--- revocation. first_payment_id is the small online payment that captured it:
+-- revocation. capture_id is the small online payment that captured it:
 -- the mandate is pending until that payment succeeds. The retry columns hold
 -- the policy after a reversal (storno): retry_after_days days after it, at
 -- most retry_max_attempts times, then request_due asks for a payment request.
@@ -8773,7 +8857,8 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
 -- debtorBic, oneOff, provider, activated (default false: the mandate waits for
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
--- retryMaxAttempts (3) }. The reference is unique per tenant.
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
 create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -8835,6 +8920,26 @@ begin
     returning * into v_row;
   exception
     when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
       raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
   end;
   null;
@@ -9289,7 +9394,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:86badfc8dcbf531219fa6771fd898f37117042c47774af91bb3a4ed86882ec4c
+-- @bsb-hash sha256:5dc38cabd3f0a9c563ca4bb779522bb88cea1a0691d4c4b5f9305dc9b2458d81
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9478,7 +9583,7 @@ grant all on "better_supabase"."payment_provider_events" to service_role;
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
 -- the debtor's account, how many collections were made under it, and its
--- revocation. first_payment_id is the small online payment that captured it:
+-- revocation. capture_id is the small online payment that captured it:
 -- the mandate is pending until that payment succeeds. The retry columns hold
 -- the policy after a reversal (storno): retry_after_days days after it, at
 -- most retry_max_attempts times, then request_due asks for a payment request.
@@ -10564,7 +10669,8 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
 -- debtorBic, oneOff, provider, activated (default false: the mandate waits for
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
--- retryMaxAttempts (3) }. The reference is unique per tenant.
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
 create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -10626,6 +10732,26 @@ begin
     returning * into v_row;
   exception
     when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."org_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
       raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
   end;
   null;

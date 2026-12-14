@@ -47,7 +47,7 @@ export function mandateTable(ctx: BlockSqlContext): string {
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
 -- the debtor's account, how many collections were made under it, and its
--- revocation. first_payment_id is the small online payment that captured it:
+-- revocation. capture_id is the small online payment that captured it:
 -- the mandate is pending until that payment succeeds. The retry columns hold
 -- the policy after a reversal (storno): retry_after_days days after it, at
 -- most retry_max_attempts times, then request_due asks for a payment request.
@@ -191,7 +191,8 @@ export function mandateFunctions(ctx: BlockSqlContext): string {
 -- default, or sepa_b2b), signedOn (default today), debtorName, debtorIban,
 -- debtorBic, oneOff, provider, activated (default false: the mandate waits for
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
--- retryMaxAttempts (3) }. The reference is unique per tenant.
+-- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
+-- reference again for the same payer and account returns the mandate saved first.
 create or replace function ${fn("create_payment_mandate")}(tenant ${idType}, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -250,6 +251,14 @@ begin
     returning * into v_row;
   exception
     when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from ${mandates} y
+        where y.${x("tenant")} = create_payment_mandate.tenant and y.${x("reference")} = v_reference
+          and y.${x("payerType")} = create_payment_mandate.payer_type and y.${x("payerId")} = create_payment_mandate.payer_id
+          and y.${x("debtorIban")} = v_iban;
+      if found then
+        return ${mandateJson(ctx, "v_row")};
+      end if;
       ${conflict("PAYMENT_MANDATE_TAKEN", "this mandate reference is already used")}
   end;
   ${mandateRecord(ctx, "payment_mandate.created", "v_row", "created a payment mandate")}

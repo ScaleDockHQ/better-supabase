@@ -17,7 +17,7 @@ CREATE TABLE "better_supabase"."payment_mandates" (
   "collections"        integer                  NOT NULL DEFAULT 0,
   "last_collected_on"  date,
   "final"              boolean                  NOT NULL DEFAULT false,
-  "first_payment_id"   uuid,
+  "capture_id"         uuid,
   "activated_at"       timestamp with time zone,
   "revoked_on"         date,
   "revoked_reason"     text,
@@ -255,6 +255,26 @@ begin
     returning * into v_row;
   exception
     when unique_violation then
+      -- The same reference for the same payer and account is the same mandate.
+      select * into v_row from "better_supabase"."payment_mandates" y
+        where y."tenant_id" = create_payment_mandate.tenant and y."reference" = v_reference
+          and y."payer_type" = create_payment_mandate.payer_type and y."payer_id" = create_payment_mandate.payer_id
+          and y."debtor_iban" = v_iban;
+      if found then
+        return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
+      'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
+      'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
+      'debtorIban', v_row."debtor_iban", 'debtorBic', v_row."debtor_bic", 'oneOff', v_row."one_off",
+      'status', v_row."status",
+      'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
+      'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
+      'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
+      'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
+      'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
+      'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due",
+      'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      end if;
       raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
   end;
   perform "better_supabase".emit_event('payment_mandate.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
@@ -275,7 +295,7 @@ begin
       'status', v_row."status",
       'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
       'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
-      'firstPaymentId', v_row."first_payment_id", 'activatedAt', v_row."activated_at",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
       'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
       'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
       'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
@@ -1208,7 +1228,7 @@ begin
       'status', v_row."status",
       'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
       'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
-      'firstPaymentId', v_row."first_payment_id", 'activatedAt', v_row."activated_at",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
       'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
       'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
       'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
@@ -1248,7 +1268,7 @@ begin
   if v_payment."status" in ('failed', 'cancelled') then
     raise exception 'the payment failed or was cancelled' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_PAYMENT_ENDED';
   end if;
-  update "better_supabase"."payment_mandates" x set "first_payment_id" = v_payment."id",
+  update "better_supabase"."payment_mandates" x set "capture_id" = v_payment."id",
     "provider" = coalesce(x."provider", v_payment."provider"),
     "status" = case when v_payment."status" = 'succeeded' then 'active' else x."status" end,
     "activated_at" = case when v_payment."status" = 'succeeded' then now() else x."activated_at" end,
@@ -1275,7 +1295,7 @@ begin
       'status', v_row."status",
       'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
       'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
-      'firstPaymentId', v_row."first_payment_id", 'activatedAt', v_row."activated_at",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
       'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
       'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
       'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
@@ -1316,7 +1336,7 @@ begin
       'status', s."status",
       'sequence', case when s."one_off" then 'OOFF' when s."collections" = 0 then 'FRST' else 'RCUR' end,
       'collections', s."collections", 'lastCollectedOn', s."last_collected_on", 'final', s."final",
-      'firstPaymentId', s."first_payment_id", 'activatedAt', s."activated_at",
+      'firstPaymentId', s."capture_id", 'activatedAt', s."activated_at",
       'revokedOn', s."revoked_on", 'revokedReason', s."revoked_reason",
       'retryAfterDays', s."retry_after_days", 'retryMaxAttempts', s."retry_max_attempts",
       'retryAttempts', s."retry_attempts", 'reversedOn', s."reversed_on",
@@ -1405,7 +1425,7 @@ begin
   end if;
   if v_row."status" = 'succeeded' and v_old."status" is distinct from 'succeeded' then
     select * into v_mandate from "better_supabase"."payment_mandates" m
-      where m."first_payment_id" = v_row."id" and m."status" = 'pending' for update;
+      where m."capture_id" = v_row."id" and m."status" = 'pending' for update;
     if found then
       update "better_supabase"."payment_mandates" m set "status" = 'active', "activated_at" = now(), "updated_at" = now()
         where m."id" = v_mandate."id"
@@ -1517,7 +1537,7 @@ begin
       'status', v_row."status",
       'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
       'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
-      'firstPaymentId', v_row."first_payment_id", 'activatedAt', v_row."activated_at",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
       'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
       'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
       'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
@@ -1578,7 +1598,7 @@ begin
       'status', v_row."status",
       'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
       'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
-      'firstPaymentId', v_row."first_payment_id", 'activatedAt', v_row."activated_at",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
       'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
       'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
       'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
@@ -1634,7 +1654,7 @@ begin
       'status', v_row."status",
       'sequence', case when v_row."one_off" then 'OOFF' when v_row."collections" = 0 then 'FRST' else 'RCUR' end,
       'collections', v_row."collections", 'lastCollectedOn', v_row."last_collected_on", 'final', v_row."final",
-      'firstPaymentId', v_row."first_payment_id", 'activatedAt', v_row."activated_at",
+      'firstPaymentId', v_row."capture_id", 'activatedAt', v_row."activated_at",
       'revokedOn', v_row."revoked_on", 'revokedReason', v_row."revoked_reason",
       'retryAfterDays', v_row."retry_after_days", 'retryMaxAttempts', v_row."retry_max_attempts",
       'retryAttempts', v_row."retry_attempts", 'reversedOn', v_row."reversed_on",
@@ -1713,12 +1733,12 @@ end;
 $function$;
 
 ALTER TABLE "better_supabase"."payment_mandates"
-  ADD CONSTRAINT "payment_mandates_first_payment_id_fkey" FOREIGN KEY (first_payment_id) REFERENCES better_supabase.payments(id) ON DELETE SET NULL;
+  ADD CONSTRAINT "payment_mandates_capture_id_fkey" FOREIGN KEY (capture_id) REFERENCES better_supabase.payments(id) ON DELETE SET NULL;
+
+CREATE INDEX payment_mandates_capture_idx ON better_supabase.payment_mandates USING btree (capture_id)
+  WHERE (capture_id IS NOT NULL);
 
 CREATE INDEX payment_mandates_payer_idx ON better_supabase.payment_mandates USING btree (tenant_id, payer_type, payer_id);
-
-CREATE INDEX payment_mandates_payment_idx ON better_supabase.payment_mandates USING btree (first_payment_id)
-  WHERE (first_payment_id IS NOT NULL);
 
 CREATE INDEX payment_mandates_retry_idx ON better_supabase.payment_mandates USING btree (tenant_id, next_retry_on)
   WHERE (next_retry_on IS NOT NULL);

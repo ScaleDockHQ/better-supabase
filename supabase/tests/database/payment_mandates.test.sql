@@ -36,7 +36,7 @@ select is(
 );
 select throws_ok(
   $$select better_supabase.create_payment_mandate('00000000-0000-4000-8000-000000000001', 'company', current_setting('test.party'),
-    '{"reference": "MND-PGTAP-1", "debtorName": "B", "debtorIban": "NL02ABNA0123456789"}'::jsonb)$$,
+    '{"reference": "MND-PGTAP-1", "debtorName": "B", "debtorIban": "DE89370400440532013000"}'::jsonb)$$,
   'PT409',
   null,
   'a mandate reference is unique per organization'

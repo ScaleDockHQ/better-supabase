@@ -5123,6 +5123,34 @@
     "message": "this idempotency key opened a payment for another record or amount"
   },
   {
+    "code": "PAYMENT_MANDATE_ENDED",
+    "message": "the mandate is already revoked or completed"
+  },
+  {
+    "code": "PAYMENT_MANDATE_NOT_ACTIVE",
+    "message": "only an active mandate can be collected"
+  },
+  {
+    "code": "PAYMENT_MANDATE_NOT_COLLECTED",
+    "message": "nothing was collected under this mandate"
+  },
+  {
+    "code": "PAYMENT_MANDATE_NOT_FOUND",
+    "message": "no such payment mandate you can change"
+  },
+  {
+    "code": "PAYMENT_MANDATE_NOT_PENDING",
+    "message": "only a pending mandate waits for its first payment"
+  },
+  {
+    "code": "PAYMENT_MANDATE_PAYMENT_ENDED",
+    "message": "the payment failed or was cancelled"
+  },
+  {
+    "code": "PAYMENT_MANDATE_TAKEN",
+    "message": "this mandate reference is already used"
+  },
+  {
     "code": "PAYMENT_METHOD_NOT_FOUND",
     "message": "no such payment method you can change"
   },
@@ -5157,6 +5185,10 @@
   {
     "code": "PAYMENT_TERM_NOT_FOUND",
     "message": "payment terms not found"
+  },
+  {
+    "code": "PAYMENTS_FORBIDDEN",
+    "message": "not allowed to take payments"
   },
   {
     "code": "PAYROLL_FORBIDDEN",

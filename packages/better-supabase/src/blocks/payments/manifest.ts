@@ -55,6 +55,9 @@ export const paymentsBlock: BlockOf<
     payment_mandate: {
       mutability: "state-machine",
       emits: { create: true, update: true },
+      // The mandate reference is the key: saving it again for the same payer
+      // and account returns the mandate saved first.
+      idempotent: ["create"],
     },
   },
   concerns: ["lifecycle"],
