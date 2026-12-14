@@ -2463,3 +2463,5 @@ CREATE OR REPLACE FUNCTION better_supabase.data_lifecycle_tables()
   ) as t(subject, name, tbl, col, purge, omit, exported)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $function$;
+
+CREATE INDEX accounting_rgs_mappings_account_idx ON better_supabase.accounting_rgs_mappings USING btree (account_id);

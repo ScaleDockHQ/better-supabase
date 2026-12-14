@@ -51,6 +51,7 @@ create table if not exists ${mappings} (
   primary key (${m("tenant")}, ${m("account")})
 );
 create index if not exists ${name(ctx, "rgsMappings", "code_idx")} on ${mappings} (${m("tenant")}, ${m("rgsCode")});
+create index if not exists ${name(ctx, "rgsMappings", "account_idx")} on ${mappings} (${m("account")});
 ${readPolicy(ctx, "rgsMappings", m("tenant"))}
 `;
 }

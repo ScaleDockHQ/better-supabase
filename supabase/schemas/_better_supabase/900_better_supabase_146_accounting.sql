@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:027ef835defe254bfe4e794d9642e7435c9efe346550bbe94fb14cf1b1e5b260
+-- @bsb-hash sha256:1f2ff288dc6c8ca28901bf1aaae52f1dbed3f7a8b109a447ea85979d17786b67
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1244,6 +1244,7 @@ create table "better_supabase"."accounting_rgs_mappings" (
   primary key ("tenant_id", "account_id")
 );
 create index "accounting_rgs_mappings_code_idx" on "better_supabase"."accounting_rgs_mappings" ("tenant_id", "rgs_code");
+create index "accounting_rgs_mappings_account_idx" on "better_supabase"."accounting_rgs_mappings" ("account_id");
 alter table "better_supabase"."accounting_rgs_mappings" enable row level security;
 revoke all on "better_supabase"."accounting_rgs_mappings" from public, anon, authenticated;
 grant select on "better_supabase"."accounting_rgs_mappings" to authenticated;
