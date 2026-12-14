@@ -3,7 +3,14 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockModuleTable } from "./over-app.ts";
-import { EPOCH, EU_SALES_KINDS, RETURN_STATUSES, taxSql } from "./tax-sql.ts";
+import {
+  EPOCH,
+  EU_SALES_KINDS,
+  RETURN_STATUSES,
+  taxSql,
+  VAT_FILING_KINDS,
+  VAT_FILING_STATUSES,
+} from "./tax-sql.ts";
 
 const list = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
@@ -22,6 +29,7 @@ const NO_ENTITY = "'00000000-0000-0000-0000-000000000000'::uuid";
 export function taxTables(ctx: BlockSqlContext): string {
   const q = taxSql(ctx);
   const { c, r, l, t, e } = q;
+  const f = (column: string): string => ctx.col("vatFilings", column);
   const invoices = ctx.installed("invoices") ? ctx.of("invoices") : undefined;
 
   const name = (logical: string, suffix: string): string =>
@@ -163,5 +171,30 @@ create table if not exists ${q.euLines} (
 );${unique("euSalesLines", "key", `${e("taxReturn")}, ${e("customerVat")}, ${e("kind")}, ${e("currency")}`)}
 ${lockModuleTable(ctx, "euSalesLines", { read: true })}
 ${readPolicy("euSalesLines", ctx.scope.check(e("tenant"), q.read))}
+
+-- A VAT return or an ICP listing as filed with the tax authority. A filing is
+-- never changed: a correction of a period that was filed adds the next
+-- sequence, and the highest sequence that was not rejected is what the period
+-- stands at. payload holds the figures as filed, bigint amounts as decimal
+-- text, so a later run can report the difference per box.
+create table if not exists ${q.vatFilings} (
+  ${f("id")} uuid primary key default gen_random_uuid(),
+  ${f("tenant")} ${ctx.idType} not null,
+  ${f("legalEntity")} uuid,
+  ${f("kind")} text not null check (${f("kind")} in (${list(VAT_FILING_KINDS)})),
+  ${f("periodStart")} date not null,
+  ${f("periodEnd")} date not null,
+  ${f("sequence")} integer not null check (${f("sequence")} >= 1),
+  ${f("label")} text not null check (length(${f("label")}) between 1 and 50),
+  ${f("currency")} char(3) not null check (${f("currency")} ~ '^[A-Z]{3}$'),
+  ${f("status")} text not null check (${f("status")} in (${list(VAT_FILING_STATUSES)})),
+  ${f("reference")} text check (${f("reference")} is null or length(${f("reference")}) between 1 and 200),
+  ${f("payload")} jsonb not null check (jsonb_typeof(${f("payload")}) = 'object'),
+  ${f("filedBy")} uuid,
+  ${f("filedAt")} timestamptz not null default now(),
+  check (${f("periodEnd")} >= ${f("periodStart")})
+);${unique("vatFilings", "period_key", `${f("tenant")}, (coalesce(${f("legalEntity")}, ${NO_ENTITY})), ${f("kind")}, ${f("periodStart")}, ${f("periodEnd")}, ${f("sequence")}`)}
+${lockModuleTable(ctx, "vatFilings", { read: true })}
+${readPolicy("vatFilings", ctx.scope.check(f("tenant"), q.read))}
 `;
 }

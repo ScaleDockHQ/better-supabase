@@ -168,6 +168,87 @@ with `TAX_RETURN_CURRENCY_MIXED`. An intra-EU sale without a valid customer
 VAT number goes to `issues` with the code `EU_SALES_VAT_INVALID`. `fileReturn`
 freezes a return, and preparing it again fails with `TAX_RETURN_FILED`.
 
+## The Dutch VAT return and the ICP listing
+
+`nlVatReturn` turns the boxes of the ledger's tax report into the rubrieken 1a
+to 5g of the Dutch return. It is a pure function from `better-supabase/blocks/tax`:
+it reads no database. Turnover rubrieken round down to whole euros, as the
+form asks, and tax stays in cents. Rubriek 5b takes its tax as the deductible
+input tax, and 5g is 5c less 5d and 5e, plus 5f. Pass `smallBusinessReduction`,
+`priorEstimate` and `currentEstimate` for 5d, 5e and 5f.
+
+```ts
+import { icpListing, nlVatReturn } from "better-supabase/blocks/tax";
+
+const vatReturn = nlVatReturn({
+  boxes: [
+    { box: "1a", base: 100000n, tax: 21000n },
+    { box: "5b", base: 40000n, tax: 8400n },
+  ],
+});
+
+vatReturn.owed; // 21000n
+vatReturn.deductible; // 8400n
+vatReturn.rubrieken; // every rubriek that has an amount
+
+const icp = icpListing({ lines: taxReturn.euSalesList, vatReturn });
+icp.lines; // per customer VAT number: goods and services, whole euros
+icp.issues; // for example TAX_ICP_VAT_NUMBER_INVALID
+```
+
+The listing checks each line against the rules of the form: a missing or
+malformed VAT number, a customer in the Netherlands or outside the EU, and
+a total that differs from rubriek 3b all come back as `issues` with a code.
+Greece uses the prefix `EL`, and `XI` counts for goods only.
+
+### Filing and corrections
+
+Filing goes through the `VatSubmission` port, which is versioned with
+`apiVersion: 1`. It receives a complete payload and returns a receipt. The
+library ships no SBR or Digipoort transport, so a transport package
+implements the port and does the signing and the sending. `memoryVatSubmission`
+is a fake for tests.
+
+```ts
+import { memoryVatSubmission } from "better-supabase/blocks/tax";
+
+const submission = memoryVatSubmission();
+
+const filing = await db.tax
+  .fileVat({
+    submission,
+    kind: "vat-return",
+    taxpayer: { vatNumber: "NL123456789B01" },
+    period: { since: "2026-10-01", until: "2026-12-31", label: "2026-Q4" },
+    currency: "EUR",
+    vatReturn,
+  })
+  .orThrow();
+
+filing.sequence; // 1
+```
+
+`fileVat` records the answer as a row in `tax_vat_filings`, with the box
+totals. A rejected answer is recorded too, but it does not count as what the
+period stands at. Use `recordVatFiling` for a filing that went out another way,
+and `vatFilings` to list them.
+
+When postings in a filed period change afterwards, `vatCorrection` compares the
+return the ledger gives now with the latest accepted or pending filing and
+reports the difference per rubriek. `supplementRequired` is true when the net
+difference passes 1000 euros; up to that the tax authority lets
+a correction wait for the next return, and filing again goes out as a
+suppletie with the next sequence. `icpCorrection` does the same for the listing:
+changed, added and removed lines.
+
+```ts
+const report = await db.tax
+  .vatCorrection({ period, current: vatReturn })
+  .orThrow();
+
+report.correction.differences; // [{ rubriek: "1a", filed, current, difference }]
+```
+
 ## Importing
 
 The block adds the `tax_code` and `tax_rate` import targets to
@@ -192,3 +273,4 @@ rates and keep the source system's ids.
 | `TAX_RETURN_INVALID`        | the period is invalid                                   |
 | `TAX_RETURN_FILED`          | the return is filed                                     |
 | `TAX_RETURN_CURRENCY_MIXED` | the period holds several currencies and none was named  |
+| `TAX_VAT_FILING_INVALID`    | a filing has a bad kind, period, status or payload      |
