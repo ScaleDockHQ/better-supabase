@@ -179,10 +179,10 @@ describe("purchaseOcrOf and memoryOcr", () => {
     const ocr = purchaseOcrOf(memoryOcr(extraction()));
 
     expect(
-      await ocr.extract(
-        { bytes: new Uint8Array([1]), mimeType: "application/pdf" },
-        { organizationId: ORG },
-      ),
+      await ocr.extract({
+        file: { bytes: new Uint8Array([1]), mimeType: "application/pdf" },
+        organizationId: ORG,
+      }),
     ).toEqual(extraction());
   });
 

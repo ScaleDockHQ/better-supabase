@@ -157,7 +157,9 @@ export interface OcrFile {
   readonly mimeType: string;
 }
 
-export interface OcrContext {
+/** What `extract` gets: the file and who it is for. */
+export interface OcrRequest {
+  readonly file: OcrFile;
   readonly organizationId: string;
   readonly signal?: AbortSignal;
 }
@@ -172,7 +174,7 @@ export interface PurchaseOcr {
   readonly apiVersion: 1;
   /** Identifies the engine in logs, such as `"textract"`. */
   readonly key: string;
-  extract(file: OcrFile, context: OcrContext): Promise<OcrExtraction>;
+  extract(request: OcrRequest): Promise<OcrExtraction>;
 }
 
 /** Checks an OCR port's contract version before the app uses it. */

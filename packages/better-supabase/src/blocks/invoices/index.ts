@@ -231,7 +231,7 @@ export {
   type OcrBill,
   type OcrBillOptions,
   type OcrBox,
-  type OcrContext,
+  type OcrRequest,
   type OcrEvidence,
   type OcrExtraction,
   type OcrField,
