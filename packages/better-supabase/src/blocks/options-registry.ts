@@ -25,6 +25,7 @@ import type { CampaignsSqlOptions } from "./campaigns/options.ts";
 import type { CarePlansSqlOptions } from "./care-plans/options.ts";
 import type { CasesSqlOptions } from "./cases/options.ts";
 import type { CatalogSqlOptions } from "./catalog/options.ts";
+import type { ChatSdkStateSqlOptions } from "./chat-sdk-state/options.ts";
 import type { CommentsSqlOptions } from "./comments/options.ts";
 import type { CommissionsSqlOptions } from "./commissions/options.ts";
 import type { ConnectorsSqlOptions } from "./connectors/options.ts";
@@ -67,6 +68,7 @@ import type { LeaveSqlOptions } from "./leave/options.ts";
 import type { LegalEntitiesSqlOptions } from "./legal-entities/options.ts";
 import type { LimsSqlOptions } from "./lims/options.ts";
 import type { MailSyncSqlOptions } from "./mail-sync/options.ts";
+import type { MaintenanceSqlOptions } from "./maintenance/options.ts";
 import type { ManufacturingSqlOptions } from "./manufacturing/options.ts";
 import type { MedicationsSqlOptions } from "./medications/options.ts";
 import type { MeetingsSqlOptions } from "./meetings/options.ts";
@@ -175,6 +177,7 @@ import { campaignsSqlOptions } from "./campaigns/options.ts";
 import { carePlansSqlOptions } from "./care-plans/options.ts";
 import { casesSqlOptions } from "./cases/options.ts";
 import { catalogSqlOptions } from "./catalog/options.ts";
+import { chatSdkStateSqlOptions } from "./chat-sdk-state/options.ts";
 import { commentsSqlOptions } from "./comments/options.ts";
 import { commissionsSqlOptions } from "./commissions/options.ts";
 import { connectorsSqlOptions } from "./connectors/options.ts";
@@ -217,6 +220,7 @@ import { leaveSqlOptions } from "./leave/options.ts";
 import { legalEntitiesSqlOptions } from "./legal-entities/options.ts";
 import { limsSqlOptions } from "./lims/options.ts";
 import { mailSyncSqlOptions } from "./mail-sync/options.ts";
+import { maintenanceSqlOptions } from "./maintenance/options.ts";
 import { manufacturingSqlOptions } from "./manufacturing/options.ts";
 import { medicationsSqlOptions } from "./medications/options.ts";
 import { meetingsSqlOptions } from "./meetings/options.ts";
@@ -344,7 +348,7 @@ export interface BlockOptionsRegistry {
   readonly "care-plans": CarePlansSqlOptions;
   readonly catalog: CatalogSqlOptions;
   readonly channels: None;
-  readonly "chat-sdk-state": None;
+  readonly "chat-sdk-state": ChatSdkStateSqlOptions;
   readonly collections: None;
   readonly comments: CommentsSqlOptions;
   readonly commissions: CommissionsSqlOptions;
@@ -399,7 +403,7 @@ export interface BlockOptionsRegistry {
   readonly incidents: None;
   readonly inspections: InspectionsSqlOptions;
   readonly meetings: MeetingsSqlOptions;
-  readonly maintenance: Record<never, never>;
+  readonly maintenance: MaintenanceSqlOptions;
   readonly dam: Record<never, never>;
   readonly lims: LimsSqlOptions;
   readonly appraisals: Record<never, never>;
@@ -564,7 +568,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "care-plans": carePlansSqlOptions,
   catalog: catalogSqlOptions,
   channels: NO_OPTIONS,
-  "chat-sdk-state": NO_OPTIONS,
+  "chat-sdk-state": chatSdkStateSqlOptions,
   collections: NO_OPTIONS,
   comments: commentsSqlOptions,
   commissions: commissionsSqlOptions,
@@ -635,7 +639,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   identities: identitiesSqlOptions,
   "legal-entities": legalEntitiesSqlOptions,
   "mail-sync": mailSyncSqlOptions,
-  maintenance: NO_OPTIONS,
+  maintenance: maintenanceSqlOptions,
   dam: NO_OPTIONS,
   lims: limsSqlOptions,
   appraisals: NO_OPTIONS,

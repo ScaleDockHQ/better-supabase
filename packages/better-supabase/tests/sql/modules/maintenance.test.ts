@@ -62,4 +62,37 @@ describe("maintenance module", () => {
       ]),
     );
   });
+
+  it("opens tasks instead of work orders with options.workItems", () => {
+    const modules = [
+      "memberships",
+      "permissions",
+      "subjects",
+      "pipelines",
+      "tasks",
+      "recurrence",
+      "maintenance",
+    ];
+
+    const sql = renderBlocks(modules, {
+      modules: { maintenance: { options: { workItems: "tasks" } } },
+    })
+      .filter((file) => file.module === "maintenance")
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(sql).toContain("generate_maintenance_tasks");
+    expect(sql).toContain(`add column "task_id"`);
+    expect(sql).toContain("maintenance_task_closed");
+    expect(sqlOf()).not.toContain("task_id");
+  });
+
+  it("rejects an unknown workItems value and tasks without the tasks block", () => {
+    expect(() =>
+      sqlOf({ modules: { maintenance: { options: { workItems: "jobs" } } } }),
+    ).toThrow(/workItems/u);
+    expect(() =>
+      sqlOf({ modules: { maintenance: { options: { workItems: "tasks" } } } }),
+    ).toThrow(/tasks block/u);
+  });
 });

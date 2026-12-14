@@ -10805,7 +10805,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "inventory",
         "outbox",
         "audit",
-        "qualifications"
+        "qualifications",
+        "tasks"
       ],
       "manifest": "maintenance",
       "scopes": [
@@ -10864,6 +10865,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "lastDoneValue": "last_done_value",
               "nextDueAt": "next_due_at",
               "workOrder": "work_order_id",
+              "task": "task_id",
               "rrule": "rrule",
               "dtstart": "dtstart",
               "tz": "tz",
@@ -30284,6 +30286,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "MaintenancePlanStatus"
         },
         {
+          "name": "MaintenancePlanTaskEventData"
+        },
+        {
           "name": "MaintenancePlanWorkOrderEventData"
         }
       ],
@@ -30562,6 +30567,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "maintenance_plan.purged",
           "maintenance_plan.triggered",
           "maintenance_plan.completed",
+          "maintenance_plan.task_opened",
+          "maintenance_plan.task_completed",
           "maintenance_meter_reading.recorded",
           "maintenance_calibration.recorded"
         ]

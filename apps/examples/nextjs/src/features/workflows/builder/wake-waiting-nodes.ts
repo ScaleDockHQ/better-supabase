@@ -88,11 +88,23 @@ function splitKey(value: string): [string, string] {
   return [value.slice(0, at), value.slice(at + 1)];
 }
 
-/** Resumes a human task's node: its run key and node id name the hook. */
+/** The decision a human task's node resumes with. */
+const HumanTaskDecision = v.object({
+  completedBy: v.pipe(v.string(), v.uuid()),
+});
+
+/**
+ * Resumes a human task's node: its run key and node id name the hook. The
+ * schema refuses a decision without a user id before the run resumes.
+ */
 export async function wakeHumanTask(
   runKey: string,
   node: string,
   completedBy: string,
 ): Promise<void> {
-  await approvalWaiter.wake(nodeWaitToken(runKey, node), { completedBy });
+  await approvalWaiter.wake(
+    nodeWaitToken(runKey, node),
+    { completedBy },
+    { schema: HumanTaskDecision },
+  );
 }

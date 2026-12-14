@@ -91,6 +91,9 @@ const NOT_LITERAL = [
   // Recorded when dispatch is installed. The module render alone omits them.
   "maintenance: maintenance_plan.triggered",
   "maintenance: maintenance_plan.completed",
+  // Recorded only with blocks.maintenance.options.workItems "tasks".
+  "maintenance: maintenance_plan.task_opened",
+  "maintenance: maintenance_plan.task_completed",
   "dam: dam_usage_right.expiry_notified",
 ];
 

@@ -1639,7 +1639,7 @@ export interface BlockNameRegistry {
   };
   readonly "maintenance": {
     readonly tables: {
-      readonly "plans": "id" | "tenant" | "title" | "asset" | "kind" | "everyDays" | "meter" | "everyValue" | "priority" | "status" | "lastDoneAt" | "lastDoneValue" | "nextDueAt" | "workOrder" | "rrule" | "dtstart" | "tz" | "requiredQualifications" | "archivedAt" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "plans": "id" | "tenant" | "title" | "asset" | "kind" | "everyDays" | "meter" | "everyValue" | "priority" | "status" | "lastDoneAt" | "lastDoneValue" | "nextDueAt" | "workOrder" | "task" | "rrule" | "dtstart" | "tz" | "requiredQualifications" | "archivedAt" | "createdBy" | "createdAt" | "updatedAt";
       readonly "parts": "id" | "tenant" | "plan" | "name" | "quantity" | "variant";
       readonly "meters": "id" | "tenant" | "name" | "unit" | "asset" | "reading" | "readAt" | "createdAt";
       readonly "readings": "id" | "tenant" | "meter" | "value" | "readAt" | "readBy";
@@ -1649,7 +1649,7 @@ export interface BlockNameRegistry {
     readonly actions: "read" | "record" | "manage" | "purge";
     readonly hooks: "before_maintenance_plan_create" | "after_maintenance_plan_create";
     readonly entities: {
-      readonly "maintenance_plan": "id" | "tenant_id" | "title" | "asset_id" | "kind" | "every_days" | "meter_id" | "every_value" | "priority" | "status" | "last_done_at" | "last_done_value" | "next_due_at" | "work_order_id" | "rrule" | "dtstart" | "tz" | "required_qualifications" | "archived_at" | "created_by" | "created_at" | "updated_at";
+      readonly "maintenance_plan": "id" | "tenant_id" | "title" | "asset_id" | "kind" | "every_days" | "meter_id" | "every_value" | "priority" | "status" | "last_done_at" | "last_done_value" | "next_due_at" | "work_order_id" | "task_id" | "rrule" | "dtstart" | "tz" | "required_qualifications" | "archived_at" | "created_by" | "created_at" | "updated_at";
       readonly "maintenance_plan_part": "id" | "tenant_id" | "plan_id" | "name" | "quantity" | "variant_id";
       readonly "maintenance_meter": "id" | "tenant_id" | "name" | "unit" | "asset_id" | "reading" | "read_at" | "created_at";
       readonly "maintenance_meter_reading": "id" | "tenant_id" | "meter_id" | "value" | "read_at" | "read_by";

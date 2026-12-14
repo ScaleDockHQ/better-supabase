@@ -301,3 +301,102 @@ describe("wakeOnApproval", () => {
     });
   });
 });
+
+describe("approval decision schemas", () => {
+  // A minimal Standard Schema: `{ approved: boolean }`.
+  const decision = {
+    "~standard": {
+      version: 1 as const,
+      vendor: "test",
+      validate: (value: unknown) =>
+        typeof value === "object" &&
+        value !== null &&
+        "approved" in value &&
+        typeof value.approved === "boolean"
+          ? { value: { approved: value.approved } }
+          : { issues: [{ message: "approved must be a boolean" }] },
+    },
+  } satisfies import("@standard-schema/spec").StandardSchemaV1<
+    unknown,
+    { approved: boolean }
+  >;
+
+  it("resumes with the schema's output for a valid decision", async () => {
+    const waiting = approvalWaiter
+      .create("apr_schema_ok")
+      .wait({ expiresAt: LATER, schema: decision });
+
+    await vi.waitFor(() => {
+      expect(sleep.mock.calls.length).toBeGreaterThan(0);
+    });
+    resume({ approved: false, extra: "dropped" });
+
+    expect(await waiting).toEqual({
+      status: "resumed",
+      payload: { approved: false },
+    });
+  });
+
+  it("ends invalid for a decision that does not pass", async () => {
+    const waiting = approvalWaiter.wait("apr_schema_bad", {
+      expiresAt: LATER,
+      schema: decision,
+    });
+
+    await vi.waitFor(() => {
+      expect(sleep.mock.calls.length).toBeGreaterThan(0);
+    });
+    resume({ approved: "yes" });
+
+    expect(await waiting).toEqual({
+      status: "invalid",
+      issues: [{ message: "approved must be a boolean" }],
+    });
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("counts a schema that throws as invalid", async () => {
+    const throwing = {
+      "~standard": {
+        version: 1 as const,
+        vendor: "test",
+        validate: () => {
+          throw new Error("boom");
+        },
+      },
+    };
+
+    const waiting = approvalWaiter.wait("apr_schema_throw", {
+      expiresAt: LATER,
+      schema: throwing,
+    });
+
+    await vi.waitFor(() => {
+      expect(sleep.mock.calls.length).toBeGreaterThan(0);
+    });
+    resume({ approved: true });
+
+    expect(await waiting).toMatchObject({ status: "invalid" });
+  });
+
+  it("refuses to wake a run with a decision that does not pass", async () => {
+    const { ApprovalDecisionInvalidError } =
+      await import("../../src/workflow-sdk/approval-waiter.ts");
+
+    await expect(
+      approvalWaiter.wake(
+        "apr_wake_bad",
+        { approved: 1 },
+        { schema: decision },
+      ),
+    ).rejects.toBeInstanceOf(ApprovalDecisionInvalidError);
+    expect(resumeHook).not.toHaveBeenCalled();
+
+    await approvalWaiter.wake(
+      "apr_wake_ok",
+      { approved: true },
+      { schema: decision },
+    );
+    expect(resumeHook).toHaveBeenCalledWith("apr_wake_ok", { approved: true });
+  });
+});
