@@ -20,6 +20,15 @@ export {
   type SaveCommissionPlanInput,
 } from "./commissions.ts";
 
+export type {
+  CommissionClawback,
+  CommissionClawbackStatus,
+  CommissionPayoutAssignment,
+  CommissionPayoutPlan,
+  CommissionPlanVersion,
+  CommissionTerms,
+} from "./terms.ts";
+
 export {
   extendBlock,
   withBlockHooks,

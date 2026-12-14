@@ -372,7 +372,7 @@ Commission plans (flat or marginal tiers) assigned to sellers, commissions accru
 - Entities: `commission_plan`, `commission_assignment`, `commission`, `commission_statement`
 - Tables: `commission_plans`, `commission_assignments`, `commissions`, `commission_statements`
 - Permission keys: `commissions.read`, `commissions.write`, `commissions.manage`
-- Events (`CommissionsEvents`): `commission.accrued`, `commission.reversed`, `commission_plan.created`, `commission_plan.updated`, `commission_statement.finalized`, `commission_statement.paid`
+- Events (`CommissionsEvents`): `commission.accrued`, `commission.clawed_back`, `commission.reversed`, `commission_plan.created`, `commission_plan.updated`, `commission_statement.finalized`, `commission_statement.paid`
 
 ## referrals
 
