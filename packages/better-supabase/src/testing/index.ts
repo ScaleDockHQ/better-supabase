@@ -19,6 +19,8 @@ export type { LiteStack, LiteStackOptions } from "./lite.ts";
 
 export { expectDbBudget } from "./budget.ts";
 
+export { fakeBudgetParser } from "./budget-parser.ts";
+
 export { expectInstant } from "./instant.ts";
 
 export type {

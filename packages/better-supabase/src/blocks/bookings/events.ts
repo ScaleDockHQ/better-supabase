@@ -22,6 +22,26 @@ export interface BookingWaitlistEventData {
   readonly bookingId: string | null;
 }
 
+/** A pencil booking, as its events carry it. */
+export interface BookingPencilEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly resourceId: string;
+  /** The deal or expected order the pencil was made for. */
+  readonly sourceType: string | null;
+  readonly sourceId: string | null;
+}
+
+/** A loan car reservation, as its events carry it. */
+export interface BookingLoanCarEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  /** The loan car, a bookings resource of kind `loan_car`. */
+  readonly resourceId: string;
+  readonly subjectType: string | null;
+  readonly subjectId: string | null;
+}
+
 /** The events of the `bookings` block: type to data. */
 export type BookingsEvents = {
   readonly "booking.reserved": SchedulingEventData;
@@ -40,6 +60,11 @@ export type BookingsEvents = {
   readonly "booking_waitlist_entry.claimed": BookingWaitlistEventData;
   readonly "booking_waitlist_entry.expired": BookingWaitlistEventData;
   readonly "booking_waitlist_entry.withdrawn": BookingWaitlistEventData;
+  readonly "booking_pencil.created": BookingPencilEventData;
+  readonly "booking_pencil.confirmed": BookingPencilEventData;
+  readonly "booking_pencil.released": BookingPencilEventData;
+  readonly "booking_loan_car.reserved": BookingLoanCarEventData;
+  readonly "booking_loan_car.returned": BookingLoanCarEventData;
 };
 
 /** The `bookings` block's event types, for its manifest and `onBlockEvent`. */
@@ -60,4 +85,9 @@ export const bookingsEvents: Events<BookingsEvents> = defineEvents({
   "booking_waitlist_entry.claimed": event<BookingWaitlistEventData>(),
   "booking_waitlist_entry.expired": event<BookingWaitlistEventData>(),
   "booking_waitlist_entry.withdrawn": event<BookingWaitlistEventData>(),
+  "booking_pencil.created": event<BookingPencilEventData>(),
+  "booking_pencil.confirmed": event<BookingPencilEventData>(),
+  "booking_pencil.released": event<BookingPencilEventData>(),
+  "booking_loan_car.reserved": event<BookingLoanCarEventData>(),
+  "booking_loan_car.returned": event<BookingLoanCarEventData>(),
 });

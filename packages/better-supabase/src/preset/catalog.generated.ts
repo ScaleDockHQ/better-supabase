@@ -17232,6 +17232,24 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "BookingLateCancel"
         },
         {
+          "name": "BookingLoanCarEventData"
+        },
+        {
+          "name": "BookingPencil"
+        },
+        {
+          "name": "BookingPencilEventData"
+        },
+        {
+          "name": "BookingPencilInput"
+        },
+        {
+          "name": "BookingPencils"
+        },
+        {
+          "name": "BookingPencilStatus"
+        },
+        {
           "name": "BookingPolicy"
         },
         {
@@ -17293,6 +17311,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "BookingWeekday"
         },
         {
+          "name": "CreatedBookingPencil"
+        },
+        {
           "name": "PlacedBooking"
         },
         {
@@ -17318,7 +17339,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "booking_waitlist_entry.offered",
           "booking_waitlist_entry.claimed",
           "booking_waitlist_entry.expired",
-          "booking_waitlist_entry.withdrawn"
+          "booking_waitlist_entry.withdrawn",
+          "booking_pencil.created",
+          "booking_pencil.confirmed",
+          "booking_pencil.released",
+          "booking_loan_car.reserved",
+          "booking_loan_car.returned"
         ]
       },
       "entityLists": {
@@ -20902,6 +20928,11 @@ export const PRESET_CATALOG: PresetCatalog = {
         "type": "BillableTimeEvents",
         "types": [
           "time_entry.invoiced",
+          "hours_card.debited",
+          "hours_card.credited",
+          "hours_approval.requested",
+          "hours_approval.approved",
+          "hours_approval.rejected",
           "billing_charge.approved",
           "billing_charge.invoiced"
         ]
@@ -21986,6 +22017,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "ProjectBudgetsChanges"
+        },
+        {
           "name": "ProjectBudgetsEvents"
         },
         {
@@ -22142,7 +22176,11 @@ export const PRESET_CATALOG: PresetCatalog = {
         "types": [
           "project_budget.created",
           "project_budget.updated",
-          "project_budget.deleted"
+          "project_budget.deleted",
+          "change_order.created",
+          "change_order.submitted",
+          "change_order.approved",
+          "change_order.rejected"
         ]
       }
     },
@@ -24815,6 +24853,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "WorkOrderCreatedEventData"
         },
         {
+          "name": "WorkOrderDependency"
+        },
+        {
           "name": "WorkOrderInput",
           "fields": true
         },
@@ -24833,6 +24874,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         {
           "name": "WorkOrderPatch",
           "fields": true
+        },
+        {
+          "name": "WorkOrderPhase"
+        },
+        {
+          "name": "WorkOrderPhaseInput"
+        },
+        {
+          "name": "WorkOrderPlanInputs"
         },
         {
           "name": "WorkOrderPostedEventData"

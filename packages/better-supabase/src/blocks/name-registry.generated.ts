@@ -440,10 +440,14 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "rates": "id" | "tenant" | "user" | "subjectType" | "subjectId" | "rate" | "currency" | "effectiveFrom" | "cost" | "createdBy" | "createdAt";
       readonly "billed": "entry" | "tenant" | "invoice" | "rate" | "currency" | "seconds" | "createdAt";
+      readonly "hoursCards": "id" | "tenant" | "subjectType" | "subjectId" | "name" | "hours" | "expiresOn" | "closedAt" | "createdBy" | "createdAt";
+      readonly "hoursDebits": "entry" | "tenant" | "card" | "seconds" | "createdAt";
+      readonly "hoursApprovals": "id" | "tenant" | "subjectType" | "subjectId" | "status" | "note" | "requestedBy" | "requestedAt" | "decidedBy" | "decidedAt" | "decisionNote";
+      readonly "hoursApprovalEntries": "entry" | "tenant" | "approval" | "seconds";
       readonly "chargeRules": "id" | "tenant" | "name" | "kind" | "trigger" | "subjectType" | "subjectId" | "refType" | "refId" | "dueOn" | "recurrence" | "percent" | "amount" | "currency" | "markupBps" | "description" | "active" | "createdBy" | "createdAt";
       readonly "charges": "id" | "tenant" | "rule" | "kind" | "triggerKey" | "subjectType" | "subjectId" | "sourceType" | "sourceId" | "sourceUser" | "amount" | "cost" | "currency" | "description" | "status" | "invoice" | "approvedBy" | "approvedAt" | "createdAt";
     };
-    readonly functions: "approve_charges" | "billable_time_guard" | "billable_time_release" | "billing_charge_release" | "claim_time_for_invoice" | "delete_charge_rule" | "delete_time_rate" | "fire_charges" | "generate_charges" | "get_time_rate" | "invoice_charges" | "invoice_from_time" | "list_charge_rules" | "list_charges" | "list_invoiced_time" | "list_time_rates" | "page_time_rates" | "save_charge_rule" | "set_time_rate" | "time_lines_for_invoice" | "time_rate" | "unbilled_time" | "void_charges" | "wip_valuation";
+    readonly functions: "approve_charges" | "billable_time_guard" | "billable_time_release" | "billing_charge_release" | "claim_time_for_invoice" | "close_hours_card" | "create_hours_card" | "credit_hours_card" | "debit_hours_card" | "decide_hours_approval" | "delete_charge_rule" | "delete_time_rate" | "fire_charges" | "generate_charges" | "get_time_rate" | "invoice_charges" | "invoice_from_time" | "list_charge_rules" | "list_charges" | "list_hours_approvals" | "list_hours_cards" | "list_invoiced_time" | "list_time_rates" | "page_time_rates" | "request_hours_approval" | "save_charge_rule" | "set_time_rate" | "time_lines_for_invoice" | "time_rate" | "unbilled_time" | "void_charges" | "wip_valuation";
     readonly actions: "read" | "manage" | "invoice" | "approve";
     readonly hooks: never;
     readonly entities: {
@@ -478,8 +482,10 @@ export interface BlockNameRegistry {
       readonly "policies": "service" | "tenant" | "confirmation" | "autoConfirmPercent" | "depositAmount" | "currency" | "unpaidHoldFor" | "cancelWindow" | "lateCancel" | "lateCancelFee" | "noShowFee" | "waitlist" | "offerFor" | "waitlistLock" | "updatedAt";
       readonly "charges": "id" | "tenant" | "booking" | "kind" | "amount" | "currency" | "status" | "reference" | "createdAt" | "settledAt";
       readonly "waitlist": "id" | "tenant" | "service" | "resource" | "startsAt" | "partySize" | "customerName" | "customerEmail" | "customerUser" | "status" | "offerHash" | "offerExpiresAt" | "booking" | "createdAt" | "updatedAt";
+      readonly "pencils": "id" | "tenant" | "resource" | "service" | "startsAt" | "endsAt" | "status" | "sourceType" | "sourceId" | "customerName" | "customerEmail" | "note" | "expiresAt" | "booking" | "decidedAt" | "createdBy" | "createdAt";
+      readonly "loanCars": "id" | "tenant" | "car" | "booking" | "subjectType" | "subjectId" | "startsAt" | "endsAt" | "status" | "mileageOut" | "mileageIn" | "createdBy" | "createdAt";
     };
-    readonly functions: "add_booking_waitlist_entry" | "archive_booking" | "available_slots" | "booking_free_seats" | "booking_resource_open" | "booking_slots" | "cancel_booking" | "change_booking" | "claim_booking_waitlist_offer" | "confirm_booking" | "create_booking_exception" | "delete_booking_exception" | "expire_booking_holds" | "expire_booking_holds_in" | "get_booking" | "get_booking_policy" | "hold_booking" | "issue_booking_waitlist_token" | "join_booking_waitlist" | "leave_booking_waitlist" | "list_booking_charges" | "list_booking_resources" | "list_booking_services" | "list_booking_waitlist" | "list_bookings" | "list_bookings_for_customer" | "mark_booking_no_show" | "offer_booking_slot" | "page_bookings" | "place_booking" | "release_booking_offer" | "restore_booking" | "save_booking_policy" | "set_booking_availability" | "set_booking_resource_links" | "settle_booking_charge" | "sync_booking_seats" | "upsert_booking_resource" | "upsert_booking_service";
+    readonly functions: "add_booking_waitlist_entry" | "archive_booking" | "available_slots" | "booking_free_seats" | "booking_resource_open" | "booking_slots" | "cancel_booking" | "change_booking" | "claim_booking_waitlist_offer" | "confirm_booking" | "confirm_booking_pencil" | "create_booking_exception" | "create_booking_pencil" | "delete_booking_exception" | "expire_booking_holds" | "expire_booking_holds_in" | "expire_booking_pencils" | "get_booking" | "get_booking_policy" | "hold_booking" | "issue_booking_waitlist_token" | "join_booking_waitlist" | "leave_booking_waitlist" | "list_booking_charges" | "list_booking_pencils" | "list_booking_resources" | "list_booking_services" | "list_booking_waitlist" | "list_bookings" | "list_bookings_for_customer" | "list_loan_cars" | "mark_booking_no_show" | "offer_booking_slot" | "page_bookings" | "place_booking" | "release_booking_offer" | "release_booking_pencil" | "reserve_loan_car" | "restore_booking" | "save_booking_policy" | "set_booking_availability" | "set_booking_resource_links" | "settle_booking_charge" | "sync_booking_seats" | "update_loan_car" | "upsert_booking_resource" | "upsert_booking_service";
     readonly actions: "manage" | "create" | "read";
     readonly hooks: "before_booking_reserve" | "after_booking_reserve" | "after_booking_confirm" | "after_booking_cancel";
     readonly entities: {
@@ -928,9 +934,11 @@ export interface BlockNameRegistry {
       readonly "workOrderBookings": "id" | "tenant" | "workOrder" | "technician" | "startsAt" | "endsAt" | "status" | "substatus" | "completesWorkOrder" | "enRouteAt" | "arrivedAt" | "completedAt" | "cancelledAt" | "note" | "createdBy" | "createdAt" | "updatedAt";
       readonly "bookingJournals": "id" | "tenant" | "booking" | "kind" | "startedAt" | "endedAt" | "billable" | "recordedBy" | "createdAt";
       readonly "postings": "id" | "tenant" | "workOrder" | "lines" | "billableSeconds" | "postedBy" | "postedAt";
+      readonly "phases": "id" | "tenant" | "workOrder" | "position" | "label" | "hours" | "resource";
+      readonly "dependencies": "tenant" | "workOrder" | "dependsOn" | "behavior";
       readonly "parts": "id" | "tenant" | "workOrder" | "name" | "quantity" | "unit" | "asset" | "variant" | "location" | "recordedBy" | "createdAt";
     };
-    readonly functions: "create_dispatch_booking" | "create_work_order" | "delete_booking_journal" | "delete_work_order_part" | "dispatch_board" | "get_work_order" | "get_work_order_posting" | "get_work_order_progress" | "list_booking_journals" | "list_dispatch_bookings" | "list_work_order_parts" | "list_work_orders" | "optimize_dispatch_route" | "page_work_orders" | "plan_dispatch_route" | "post_work_order" | "record_booking_journal" | "record_work_order_part" | "schedule_work_order" | "set_dispatch_booking_status" | "set_work_order_status" | "technician_day" | "unschedule_work_order" | "update_work_order";
+    readonly functions: "create_dispatch_booking" | "create_work_order" | "delete_booking_journal" | "delete_work_order_part" | "dispatch_board" | "get_work_order" | "get_work_order_plan_inputs" | "get_work_order_posting" | "get_work_order_progress" | "list_booking_journals" | "list_dispatch_bookings" | "list_work_order_parts" | "list_work_orders" | "optimize_dispatch_route" | "page_work_orders" | "plan_dispatch_route" | "post_work_order" | "record_booking_journal" | "record_work_order_part" | "remove_work_order_dependency" | "save_work_order_phases" | "schedule_work_order" | "set_dispatch_booking_status" | "set_work_order_dependency" | "set_work_order_status" | "technician_day" | "unschedule_work_order" | "update_work_order";
     readonly actions: "read" | "manage" | "work";
     readonly hooks: never;
     readonly entities: {
@@ -2079,9 +2087,12 @@ export interface BlockNameRegistry {
   readonly "project-budgets": {
     readonly tables: {
       readonly "budgets": "id" | "tenant" | "project" | "name" | "currency" | "hoursBudget" | "amountBudget" | "warnBps" | "stopBps" | "mode" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "billingMethods": "budget" | "tenant" | "method" | "card" | "fee" | "interval" | "startsOn" | "endsOn" | "lastBilledPeriod" | "updatedAt";
+      readonly "phaseFees": "id" | "tenant" | "budget" | "position" | "label" | "amount" | "completedAt" | "billedAt";
+      readonly "changeOrders": "id" | "tenant" | "budget" | "number" | "title" | "kind" | "hours" | "amount" | "reason" | "status" | "submittedAt" | "decidedBy" | "decidedAt" | "decisionNote" | "createdBy" | "createdAt";
       readonly "budgetLines": "id" | "tenant" | "budget" | "position" | "kind" | "label" | "task" | "user" | "hours" | "amount";
     };
-    readonly functions: "check_project_budget" | "delete_project_budget" | "get_project_budget" | "list_project_budgets" | "project_billing_preview" | "project_budget_figures" | "project_profitability" | "project_unbilled_ageing" | "save_project_budget";
+    readonly functions: "check_project_budget" | "create_change_order" | "decide_change_order" | "delete_project_budget" | "get_project_billing_method" | "get_project_budget" | "list_change_orders" | "list_project_budgets" | "project_billing_preview" | "project_budget_figures" | "project_profitability" | "project_unbilled_ageing" | "save_project_billing_method" | "save_project_budget" | "update_project_phase";
     readonly actions: "read" | "manage";
     readonly hooks: never;
     readonly entities: {
