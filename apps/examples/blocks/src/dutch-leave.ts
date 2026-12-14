@@ -1,4 +1,6 @@
 import {
+  advEntitlement,
+  closureLeave,
   leaveBalances,
   proRataEntitlement,
 } from "better-supabase/blocks/leave";
@@ -30,5 +32,29 @@ export function newStarterBalances(
     ],
     taken: taken.map((entry) => ({ on: entry.on, amount: entry.hours * HOUR })),
     asOf,
+  });
+}
+
+/** A 40-hour employee's ADV days and the winter closure charged to them. */
+export function winterClosureBalances() {
+  return leaveBalances({
+    grants: [
+      { kind: "statutory", year: 2026, amount: 160 * HOUR },
+      {
+        kind: "adv",
+        year: 2026,
+        amount: advEntitlement({
+          contractMinutesPerWeek: 40 * HOUR,
+          fullTimeMinutesPerWeek: 40 * HOUR,
+          paidMinutesPerWeek: 36 * HOUR,
+        }),
+      },
+    ],
+    taken: closureLeave({
+      closures: [{ from: "2026-12-24", to: "2027-01-01" }],
+      schedule: { 1: 480, 2: 480, 3: 480, 4: 480, 5: 480 },
+      holidays: ["2026-12-25", "2026-12-26", "2027-01-01"],
+    }),
+    asOf: "2026-12-31",
   });
 }

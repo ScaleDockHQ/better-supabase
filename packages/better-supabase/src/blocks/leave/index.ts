@@ -66,6 +66,7 @@ export {
   proRataEntitlement,
   type LeaveBalances,
   type LeaveBalancesInput,
+  LEAVE_ENTITLEMENT_KINDS,
   type LeaveEntitlementKind,
   type LeaveExpiryRule,
   type LeaveExpiryRules,
@@ -75,3 +76,15 @@ export {
   type LeaveTaken,
   type ProRataInput,
 } from "./leave-balances.ts";
+
+export {
+  advEntitlement,
+  ageLeaveEntitlement,
+  ageOn,
+  closureLeave,
+  type AdvInput,
+  type AgeLeaveInput,
+  type AgeLeaveTier,
+  type ClosureLeaveInput,
+  type CollectiveClosure,
+} from "./leave-schemes.ts";

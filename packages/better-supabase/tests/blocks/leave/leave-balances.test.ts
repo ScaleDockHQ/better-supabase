@@ -15,6 +15,8 @@ describe("leaveExpiresOn", () => {
     expect(DUTCH_LEAVE_EXPIRY).toEqual({
       statutory: { months: 6 },
       extra_statutory: { months: 60 },
+      age: { months: 60 },
+      adv: { months: 60 },
     });
     expect(leaveExpiresOn("statutory", 2026)).toEqual(day("2027-07-01"));
     expect(leaveExpiresOn("extra_statutory", 2026)).toEqual(day("2032-01-01"));
