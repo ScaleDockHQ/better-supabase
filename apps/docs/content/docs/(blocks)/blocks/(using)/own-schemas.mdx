@@ -68,6 +68,8 @@ may be your own enum or domain.
   - `better_supabase.accounting_account_roles`: `tenant_id`, `role`, `account_id`, `updated_at`
   - `better_supabase.accounting_posting_setup`: `tenant_id`, `customer_group`, `product_group`, `sales_account_id`, `sales_discount_account_id`, `cogs_account_id`, `purchase_account_id`, `created_at`, `updated_at`
   - `better_supabase.accounting_posting_gaps`: `tenant_id`, `customer_group`, `product_group`, `kind`, `uses`, `first_seen_at`, `last_seen_at`
+  - `better_supabase.accounting_rgs_mappings`: `tenant_id`, `account_id`, `rgs_code`, `created_at`, `updated_at`
+  - `better_supabase.accounting_import_reports`: `id`, `tenant_id`, `report_date`, `source`, `posted`, `skipped`, `created_by`, `created_at`
   - `better_supabase.accounting_journals`: `id`, `tenant_id`, `code`, `name`, `type`, `default_account_id`, `currency`, `contra_account_id`, `bank_account_id`, `created_at`, `updated_at`
   - `better_supabase.accounting_periods`: `id`, `tenant_id`, `fiscal_year`, `number`, `starts_on`, `ends_on`, `status`, `closed_at`, `closed_by`, `locked_at`, `locked_by`, `created_at`
   - `better_supabase.accounting_entries`: `id`, `tenant_id`, `journal_id`, `fiscal_year`, `sequence`, `number`, `entry_date`, `period_id`, `status`, `reference`, `source_type`, `source_id`, `reverses_id`, `memo`, `posted_at`, `posted_by`, `created_by`, `created_at`, `updated_at`
@@ -938,6 +940,7 @@ may be your own enum or domain.
   - `better_supabase.invoice_tax_lines`: `id`, `tenant_id`, `invoice_id`, `tax_rate_bps`, `net`, `tax`, `gross`, `discount`, `show_tax`
   - `better_supabase.tax_returns`: `id`, `tenant_id`, `period`, `period_start`, `period_end`, `status`, `boxes`, `prepared_at`, `created_at`, `updated_at`; typed: `status`
   - `better_supabase.eu_sales_list_lines`: `id`, `tenant_id`, `tax_return_id`, `customer_vat_number`, `country`, `kind`, `amount`, `currency`, `invoice_count`
+  - `better_supabase.tax_vat_filings`: `id`, `tenant_id`, `kind`, `period_start`, `period_end`, `sequence`, `label`, `currency`, `status`, `payload`, `filed_at`
 - `teams`
   - `better_supabase.teams`: `id`, `tenant_id`, `name`, `slug`, `description`, `status`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.team_members`: `team_id`, `user_id`, `tenant_id`, `created_at`
