@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:f85b1f68d5080758a005a54a7af5cfee75eff6a6dfa06d631fc9bbdde7c5245f
+-- @bsb-hash sha256:5ebc47df9af71c77eb378fc3dbd90d7666dace865adae4f0d390f64d6e86b65a
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,7 +9,8 @@
 -- Tax per organization and optional legal entity: tax codes with a rate
 -- history, the tax of a document computed per code (the margin scheme and a
 -- credit restriction included), the tax lines of issued invoices, and the
--- returns and EU sales lists prepared from them.
+-- returns and EU sales lists prepared from them, and the VAT returns and ICP
+-- listings filed with the tax authority.
 
 -- A tax code of an organization, or of one of its legal entities. The code
 -- says how a line is taxed; its rates sit in tax_rates, so a rate change keeps
@@ -141,6 +142,37 @@ revoke all on "better_supabase"."eu_sales_list_lines" from public, anon, authent
 grant select on "better_supabase"."eu_sales_list_lines" to authenticated;
 grant all on "better_supabase"."eu_sales_list_lines" to service_role;
 create policy bsb_eu_sales_list_lines_read on "better_supabase"."eu_sales_list_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
+
+-- A VAT return or an ICP listing as filed with the tax authority. A filing is
+-- never changed: a correction of a period that was filed adds the next
+-- sequence, and the highest sequence that was not rejected is what the period
+-- stands at. payload holds the figures as filed, bigint amounts as decimal
+-- text, so a later run can report the difference per box.
+create table "better_supabase"."tax_vat_filings" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "legal_entity_id" uuid,
+  "kind" text not null constraint bsb_tax_vat_filings_kind_check check ("kind" in ('vat-return', 'icp')),
+  "period_start" date not null,
+  "period_end" date not null,
+  "sequence" integer not null constraint bsb_tax_vat_filings_sequence_check check ("sequence" >= 1),
+  "label" text not null constraint bsb_tax_vat_filings_label_check check (length("label") >= 1 and length("label") <= 50),
+  "currency" char(3) not null constraint bsb_tax_vat_filings_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "status" text not null constraint bsb_tax_vat_filings_status_check check ("status" in ('pending', 'accepted', 'rejected')),
+  "reference" text constraint bsb_tax_vat_filings_reference_check check ("reference" is null or length("reference") >= 1 and length("reference") <= 200),
+  "payload" jsonb not null constraint bsb_tax_vat_filings_payload_check check (jsonb_typeof("payload") = 'object'),
+  "filed_by" uuid,
+  "filed_at" timestamptz not null default now(),
+  constraint bsb_tax_vat_filings_check check ("period_end" >= "period_start")
+);
+create unique index "tax_vat_filings_period_key" on "better_supabase"."tax_vat_filings" ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "kind", "period_start", "period_end", "sequence");
+alter table "better_supabase"."tax_vat_filings" enable row level security;
+revoke all on "better_supabase"."tax_vat_filings" from public, anon, authenticated;
+grant select on "better_supabase"."tax_vat_filings" to authenticated;
+grant all on "better_supabase"."tax_vat_filings" to service_role;
+create policy bsb_tax_vat_filings_read on "better_supabase"."tax_vat_filings"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
@@ -811,6 +843,93 @@ $$;
 revoke execute on function "better_supabase"."list_tax_returns"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_tax_returns"(uuid) to authenticated, service_role;
 
+
+-- Records a VAT return or an ICP listing as filed. The first filing of a period
+-- and kind gets sequence 1, and filing the period again adds the next one: a
+-- supplementary return. A filing is never changed or deleted. status is what
+-- the tax authority answered: pending, accepted or rejected.
+create or replace function "better_supabase"."record_vat_filing"(tenant uuid, kind text, since date, until date, legal_entity_id uuid default null, label text default null, currency text default null, payload jsonb default null, reference text default null, status text default 'pending')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."tax_vat_filings"%rowtype;
+  v_sequence integer;
+  v_supplement boolean;
+  v_label text := nullif(trim(record_vat_filing.label), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (record_vat_filing.tenant is not null and coalesce(better_supabase.can('tenant', record_vat_filing.tenant, 'tax.manage'), false))) then
+    raise exception 'not allowed to record VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  if record_vat_filing.kind is null or record_vat_filing.kind not in ('vat-return', 'icp') then
+    raise exception 'kind is vat-return or icp' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.status is null or record_vat_filing.status not in ('pending', 'accepted', 'rejected') then
+    raise exception 'status is pending, accepted or rejected' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.since is null or record_vat_filing.until is null or record_vat_filing.until < record_vat_filing.since then
+    raise exception 'a filing needs a period with a start on or before its end' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.currency is null or upper(record_vat_filing.currency) !~ '^[A-Z]{3}$' then
+    raise exception 'currency must be a three letter code' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.payload is null or jsonb_typeof(record_vat_filing.payload) <> 'object' then
+    raise exception 'payload holds the filed figures as an object' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if v_label is not null and length(v_label) > 50 then
+    raise exception 'label is at most 50 characters' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  select coalesce(max(y."sequence"), 0) + 1,
+    coalesce(bool_or(y."status" <> 'rejected'), false)
+  into v_sequence, v_supplement
+  from "better_supabase"."tax_vat_filings" y
+  where y."tenant_id" = record_vat_filing.tenant
+    and y."legal_entity_id" is not distinct from record_vat_filing.legal_entity_id
+    and y."kind" = record_vat_filing.kind
+    and y."period_start" = record_vat_filing.since and y."period_end" = record_vat_filing.until;
+  insert into "better_supabase"."tax_vat_filings" ("tenant_id", "legal_entity_id", "kind", "period_start", "period_end", "sequence", "label", "currency", "status", "reference", "payload", "filed_by")
+  values (record_vat_filing.tenant, record_vat_filing.legal_entity_id, record_vat_filing.kind, record_vat_filing.since, record_vat_filing.until, v_sequence,
+    coalesce(v_label, to_char(record_vat_filing.since, 'YYYY-MM-DD') || '/' || to_char(record_vat_filing.until, 'YYYY-MM-DD')),
+    upper(record_vat_filing.currency), record_vat_filing.status, nullif(trim(record_vat_filing.reference), ''), record_vat_filing.payload, (select auth.uid()))
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'legalEntityId', v_row."legal_entity_id", 'kind', v_row."kind", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'sequence', v_row."sequence", 'label', v_row."label", 'currency', v_row."currency", 'status', v_row."status", 'reference', v_row."reference", 'payload', v_row."payload", 'filedBy', v_row."filed_by", 'filedAt', v_row."filed_at", 'supplement', v_supplement);
+end;
+$$;
+revoke execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) from public, anon;
+grant execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) to authenticated, service_role;
+
+-- The filings of an organization, the latest period first and within a period
+-- the highest sequence first. kind and legal_entity_id narrow the list; a null
+-- legal_entity_id lists every entity.
+create or replace function "better_supabase"."list_vat_filings"(tenant uuid, kind text default null, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_vat_filings.tenant is not null and coalesce(better_supabase.can('tenant', list_vat_filings.tenant, 'tax.read'), false))) then
+    raise exception 'not allowed to read VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'legalEntityId', x."legal_entity_id", 'kind', x."kind", 'periodStart', x."period_start", 'periodEnd', x."period_end", 'sequence', x."sequence", 'label', x."label", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'payload', x."payload", 'filedBy', x."filed_by", 'filedAt', x."filed_at", 'supplement', null) order by x."period_start" desc, x."period_end" desc, x."kind", x."sequence" desc), '[]'::jsonb)
+    from "better_supabase"."tax_vat_filings" x
+    where x."tenant_id" = list_vat_filings.tenant
+      and (list_vat_filings.kind is null or x."kind" = list_vat_filings.kind)
+      and (list_vat_filings.legal_entity_id is null or x."legal_entity_id" = list_vat_filings.legal_entity_id)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) from public, anon;
+grant execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) to authenticated, service_role;
+
 -- Seeds the rows every organization starts with for tax. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
 create or replace function "better_supabase"."seed_tax_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
@@ -974,6 +1093,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."eu_sales_list_lines"
 create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."tax_vat_filings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."tax_vat_filings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."tax_vat_filings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."tax_vat_filings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -1004,7 +1139,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:499fc35efd1181817b9c85f1d4e25da7909c65108fc66886877c3a91512d931f
+-- @bsb-hash sha256:20e53c0cd0ac91686b6814114e3806cd8deda334adfab6cf8d196719887c0af3
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1012,7 +1147,8 @@ on conflict (name) do update
 -- Tax per organization and optional legal entity: tax codes with a rate
 -- history, the tax of a document computed per code (the margin scheme and a
 -- credit restriction included), the tax lines of issued invoices, and the
--- returns and EU sales lists prepared from them.
+-- returns and EU sales lists prepared from them, and the VAT returns and ICP
+-- listings filed with the tax authority.
 
 -- A tax code of an organization, or of one of its legal entities. The code
 -- says how a line is taxed; its rates sit in tax_rates, so a rate change keeps
@@ -1144,6 +1280,37 @@ revoke all on "better_supabase"."eu_sales_list_lines" from public, anon, authent
 grant select on "better_supabase"."eu_sales_list_lines" to authenticated;
 grant all on "better_supabase"."eu_sales_list_lines" to service_role;
 create policy bsb_eu_sales_list_lines_read on "better_supabase"."eu_sales_list_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
+
+-- A VAT return or an ICP listing as filed with the tax authority. A filing is
+-- never changed: a correction of a period that was filed adds the next
+-- sequence, and the highest sequence that was not rejected is what the period
+-- stands at. payload holds the figures as filed, bigint amounts as decimal
+-- text, so a later run can report the difference per box.
+create table "better_supabase"."tax_vat_filings" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "legal_entity_id" uuid,
+  "kind" text not null constraint bsb_tax_vat_filings_kind_check check ("kind" in ('vat-return', 'icp')),
+  "period_start" date not null,
+  "period_end" date not null,
+  "sequence" integer not null constraint bsb_tax_vat_filings_sequence_check check ("sequence" >= 1),
+  "label" text not null constraint bsb_tax_vat_filings_label_check check (length("label") >= 1 and length("label") <= 50),
+  "currency" char(3) not null constraint bsb_tax_vat_filings_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "status" text not null constraint bsb_tax_vat_filings_status_check check ("status" in ('pending', 'accepted', 'rejected')),
+  "reference" text constraint bsb_tax_vat_filings_reference_check check ("reference" is null or length("reference") >= 1 and length("reference") <= 200),
+  "payload" jsonb not null constraint bsb_tax_vat_filings_payload_check check (jsonb_typeof("payload") = 'object'),
+  "filed_by" uuid,
+  "filed_at" timestamptz not null default now(),
+  constraint bsb_tax_vat_filings_check check ("period_end" >= "period_start")
+);
+create unique index "tax_vat_filings_period_key" on "better_supabase"."tax_vat_filings" ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "kind", "period_start", "period_end", "sequence");
+alter table "better_supabase"."tax_vat_filings" enable row level security;
+revoke all on "better_supabase"."tax_vat_filings" from public, anon, authenticated;
+grant select on "better_supabase"."tax_vat_filings" to authenticated;
+grant all on "better_supabase"."tax_vat_filings" to service_role;
+create policy bsb_tax_vat_filings_read on "better_supabase"."tax_vat_filings"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
@@ -1913,6 +2080,93 @@ $$;
 revoke execute on function "better_supabase"."list_tax_returns"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_tax_returns"(uuid) to authenticated, service_role;
 
+
+-- Records a VAT return or an ICP listing as filed. The first filing of a period
+-- and kind gets sequence 1, and filing the period again adds the next one: a
+-- supplementary return. A filing is never changed or deleted. status is what
+-- the tax authority answered: pending, accepted or rejected.
+create or replace function "better_supabase"."record_vat_filing"(tenant uuid, kind text, since date, until date, legal_entity_id uuid default null, label text default null, currency text default null, payload jsonb default null, reference text default null, status text default 'pending')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."tax_vat_filings"%rowtype;
+  v_sequence integer;
+  v_supplement boolean;
+  v_label text := nullif(trim(record_vat_filing.label), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (record_vat_filing.tenant is not null and coalesce(better_supabase.can('tenant', record_vat_filing.tenant, 'tax.manage'), false))) then
+    raise exception 'not allowed to record VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  if record_vat_filing.kind is null or record_vat_filing.kind not in ('vat-return', 'icp') then
+    raise exception 'kind is vat-return or icp' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.status is null or record_vat_filing.status not in ('pending', 'accepted', 'rejected') then
+    raise exception 'status is pending, accepted or rejected' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.since is null or record_vat_filing.until is null or record_vat_filing.until < record_vat_filing.since then
+    raise exception 'a filing needs a period with a start on or before its end' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.currency is null or upper(record_vat_filing.currency) !~ '^[A-Z]{3}$' then
+    raise exception 'currency must be a three letter code' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.payload is null or jsonb_typeof(record_vat_filing.payload) <> 'object' then
+    raise exception 'payload holds the filed figures as an object' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if v_label is not null and length(v_label) > 50 then
+    raise exception 'label is at most 50 characters' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  select coalesce(max(y."sequence"), 0) + 1,
+    coalesce(bool_or(y."status" <> 'rejected'), false)
+  into v_sequence, v_supplement
+  from "better_supabase"."tax_vat_filings" y
+  where y."tenant_id" = record_vat_filing.tenant
+    and y."legal_entity_id" is not distinct from record_vat_filing.legal_entity_id
+    and y."kind" = record_vat_filing.kind
+    and y."period_start" = record_vat_filing.since and y."period_end" = record_vat_filing.until;
+  insert into "better_supabase"."tax_vat_filings" ("tenant_id", "legal_entity_id", "kind", "period_start", "period_end", "sequence", "label", "currency", "status", "reference", "payload", "filed_by")
+  values (record_vat_filing.tenant, record_vat_filing.legal_entity_id, record_vat_filing.kind, record_vat_filing.since, record_vat_filing.until, v_sequence,
+    coalesce(v_label, to_char(record_vat_filing.since, 'YYYY-MM-DD') || '/' || to_char(record_vat_filing.until, 'YYYY-MM-DD')),
+    upper(record_vat_filing.currency), record_vat_filing.status, nullif(trim(record_vat_filing.reference), ''), record_vat_filing.payload, (select auth.uid()))
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'legalEntityId', v_row."legal_entity_id", 'kind', v_row."kind", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'sequence', v_row."sequence", 'label', v_row."label", 'currency', v_row."currency", 'status', v_row."status", 'reference', v_row."reference", 'payload', v_row."payload", 'filedBy', v_row."filed_by", 'filedAt', v_row."filed_at", 'supplement', v_supplement);
+end;
+$$;
+revoke execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) from public, anon;
+grant execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) to authenticated, service_role;
+
+-- The filings of an organization, the latest period first and within a period
+-- the highest sequence first. kind and legal_entity_id narrow the list; a null
+-- legal_entity_id lists every entity.
+create or replace function "better_supabase"."list_vat_filings"(tenant uuid, kind text default null, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_vat_filings.tenant is not null and coalesce(better_supabase.can('tenant', list_vat_filings.tenant, 'tax.read'), false))) then
+    raise exception 'not allowed to read VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'legalEntityId', x."legal_entity_id", 'kind', x."kind", 'periodStart', x."period_start", 'periodEnd', x."period_end", 'sequence', x."sequence", 'label', x."label", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'payload', x."payload", 'filedBy', x."filed_by", 'filedAt', x."filed_at", 'supplement', null) order by x."period_start" desc, x."period_end" desc, x."kind", x."sequence" desc), '[]'::jsonb)
+    from "better_supabase"."tax_vat_filings" x
+    where x."tenant_id" = list_vat_filings.tenant
+      and (list_vat_filings.kind is null or x."kind" = list_vat_filings.kind)
+      and (list_vat_filings.legal_entity_id is null or x."legal_entity_id" = list_vat_filings.legal_entity_id)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) from public, anon;
+grant execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) to authenticated, service_role;
+
 -- Seeds the rows every organization starts with for tax. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
 create or replace function "better_supabase"."seed_tax_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
@@ -2076,6 +2330,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."eu_sales_list_lines"
 create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."tax_vat_filings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."tax_vat_filings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."tax_vat_filings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."tax_vat_filings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -2111,7 +2381,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:551c1dc5f5e7e7b1b3441369b2e287cea97fc3b687a7a6cf5cecb8e36416c627
+-- @bsb-hash sha256:36ab7a2b627a1847f45d1383d5beb77d597e900ead6bd96ecfca3e8c26f396cf
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2124,7 +2394,8 @@ alter default privileges for role postgres in schema "app_private" revoke all on
 -- Tax per organization and optional legal entity: tax codes with a rate
 -- history, the tax of a document computed per code (the margin scheme and a
 -- credit restriction included), the tax lines of issued invoices, and the
--- returns and EU sales lists prepared from them.
+-- returns and EU sales lists prepared from them, and the VAT returns and ICP
+-- listings filed with the tax authority.
 
 -- A tax code of an organization, or of one of its legal entities. The code
 -- says how a line is taxed; its rates sit in tax_rates, so a rate change keeps
@@ -2256,6 +2527,37 @@ revoke all on "app_private"."eu_sales_list_lines" from public, anon, authenticat
 grant select on "app_private"."eu_sales_list_lines" to authenticated;
 grant all on "app_private"."eu_sales_list_lines" to service_role;
 create policy bsb_eu_sales_list_lines_read on "app_private"."eu_sales_list_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
+
+-- A VAT return or an ICP listing as filed with the tax authority. A filing is
+-- never changed: a correction of a period that was filed adds the next
+-- sequence, and the highest sequence that was not rejected is what the period
+-- stands at. payload holds the figures as filed, bigint amounts as decimal
+-- text, so a later run can report the difference per box.
+create table "app_private"."tax_vat_filings" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "legal_entity_id" uuid,
+  "kind" text not null constraint bsb_tax_vat_filings_kind_check check ("kind" in ('vat-return', 'icp')),
+  "period_start" date not null,
+  "period_end" date not null,
+  "sequence" integer not null constraint bsb_tax_vat_filings_sequence_check check ("sequence" >= 1),
+  "label" text not null constraint bsb_tax_vat_filings_label_check check (length("label") >= 1 and length("label") <= 50),
+  "currency" char(3) not null constraint bsb_tax_vat_filings_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "status" text not null constraint bsb_tax_vat_filings_status_check check ("status" in ('pending', 'accepted', 'rejected')),
+  "reference" text constraint bsb_tax_vat_filings_reference_check check ("reference" is null or length("reference") >= 1 and length("reference") <= 200),
+  "payload" jsonb not null constraint bsb_tax_vat_filings_payload_check check (jsonb_typeof("payload") = 'object'),
+  "filed_by" uuid,
+  "filed_at" timestamptz not null default now(),
+  constraint bsb_tax_vat_filings_check check ("period_end" >= "period_start")
+);
+create unique index "tax_vat_filings_period_key" on "app_private"."tax_vat_filings" ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "kind", "period_start", "period_end", "sequence");
+alter table "app_private"."tax_vat_filings" enable row level security;
+revoke all on "app_private"."tax_vat_filings" from public, anon, authenticated;
+grant select on "app_private"."tax_vat_filings" to authenticated;
+grant all on "app_private"."tax_vat_filings" to service_role;
+create policy bsb_tax_vat_filings_read on "app_private"."tax_vat_filings"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
@@ -2926,6 +3228,93 @@ $$;
 revoke execute on function "app_private"."list_tax_returns"(uuid) from public, anon;
 grant execute on function "app_private"."list_tax_returns"(uuid) to authenticated, service_role;
 
+
+-- Records a VAT return or an ICP listing as filed. The first filing of a period
+-- and kind gets sequence 1, and filing the period again adds the next one: a
+-- supplementary return. A filing is never changed or deleted. status is what
+-- the tax authority answered: pending, accepted or rejected.
+create or replace function "app_private"."record_vat_filing"(tenant uuid, kind text, since date, until date, legal_entity_id uuid default null, label text default null, currency text default null, payload jsonb default null, reference text default null, status text default 'pending')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."tax_vat_filings"%rowtype;
+  v_sequence integer;
+  v_supplement boolean;
+  v_label text := nullif(trim(record_vat_filing.label), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (record_vat_filing.tenant is not null and coalesce(better_supabase.can('tenant', record_vat_filing.tenant, 'tax.manage'), false))) then
+    raise exception 'not allowed to record VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  if record_vat_filing.kind is null or record_vat_filing.kind not in ('vat-return', 'icp') then
+    raise exception 'kind is vat-return or icp' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.status is null or record_vat_filing.status not in ('pending', 'accepted', 'rejected') then
+    raise exception 'status is pending, accepted or rejected' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.since is null or record_vat_filing.until is null or record_vat_filing.until < record_vat_filing.since then
+    raise exception 'a filing needs a period with a start on or before its end' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.currency is null or upper(record_vat_filing.currency) !~ '^[A-Z]{3}$' then
+    raise exception 'currency must be a three letter code' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.payload is null or jsonb_typeof(record_vat_filing.payload) <> 'object' then
+    raise exception 'payload holds the filed figures as an object' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if v_label is not null and length(v_label) > 50 then
+    raise exception 'label is at most 50 characters' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  select coalesce(max(y."sequence"), 0) + 1,
+    coalesce(bool_or(y."status" <> 'rejected'), false)
+  into v_sequence, v_supplement
+  from "app_private"."tax_vat_filings" y
+  where y."tenant_id" = record_vat_filing.tenant
+    and y."legal_entity_id" is not distinct from record_vat_filing.legal_entity_id
+    and y."kind" = record_vat_filing.kind
+    and y."period_start" = record_vat_filing.since and y."period_end" = record_vat_filing.until;
+  insert into "app_private"."tax_vat_filings" ("tenant_id", "legal_entity_id", "kind", "period_start", "period_end", "sequence", "label", "currency", "status", "reference", "payload", "filed_by")
+  values (record_vat_filing.tenant, record_vat_filing.legal_entity_id, record_vat_filing.kind, record_vat_filing.since, record_vat_filing.until, v_sequence,
+    coalesce(v_label, to_char(record_vat_filing.since, 'YYYY-MM-DD') || '/' || to_char(record_vat_filing.until, 'YYYY-MM-DD')),
+    upper(record_vat_filing.currency), record_vat_filing.status, nullif(trim(record_vat_filing.reference), ''), record_vat_filing.payload, (select auth.uid()))
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'legalEntityId', v_row."legal_entity_id", 'kind', v_row."kind", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'sequence', v_row."sequence", 'label', v_row."label", 'currency', v_row."currency", 'status', v_row."status", 'reference', v_row."reference", 'payload', v_row."payload", 'filedBy', v_row."filed_by", 'filedAt', v_row."filed_at", 'supplement', v_supplement);
+end;
+$$;
+revoke execute on function "app_private"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) from public, anon;
+grant execute on function "app_private"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) to authenticated, service_role;
+
+-- The filings of an organization, the latest period first and within a period
+-- the highest sequence first. kind and legal_entity_id narrow the list; a null
+-- legal_entity_id lists every entity.
+create or replace function "app_private"."list_vat_filings"(tenant uuid, kind text default null, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_vat_filings.tenant is not null and coalesce(better_supabase.can('tenant', list_vat_filings.tenant, 'tax.read'), false))) then
+    raise exception 'not allowed to read VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'legalEntityId', x."legal_entity_id", 'kind', x."kind", 'periodStart', x."period_start", 'periodEnd', x."period_end", 'sequence', x."sequence", 'label', x."label", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'payload', x."payload", 'filedBy', x."filed_by", 'filedAt', x."filed_at", 'supplement', null) order by x."period_start" desc, x."period_end" desc, x."kind", x."sequence" desc), '[]'::jsonb)
+    from "app_private"."tax_vat_filings" x
+    where x."tenant_id" = list_vat_filings.tenant
+      and (list_vat_filings.kind is null or x."kind" = list_vat_filings.kind)
+      and (list_vat_filings.legal_entity_id is null or x."legal_entity_id" = list_vat_filings.legal_entity_id)
+  );
+end;
+$$;
+revoke execute on function "app_private"."list_vat_filings"(uuid, text, uuid) from public, anon;
+grant execute on function "app_private"."list_vat_filings"(uuid, text, uuid) to authenticated, service_role;
+
 -- Seeds the rows every organization starts with for tax. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
 create or replace function "app_private"."seed_tax_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
@@ -3089,6 +3478,22 @@ create policy bsb_tenant_scope_update on "app_private"."eu_sales_list_lines" as 
 create policy bsb_tenant_scope_delete on "app_private"."eu_sales_list_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."tax_vat_filings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."tax_vat_filings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."tax_vat_filings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."tax_vat_filings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -3119,7 +3524,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:6a12b149a47b599b34038752611a5b4acf0eabde63f6ab19c7b8bd830554f147
+-- @bsb-hash sha256:3a00bb14b9d99f284d89b8d286f5677f20918034f461a3db27b31765696c6440
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3127,7 +3532,8 @@ on conflict (name) do update
 -- Tax per organization and optional legal entity: tax codes with a rate
 -- history, the tax of a document computed per code (the margin scheme and a
 -- credit restriction included), the tax lines of issued invoices, and the
--- returns and EU sales lists prepared from them.
+-- returns and EU sales lists prepared from them, and the VAT returns and ICP
+-- listings filed with the tax authority.
 
 -- A tax code of an organization, or of one of its legal entities. The code
 -- says how a line is taxed; its rates sit in tax_rates, so a rate change keeps
@@ -3259,6 +3665,37 @@ revoke all on "better_supabase"."eu_sales_list_lines" from public, anon, authent
 grant select on "better_supabase"."eu_sales_list_lines" to authenticated;
 grant all on "better_supabase"."eu_sales_list_lines" to service_role;
 create policy bsb_eu_sales_list_lines_read on "better_supabase"."eu_sales_list_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
+
+-- A VAT return or an ICP listing as filed with the tax authority. A filing is
+-- never changed: a correction of a period that was filed adds the next
+-- sequence, and the highest sequence that was not rejected is what the period
+-- stands at. payload holds the figures as filed, bigint amounts as decimal
+-- text, so a later run can report the difference per box.
+create table "better_supabase"."tax_vat_filings" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "legal_entity_id" uuid,
+  "kind" text not null constraint bsb_tax_vat_filings_kind_check check ("kind" in ('vat-return', 'icp')),
+  "period_start" date not null,
+  "period_end" date not null,
+  "sequence" integer not null constraint bsb_tax_vat_filings_sequence_check check ("sequence" >= 1),
+  "label" text not null constraint bsb_tax_vat_filings_label_check check (length("label") >= 1 and length("label") <= 50),
+  "currency" char(3) not null constraint bsb_tax_vat_filings_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "status" text not null constraint bsb_tax_vat_filings_status_check check ("status" in ('pending', 'accepted', 'rejected')),
+  "reference" text constraint bsb_tax_vat_filings_reference_check check ("reference" is null or length("reference") >= 1 and length("reference") <= 200),
+  "payload" jsonb not null constraint bsb_tax_vat_filings_payload_check check (jsonb_typeof("payload") = 'object'),
+  "filed_by" uuid,
+  "filed_at" timestamptz not null default now(),
+  constraint bsb_tax_vat_filings_check check ("period_end" >= "period_start")
+);
+create unique index "tax_vat_filings_period_key" on "better_supabase"."tax_vat_filings" ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "kind", "period_start", "period_end", "sequence");
+alter table "better_supabase"."tax_vat_filings" enable row level security;
+revoke all on "better_supabase"."tax_vat_filings" from public, anon, authenticated;
+grant select on "better_supabase"."tax_vat_filings" to authenticated;
+grant all on "better_supabase"."tax_vat_filings" to service_role;
+create policy bsb_tax_vat_filings_read on "better_supabase"."tax_vat_filings"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
@@ -3929,6 +4366,93 @@ $$;
 revoke execute on function "better_supabase"."list_tax_returns"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_tax_returns"(uuid) to authenticated, service_role;
 
+
+-- Records a VAT return or an ICP listing as filed. The first filing of a period
+-- and kind gets sequence 1, and filing the period again adds the next one: a
+-- supplementary return. A filing is never changed or deleted. status is what
+-- the tax authority answered: pending, accepted or rejected.
+create or replace function "better_supabase"."record_vat_filing"(tenant uuid, kind text, since date, until date, legal_entity_id uuid default null, label text default null, currency text default null, payload jsonb default null, reference text default null, status text default 'pending')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."tax_vat_filings"%rowtype;
+  v_sequence integer;
+  v_supplement boolean;
+  v_label text := nullif(trim(record_vat_filing.label), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (record_vat_filing.tenant is not null and coalesce(better_supabase.can('tenant', record_vat_filing.tenant, 'tax.manage'), false))) then
+    raise exception 'not allowed to record VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  if record_vat_filing.kind is null or record_vat_filing.kind not in ('vat-return', 'icp') then
+    raise exception 'kind is vat-return or icp' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.status is null or record_vat_filing.status not in ('pending', 'accepted', 'rejected') then
+    raise exception 'status is pending, accepted or rejected' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.since is null or record_vat_filing.until is null or record_vat_filing.until < record_vat_filing.since then
+    raise exception 'a filing needs a period with a start on or before its end' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.currency is null or upper(record_vat_filing.currency) !~ '^[A-Z]{3}$' then
+    raise exception 'currency must be a three letter code' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.payload is null or jsonb_typeof(record_vat_filing.payload) <> 'object' then
+    raise exception 'payload holds the filed figures as an object' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if v_label is not null and length(v_label) > 50 then
+    raise exception 'label is at most 50 characters' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  select coalesce(max(y."sequence"), 0) + 1,
+    coalesce(bool_or(y."status" <> 'rejected'), false)
+  into v_sequence, v_supplement
+  from "better_supabase"."tax_vat_filings" y
+  where y."tenant_id" = record_vat_filing.tenant
+    and y."legal_entity_id" is not distinct from record_vat_filing.legal_entity_id
+    and y."kind" = record_vat_filing.kind
+    and y."period_start" = record_vat_filing.since and y."period_end" = record_vat_filing.until;
+  insert into "better_supabase"."tax_vat_filings" ("tenant_id", "legal_entity_id", "kind", "period_start", "period_end", "sequence", "label", "currency", "status", "reference", "payload", "filed_by")
+  values (record_vat_filing.tenant, record_vat_filing.legal_entity_id, record_vat_filing.kind, record_vat_filing.since, record_vat_filing.until, v_sequence,
+    coalesce(v_label, to_char(record_vat_filing.since, 'YYYY-MM-DD') || '/' || to_char(record_vat_filing.until, 'YYYY-MM-DD')),
+    upper(record_vat_filing.currency), record_vat_filing.status, nullif(trim(record_vat_filing.reference), ''), record_vat_filing.payload, (select auth.uid()))
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'legalEntityId', v_row."legal_entity_id", 'kind', v_row."kind", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'sequence', v_row."sequence", 'label', v_row."label", 'currency', v_row."currency", 'status', v_row."status", 'reference', v_row."reference", 'payload', v_row."payload", 'filedBy', v_row."filed_by", 'filedAt', v_row."filed_at", 'supplement', v_supplement);
+end;
+$$;
+revoke execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) from public, anon;
+grant execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) to authenticated, service_role;
+
+-- The filings of an organization, the latest period first and within a period
+-- the highest sequence first. kind and legal_entity_id narrow the list; a null
+-- legal_entity_id lists every entity.
+create or replace function "better_supabase"."list_vat_filings"(tenant uuid, kind text default null, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_vat_filings.tenant is not null and coalesce(better_supabase.can('tenant', list_vat_filings.tenant, 'tax.read'), false))) then
+    raise exception 'not allowed to read VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'legalEntityId', x."legal_entity_id", 'kind', x."kind", 'periodStart', x."period_start", 'periodEnd', x."period_end", 'sequence', x."sequence", 'label', x."label", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'payload', x."payload", 'filedBy', x."filed_by", 'filedAt', x."filed_at", 'supplement', null) order by x."period_start" desc, x."period_end" desc, x."kind", x."sequence" desc), '[]'::jsonb)
+    from "better_supabase"."tax_vat_filings" x
+    where x."tenant_id" = list_vat_filings.tenant
+      and (list_vat_filings.kind is null or x."kind" = list_vat_filings.kind)
+      and (list_vat_filings.legal_entity_id is null or x."legal_entity_id" = list_vat_filings.legal_entity_id)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) from public, anon;
+grant execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) to authenticated, service_role;
+
 -- Seeds the rows every organization starts with for tax. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
 create or replace function "better_supabase"."seed_tax_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
@@ -4090,6 +4614,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."eu_sales_list_lines"
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."tax_vat_filings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."tax_vat_filings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."tax_vat_filings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."tax_vat_filings" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
@@ -4243,6 +4783,25 @@ as $$ select "better_supabase"."list_tax_returns"($1) $$;
 revoke execute on function "api"."list_tax_returns"(uuid) from public, anon;
 grant execute on function "api"."list_tax_returns"(uuid) to authenticated, service_role;
 
+create or replace function "api"."record_vat_filing"(tenant uuid, kind text, since date, until date, legal_entity_id uuid default null, label text default null, currency text default null, payload jsonb default null, reference text default null, status text default 'pending')
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_vat_filing"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
+revoke execute on function "api"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) from public, anon;
+grant execute on function "api"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) to authenticated, service_role;
+
+create or replace function "api"."list_vat_filings"(tenant uuid, kind text default null, legal_entity_id uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_vat_filings"($1, $2, $3) $$;
+revoke execute on function "api"."list_vat_filings"(uuid, text, uuid) from public, anon;
+grant execute on function "api"."list_vat_filings"(uuid, text, uuid) to authenticated, service_role;
+
 create or replace function "api"."seed_tax_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
 returns void
 language sql
@@ -4269,7 +4828,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:903253961288c8132216710c65546d3d46a216d1933383cdcb68429ff11d9fbc
+-- @bsb-hash sha256:ac97a949e0567ee2b39cb76a7f5e8cf9f6eb9c4da4ae37941b80a1ad056b7e28
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4277,7 +4836,8 @@ on conflict (name) do update
 -- Tax per organization and optional legal entity: tax codes with a rate
 -- history, the tax of a document computed per code (the margin scheme and a
 -- credit restriction included), the tax lines of issued invoices, and the
--- returns and EU sales lists prepared from them.
+-- returns and EU sales lists prepared from them, and the VAT returns and ICP
+-- listings filed with the tax authority.
 
 -- A tax code of an organization, or of one of its legal entities. The code
 -- says how a line is taxed; its rates sit in tax_rates, so a rate change keeps
@@ -4393,6 +4953,34 @@ alter table "better_supabase"."eu_sales_list_lines" enable row level security;
 grant select on "better_supabase"."eu_sales_list_lines" to authenticated;
 grant all on "better_supabase"."eu_sales_list_lines" to service_role;
 create policy bsb_eu_sales_list_lines_read on "better_supabase"."eu_sales_list_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
+
+-- A VAT return or an ICP listing as filed with the tax authority. A filing is
+-- never changed: a correction of a period that was filed adds the next
+-- sequence, and the highest sequence that was not rejected is what the period
+-- stands at. payload holds the figures as filed, bigint amounts as decimal
+-- text, so a later run can report the difference per box.
+-- better_supabase.tax_vat_filings is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."tax_vat_filings" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."tax_vat_filings" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."tax_vat_filings" add column if not exists "legal_entity_id" uuid;
+alter table "better_supabase"."tax_vat_filings" add column if not exists "kind" text constraint bsb_tax_vat_filings_kind_check check ("kind" in ('vat-return', 'icp'));
+alter table "better_supabase"."tax_vat_filings" add column if not exists "period_start" date;
+alter table "better_supabase"."tax_vat_filings" add column if not exists "period_end" date;
+alter table "better_supabase"."tax_vat_filings" add column if not exists "sequence" integer constraint bsb_tax_vat_filings_sequence_check check ("sequence" >= 1);
+alter table "better_supabase"."tax_vat_filings" add column if not exists "label" text constraint bsb_tax_vat_filings_label_check check (length("label") >= 1 and length("label") <= 50);
+alter table "better_supabase"."tax_vat_filings" add column if not exists "currency" char(3) constraint bsb_tax_vat_filings_currency_check check ("currency" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."tax_vat_filings" add column if not exists "status" text constraint bsb_tax_vat_filings_status_check check ("status" in ('pending', 'accepted', 'rejected'));
+alter table "better_supabase"."tax_vat_filings" add column if not exists "reference" text constraint bsb_tax_vat_filings_reference_check check ("reference" is null or length("reference") >= 1 and length("reference") <= 200);
+alter table "better_supabase"."tax_vat_filings" add column if not exists "payload" jsonb constraint bsb_tax_vat_filings_payload_check check (jsonb_typeof("payload") = 'object');
+alter table "better_supabase"."tax_vat_filings" add column if not exists "filed_by" uuid;
+alter table "better_supabase"."tax_vat_filings" add column if not exists "filed_at" timestamptz not null default now();
+create unique index if not exists "bsb_tax_vat_filings_period_key" on "better_supabase"."tax_vat_filings" ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "kind", "period_start", "period_end", "sequence");
+alter table "better_supabase"."tax_vat_filings" enable row level security;
+grant select on "better_supabase"."tax_vat_filings" to authenticated;
+grant all on "better_supabase"."tax_vat_filings" to service_role;
+create policy bsb_tax_vat_filings_read on "better_supabase"."tax_vat_filings"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
@@ -5063,6 +5651,93 @@ $$;
 revoke execute on function "better_supabase"."list_tax_returns"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_tax_returns"(uuid) to authenticated, service_role;
 
+
+-- Records a VAT return or an ICP listing as filed. The first filing of a period
+-- and kind gets sequence 1, and filing the period again adds the next one: a
+-- supplementary return. A filing is never changed or deleted. status is what
+-- the tax authority answered: pending, accepted or rejected.
+create or replace function "better_supabase"."record_vat_filing"(tenant uuid, kind text, since date, until date, legal_entity_id uuid default null, label text default null, currency text default null, payload jsonb default null, reference text default null, status text default 'pending')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."tax_vat_filings"%rowtype;
+  v_sequence integer;
+  v_supplement boolean;
+  v_label text := nullif(trim(record_vat_filing.label), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (record_vat_filing.tenant is not null and coalesce(better_supabase.can('tenant', record_vat_filing.tenant, 'tax.manage'), false))) then
+    raise exception 'not allowed to record VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  if record_vat_filing.kind is null or record_vat_filing.kind not in ('vat-return', 'icp') then
+    raise exception 'kind is vat-return or icp' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.status is null or record_vat_filing.status not in ('pending', 'accepted', 'rejected') then
+    raise exception 'status is pending, accepted or rejected' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.since is null or record_vat_filing.until is null or record_vat_filing.until < record_vat_filing.since then
+    raise exception 'a filing needs a period with a start on or before its end' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.currency is null or upper(record_vat_filing.currency) !~ '^[A-Z]{3}$' then
+    raise exception 'currency must be a three letter code' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.payload is null or jsonb_typeof(record_vat_filing.payload) <> 'object' then
+    raise exception 'payload holds the filed figures as an object' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if v_label is not null and length(v_label) > 50 then
+    raise exception 'label is at most 50 characters' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  select coalesce(max(y."sequence"), 0) + 1,
+    coalesce(bool_or(y."status" <> 'rejected'), false)
+  into v_sequence, v_supplement
+  from "better_supabase"."tax_vat_filings" y
+  where y."tenant_id" = record_vat_filing.tenant
+    and y."legal_entity_id" is not distinct from record_vat_filing.legal_entity_id
+    and y."kind" = record_vat_filing.kind
+    and y."period_start" = record_vat_filing.since and y."period_end" = record_vat_filing.until;
+  insert into "better_supabase"."tax_vat_filings" ("tenant_id", "legal_entity_id", "kind", "period_start", "period_end", "sequence", "label", "currency", "status", "reference", "payload", "filed_by")
+  values (record_vat_filing.tenant, record_vat_filing.legal_entity_id, record_vat_filing.kind, record_vat_filing.since, record_vat_filing.until, v_sequence,
+    coalesce(v_label, to_char(record_vat_filing.since, 'YYYY-MM-DD') || '/' || to_char(record_vat_filing.until, 'YYYY-MM-DD')),
+    upper(record_vat_filing.currency), record_vat_filing.status, nullif(trim(record_vat_filing.reference), ''), record_vat_filing.payload, (select auth.uid()))
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'legalEntityId', v_row."legal_entity_id", 'kind', v_row."kind", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'sequence', v_row."sequence", 'label', v_row."label", 'currency', v_row."currency", 'status', v_row."status", 'reference', v_row."reference", 'payload', v_row."payload", 'filedBy', v_row."filed_by", 'filedAt', v_row."filed_at", 'supplement', v_supplement);
+end;
+$$;
+revoke execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) from public, anon;
+grant execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) to authenticated, service_role;
+
+-- The filings of an organization, the latest period first and within a period
+-- the highest sequence first. kind and legal_entity_id narrow the list; a null
+-- legal_entity_id lists every entity.
+create or replace function "better_supabase"."list_vat_filings"(tenant uuid, kind text default null, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_vat_filings.tenant is not null and coalesce(better_supabase.can('tenant', list_vat_filings.tenant, 'tax.read'), false))) then
+    raise exception 'not allowed to read VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'legalEntityId', x."legal_entity_id", 'kind', x."kind", 'periodStart', x."period_start", 'periodEnd', x."period_end", 'sequence', x."sequence", 'label', x."label", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'payload', x."payload", 'filedBy', x."filed_by", 'filedAt', x."filed_at", 'supplement', null) order by x."period_start" desc, x."period_end" desc, x."kind", x."sequence" desc), '[]'::jsonb)
+    from "better_supabase"."tax_vat_filings" x
+    where x."tenant_id" = list_vat_filings.tenant
+      and (list_vat_filings.kind is null or x."kind" = list_vat_filings.kind)
+      and (list_vat_filings.legal_entity_id is null or x."legal_entity_id" = list_vat_filings.legal_entity_id)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) from public, anon;
+grant execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) to authenticated, service_role;
+
 -- Seeds the rows every organization starts with for tax. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
 create or replace function "better_supabase"."seed_tax_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
@@ -5226,6 +5901,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."eu_sales_list_lines"
 create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."tax_vat_filings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."tax_vat_filings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."tax_vat_filings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."tax_vat_filings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -5256,7 +5947,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:63fb5faa12d6e2ed28b49e73d245f1a4b3cc6748a9e84bef903ba478cd261caa
+-- @bsb-hash sha256:388fbfe8a69d90476289137fb7760b12e4d36dcc71d9c5752889c2a6d482d998
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5264,7 +5955,8 @@ on conflict (name) do update
 -- Tax per organization and optional legal entity: tax codes with a rate
 -- history, the tax of a document computed per code (the margin scheme and a
 -- credit restriction included), the tax lines of issued invoices, and the
--- returns and EU sales lists prepared from them.
+-- returns and EU sales lists prepared from them, and the VAT returns and ICP
+-- listings filed with the tax authority.
 
 -- A tax code of an organization, or of one of its legal entities. The code
 -- says how a line is taxed; its rates sit in tax_rates, so a rate change keeps
@@ -5396,6 +6088,37 @@ revoke all on "better_supabase"."eu_sales_list_lines" from public, anon, authent
 grant select on "better_supabase"."eu_sales_list_lines" to authenticated;
 grant all on "better_supabase"."eu_sales_list_lines" to service_role;
 create policy bsb_eu_sales_list_lines_read on "better_supabase"."eu_sales_list_lines"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
+
+-- A VAT return or an ICP listing as filed with the tax authority. A filing is
+-- never changed: a correction of a period that was filed adds the next
+-- sequence, and the highest sequence that was not rejected is what the period
+-- stands at. payload holds the figures as filed, bigint amounts as decimal
+-- text, so a later run can report the difference per box.
+create table "better_supabase"."tax_vat_filings" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "legal_entity_id" uuid,
+  "kind" text not null constraint bsb_tax_vat_filings_kind_check check ("kind" in ('vat-return', 'icp')),
+  "period_start" date not null,
+  "period_end" date not null,
+  "sequence" integer not null constraint bsb_tax_vat_filings_sequence_check check ("sequence" >= 1),
+  "label" text not null constraint bsb_tax_vat_filings_label_check check (length("label") >= 1 and length("label") <= 50),
+  "currency" char(3) not null constraint bsb_tax_vat_filings_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "status" text not null constraint bsb_tax_vat_filings_status_check check ("status" in ('pending', 'accepted', 'rejected')),
+  "reference" text constraint bsb_tax_vat_filings_reference_check check ("reference" is null or length("reference") >= 1 and length("reference") <= 200),
+  "payload" jsonb not null constraint bsb_tax_vat_filings_payload_check check (jsonb_typeof("payload") = 'object'),
+  "filed_by" uuid,
+  "filed_at" timestamptz not null default now(),
+  constraint bsb_tax_vat_filings_check check ("period_end" >= "period_start")
+);
+create unique index "tax_vat_filings_period_key" on "better_supabase"."tax_vat_filings" ("org_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "kind", "period_start", "period_end", "sequence");
+alter table "better_supabase"."tax_vat_filings" enable row level security;
+revoke all on "better_supabase"."tax_vat_filings" from public, anon, authenticated;
+grant select on "better_supabase"."tax_vat_filings" to authenticated;
+grant all on "better_supabase"."tax_vat_filings" to service_role;
+create policy bsb_tax_vat_filings_read on "better_supabase"."tax_vat_filings"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
@@ -6066,6 +6789,93 @@ $$;
 revoke execute on function "better_supabase"."list_tax_returns"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_tax_returns"(uuid) to authenticated, service_role;
 
+
+-- Records a VAT return or an ICP listing as filed. The first filing of a period
+-- and kind gets sequence 1, and filing the period again adds the next one: a
+-- supplementary return. A filing is never changed or deleted. status is what
+-- the tax authority answered: pending, accepted or rejected.
+create or replace function "better_supabase"."record_vat_filing"(tenant uuid, kind text, since date, until date, legal_entity_id uuid default null, label text default null, currency text default null, payload jsonb default null, reference text default null, status text default 'pending')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."tax_vat_filings"%rowtype;
+  v_sequence integer;
+  v_supplement boolean;
+  v_label text := nullif(trim(record_vat_filing.label), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (record_vat_filing.tenant is not null and coalesce(better_supabase.can('tenant', record_vat_filing.tenant, 'tax.manage'), false))) then
+    raise exception 'not allowed to record VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  if record_vat_filing.kind is null or record_vat_filing.kind not in ('vat-return', 'icp') then
+    raise exception 'kind is vat-return or icp' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.status is null or record_vat_filing.status not in ('pending', 'accepted', 'rejected') then
+    raise exception 'status is pending, accepted or rejected' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.since is null or record_vat_filing.until is null or record_vat_filing.until < record_vat_filing.since then
+    raise exception 'a filing needs a period with a start on or before its end' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.currency is null or upper(record_vat_filing.currency) !~ '^[A-Z]{3}$' then
+    raise exception 'currency must be a three letter code' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if record_vat_filing.payload is null or jsonb_typeof(record_vat_filing.payload) <> 'object' then
+    raise exception 'payload holds the filed figures as an object' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  if v_label is not null and length(v_label) > 50 then
+    raise exception 'label is at most 50 characters' using errcode = '22023', hint = 'TAX_VAT_FILING_INVALID';
+  end if;
+  select coalesce(max(y."sequence"), 0) + 1,
+    coalesce(bool_or(y."status" <> 'rejected'), false)
+  into v_sequence, v_supplement
+  from "better_supabase"."tax_vat_filings" y
+  where y."org_id" = record_vat_filing.tenant
+    and y."legal_entity_id" is not distinct from record_vat_filing.legal_entity_id
+    and y."kind" = record_vat_filing.kind
+    and y."period_start" = record_vat_filing.since and y."period_end" = record_vat_filing.until;
+  insert into "better_supabase"."tax_vat_filings" ("org_id", "legal_entity_id", "kind", "period_start", "period_end", "sequence", "label", "currency", "status", "reference", "payload", "filed_by")
+  values (record_vat_filing.tenant, record_vat_filing.legal_entity_id, record_vat_filing.kind, record_vat_filing.since, record_vat_filing.until, v_sequence,
+    coalesce(v_label, to_char(record_vat_filing.since, 'YYYY-MM-DD') || '/' || to_char(record_vat_filing.until, 'YYYY-MM-DD')),
+    upper(record_vat_filing.currency), record_vat_filing.status, nullif(trim(record_vat_filing.reference), ''), record_vat_filing.payload, (select auth.uid()))
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'legalEntityId', v_row."legal_entity_id", 'kind', v_row."kind", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'sequence', v_row."sequence", 'label', v_row."label", 'currency', v_row."currency", 'status', v_row."status", 'reference', v_row."reference", 'payload', v_row."payload", 'filedBy', v_row."filed_by", 'filedAt', v_row."filed_at", 'supplement', v_supplement);
+end;
+$$;
+revoke execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) from public, anon;
+grant execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) to authenticated, service_role;
+
+-- The filings of an organization, the latest period first and within a period
+-- the highest sequence first. kind and legal_entity_id narrow the list; a null
+-- legal_entity_id lists every entity.
+create or replace function "better_supabase"."list_vat_filings"(tenant uuid, kind text default null, legal_entity_id uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_vat_filings.tenant is not null and coalesce(better_supabase.can('tenant', list_vat_filings.tenant, 'tax.read'), false))) then
+    raise exception 'not allowed to read VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'legalEntityId', x."legal_entity_id", 'kind', x."kind", 'periodStart', x."period_start", 'periodEnd', x."period_end", 'sequence', x."sequence", 'label', x."label", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'payload', x."payload", 'filedBy', x."filed_by", 'filedAt', x."filed_at", 'supplement', null) order by x."period_start" desc, x."period_end" desc, x."kind", x."sequence" desc), '[]'::jsonb)
+    from "better_supabase"."tax_vat_filings" x
+    where x."org_id" = list_vat_filings.tenant
+      and (list_vat_filings.kind is null or x."kind" = list_vat_filings.kind)
+      and (list_vat_filings.legal_entity_id is null or x."legal_entity_id" = list_vat_filings.legal_entity_id)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) from public, anon;
+grant execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) to authenticated, service_role;
+
 -- Seeds the rows every organization starts with for tax. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
 create or replace function "better_supabase"."seed_tax_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
@@ -6227,6 +7037,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."eu_sales_list_lines"
   using ("org_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."tax_vat_filings" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."tax_vat_filings" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."tax_vat_filings" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."tax_vat_filings" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 

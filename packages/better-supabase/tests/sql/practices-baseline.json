@@ -3,8 +3,8 @@
     "security-definer-functions": 41
   },
   "accounting": {
-    "security-definer-functions": 402,
-    "row-triggers": 90,
+    "security-definer-functions": 414,
+    "row-triggers": 96,
     "fractional-number-column": 8
   },
   "acknowledgements": {
@@ -736,7 +736,7 @@
     "fractional-number-column": 10
   },
   "tax": {
-    "security-definer-functions": 67,
+    "security-definer-functions": 73,
     "row-triggers": 12
   },
   "teams": {
