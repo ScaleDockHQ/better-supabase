@@ -120,6 +120,11 @@ export interface AccountingPaymentStatus {
   readonly state: AccountingPaymentState;
   /** What was paid so far, a decimal string. */
   readonly paid: string;
+  /**
+   * What is still owed, a decimal string, for a provider that reports open
+   * items instead of payments.
+   */
+  readonly outstanding?: string;
   readonly currency: string;
   /** `YYYY-MM-DD`, the day of the last payment. */
   readonly paidOn?: string;

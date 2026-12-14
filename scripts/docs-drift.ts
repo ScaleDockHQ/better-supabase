@@ -440,6 +440,7 @@ const TOPIC_PAGES: ReadonlyMap<string, string> = new Map([
   // Provider adapter packages (ADR 1394) are documented next to the block that takes them.
   ["mollie", "payments"],
   ["moneybird", "sync"],
+  ["exact-online", "sync"],
 ]);
 
 /**

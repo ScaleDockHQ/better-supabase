@@ -74,6 +74,7 @@ packages/better-supabase   the published library, the better-supabase CLI and it
 packages/next-config       shared Next.js config for docs and marketing
 packages/mollie            @better-supabase/mollie, a private provider adapter (ADR 1394)
 packages/moneybird         @better-supabase/moneybird, a private sync adapter for Moneybird
+packages/exact-online      @better-supabase/exact-online, a private sync adapter for Exact Online
 packages/typescript-config tsconfig presets
 apps/docs                  bettersupabase.com/docs (Fumadocs)
 apps/marketing             bettersupabase.com

@@ -119,6 +119,7 @@
   "blocks/entitlements",
   "blocks/entity-forms",
   "blocks/events",
+  "blocks/exact-online",
   "blocks/expenses",
   "blocks/field-access",
   "blocks/field-encryption",
