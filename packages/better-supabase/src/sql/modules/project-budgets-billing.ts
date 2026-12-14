@@ -177,8 +177,15 @@ export function billingFunctionsSql(ctx: BlockSqlContext): string {
     tenant: `${budget}.${b("tenant")}`,
     read,
     write: manage,
-    missing: fail("PROJECT_BUDGET_NOT_FOUND", "the project has no budget", "P0002"),
-    forbidden: fail("PROJECT_BUDGET_FORBIDDEN", "not allowed to manage project budgets"),
+    missing: fail(
+      "PROJECT_BUDGET_NOT_FOUND",
+      "the project has no budget",
+      "P0002",
+    ),
+    forbidden: fail(
+      "PROJECT_BUDGET_FORBIDDEN",
+      "not allowed to manage project budgets",
+    ),
     service: SERVICE_CALLER,
   })}`;
 

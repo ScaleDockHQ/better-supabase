@@ -149,7 +149,11 @@ describe("moveItem", () => {
     expect(result.shifted).toEqual(["shift"]);
     expect(result.held).toEqual(["hold"]);
     expect(result.warnings).toEqual([
-      { itemId: "warn", code: "DISPATCH_DEPENDENCY_VIOLATED", otherItemId: "a" },
+      {
+        itemId: "warn",
+        code: "DISPATCH_DEPENDENCY_VIOLATED",
+        otherItemId: "a",
+      },
     ]);
   });
 
