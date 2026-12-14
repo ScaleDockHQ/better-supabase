@@ -2759,6 +2759,7 @@
       "packages/better-supabase/tests/sql/modules/organizations-transfer.test.ts > transfer_ownership_for > lets the service role hand ownership on and demotes the owner at once": 10629,
       "packages/better-supabase/tests/sql/modules/organizations-transfer.test.ts > transfer_ownership_for > refuses members and owners, and lets platform staff with the key transfer": 8124,
       "packages/better-supabase/tests/sql/modules/payments.test.ts > payments over PGlite > finds a payment by its id before the provider reference is stored, and saves methods per payer": 11360,
+      "packages/better-supabase/tests/sql/modules/payments.test.ts > payments over PGlite > keeps SEPA mandates: capture by a first payment, sequence, retries after a reversal and revocation": 11600,
       "packages/better-supabase/tests/sql/modules/payments.test.ts > payments over PGlite > runs a payment from intent to refund and dispute, once per event, and settles the invoice": 11339,
       "packages/better-supabase/tests/sql/modules/periods-run.test.ts > periods in Postgres > creates a calendar period on demand, blocks overlaps and closes it once": 9904,
       "packages/better-supabase/tests/sql/modules/permissions-cap-claim.test.ts > the permission cap claim > narrows member_can under its 0.15 name": 8138,
