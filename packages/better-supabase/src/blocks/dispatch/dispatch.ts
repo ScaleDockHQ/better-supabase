@@ -22,6 +22,7 @@ import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { RecordRef } from "../../schema/types.ts";
 import type { BlockOptions } from "../shared.ts";
 import type { DispatchBookings } from "./bookings.ts";
+import type { DispatchPlanning } from "./planning-client.ts";
 import type { WorkOrderPriority, WorkOrderStatus } from "./statuses.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
@@ -52,6 +53,7 @@ import {
 } from "../shared.ts";
 import { bookingClient } from "./bookings.ts";
 import { workOrderListSurface } from "./lists.ts";
+import { planningMethods } from "./planning-client.ts";
 import { slaWeightedOptimizer } from "./sla-ordering.ts";
 import { WORK_ORDER_PRIORITIES, WORK_ORDER_STATUSES } from "./statuses.ts";
 
@@ -302,9 +304,8 @@ export interface WorkOrderPartInput {
  * Field service dispatch. `F` is the extra fields `options.fields` describes.
  * Methods that take no work order id act in the block's `tenant`.
  */
-export interface Dispatch<
-  F extends object = Record<never, never>,
-> extends DispatchBookings {
+export interface Dispatch<F extends object = Record<never, never>>
+  extends DispatchBookings, DispatchPlanning {
   create(input: WorkOrderInput<F>): AsyncResult<WorkOrder<F>>;
   update(input: {
     id: string;
@@ -658,6 +659,7 @@ export function createDispatch<
   }
 
   const client: Dispatch<F> = {
+    ...planningMethods(call, tenant),
     ...bookingClient(call),
     create: (input) =>
       tenant().andThen((organizationId) =>

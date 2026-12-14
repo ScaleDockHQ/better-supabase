@@ -26,6 +26,16 @@ export {
   type WipValuation,
 } from "./billable-time.ts";
 
+export type {
+  BillableTimeHours,
+  HoursApproval,
+  HoursApprovalInput,
+  HoursApprovalStatus,
+  HoursCard,
+  HoursCardInput,
+  HoursCardQuery,
+} from "./hours.ts";
+
 export type { ProjectCosts, ProjectCostTotals } from "./project-costs.ts";
 
 export {
@@ -67,5 +77,7 @@ export { billableTimeEvents } from "./events.ts";
 export type {
   BillableTimeEvents,
   BillingChargeEventData,
+  HoursApprovalEventData,
+  HoursCardEventData,
   TimeInvoicedEventData,
 } from "./events.ts";

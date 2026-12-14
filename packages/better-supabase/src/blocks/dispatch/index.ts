@@ -20,6 +20,36 @@ export {
 } from "./dispatch.ts";
 
 export {
+  autoPlan,
+  moveItem,
+  workload,
+  type AutoPlanInput,
+  type DependencyBehavior,
+  type DraftPlan,
+  type MoveItemInput,
+  type MoveResult,
+  type MoveWarning,
+  type PlanAllocation,
+  type PlanDependency,
+  type PlanItem,
+  type PlanResource,
+  type Placement,
+  type UnplannedItem,
+  type UnplannedReason,
+  type WorkloadEntry,
+  type WorkloadInput,
+} from "./planning.ts";
+
+export {
+  planItemsOf,
+  type DispatchPlanning,
+  type WorkOrderDependency,
+  type WorkOrderPhase,
+  type WorkOrderPhaseInput,
+  type WorkOrderPlanInputs,
+} from "./planning-client.ts";
+
+export {
   BOOKING_STATUSES,
   JOURNAL_KINDS,
   OPEN_BOOKING_STATUSES,
