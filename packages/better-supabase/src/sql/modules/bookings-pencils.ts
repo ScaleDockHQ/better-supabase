@@ -404,7 +404,7 @@ begin
   end if;
   begin
     insert into ${cars} (${c("tenant")}, ${c("car")}, ${c("booking")}, ${c("subjectType")}, ${c("subjectId")}, ${c("startsAt")}, ${c("endsAt")}, ${c("createdBy")})
-    values (reserve_loan_car.tenant, v_car.${r("id")}, (v_a ->> '${ctx.naming.rename("bookingId")}')::uuid, v_a ->> 'subjectType', v_a ->> 'subjectId',
+    values (reserve_loan_car.tenant, v_car.${r("id")}, (v_a ->> 'bookingId')::uuid, v_a ->> 'subjectType', v_a ->> 'subjectId',
       (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz, auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
