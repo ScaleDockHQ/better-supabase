@@ -902,6 +902,48 @@ debts between businesses. Both are snapshots with their source in the code:
 the government changes them on 1 January and 1 July, so keep your own table
 current and pass it as `rates`. A day after the last entry uses the last rate.
 
+## Construction invoices
+
+Three helpers cover Dutch construction work. They are pure and take the facts
+you pass, and they are not tax advice.
+
+`splitForGAccount({ net, vat, share, vatOn })` splits an invoice for the G
+account (geblokkeerde rekening): the part the payer pays into the supplier's
+blocked account, and the rest. `share` is `{ bps }` of the net amount or
+`{ amount }` (the wage costs the contract names). `vatOn` is `g` (all VAT to
+the G account, the default), `proportional` or `free`. The two payments always
+add up to the total.
+
+`manDayStatement({ project, entries })` builds the man-day statement
+(mandagenstaat) a main contractor keeps for the chain liability rules (WKA):
+per week and worker, the employer, the days, the minutes and the man-days of
+eight hours, with an `id_not_verified` warning for each worker with no
+identity check on record.
+
+`constructionReverseCharge({ supplierCountry, buyerCountry, buyerVatId,
+buyerIsContractor, subcontracted })` decides whether the reverse charge
+(verlegde btw, art. 12 lid 3 Wet OB) applies. When it does, it returns the
+category `AE`, rate 0, the mandatory text `BTW verlegd naar <buyer VAT id>`
+(and `textEn`) and the exemption reason for the e-invoice. When it doesn't, it
+returns the reason, such as `NOT_SUBCONTRACTED` or `BUYER_VAT_ID_MISSING`. Put
+the text in the invoice note and give the lines a
+[tax code](/docs/blocks/tax) of type `reverse_charge`.
+
+```ts
+import {
+  constructionReverseCharge,
+  splitForGAccount,
+} from "better-supabase/blocks/invoices";
+
+const split = splitForGAccount({
+  net: money(100_000n, "EUR"),
+  vat: money(21_000n, "EUR"),
+  share: { bps: 4000 },
+});
+split.gAccount; // 610.00 EUR to the G account
+split.free; // 600.00 EUR to the free account
+```
+
 ## Discount matrix
 
 With `options.discountMatrix: true` and the [catalog](/docs/blocks/catalog) block installed, `set_invoice_lines` prices each line that names a catalog variant through the [discount matrix](/docs/blocks/catalog#discount-groups-and-the-matrix) for the invoice's company (else its contact) on the day the lines are set. A line without a `discountBps` takes the rule's discount, and a line without a `unitAmount` takes the rule's fixed price. Values on the line win. The option is off by default.
@@ -1116,6 +1158,56 @@ const waiting = bills.filter(
   (bill) => statuses.get(bill.id)?.status === "pending",
 );
 ```
+
+### Purchase inbox
+
+A purchase inbox gives each organization one address for supplier mail and
+turns what arrives into draft bills. The library has no mail server, so the
+app's mail provider routes the mail and calls these helpers.
+
+`inboxAddress(organizationId, { domain, secret })` returns
+`bills-<id>-<check>@<domain>`, unique per organization and signed with the
+secret. `resolveInboxAddress(address, { domain, secret })` reads it back to the
+organization id, or `undefined` for an address that isn't one of ours. It
+accepts `Name <address>` forms and ignores case and a `+tag`.
+
+A UBL attachment becomes a bill with `fromUbl` and
+[`receiveEInvoices`](/docs/concepts/e-invoicing#receive). For a scan or a PDF,
+implement the `PurchaseOcr` port over an OCR service. Each field it returns
+carries its evidence: the page, a box as fractions of the page and the
+confidence. `ocrBill(extraction, { minConfidence })` makes the draft bill input
+and lines, keeps the evidence per field and lists in `review` the required
+fields that are missing and every field below the threshold. `memoryOcr`
+stands in for tests, and `purchaseOcrOf` checks the contract version.
+
+Approval by several people runs in stages. `purchaseApproval({ stages,
+decisions, requestedBy })` says where a bill stands. A stage has a `kind`
+(`approval` or `payment`), the people who may decide and how many different
+ones must approve. Stages run in order, the requester never decides, and a
+person who approved an earlier stage cannot release the payment. A rejection
+ends the process, and decisions that don't count come back in `issues`.
+
+```ts
+const plan = purchaseApproval({
+  requestedBy: bill.createdBy,
+  stages: [
+    {
+      key: "check",
+      kind: "approval",
+      approvers: ["ann", "bob", "cy"],
+      required: 2,
+    },
+    { key: "pay", kind: "payment", approvers: ["dee"], required: 1 },
+  ],
+  decisions,
+});
+
+plan.status; // "pending", "complete" or "rejected"
+plan.current; // the open stage key
+```
+
+The planner is pure: the app stores the decisions. The existing
+[approval levels](#purchase-approval-levels) stay the database-enforced check.
 
 ### Repair stored totals
 

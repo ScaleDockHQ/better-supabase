@@ -879,6 +879,30 @@ describe("endpoints", () => {
     });
   });
 
+  it("refuses an OIN or GLN that fails its check before the database", async () => {
+    const { t, invoices } = client({});
+
+    const base = {
+      organizationId: "o",
+      partyKind: "company",
+      partyId: "c1",
+    } as const;
+
+    const oin = await invoices.setEInvoiceEndpoint({
+      ...base,
+      endpoint: { scheme: "0190", id: "123" },
+    });
+
+    const gln = await invoices.setEInvoiceEndpoint({
+      ...base,
+      endpoint: { scheme: "0088", id: "8712345000009" },
+    });
+
+    expect(!oin.ok && oin.error.hint).toBe("E_INVOICE_ENDPOINT_INVALID");
+    expect(!gln.ok && gln.error.hint).toBe("E_INVOICE_ENDPOINT_INVALID");
+    expect(t.calls).toHaveLength(0);
+  });
+
   it("peppolBis3Format hands the stored endpoints to parties", async () => {
     let seen: unknown;
 
@@ -898,5 +922,99 @@ describe("endpoints", () => {
       ),
     ).rejects.toThrow("stop");
     expect(seen).toEqual({ buyer });
+  });
+});
+
+describe("applyInvoiceResponse", () => {
+  it("moves the delivery to the state the response gives", async () => {
+    const { t, invoices } = client({
+      find_e_invoice_delivery: () => delivery({ state: "delivered" }),
+    });
+
+    const applied = await invoices.applyInvoiceResponse({
+      channel: "memory",
+      messageId: "m-1",
+      response: { code: "RE", reasons: [{ code: "REF", text: "Wrong PO" }] },
+    });
+
+    expect(applied.ok && applied.data.changed).toBe(true);
+    expect(t.calls.at(-1)).toEqual([
+      "set_e_invoice_delivery_state",
+      { delivery: "d1", state: "rejected", reason: "REF: Wrong PO" },
+    ]);
+  });
+
+  it("changes nothing for an acknowledgement of a delivered document", async () => {
+    const { t, invoices } = client({
+      find_e_invoice_delivery: () => delivery({ state: "delivered" }),
+    });
+
+    const applied = await invoices.applyInvoiceResponse({
+      channel: "memory",
+      messageId: "m-1",
+      response: { code: "IP", reasons: [] },
+    });
+
+    expect(applied.ok && applied.data.changed).toBe(false);
+    expect(t.calls.some(([fn]) => fn === "set_e_invoice_delivery_state")).toBe(
+      false,
+    );
+  });
+});
+
+describe("acceptEInvoice", () => {
+  const received = (over: Row = {}) =>
+    delivery({
+      direction: "inbound",
+      invoiceId: "b1",
+      state: "received",
+      ...over,
+    });
+
+  it("issues the draft bill and approves the received document", async () => {
+    const { t, invoices } = client({
+      list_e_invoice_deliveries: () => [received()],
+      issue_invoice: () => ({ ...BILL, status: "issued" }),
+    });
+
+    const accepted = await invoices.acceptEInvoice({
+      organizationId: "o",
+      invoiceId: "b1",
+    });
+
+    expect(accepted.ok && accepted.data.delivery.state).toBe("approved");
+    expect(accepted.ok && accepted.data.invoice.status).toBe("issued");
+    expect(t.calls.map(([fn]) => fn)).toEqual([
+      "list_e_invoice_deliveries",
+      "issue_invoice",
+      "set_e_invoice_delivery_state",
+    ]);
+  });
+
+  it("refuses a bill that was not received over the network", async () => {
+    const { invoices } = client({ list_e_invoice_deliveries: () => [] });
+
+    const accepted = await invoices.acceptEInvoice({
+      organizationId: "o",
+      invoiceId: "b1",
+    });
+
+    expect(!accepted.ok && accepted.error.hint).toBe(
+      "E_INVOICE_DELIVERY_NOT_FOUND",
+    );
+  });
+
+  it("refuses a document that was already accepted", async () => {
+    const { t, invoices } = client({
+      list_e_invoice_deliveries: () => [received({ state: "approved" })],
+    });
+
+    const accepted = await invoices.acceptEInvoice({
+      organizationId: "o",
+      invoiceId: "b1",
+    });
+
+    expect(!accepted.ok && accepted.error.hint).toBe("E_INVOICE_STATE_INVALID");
+    expect(t.calls.some(([fn]) => fn === "issue_invoice")).toBe(false);
   });
 });
