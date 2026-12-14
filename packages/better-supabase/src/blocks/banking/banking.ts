@@ -29,6 +29,7 @@ import type {
 import type { BlockOptions } from "../shared.ts";
 import type { BankFileDelivery } from "./delivery.ts";
 import type { BankFeed, BankFeedAccount } from "./feed.ts";
+import type { BankMatchPlan, BankMatchPolicy } from "./matching.ts";
 import type { BankFeedProvider, BankLinkStart } from "./provider.ts";
 import type { BankReads } from "./reads.ts";
 import type {
@@ -63,6 +64,7 @@ import {
   defined,
   statementArg,
 } from "./mappers.ts";
+import { planBankMatch } from "./matching.ts";
 import { bankFeedProviderOf } from "./provider.ts";
 import { bankReads } from "./reads.ts";
 
@@ -213,6 +215,8 @@ export interface BankMatchSuggestion {
   readonly balance: Money;
   readonly score: number;
   readonly reasons: readonly BankMatchReason[];
+  /** The invoice's due date, which `planBankMatch` weighs as date evidence. */
+  readonly dueOn?: Temporal.PlainDate;
 }
 
 export interface BankMatchInput {
@@ -417,6 +421,13 @@ export interface BankReviewItem {
   readonly suggestion?: BankMatchSuggestion;
 }
 
+/** What `autoMatch` did with a transaction. */
+export interface BankAutoMatch {
+  /** The transaction as it stands: matched when the plan booked it. */
+  readonly transaction: BankTransaction;
+  readonly plan: BankMatchPlan;
+}
+
 const bestInvoice = (
   suggestions: readonly BankMatchSuggestion[],
   minScore: number,
@@ -500,6 +511,17 @@ export interface Banking<
     transactionId: string;
     minScore?: number | undefined;
   }): AsyncResult<BankTransaction>;
+  /**
+   * Books the transaction on the invoices `planBankMatch` finds, when the
+   * evidence is strong enough: the amount plus the invoice number or a date
+   * near the due date, never the amount alone, and one payment may cover
+   * several invoices that add up to it. Otherwise nothing changes and the plan
+   * says why a person has to look. Needs `bank.reconcile`.
+   */
+  autoMatch(input: {
+    transactionId: string;
+    policy?: BankMatchPolicy | undefined;
+  }): AsyncResult<BankAutoMatch>;
   /** Undoes the matches: invoice payments are refunded, a rule's entry reversed. */
   unmatch(transactionId: string): AsyncResult<BankTransaction>;
   /** `false` puts an ignored transaction back as unmatched. */
@@ -968,6 +990,40 @@ export function createBanking<
             return ok(items);
           }),
         ),
+    autoMatch: ({ transactionId, policy }) =>
+      hooked.getTransaction(transactionId).andThen((found) => {
+        if (found === undefined) {
+          return AsyncResult.err<BankAutoMatch>(
+            dbError("not_found", "no such bank transaction", {
+              hint: "BANK_TRANSACTION_NOT_FOUND",
+            }),
+          );
+        }
+
+        const stored = found;
+
+        if (stored.status !== "unmatched") {
+          return AsyncResult.ok<BankAutoMatch>({
+            transaction: stored,
+            plan: {
+              kind: "review",
+              reason: "no_candidate",
+              confidence: 0,
+              suggestions: [],
+            },
+          });
+        }
+
+        return hooked.suggestMatches(transactionId).andThen((suggestions) => {
+          const plan = planBankMatch(stored, suggestions, policy);
+
+          return plan.kind === "auto"
+            ? hooked
+                .match({ transactionId, matches: plan.matches })
+                .map((transaction) => ({ transaction, plan }))
+            : AsyncResult.ok<BankAutoMatch>({ transaction: stored, plan });
+        });
+      }),
     acceptBestMatch: ({ transactionId, minScore }) =>
       hooked.suggestMatches(transactionId).andThen((suggestions) => {
         const best = bestInvoice(suggestions, minScore ?? 1);
