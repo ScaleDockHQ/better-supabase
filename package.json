@@ -67,7 +67,7 @@
     "supabase:prune": "node scripts/supabase-prune.ts",
     "supabase:reset": "node scripts/supabase-reset.ts",
     "supabase:reset:library": "supabase db reset --sql-paths ./seed.sql",
-    "supabase:signing-key": "node packages/better-supabase/bin/better-supabase.js dev keys --cwd .",
+    "supabase:signing-key": "node packages/better-supabase/src/cli/bin.ts dev keys --cwd .",
     "supabase:start": "node scripts/supabase-start.ts",
     "supabase:stop": "supabase stop",
     "supabase:test": "supabase test db",

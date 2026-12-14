@@ -129,17 +129,7 @@ async function copySigningKeys(cwd: string): Promise<void> {
   console.log(`Copied ${SIGNING_KEYS}`);
 }
 
-function startDatabase(cwd: string): void {
-  if (!existsSync(join(cwd, SIGNING_KEYS))) {
-    run("node", [
-      "packages/better-supabase/src/cli/bin.ts",
-      "dev",
-      "keys",
-      "--cwd",
-      ".",
-    ]);
-  }
-
+function startDatabase(): void {
   // Each native stack holds SysV shared memory segments and macOS allows 32
   // (EX-106, EX-430, EX-902), so stop the stacks of merged branches first.
   try {
@@ -163,7 +153,7 @@ async function main(): Promise<void> {
   await copySigningKeys(cwd);
 
   if (process.argv.includes("--db")) {
-    startDatabase(cwd);
+    startDatabase();
   } else {
     console.log("Run `pnpm worktree:setup --db` for a local stack.");
   }

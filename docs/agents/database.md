@@ -198,9 +198,8 @@ created, and a plain `supabase start` picks Docker when it is running.
   segments. `pnpm supabase:prune` lists the stacks of branches merged into
   `main` in this checkout and its worktrees, and `--apply` stops them; it
   keeps their data. Stop other idle stacks with `supabase stack stop --stack <id>`.
-- A new worktree has no `supabase/signing_keys.json` (it is gitignored).
-  Run `node packages/better-supabase/src/cli/bin.ts dev keys --cwd .` before
-  `pnpm supabase:start`.
+- A new worktree has no `supabase/signing_keys.json` (it is gitignored);
+  `pnpm supabase:start` and `pnpm supabase:reset` create it.
 
 ## Integration tests leave objects behind
 
