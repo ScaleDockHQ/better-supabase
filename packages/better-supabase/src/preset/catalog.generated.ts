@@ -32461,7 +32461,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "commission_plan.updated",
           "commission.accrued",
           "commission.reversed",
-          "commission.clawed_back",
+          "commission.recovered",
           "commission_statement.finalized",
           "commission_statement.paid"
         ]

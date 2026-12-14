@@ -189,7 +189,7 @@ export function termsFunctions(k: CommissionSql): string {
     fail("COMMISSION_INVALID", message, "22023");
 
   const record = ctx.record({
-    type: "commission.clawed_back",
+    type: "commission.recovered",
     payload: `jsonb_build_object('organizationId', v_claw.${w("tenant")}, 'id', v_claw.${w("id")}, 'commissionId', v_claw.${w("commission")}, 'sellerId', v_claw.${w("seller")}, 'sourceType', v_entry.${c("sourceType")}, 'sourceId', v_entry.${c("sourceId")}, 'amount', v_claw.${w("amount")}::text, 'currency', v_claw.${w("currency")}, 'status', v_claw.${w("status")})`,
     subject: `'commissions/' || v_entry.${c("id")}::text`,
     tenant: `v_claw.${w("tenant")}`,

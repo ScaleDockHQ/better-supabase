@@ -550,7 +550,7 @@ await quotes.setLineTerms({
 - `pricing` sets the line's unit amount from its quantity, and the totals follow. A `tiered` price in `volume` mode charges every unit at the tier the quantity falls in, and in `graduated` mode each slice at its own tier with the average as the unit amount. A `cost_plus` price is the cost plus `markupBps` (2500 is 25%). Amounts are minor units as text and round half up; `priceLine` computes the same amount in TypeScript for a preview.
 - `setLineTerms` refuses a quote that is no longer open. `setLines` replaces the lines and their terms, so set the terms after the lines.
 
-After acceptance, `chooseContinuation` takes the positions of the lines that continue and stops the rest. `continuingLines` returns the lines that continue, all of them before a choice. Order and invoice creation do not read this choice yet: pass `continuingLines` to the line list you create them with.
+After acceptance, `chooseContinuation` takes the positions of the lines that continue and stops the rest. `continuingLines` returns the lines that continue, all of them before a choice. `orderFromQuote` and `invoiceFromQuote` copy only the lines that continue. A deposit invoice still takes its share of the whole quote total.
 
 ## Alternative quotes for a deal
 

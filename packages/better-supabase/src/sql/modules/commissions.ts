@@ -57,7 +57,7 @@ const EVENTS: BlockSqlEvents<CommissionsEvents> = {
   "commission_plan.updated": plan,
   "commission.accrued": entry,
   "commission.reversed": entry,
-  "commission.clawed_back": {
+  "commission.recovered": {
     subject: "commissions",
     payload: [
       "organizationId",

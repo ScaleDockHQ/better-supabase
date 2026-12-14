@@ -25,6 +25,18 @@ export function lineTermsOn(ctx: BlockSqlContext): boolean {
   return ctx.hasTable("lineGroups") && ctx.hasTable("lineTerms");
 }
 
+/**
+ * The condition that keeps a quote line in the order or invoice made from its
+ * quote: true unless the user left it out when choosing what continues.
+ */
+export function continuingLine(quotes: BlockSqlContext, alias: string): string {
+  if (!lineTermsOn(quotes)) {
+    return "true";
+  }
+
+  return `not exists (select 1 from ${quotes.table("lineTerms")} ct where ct.${quotes.col("lineTerms", "line")} = ${alias}.${quotes.col("lines", "id")} and not ct.${quotes.col("lineTerms", "continues")})`;
+}
+
 const list = (values: readonly string[]): string =>
   values.map((value) => sqlString(value)).join(", ");
 

@@ -157,5 +157,5 @@ A cursor belongs to the sort it came from, so start again from the first page wh
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `commission_plan.created`, `commission_plan.updated`          | `organizationId`, `id`, `name`, `kind`                                                                       |
 | `commission.accrued`, `commission.reversed`                   | `organizationId`, `id`, `planId`, `sellerId`, `amount`, `currency`                                           |
-| `commission.clawed_back`                                      | `organizationId`, `id`, `commissionId`, `sellerId`, `sourceType`, `sourceId`, `amount`, `currency`, `status` |
+| `commission.recovered`                                        | `organizationId`, `id`, `commissionId`, `sellerId`, `sourceType`, `sourceId`, `amount`, `currency`, `status` |
 | `commission_statement.finalized`, `commission_statement.paid` | `organizationId`, `id`, `sellerId`, `total`, `currency`                                                      |

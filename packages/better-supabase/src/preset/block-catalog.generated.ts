@@ -5284,7 +5284,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "events": [
         "commission.accrued",
-        "commission.clawed_back",
+        "commission.recovered",
         "commission.reversed",
         "commission_plan.created",
         "commission_plan.updated",
