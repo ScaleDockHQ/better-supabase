@@ -202,6 +202,19 @@ takes the invoice payment back and puts the subscription in exception.
 Charges use the service transport (`service`), because a cron job holds
 `subscriptions.collect` and runs without a user.
 
+## Indexation
+
+`previewIndexation({ effectiveOn, today, rate, roundTo, items })` plans a dated
+price increase over rates, subscriptions and price list lines, and writes
+nothing. `rate` is a decimal such as `"0.035"`, and `roundTo` rounds each new
+price to a multiple of that many minor units. Each change is a new price
+version that starts on `effectiveOn`, which may not be in the past, so hours
+already recorded keep the price they were written at. The preview lists the
+`changes` (old price, new price, difference), the `skipped` items with a reason
+(`excluded`, `already_effective`, `no_price` or `unchanged`) and the total
+difference per currency. Apply the changes in your app as new price versions
+after a person has checked the preview.
+
 ## Reports
 
 ```ts

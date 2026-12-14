@@ -71,3 +71,30 @@ export {
   type WorkingTimeRuleSet,
   type WorkingTimeViolation,
 } from "./working-time.ts";
+
+export {
+  checkWorkingTimeByContract,
+  defineWorkingTimeRuleSet,
+  diffWorkingTimeReports,
+  ruleSetForContract,
+  warnPlannedShift,
+  type CaoRuleSet,
+  type ContractWorkingTimeReport,
+  type PlannedShiftWarning,
+  type WorkingTimeReportDiff,
+  type WorkingTimeRuleSets,
+} from "./working-time-cao.ts";
+
+export {
+  autoSchedule,
+  type AutoScheduleInput,
+  type DraftAssignment,
+  type DraftSchedule,
+  type OpenShift,
+  type ScheduleEmployee,
+  type ScheduleKpis,
+  type ScheduleStrategy,
+  type ScheduleWindow,
+  type UnassignedReason,
+  type UnassignedSlot,
+} from "./auto-schedule.ts";

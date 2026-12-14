@@ -33,3 +33,23 @@ export { clockInInputSchema } from "./schemas.ts";
 export { attendanceEvents } from "./events.ts";
 
 export type { AttendanceEventData, AttendanceEvents } from "./events.ts";
+
+export {
+  checkClockingLocation,
+  closeDayChecklist,
+  distanceMeters,
+  ipInRange,
+  planKioskTap,
+  type ClockingCheck,
+  type ClockingDenial,
+  type ClockingEvidence,
+  type ClockingPolicy,
+  type DayCloseCheck,
+  type DayCloseInput,
+  type DayCloseItem,
+  type DayCloseResult,
+  type DayRecord,
+  type Geofence,
+  type KioskPlan,
+  type KioskTap,
+} from "./clocking.ts";

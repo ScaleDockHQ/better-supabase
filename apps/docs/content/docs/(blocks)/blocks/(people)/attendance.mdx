@@ -44,6 +44,62 @@ A person has one open record. Clocking in again while one is open fails with
 `ATTENDANCE_ALREADY_CLOCKED_IN`. The `at` time defaults to now, and choosing
 another time needs `attendance.manage`.
 
+## Location checks, kiosk and day close
+
+`better-supabase/blocks/attendance` exports pure helpers for the parts around
+clocking. They read no tables and write nothing.
+
+`checkClockingLocation(policy, evidence)` decides whether somebody may clock in
+from where they are. A policy has `geofences` (circles of `latitude`,
+`longitude` and `radiusMeters`), `ipRanges` (IPv4 CIDR ranges or exact
+addresses) and `maxAccuracyMeters`. With both kinds of check, `require: "any"`
+(the default) accepts either and `"all"` needs both. The result has `allowed`,
+the matching `geofenceId` or `ipRange`, and `denials`:
+`location_missing`, `location_inaccurate`, `outside_geofence`, `ip_missing` and
+`ip_not_allowed`. The device reports its own position, so run the check on the
+server with the IP your proxy reports and treat it as a deterrent.
+
+`planKioskTap(tap)` is the kiosk mode of a shared tablet. The tablet has a
+service key that holds `attendance.manage`. It sends the person, its own
+`deviceId`, whether the person has an open record and the storage path of the
+photo it took. The plan says `clock_in` or `clock_out` and gives the input for
+`clockIn` with `source: "kiosk"` and the device as `location`. A tap without a
+photo is refused unless `requirePhoto: false`, and a photo is a storage path,
+never a URL. Store the photo with the [drive](/docs/blocks/drive) or your own
+bucket and keep the path next to the record.
+
+```ts
+import {
+  checkClockingLocation,
+  closeDayChecklist,
+  planKioskTap,
+} from "better-supabase/blocks/attendance";
+
+const plan = planKioskTap({
+  userId,
+  deviceId: "tablet-1",
+  photoPath,
+  clockedIn,
+});
+
+const day = closeDayChecklist({
+  records,
+  scheduled: [{ userId, minutes: 480 }],
+  onLeave: [],
+  acknowledged: ["missing_break:" + userId],
+});
+
+day.canClose; // false while an open record or a missing record blocks
+```
+
+`closeDayChecklist` is the day close for payroll preparation. Open records and
+scheduled people with no record and no leave block the close. A day longer than
+12 hours, a day of more than 6 hours without a break and a clock-in outside the
+policy are warnings (`maxMinutes` and `breakAfterMinutes` change the limits). A
+manager clears an item by passing its id, `<check>:<userId>`, in
+`acknowledged`. The result also carries the minutes worked per person, break
+taken off, to hand to payroll.
+
 ## Corrections
 
 ```ts

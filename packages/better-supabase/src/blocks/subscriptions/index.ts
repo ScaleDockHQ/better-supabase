@@ -73,3 +73,13 @@ export type {
 } from "./events.ts";
 
 export type { SubscriptionsSqlOptions } from "./options.ts";
+
+export {
+  previewIndexation,
+  type IndexationChange,
+  type IndexationInput,
+  type IndexationItem,
+  type IndexationKind,
+  type IndexationPreview,
+  type IndexationSkip,
+} from "./indexation.ts";

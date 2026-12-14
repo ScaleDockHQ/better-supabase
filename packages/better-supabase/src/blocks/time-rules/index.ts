@@ -44,3 +44,15 @@ export type {
   TimeRuleRunEventData,
   TimeRulesEvents,
 } from "./events.ts";
+
+export {
+  allowanceRule,
+  settleAllowances,
+  type AllowanceCredit,
+  type AllowancePayout,
+  type AllowanceRuleInput,
+  type AllowanceSettlement,
+  type AllowanceSettlementResult,
+  type AllowanceTotal,
+  type SettleAllowancesInput,
+} from "./allowances.ts";
