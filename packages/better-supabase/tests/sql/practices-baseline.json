@@ -505,8 +505,8 @@
     "email-column-not-lowercased": 2
   },
   "payments": {
-    "security-definer-functions": 60,
-    "row-triggers": 30
+    "security-definer-functions": 90,
+    "row-triggers": 36
   },
   "payroll-export": {
     "security-definer-functions": 48,

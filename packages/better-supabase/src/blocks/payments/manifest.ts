@@ -50,8 +50,17 @@ export const paymentsBlock: BlockOf<
       emits: { create: true, delete: true },
       idempotent: ["create"],
     },
+    // A SEPA mandate moves pending, active, then revoked or completed; each
+    // step records its event.
+    payment_mandate: {
+      mutability: "state-machine",
+      emits: { create: true, update: true },
+      // The mandate reference is the key: saving it again for the same payer
+      // and account returns the mandate saved first.
+      idempotent: ["create"],
+    },
   },
   concerns: ["lifecycle"],
   description:
-    "Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.",
+    "Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.",
 });
