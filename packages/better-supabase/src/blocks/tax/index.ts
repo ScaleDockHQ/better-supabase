@@ -48,6 +48,7 @@ export {
   memoryVatSubmission,
   vatSubmissionOf,
   type MemoryVatSubmission,
+  type SettleVatSubmissionInput,
   type MemoryVatSubmissionEntry,
   type VatSubmission,
   type VatSubmissionKind,

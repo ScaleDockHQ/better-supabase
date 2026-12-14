@@ -193,7 +193,7 @@ vatReturn.rubrieken; // every rubriek that has an amount
 
 const icp = icpListing({ lines: taxReturn.euSalesList, vatReturn });
 icp.lines; // per customer VAT number: goods and services, whole euros
-icp.issues; // for example ICP_VAT_NUMBER_INVALID
+icp.issues; // for example TAX_ICP_VAT_NUMBER_INVALID
 ```
 
 The listing checks each line against the rules of the form: a missing or

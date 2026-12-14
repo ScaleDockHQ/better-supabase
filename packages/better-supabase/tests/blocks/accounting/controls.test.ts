@@ -74,7 +74,7 @@ describe("runControls", () => {
       });
 
       const unmapped = result.findings.filter(
-        (item) => item.code === "ACCOUNT_UNMAPPED",
+        (item) => item.code === "ACCOUNTING_ACCOUNT_UNMAPPED",
       );
 
       expect(unmapped.map((item) => item.subject?.id)).toEqual(["a1", "a2"]);
@@ -95,7 +95,7 @@ describe("runControls", () => {
 
       expect(
         result.findings
-          .filter((item) => item.code === "ACCOUNT_UNMAPPED")
+          .filter((item) => item.code === "ACCOUNTING_ACCOUNT_UNMAPPED")
           .every((item) => item.severity === "error"),
       ).toBe(true);
       expect(result.passed).toBe(false);
@@ -121,7 +121,7 @@ describe("runControls", () => {
 
     expect(
       result.findings
-        .filter((item) => item.code === "RGS_SIDE_MISMATCH")
+        .filter((item) => item.code === "ACCOUNTING_RGS_SIDE_MISMATCH")
         .map((item) => item.subject?.id),
     ).toEqual(["a1", "a2"]);
   });
@@ -151,7 +151,7 @@ describe("runControls", () => {
       }),
     });
 
-    expect(codes(result)).toEqual(["SUSPENSE_NOT_ZERO"]);
+    expect(codes(result)).toEqual(["ACCOUNTING_SUSPENSE_NOT_ZERO"]);
     expect(result.findings[0]).toMatchObject({
       severity: "error",
       amount: -2500n,
@@ -175,7 +175,7 @@ describe("runControls", () => {
       const result = vat(21_000n, 20_000n);
 
       expect(result.findings[0]).toMatchObject({
-        code: "VAT_NOT_RECONCILED",
+        code: "ACCOUNTING_VAT_NOT_RECONCILED",
         severity: "error",
         amount: -1000n,
         fix: { action: "review_vat_postings", difference: -1000n },
@@ -241,9 +241,9 @@ describe("runControls", () => {
         item.subject?.id,
       ]),
     ).toEqual([
-      ["BANK_NEGATIVE", "warning", "b1"],
-      ["BANK_NEGATIVE", "warning", "b2"],
-      ["BANK_NEGATIVE", "warning", "b3"],
+      ["ACCOUNTING_BANK_NEGATIVE", "warning", "b1"],
+      ["ACCOUNTING_BANK_NEGATIVE", "warning", "b2"],
+      ["ACCOUNTING_BANK_NEGATIVE", "warning", "b3"],
     ]);
     expect(result.passed).toBe(true);
   });
@@ -266,7 +266,7 @@ describe("runControls", () => {
     });
 
     expect(result.findings[0]).toMatchObject({
-      code: "JOURNAL_UNBALANCED",
+      code: "ACCOUNTING_JOURNAL_UNBALANCED",
       severity: "error",
       amount: 100n,
       fix: { action: "correct_entry", entryId: "e1" },
@@ -291,7 +291,7 @@ describe("runControls", () => {
     });
 
     expect(result.findings[0]).toMatchObject({
-      code: "POSTING_IN_CLOSED_PERIOD",
+      code: "ACCOUNTING_POSTING_IN_CLOSED_PERIOD",
       severity: "error",
       subject: { type: "entry", id: "e2" },
       fix: { action: "reopen_period", periodId: "p9" },
@@ -304,7 +304,7 @@ describe("runControls", () => {
     expect(
       runControls({ scope: "vat_return", snapshot: drafts }).findings[0],
     ).toMatchObject({
-      code: "DRAFT_ENTRIES",
+      code: "ACCOUNTING_DRAFT_ENTRIES",
       severity: "warning",
       amount: 3n,
       fix: { action: "post_or_delete_drafts", count: 3 },

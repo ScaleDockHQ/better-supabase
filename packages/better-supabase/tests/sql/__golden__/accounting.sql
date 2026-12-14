@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:a6eef38e5b67f935be01d642889983c94090292301ee94ecdb2fd9872c027960
+-- @bsb-hash sha256:97352c4ba094307f5a151282acb6866f385dbfae3b713852f84c48dfff34b2d6
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4527,7 +4527,7 @@ begin
     end if;
     select y."id" into v_account from "better_supabase"."accounting_accounts" y
     where y."tenant_id" = set_accounting_rgs_mappings.tenant
-      and ((v_item ->> 'accountId' is not null and y."id"::text = v_item ->> 'accountId')
+      and ((v_item ->> 'accountId' is not null and y."id" = (v_item ->> 'accountId')::uuid)
         or (v_item ->> 'accountId' is null and v_item ->> 'accountCode' is not null and y."code" = v_item ->> 'accountCode'));
     if v_account is null then
       raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
@@ -6814,7 +6814,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:ccebcd0857546d7c26106515d5d4bbe9660c6caa5cd5be893b70b5348bb2343b
+-- @bsb-hash sha256:6562cf062d02eed89c073efad057c9c56368e6d1117f771d8fdb85e08396ab07
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11543,7 +11543,7 @@ begin
     end if;
     select y."id" into v_account from "better_supabase"."accounting_accounts" y
     where y."tenant_id" = set_accounting_rgs_mappings.tenant
-      and ((v_item ->> 'accountId' is not null and y."id"::text = v_item ->> 'accountId')
+      and ((v_item ->> 'accountId' is not null and y."id" = (v_item ->> 'accountId')::uuid)
         or (v_item ->> 'accountId' is null and v_item ->> 'accountCode' is not null and y."code" = v_item ->> 'accountCode'));
     if v_account is null then
       raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
@@ -13870,7 +13870,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:52ba884d0c5439bf3ceab61115d8d733e7cea22e9869030aea0fc1fdbbb93186
+-- @bsb-hash sha256:0d052faccde3ab053f8953836c0acd1c931afb53a28a9e192b7481d246beddfc
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18401,7 +18401,7 @@ begin
     end if;
     select y."id" into v_account from "app_private"."accounting_accounts" y
     where y."tenant_id" = set_accounting_rgs_mappings.tenant
-      and ((v_item ->> 'accountId' is not null and y."id"::text = v_item ->> 'accountId')
+      and ((v_item ->> 'accountId' is not null and y."id" = (v_item ->> 'accountId')::uuid)
         or (v_item ->> 'accountId' is null and v_item ->> 'accountCode' is not null and y."code" = v_item ->> 'accountCode'));
     if v_account is null then
       raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
@@ -20688,7 +20688,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:2529bc9dcc2fdb94558c62f8d0bc5a2381df6ed408558e2171df59e0fa41f681
+-- @bsb-hash sha256:560ffa12a3e7168aa6d2a64bf26e7fa3e967ff1f47ebb26a7d08f83fec7df88d
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -25214,7 +25214,7 @@ begin
     end if;
     select y."id" into v_account from "better_supabase"."accounting_accounts" y
     where y."tenant_id" = set_accounting_rgs_mappings.tenant
-      and ((v_item ->> 'accountId' is not null and y."id"::text = v_item ->> 'accountId')
+      and ((v_item ->> 'accountId' is not null and y."id" = (v_item ->> 'accountId')::uuid)
         or (v_item ->> 'accountId' is null and v_item ->> 'accountCode' is not null and y."code" = v_item ->> 'accountCode'));
     if v_account is null then
       raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
@@ -28399,7 +28399,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:1867ac970ee47bcd965ad45670404bc0af2286d014cb7a7a644e458dd2f8d1fb
+-- @bsb-hash sha256:14b094cf0cb0241fe97b1b3879978f8a0b7f80c8e97867945a4695353f664dc0
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -32840,7 +32840,7 @@ begin
     end if;
     select y."id" into v_account from "better_supabase"."accounting_accounts" y
     where y."tenant_id" = set_accounting_rgs_mappings.tenant
-      and ((v_item ->> 'accountId' is not null and y."id"::text = v_item ->> 'accountId')
+      and ((v_item ->> 'accountId' is not null and y."id" = (v_item ->> 'accountId')::uuid)
         or (v_item ->> 'accountId' is null and v_item ->> 'accountCode' is not null and y."code" = v_item ->> 'accountCode'));
     if v_account is null then
       raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
@@ -35088,7 +35088,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:7da28268eedffe0c5a451947356517fa45d65f2e677f835ba6a02bdddfc3728a
+-- @bsb-hash sha256:65629219b3d981ebdabd5ee7201e9e25a6d4c4dfdac331089e15a3ca511cec37
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -39614,7 +39614,7 @@ begin
     end if;
     select y."id" into v_account from "better_supabase"."accounting_accounts" y
     where y."org_id" = set_accounting_rgs_mappings.tenant
-      and ((v_item ->> 'accountId' is not null and y."id"::text = v_item ->> 'accountId')
+      and ((v_item ->> 'accountId' is not null and y."id" = (v_item ->> 'accountId')::uuid)
         or (v_item ->> 'accountId' is null and v_item ->> 'accountCode' is not null and y."code" = v_item ->> 'accountCode'));
     if v_account is null then
       raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';

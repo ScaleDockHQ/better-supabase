@@ -79,14 +79,16 @@ export interface MemoryVatSubmissionEntry {
   readonly payload: VatSubmissionPayload;
 }
 
+export interface SettleVatSubmissionInput {
+  readonly reference: string;
+  readonly status: VatSubmissionStatus;
+  readonly messages?: readonly string[];
+}
+
 export interface MemoryVatSubmission extends VatSubmission {
   readonly submissions: readonly MemoryVatSubmissionEntry[];
   /** Sets the answer to an earlier submission, as the authority would later. */
-  settle(
-    reference: string,
-    status: VatSubmissionStatus,
-    messages?: readonly string[],
-  ): void;
+  settle(input: SettleVatSubmissionInput): void;
 }
 
 /**
@@ -117,7 +119,7 @@ export function memoryVatSubmission(
           dbError(
             "invalid_request",
             `a ${payload.kind} submission carries its figures`,
-            { hint: "VAT_SUBMISSION_PAYLOAD_INCOMPLETE" },
+            { hint: "TAX_VAT_SUBMISSION_PAYLOAD_INCOMPLETE" },
           ),
         );
       }
@@ -143,11 +145,11 @@ export function memoryVatSubmission(
         ? Async.ok(receipt)
         : Async.err(
             dbError("not_found", `no submission "${reference}"`, {
-              hint: "VAT_SUBMISSION_NOT_FOUND",
+              hint: "TAX_VAT_SUBMISSION_NOT_FOUND",
             }),
           );
     },
-    settle(reference, status, messages = []) {
+    settle({ reference, status, messages = [] }) {
       const receipt = receipts.get(reference);
 
       if (receipt) {

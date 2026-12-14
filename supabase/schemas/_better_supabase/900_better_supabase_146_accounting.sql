@@ -4729,7 +4729,7 @@ begin
     end if;
     select y."id" into v_account from "better_supabase"."accounting_accounts" y
     where y."tenant_id" = set_accounting_rgs_mappings.tenant
-      and ((v_item ->> 'accountId' is not null and y."id"::text = v_item ->> 'accountId')
+      and ((v_item ->> 'accountId' is not null and y."id" = (v_item ->> 'accountId')::uuid)
         or (v_item ->> 'accountId' is null and v_item ->> 'accountCode' is not null and y."code" = v_item ->> 'accountCode'));
     if v_account is null then
       raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';

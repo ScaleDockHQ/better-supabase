@@ -31,14 +31,14 @@ export type ControlScope = "vat_return" | "year_end";
 export type ControlSeverity = "error" | "warning";
 
 export type ControlCode =
-  | "ACCOUNT_UNMAPPED"
-  | "RGS_SIDE_MISMATCH"
-  | "SUSPENSE_NOT_ZERO"
-  | "VAT_NOT_RECONCILED"
-  | "BANK_NEGATIVE"
-  | "JOURNAL_UNBALANCED"
-  | "POSTING_IN_CLOSED_PERIOD"
-  | "DRAFT_ENTRIES";
+  | "ACCOUNTING_ACCOUNT_UNMAPPED"
+  | "ACCOUNTING_RGS_SIDE_MISMATCH"
+  | "ACCOUNTING_SUSPENSE_NOT_ZERO"
+  | "ACCOUNTING_VAT_NOT_RECONCILED"
+  | "ACCOUNTING_BANK_NEGATIVE"
+  | "ACCOUNTING_JOURNAL_UNBALANCED"
+  | "ACCOUNTING_POSTING_IN_CLOSED_PERIOD"
+  | "ACCOUNTING_DRAFT_ENTRIES";
 
 /** What a person or an agent can do about a finding. */
 export type ControlFix =
@@ -164,7 +164,7 @@ export function runControls(input: ControlsInput): ControlsResult {
       const suggestion = suggestRgsCode(account);
 
       findings.push({
-        code: "ACCOUNT_UNMAPPED",
+        code: "ACCOUNTING_ACCOUNT_UNMAPPED",
         severity: yearEnd ? "error" : "warning",
         message: `Account ${label(account)} has postings and no RGS code.`,
         subject: { type: "account", id: account.id, label: label(account) },
@@ -190,7 +190,7 @@ export function runControls(input: ControlsInput): ControlsResult {
       const suggestion = suggestRgsCode(account);
 
       findings.push({
-        code: "RGS_SIDE_MISMATCH",
+        code: "ACCOUNTING_RGS_SIDE_MISMATCH",
         severity: "warning",
         message: `Account ${label(account)} is a ${account.type} account but its RGS code ${account.rgsCode} is on the ${side === "balance" ? "balance sheet" : "profit and loss"}.`,
         subject: { type: "account", id: account.id, label: label(account) },
@@ -206,7 +206,7 @@ export function runControls(input: ControlsInput): ControlsResult {
   for (const account of active) {
     if (account.roles.includes("suspense") && account.balance !== 0n) {
       findings.push({
-        code: "SUSPENSE_NOT_ZERO",
+        code: "ACCOUNTING_SUSPENSE_NOT_ZERO",
         severity: "error",
         message: `Suspense account ${label(account)} holds ${account.balance} and should be empty.`,
         subject: { type: "account", id: account.id, label: label(account) },
@@ -221,7 +221,7 @@ export function runControls(input: ControlsInput): ControlsResult {
 
     if (absolute(difference) > (input.tolerance ?? 0n)) {
       findings.push({
-        code: "VAT_NOT_RECONCILED",
+        code: "ACCOUNTING_VAT_NOT_RECONCILED",
         severity: "error",
         message: `The VAT accounts moved ${snapshot.vat.ledgerNetTax} in the period and the tax report says ${snapshot.vat.reportNetTax}.`,
         amount: difference,
@@ -237,7 +237,7 @@ export function runControls(input: ControlsInput): ControlsResult {
       account.balance < 0n
     ) {
       findings.push({
-        code: "BANK_NEGATIVE",
+        code: "ACCOUNTING_BANK_NEGATIVE",
         severity: "warning",
         message: `Bank account ${label(account)} is overdrawn by ${-account.balance}.`,
         subject: { type: "account", id: account.id, label: label(account) },
@@ -249,7 +249,7 @@ export function runControls(input: ControlsInput): ControlsResult {
 
   for (const entry of snapshot.unbalancedEntries) {
     findings.push({
-      code: "JOURNAL_UNBALANCED",
+      code: "ACCOUNTING_JOURNAL_UNBALANCED",
       severity: "error",
       message: `Entry ${entry.number ?? entry.id} has debits of ${entry.debit} and credits of ${entry.credit}.`,
       subject: {
@@ -264,7 +264,7 @@ export function runControls(input: ControlsInput): ControlsResult {
 
   for (const entry of snapshot.lateEntries) {
     findings.push({
-      code: "POSTING_IN_CLOSED_PERIOD",
+      code: "ACCOUNTING_POSTING_IN_CLOSED_PERIOD",
       severity: "error",
       message: `Entry ${entry.number ?? entry.id} dated ${entry.entryDate.toString()} was posted after its period closed.`,
       subject: {
@@ -278,7 +278,7 @@ export function runControls(input: ControlsInput): ControlsResult {
 
   if (snapshot.draftEntries > 0) {
     findings.push({
-      code: "DRAFT_ENTRIES",
+      code: "ACCOUNTING_DRAFT_ENTRIES",
       severity: yearEnd ? "error" : "warning",
       message: `${snapshot.draftEntries} draft ${snapshot.draftEntries === 1 ? "entry is" : "entries are"} dated in the range and not in the books yet.`,
       amount: BigInt(snapshot.draftEntries),

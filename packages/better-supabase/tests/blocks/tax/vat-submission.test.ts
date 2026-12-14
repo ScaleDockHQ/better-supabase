@@ -39,7 +39,11 @@ describe("memoryVatSubmission", () => {
     const receipt = await port.submit(payload());
 
     expect(receipt.ok && receipt.data.status).toBe("pending");
-    port.settle("memory-1", "rejected", ["Rubriek 1a is not valid"]);
+    port.settle({
+      reference: "memory-1",
+      status: "rejected",
+      messages: ["Rubriek 1a is not valid"],
+    });
 
     const status = await port.status({ reference: "memory-1" });
 

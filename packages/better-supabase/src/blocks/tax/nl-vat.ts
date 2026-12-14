@@ -296,11 +296,11 @@ export interface IcpLine {
 }
 
 export type IcpIssueCode =
-  | "ICP_VAT_NUMBER_MISSING"
-  | "ICP_VAT_NUMBER_INVALID"
-  | "ICP_COUNTRY_NETHERLANDS"
-  | "ICP_COUNTRY_NOT_EU"
-  | "ICP_TOTAL_DIFFERS_FROM_3B";
+  | "TAX_ICP_VAT_NUMBER_MISSING"
+  | "TAX_ICP_VAT_NUMBER_INVALID"
+  | "TAX_ICP_COUNTRY_NETHERLANDS"
+  | "TAX_ICP_COUNTRY_NOT_EU"
+  | "TAX_ICP_TOTAL_DIFFERS_FROM_3B";
 
 export interface IcpIssue {
   readonly code: IcpIssueCode;
@@ -365,7 +365,7 @@ export function icpListing(input: {
 
     if (!vat) {
       issues.push({
-        code: "ICP_VAT_NUMBER_MISSING",
+        code: "TAX_ICP_VAT_NUMBER_MISSING",
         message: "an intra-EU sale needs the customer's VAT number",
       });
       continue;
@@ -375,14 +375,14 @@ export function icpListing(input: {
 
     if (!VAT_FORMAT.test(vat)) {
       issues.push({
-        code: "ICP_VAT_NUMBER_INVALID",
+        code: "TAX_ICP_VAT_NUMBER_INVALID",
         customerVatNumber: vat,
         message:
           "a VAT number starts with a country code and has 2 to 12 letters or digits",
       });
     } else if (country === "NL") {
       issues.push({
-        code: "ICP_COUNTRY_NETHERLANDS",
+        code: "TAX_ICP_COUNTRY_NETHERLANDS",
         customerVatNumber: vat,
         message: "a Dutch VAT number does not belong on the ICP listing",
       });
@@ -391,7 +391,7 @@ export function icpListing(input: {
       !(country === "XI" && line.kind === "goods")
     ) {
       issues.push({
-        code: "ICP_COUNTRY_NOT_EU",
+        code: "TAX_ICP_COUNTRY_NOT_EU",
         customerVatNumber: vat,
         message: "the VAT number's country is not an EU member state",
       });
@@ -424,7 +424,7 @@ export function icpListing(input: {
 
   if (box3b && box3b.base !== total) {
     issues.push({
-      code: "ICP_TOTAL_DIFFERS_FROM_3B",
+      code: "TAX_ICP_TOTAL_DIFFERS_FROM_3B",
       message: `the listing adds up to ${total} but rubriek 3b of the return is ${box3b.base}`,
     });
   }

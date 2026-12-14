@@ -221,11 +221,11 @@ function encodeIcp(value: IcpListing): Record<string, unknown> {
 }
 
 const ISSUE_CODES = new Set([
-  "ICP_VAT_NUMBER_MISSING",
-  "ICP_VAT_NUMBER_INVALID",
-  "ICP_COUNTRY_NETHERLANDS",
-  "ICP_COUNTRY_NOT_EU",
-  "ICP_TOTAL_DIFFERS_FROM_3B",
+  "TAX_ICP_VAT_NUMBER_MISSING",
+  "TAX_ICP_VAT_NUMBER_INVALID",
+  "TAX_ICP_COUNTRY_NETHERLANDS",
+  "TAX_ICP_COUNTRY_NOT_EU",
+  "TAX_ICP_TOTAL_DIFFERS_FROM_3B",
 ]);
 
 function decodeIcp(value: unknown, fn: string): IcpListing {
@@ -298,7 +298,7 @@ function filingOf(value: unknown, fn: string): VatFiling {
 const missing = (kind: VatSubmissionKind): AsyncResult<never> =>
   Async.err(
     dbError("invalid_request", `a ${kind} filing carries its figures`, {
-      hint: "VAT_FILING_FIGURES_MISSING",
+      hint: "TAX_VAT_FILING_FIGURES_MISSING",
     }),
   );
 

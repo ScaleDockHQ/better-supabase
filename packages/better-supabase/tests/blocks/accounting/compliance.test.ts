@@ -167,12 +167,12 @@ describe("accounting controls", () => {
       .orThrow();
 
     expect(result.findings.map((item) => item.code)).toEqual([
-      "SUSPENSE_NOT_ZERO",
-      "VAT_NOT_RECONCILED",
-      "JOURNAL_UNBALANCED",
-      "POSTING_IN_CLOSED_PERIOD",
-      "ACCOUNT_UNMAPPED",
-      "DRAFT_ENTRIES",
+      "ACCOUNTING_SUSPENSE_NOT_ZERO",
+      "ACCOUNTING_VAT_NOT_RECONCILED",
+      "ACCOUNTING_JOURNAL_UNBALANCED",
+      "ACCOUNTING_POSTING_IN_CLOSED_PERIOD",
+      "ACCOUNTING_ACCOUNT_UNMAPPED",
+      "ACCOUNTING_DRAFT_ENTRIES",
     ]);
     expect(result.passed).toBe(false);
     expect(transport.calls[0]).toEqual([

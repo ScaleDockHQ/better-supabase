@@ -150,10 +150,10 @@ describe("icpListing", () => {
 
     expect(listing.lines).toEqual([]);
     expect(listing.issues.map((issue) => issue.code)).toEqual([
-      "ICP_COUNTRY_NETHERLANDS",
-      "ICP_COUNTRY_NOT_EU",
-      "ICP_VAT_NUMBER_INVALID",
-      "ICP_VAT_NUMBER_MISSING",
+      "TAX_ICP_COUNTRY_NETHERLANDS",
+      "TAX_ICP_COUNTRY_NOT_EU",
+      "TAX_ICP_VAT_NUMBER_INVALID",
+      "TAX_ICP_VAT_NUMBER_MISSING",
     ]);
   });
 
@@ -167,7 +167,7 @@ describe("icpListing", () => {
 
     expect(listing.lines).toHaveLength(1);
     expect(listing.issues.map((issue) => issue.code)).toEqual([
-      "ICP_COUNTRY_NOT_EU",
+      "TAX_ICP_COUNTRY_NOT_EU",
     ]);
   });
 
@@ -190,7 +190,7 @@ describe("icpListing", () => {
 
     expect(same.issues).toEqual([]);
     expect(off.issues.map((issue) => issue.code)).toEqual([
-      "ICP_TOTAL_DIFFERS_FROM_3B",
+      "TAX_ICP_TOTAL_DIFFERS_FROM_3B",
     ]);
   });
 });

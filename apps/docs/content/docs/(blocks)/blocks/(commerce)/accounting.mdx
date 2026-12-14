@@ -777,19 +777,19 @@ const result = await db.accounting
   .orThrow();
 
 result.passed; // true when there is no error
-result.findings; // [{ code: "SUSPENSE_NOT_ZERO", severity: "error", fix, ... }]
+result.findings; // [{ code: "ACCOUNTING_SUSPENSE_NOT_ZERO", severity: "error", fix, ... }]
 ```
 
-| Code                       | Finds                                                         |
-| -------------------------- | ------------------------------------------------------------- |
-| `ACCOUNT_UNMAPPED`         | an account with postings and no RGS code                      |
-| `RGS_SIDE_MISMATCH`        | a code on the balance side for a result account, or the other |
-| `SUSPENSE_NOT_ZERO`        | the suspense account holds a balance                          |
-| `VAT_NOT_RECONCILED`       | the VAT accounts differ from the computed return              |
-| `BANK_NEGATIVE`            | a bank or cash account below zero                             |
-| `JOURNAL_UNBALANCED`       | an entry whose debits and credits differ                      |
-| `POSTING_IN_CLOSED_PERIOD` | an entry posted after its period closed                       |
-| `DRAFT_ENTRIES`            | draft entries are left in the range                           |
+| Code                                  | Finds                                                         |
+| ------------------------------------- | ------------------------------------------------------------- |
+| `ACCOUNTING_ACCOUNT_UNMAPPED`         | an account with postings and no RGS code                      |
+| `ACCOUNTING_RGS_SIDE_MISMATCH`        | a code on the balance side for a result account, or the other |
+| `ACCOUNTING_SUSPENSE_NOT_ZERO`        | the suspense account holds a balance                          |
+| `ACCOUNTING_VAT_NOT_RECONCILED`       | the VAT accounts differ from the computed return              |
+| `ACCOUNTING_BANK_NEGATIVE`            | a bank or cash account below zero                             |
+| `ACCOUNTING_JOURNAL_UNBALANCED`       | an entry whose debits and credits differ                      |
+| `ACCOUNTING_POSTING_IN_CLOSED_PERIOD` | an entry posted after its period closed                       |
+| `ACCOUNTING_DRAFT_ENTRIES`            | draft entries are left in the range                           |
 
 `runControls` is the same rule set as a pure function over a snapshot, for
 tests and other sources. VAT reconciliation leaves out the movement of bank

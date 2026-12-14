@@ -106,7 +106,7 @@ begin
     end if;
     select y.${a("id")} into v_account from ${accounts} y
     where y.${a("tenant")} = set_accounting_rgs_mappings.tenant
-      and ((v_item ->> 'accountId' is not null and y.${a("id")}::text = v_item ->> 'accountId')
+      and ((v_item ->> 'accountId' is not null and y.${a("id")} = (v_item ->> 'accountId')::uuid)
         or (v_item ->> 'accountId' is null and v_item ->> 'accountCode' is not null and y.${a("code")} = v_item ->> 'accountCode'));
     if v_account is null then
       ${sql.notFound("ACCOUNTING_ACCOUNT", "account not found")}

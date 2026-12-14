@@ -14034,6 +14034,7 @@
       "NlVatTotal",
       "PrepareTaxReturnInput",
       "RpcClient",
+      "SettleVatSubmissionInput",
       "Tax",
       "TaxCode",
       "TaxCodeEventData",
