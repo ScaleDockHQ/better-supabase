@@ -140,3 +140,99 @@ describe("signature proofs client", () => {
     expect(fake.calls[0]?.[1]["result"]).toMatchObject({ status: "success" });
   });
 });
+
+describe("signature proof requests", () => {
+  const REQUEST = {
+    id: "r1",
+    organizationId: "o",
+    subjectType: "contract",
+    subjectId: "c1",
+    versionId: "v1",
+    contentHash: "abc",
+    signers: ["u1"],
+    order: "parallel",
+    status: "pending",
+    requestedBy: "u0",
+    createdAt: "2026-10-01T00:00:00Z",
+    completedAt: null,
+    requiredProofs: ["code", "voicelog"],
+    verifyBy: null,
+  };
+
+  it("asks for proofs with a default wait and reads them", async () => {
+    const fake = transport({
+      require_signature_verification: () => REQUEST,
+      attach_signature_voicelog: () => ({
+        ...PROOF,
+        kind: "voicelog",
+        status: "verified",
+        requestStatus: "awaiting_verification",
+      }),
+      list_signature_proofs: () => [PROOF],
+      expire_signature_requests: () => 3,
+    });
+
+    const signatures = createSignatures({ transport: fake });
+
+    const request = await signatures
+      .requireProofs({ requestId: "r1", kinds: ["code", "voicelog"] })
+      .orThrow();
+
+    await signatures
+      .requireProofs({ requestId: "r1", kinds: ["code"], ttlSeconds: 600 })
+      .orThrow();
+
+    const voicelog = await signatures
+      .attachVoicelog({ requestId: "r1", path: "calls/r1.mp3" })
+      .orThrow();
+
+    await signatures
+      .attachVoicelog({ requestId: "r1", path: "calls/r1.mp3", signer: "u1" })
+      .orThrow();
+    const proofs = await signatures.proofs("r1").orThrow();
+    const expired = await signatures.expireWaiting().orThrow();
+
+    expect(request.requiredProofs).toEqual(["code", "voicelog"]);
+    expect(voicelog.requestStatus).toBe("awaiting_verification");
+    expect(proofs.map((proof) => proof.id)).toEqual(["p1"]);
+    expect(expired).toBe(3);
+    expect(fake.calls).toEqual([
+      [
+        "require_signature_verification",
+        { request_id: "r1", kinds: ["code", "voicelog"], ttl_seconds: 86_400 },
+      ],
+      [
+        "require_signature_verification",
+        { request_id: "r1", kinds: ["code"], ttl_seconds: 600 },
+      ],
+      [
+        "attach_signature_voicelog",
+        { request_id: "r1", path: "calls/r1.mp3", signer: null },
+      ],
+      [
+        "attach_signature_voicelog",
+        { request_id: "r1", path: "calls/r1.mp3", signer: "u1" },
+      ],
+      ["list_signature_proofs", { request_id: "r1" }],
+      ["expire_signature_requests", {}],
+    ]);
+  });
+
+  it("fails on a proof kind it does not know", async () => {
+    const signatures = createSignatures({
+      transport: transport({
+        require_signature_verification: () => ({
+          ...REQUEST,
+          requiredProofs: ["fingerprint"],
+        }),
+      }),
+    });
+
+    const result = await signatures.requireProofs({
+      requestId: "r1",
+      kinds: ["code"],
+    });
+
+    expect(result.ok).toBe(false);
+  });
+});

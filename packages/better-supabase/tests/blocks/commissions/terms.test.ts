@@ -89,3 +89,66 @@ describe("commission terms", () => {
     expect(payout.holdDays).toBe(15);
   });
 });
+
+describe("commission payout assignments", () => {
+  it("assigns a payout plan to a seller, with and without an end", async () => {
+    const t = fieldsTransport({
+      assign_commission_payout_plan: (args) =>
+        // SAFETY: the client sends an object of named arguments.
+        args["ends_on"] === undefined
+          ? {
+              id: "a1",
+              planId: "pp1",
+              sellerId: "u1",
+              startsOn: "2026-01-01",
+              endsOn: null,
+            }
+          : {
+              id: "a2",
+              planId: "pp1",
+              sellerId: "u1",
+              startsOn: "2026-01-01",
+              endsOn: "2026-12-31",
+            },
+    });
+
+    const commissions = createCommissions({ transport: t, tenant: "org-1" });
+
+    const open = await commissions
+      .assignPayoutPlan({ planId: "pp1", sellerId: "u1" })
+      .orThrow();
+
+    const bounded = await commissions
+      .assignPayoutPlan({
+        planId: "pp1",
+        sellerId: "u1",
+        startsOn: "2026-01-01",
+        endsOn: "2026-12-31",
+      })
+      .orThrow();
+
+    expect(open).toEqual({
+      id: "a1",
+      planId: "pp1",
+      sellerId: "u1",
+      startsOn: "2026-01-01",
+    });
+    expect(bounded.endsOn).toBe("2026-12-31");
+    expect(t.calls).toEqual([
+      [
+        "assign_commission_payout_plan",
+        { tenant: "org-1", plan_id: "pp1", seller_id: "u1" },
+      ],
+      [
+        "assign_commission_payout_plan",
+        {
+          tenant: "org-1",
+          plan_id: "pp1",
+          seller_id: "u1",
+          starts_on: "2026-01-01",
+          ends_on: "2026-12-31",
+        },
+      ],
+    ]);
+  });
+});
