@@ -10,6 +10,7 @@ import {
   transitionReasonSql,
   userGrant,
 } from "../shared.ts";
+import { alternativesOn } from "./quotes-alternatives.ts";
 import { quoteGuest, quoteTemplatesOn } from "./quotes-kit.ts";
 
 /** The quote columns a customer sees of a published version. */
@@ -265,7 +266,12 @@ export function quoteDecisions(
     else
       ${record("quote.changes_requested", "v_row", `, 'note', ${noted(`${a.name}.note`)}`)}
   end case;${k.notifyOwner("quote.decided")}
-  if ${a.name}.decision = 'accepted' then
+  if ${a.name}.decision = 'accepted' then${
+    alternativesOn(ctx)
+      ? `
+    perform ${fn("close_quote_alternatives")}(v_row.${q("id")});`
+      : ""
+  }
     ${ctx.hook("after_quote_accept", [["uuid", `v_row.${q("id")}`]])}
   end if;`;
 

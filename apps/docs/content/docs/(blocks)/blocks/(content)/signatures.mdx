@@ -71,6 +71,36 @@ await db.signatures
 
 Errors carry these hints: `SIGNATURE_SIGNERS_INVALID`, `SIGNATURE_VERSION_NOT_FOUND`, `SIGNATURE_OUT_OF_ORDER`, `SIGNATURE_ALREADY_SIGNED`, `SIGNATURE_METHOD_INVALID`, `SIGNATURE_CONTENT_CHANGED` (the version changed between the request and the signature), `SIGNATURE_REQUEST_CLOSED`, `SIGNATURE_REQUEST_MEANING_UNKNOWN` (a meaning outside `options.meanings`) and `SIGNATURE_FORBIDDEN`.
 
+## Proof of consent
+
+A simple electronic signature already stores the signer's IP address, browser and time. A request can also ask every signer for stronger proof of consent next to the signature. Call `requireProofs` on a pending request nobody has signed yet, with the kinds you need:
+
+- `code` is a one-time code sent by email or SMS. `issueCode` (service role) makes the code, stores only a salted SHA-256 hash with its expiry and attempt limit, and sends it through `options.codeSender`. The signer enters it with `verifyCode`. A wrong code counts an attempt and returns `verified: false` with the attempts left; the code locks at its `maxAttempts` (default 5) and expires after `ttlSeconds` (default 600). A new code supersedes the old one.
+- `idin` is an iDIN authentication at the signer's bank. The block never includes a bank SDK: you implement the `IdinPort` and `recordIdin` stores its result as given. Only a `success` counts.
+- `voicelog` is a recording of a spoken consent. `attachVoicelog` stores its storage path, never a URL.
+
+```ts
+const signatures = createSignatures({ transport, codeSender, idin });
+
+await signatures.requireProofs({
+  requestId,
+  kinds: ["code"],
+  ttlSeconds: 3600,
+});
+await signatures.issueCode({
+  requestId,
+  signer,
+  channel: "sms",
+  destination: "+31600000000",
+});
+await signatures.sign({ requestId, input: { method: "click" } });
+await signatures.verifyCode({ requestId, code: "123456" });
+```
+
+When the last signer has signed and a proof is still missing, the request moves to `awaiting_verification` and `signature_request.verification_started` is recorded. It completes when every signer has given every proof. It then records `signature_request.verified` and `signature_request.completed`, and moves the deal the request is about to `won` when the deals module is installed: the subject is the deal itself, or a quote whose origin is a deal. A workflow on `signature_request.completed` or `signature_request.verified` can send the payment link. A request still waiting after `verifyBy` closes as `expired` when `expireWaiting` runs (call it from a scheduled job), recording `signature_request.expired`.
+
+Proofs live in the `signature_proofs` table, which keeps the signer, the kind, the status, the IP address and time, the iDIN result and the voicelog path, and never a plain code or address. `proofs` lists them for a request. Hash codes with `signatureCodeHash` when you issue them yourself. `createFakeCodeSender` and `createFakeIdin` are in-memory ports for tests.
+
 ## Paging requests
 
 `requestPage` pages the signature requests by keyset (ADR 1077) with `requestFacets` and `requestCount`. Sorts are `createdAt` (the default, newest first) and `completedAt`. Filters are `status`, `subjectType`, `subjectId` and `mine`, each a list of values. `q` searches the subject id and the message. `requestFacets` counts `status`.
@@ -85,7 +115,7 @@ const pending = await signatures
 
 ## Events and hooks
 
-The module records `signature_request.requested`, `signature_request.signed` (with `signer` and `method`), `signature_request.completed` (with the request's `meaning`), `signature_request.declined` and `signature_request.cancelled`, each with the signed record's `subjectType` and `subjectId`, and audits requests, signatures, declines and cancellations. It calls `before_signature_request`, `after_signature_request`, `before_signature_sign` and `after_signature_sign`.
+The module records `signature_request.requested`, `signature_request.signed` (with `signer` and `method`), `signature_request.completed` (with the request's `meaning`), `signature_request.declined`, `signature_request.cancelled`, and for proofs `signature_request.verification_started`, `signature_request.verified` and `signature_request.expired`, each with the signed record's `subjectType` and `subjectId`, and audits requests, signatures, declines and cancellations. It calls `before_signature_request`, `after_signature_request`, `before_signature_sign` and `after_signature_sign`.
 
 ## With ReUI
 

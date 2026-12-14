@@ -2365,7 +2365,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "approvals",
         "attachments",
         "outbox",
-        "audit"
+        "audit",
+        "deals",
+        "quotes"
       ],
       "modes": [
         "managed",
@@ -2375,8 +2377,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "signature_request.cancelled",
         "signature_request.completed",
         "signature_request.declined",
+        "signature_request.expired",
         "signature_request.requested",
-        "signature_request.signed"
+        "signature_request.signed",
+        "signature_request.verification_started",
+        "signature_request.verified"
       ],
       "subpath": "better-supabase/blocks/signatures",
       "react": null,
@@ -5290,6 +5295,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "events": [
         "commission.accrued",
+        "commission.recovered",
         "commission.reversed",
         "commission_plan.created",
         "commission_plan.updated",

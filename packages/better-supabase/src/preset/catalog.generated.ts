@@ -3737,7 +3737,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         "approvals",
         "attachments",
         "outbox",
-        "audit"
+        "audit",
+        "deals",
+        "quotes"
       ],
       "manifest": "signatures",
       "scopes": [
@@ -3767,6 +3769,9 @@ export const PRESET_CATALOG: PresetCatalog = {
               "approval": "approval_request_id",
               "message": "message",
               "meaning": "meaning",
+              "verification": "verification",
+              "verificationTtl": "verification_ttl",
+              "verifyBy": "verify_until",
               "requestedBy": "requested_by",
               "createdAt": "created_at",
               "completedAt": "completed_at"
@@ -12305,7 +12310,9 @@ export const PRESET_CATALOG: PresetCatalog = {
               "tiers": "tiers",
               "archivedAt": "archived_at",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "clawbackDays": "clawback_days",
+              "version": "version"
             }
           },
           "assignments": {
@@ -12339,7 +12346,9 @@ export const PRESET_CATALOG: PresetCatalog = {
               "statement": "statement_id",
               "ledgerTransaction": "ledger_transaction_id",
               "reversedAt": "reversed_at",
-              "createdAt": "created_at"
+              "createdAt": "created_at",
+              "payableOn": "payable_on",
+              "planVersion": "plan_version"
             }
           },
           "statements": {
@@ -32509,10 +32518,22 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "CommissionAssignment"
         },
         {
+          "name": "CommissionClawback"
+        },
+        {
+          "name": "CommissionClawbackStatus"
+        },
+        {
           "name": "CommissionEventData"
         },
         {
           "name": "CommissionListOptions"
+        },
+        {
+          "name": "CommissionPayoutAssignment"
+        },
+        {
+          "name": "CommissionPayoutPlan"
         },
         {
           "name": "CommissionPayrollLine"
@@ -32525,6 +32546,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "CommissionPlanKind"
+        },
+        {
+          "name": "CommissionPlanVersion"
         },
         {
           "name": "CommissionPlanWithAssignments"
@@ -32557,6 +32581,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "CommissionStatus"
         },
         {
+          "name": "CommissionTerms"
+        },
+        {
           "name": "CommissionTier"
         },
         {
@@ -32570,6 +32597,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "commission_plan.updated",
           "commission.accrued",
           "commission.reversed",
+          "commission.recovered",
           "commission_statement.finalized",
           "commission_statement.paid"
         ]
@@ -37786,7 +37814,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "signature_request.signed",
           "signature_request.completed",
           "signature_request.declined",
-          "signature_request.cancelled"
+          "signature_request.cancelled",
+          "signature_request.verification_started",
+          "signature_request.verified",
+          "signature_request.expired"
         ]
       },
       "entityLists": {
@@ -42108,7 +42139,13 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "QuoteAlternatives"
+        },
+        {
           "name": "QuoteAnswer"
+        },
+        {
+          "name": "QuoteBillingMethod"
         },
         {
           "name": "QuoteDecision"
@@ -42127,7 +42164,19 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "QuoteLine"
         },
         {
+          "name": "QuoteLineGroup"
+        },
+        {
           "name": "QuoteLineInput"
+        },
+        {
+          "name": "QuoteLinePricing"
+        },
+        {
+          "name": "QuoteLineTerms"
+        },
+        {
+          "name": "QuoteLineTermsInput"
         },
         {
           "name": "QuotePricing"
@@ -42150,6 +42199,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "QuoteTaxLine"
+        },
+        {
+          "name": "QuoteTerms"
         },
         {
           "name": "QuoteVariants"

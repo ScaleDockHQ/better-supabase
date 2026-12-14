@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:50a21dc7f0c72e38a2b4968c422ba838717b4c4b9da6d284ef024f01955b9498
+-- @bsb-hash sha256:6e033e37fc7f1419184b7ca17eaa9a17d2578e06ec8313aeba651621502de32f
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -834,6 +834,7 @@ begin
       null;
   end case;
   if decide_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -889,7 +890,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("better_supabase"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -980,6 +981,7 @@ begin
       null;
   end case;
   if respond_to_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -1055,7 +1057,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("better_supabase"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -1144,6 +1146,7 @@ begin
       null;
   end case;
   if respond_to_portal_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -1634,6 +1637,498 @@ end;
 $$;
 revoke execute on function "better_supabase"."clone_quote"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."clone_quote"(uuid, jsonb) to authenticated, service_role;
+-- Groups of quote lines. A group with hide_detail shows the customer one line
+-- with the group's total and none of the lines in it.
+create table "better_supabase"."quote_line_groups" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "quote_id" uuid not null references "better_supabase"."quotes" ("id") on delete cascade,
+  "key" text not null constraint bsb_quote_line_groups_key_check check ("key" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "title" text not null constraint bsb_quote_line_groups_title_check check (length("title") >= 1 and length("title") <= 200),
+  "hide_detail" boolean not null default false,
+  "position" integer not null default 0,
+  unique ("quote_id", "key")
+);
+create index "quote_line_groups_tenant_idx" on "better_supabase"."quote_line_groups" ("tenant_id", "quote_id");
+alter table "better_supabase"."quote_line_groups" enable row level security;
+revoke all on "better_supabase"."quote_line_groups" from public, anon, authenticated;
+grant select on "better_supabase"."quote_line_groups" to authenticated;
+grant all on "better_supabase"."quote_line_groups" to service_role;
+create policy bsb_quote_line_groups_read on "better_supabase"."quote_line_groups"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"));
+
+-- What a quote line adds: its group, how it is billed once the quote
+-- continues, a tiered or cost-plus price that set its unit amount, and
+-- whether it continues to the order or invoice.
+create table "better_supabase"."quote_line_terms" (
+  "line_id" uuid primary key references "better_supabase"."quote_lines" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "group_key" text,
+  "billing_method" text not null default 'fixed' constraint bsb_quote_line_terms_billing_method_check check ("billing_method" in ('fixed', 'time_and_materials', 'subscription')),
+  "pricing" jsonb constraint bsb_quote_line_terms_pricing_check check ("pricing" is null or jsonb_typeof("pricing") = 'object'),
+  "continues" boolean not null default true
+);
+create index "quote_line_terms_tenant_idx" on "better_supabase"."quote_line_terms" ("tenant_id");
+alter table "better_supabase"."quote_line_terms" enable row level security;
+revoke all on "better_supabase"."quote_line_terms" from public, anon, authenticated;
+grant select on "better_supabase"."quote_line_terms" to authenticated;
+grant all on "better_supabase"."quote_line_terms" to service_role;
+create policy bsb_quote_line_terms_read on "better_supabase"."quote_line_terms"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"));
+
+-- A tiered or cost-plus price as the unit amount of quantity units, in minor
+-- units. volume: the unit amount of the tier the quantity falls in.
+-- graduated: each tier prices its own slice and the unit amount is the
+-- average, rounded. cost_plus: cost plus markupBps (100 is 1%), rounded.
+create or replace function "better_supabase"."quote_line_price"(pricing jsonb, quantity numeric)
+returns bigint
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_tier jsonb;
+  v_lower numeric := 0;
+  v_upper numeric;
+  v_total numeric := 0;
+  v_count integer;
+begin
+  if jsonb_typeof(quote_line_price.pricing) is distinct from 'object' or quote_line_price.quantity is null or quote_line_price.quantity <= 0 then
+    raise exception 'pricing is an object and the quantity is positive' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  if quote_line_price.pricing ->> 'kind' = 'cost_plus' then
+    if coalesce(quote_line_price.pricing ->> 'cost', '') !~ '^[0-9]{1,18}$' or coalesce(quote_line_price.pricing ->> 'markupBps', '') !~ '^[0-9]{1,6}$' then
+      raise exception 'cost_plus pricing takes cost in minor units and markupBps' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    return round((quote_line_price.pricing ->> 'cost')::numeric * (10000 + (quote_line_price.pricing ->> 'markupBps')::numeric) / 10000.0)::bigint;
+  end if;
+  if quote_line_price.pricing ->> 'kind' is distinct from 'tiered'
+    or quote_line_price.pricing ->> 'mode' not in ('volume', 'graduated')
+    or jsonb_typeof(quote_line_price.pricing -> 'tiers') is distinct from 'array' then
+    raise exception 'pricing is cost_plus or tiered with a mode and tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  v_count := jsonb_array_length(quote_line_price.pricing -> 'tiers');
+  if v_count not between 1 and 50 then
+    raise exception 'a tiered price has 1 to 50 tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_tier in select e.value from jsonb_array_elements(quote_line_price.pricing -> 'tiers') with ordinality e (value, position) order by e.position loop
+    if coalesce(v_tier ->> 'unitAmount', '') !~ '^[0-9]{1,18}$' then
+      raise exception 'each tier has a unitAmount in minor units' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    v_upper := case when jsonb_typeof(v_tier -> 'upTo') = 'number' then (v_tier ->> 'upTo')::numeric end;
+    if v_upper is not null and v_upper <= v_lower then
+      raise exception 'tiers go up: each upTo is above the one before' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_upper is null and (v_tier is distinct from (quote_line_price.pricing -> 'tiers' -> (v_count - 1))) then
+      raise exception 'only the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if quote_line_price.pricing ->> 'mode' = 'volume' then
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return (v_tier ->> 'unitAmount')::bigint;
+      end if;
+    else
+      v_total := v_total + (v_tier ->> 'unitAmount')::numeric * (least(quote_line_price.quantity, coalesce(v_upper, quote_line_price.quantity)) - least(quote_line_price.quantity, v_lower));
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return round(v_total / quote_line_price.quantity)::bigint;
+      end if;
+    end if;
+    v_lower := v_upper;
+  end loop;
+  raise exception 'the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+end;
+$$;
+revoke execute on function "better_supabase"."quote_line_price"(jsonb, numeric) from public, anon;
+grant execute on function "better_supabase"."quote_line_price"(jsonb, numeric) to authenticated, service_role;
+
+-- Sets the groups of a quote: a list of { key, title, hideDetail }. A group
+-- missing from the list is deleted and its lines lose the group.
+create or replace function "better_supabase"."set_quote_line_groups"(quote uuid, groups jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+  v_item jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = set_quote_line_groups.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_groups.groups) is distinct from 'array' then
+    raise exception 'groups is a list of { key, title, hideDetail }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  update "better_supabase"."quote_line_terms" tt set "group_key" = null
+    where tt."group_key" is not null and tt."line_id" in (
+      select ql."id" from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"
+    ) and tt."group_key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  delete from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"
+    and gr."key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  for v_item in select e.value from jsonb_array_elements(set_quote_line_groups.groups) e loop
+    if coalesce(v_item ->> 'key', '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or nullif(trim(v_item ->> 'title'), '') is null then
+      raise exception 'each group has a key of lowercase letters, digits, - and _ and a title' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    insert into "better_supabase"."quote_line_groups" ("tenant_id", "quote_id", "key", "title", "hide_detail", "position")
+    values (v_row."tenant_id", v_row."id", v_item ->> 'key', trim(v_item ->> 'title'), coalesce((v_item ->> 'hideDetail')::boolean, false), v_position)
+    on conflict ("quote_id", "key") do update set "title" = excluded."title", "hide_detail" = excluded."hide_detail", "position" = excluded."position";
+    v_position := v_position + 1;
+  end loop;
+  return coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) to authenticated, service_role;
+
+-- Sets the terms of quote lines, a list of { position, group, billingMethod,
+-- pricing, continue }; a key left out keeps its value. A pricing object
+-- (tiered or cost_plus, see quote_line_price) sets the line's unit amount from
+-- its quantity, so the totals follow; pricing null clears the description and
+-- keeps the amount. Set the terms after set_quote_lines, which replaces lines.
+create or replace function "better_supabase"."set_quote_line_terms"(quote uuid, terms jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+  v_term jsonb;
+  v_line uuid;
+  v_quantity numeric;
+  v_count integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = set_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_terms.terms) is distinct from 'array' then
+    raise exception 'terms is a list of { position, group, billingMethod, pricing, continue }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_term in select e.value from jsonb_array_elements(set_quote_line_terms.terms) e loop
+    select ql."id", ql."quantity" into v_line, v_quantity from "better_supabase"."quote_lines" ql
+      where ql."parent_id" = v_row."id" and ql."position" = (v_term ->> 'position')::integer;
+    if v_line is null then
+      raise exception 'no line at that position' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'billingMethod' and v_term ->> 'billingMethod' not in ('fixed', 'time_and_materials', 'subscription') then
+      raise exception 'billingMethod is fixed, time_and_materials, subscription' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ->> 'group' is not null and not exists (select 1 from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id" and gr."key" = v_term ->> 'group') then
+      raise exception 'the group isn''t one of the quote''s groups; set the groups first' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      perform "better_supabase"."quote_line_price"(v_term -> 'pricing', v_quantity);
+    end if;
+    insert into "better_supabase"."quote_line_terms" ("line_id", "tenant_id", "group_key", "billing_method", "pricing", "continues")
+    values (v_line, v_row."tenant_id", nullif(v_term ->> 'group', ''), coalesce(v_term ->> 'billingMethod', 'fixed'),
+      case when jsonb_typeof(v_term -> 'pricing') = 'object' then v_term -> 'pricing' end, coalesce((v_term ->> 'continue')::boolean, true))
+    on conflict ("line_id") do update set
+      "group_key" = case when v_term ? 'group' then excluded."group_key" else "better_supabase"."quote_line_terms"."group_key" end,
+      "billing_method" = case when v_term ? 'billingMethod' then excluded."billing_method" else "better_supabase"."quote_line_terms"."billing_method" end,
+      "pricing" = case when v_term ? 'pricing' then excluded."pricing" else "better_supabase"."quote_line_terms"."pricing" end,
+      "continues" = case when v_term ? 'continue' then excluded."continues" else "better_supabase"."quote_line_terms"."continues" end;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      update "better_supabase"."quote_lines" ql set "unit_amount" = "better_supabase"."quote_line_price"(v_term -> 'pricing', v_quantity)
+        where ql."id" = v_line;
+    end if;
+    v_count := v_count + 1;
+  end loop;
+  return jsonb_build_object('updated', v_count);
+end;
+$$;
+revoke execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines a customer sees: lines of a group with hide_detail collapse into
+-- one line named after the group, quantity 1, with the group's net total.
+-- lines is a quote's line list (as the quote reads return it), matched to the
+-- terms by position. Without hidden groups the list is returned as it is.
+create or replace function "better_supabase"."quote_hide_group_detail"(quote uuid, lines jsonb)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with src as (
+    select e.value, e.ordinality, gr."key" as group_key, gr."title" as title, gr."position" as group_position
+    from jsonb_array_elements(quote_hide_group_detail.lines) with ordinality e
+    left join "better_supabase"."quote_lines" ql on ql."parent_id" = quote_hide_group_detail.quote and ql."position" = (e.value ->> 'position')::integer
+    left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id"
+    left join "better_supabase"."quote_line_groups" gr on gr."quote_id" = quote_hide_group_detail.quote and gr."key" = tt."group_key" and gr."hide_detail"
+  ), shown as (
+    select s.ordinality, s.value from src s where s.group_key is null
+    union all
+    select min(s.ordinality), jsonb_build_object('position', min((s.value ->> 'position')::integer), 'description', min(s.title), 'quantity', 1,
+      'unitAmount', sum(round((s.value ->> 'quantity')::numeric * (s.value ->> 'unitAmount')::numeric * (10000 - coalesce((s.value ->> 'discountBps')::numeric, 0)) / 10000.0))::bigint::text,
+      'discountBps', 0, 'taxRateBps', case when count(distinct coalesce(s.value ->> 'taxRateBps', '0')) = 1 then min(coalesce((s.value ->> 'taxRateBps')::integer, 0)) end,
+      'group', s.group_key)
+    from src s where s.group_key is not null group by s.group_key
+  )
+  select coalesce(jsonb_agg(x.value order by x.ordinality), '[]'::jsonb) from shown x;
+$$;
+revoke execute on function "better_supabase"."quote_hide_group_detail"(uuid, jsonb) from public, anon, authenticated;
+
+-- The terms of a quote's lines and its groups, for staff who can read it.
+create or replace function "better_supabase"."get_quote_line_terms"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  select * into v_row from "better_supabase"."quotes" x where x."id" = get_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'groups', coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'group', tt."group_key", 'billingMethod', coalesce(tt."billing_method", 'fixed'), 'pricing', tt."pricing", 'continue', coalesce(tt."continues", true), 'net', round(ql."quantity" * ql."unit_amount" * (10000 - ql."discount_bps") / 10000.0)::text) order by ql."position")
+      from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id" where ql."parent_id" = v_row."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."get_quote_line_terms"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_quote_line_terms"(uuid) to authenticated, service_role;
+
+-- After acceptance, the staff member picks which lines continue to an order
+-- or an invoice: positions lists them, every other line stops. The quote must
+-- be accepted. The lines still open to a choice are those quote_continuing_lines returns.
+create or replace function "better_supabase"."choose_quote_continuation"(quote uuid, positions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = choose_quote_continuation.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'accepted' then
+    raise exception 'choose what continues once the quote is accepted' using errcode = '55000', hint = 'QUOTE_NOT_ACCEPTED';
+  end if;
+  if jsonb_typeof(choose_quote_continuation.positions) is distinct from 'array' or exists (
+    select 1 from jsonb_array_elements(choose_quote_continuation.positions) e
+    where jsonb_typeof(e.value) <> 'number' or not exists (
+      select 1 from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id" and ql."position" = (e.value #>> '{}')::integer
+    )
+  ) then
+    raise exception 'positions lists positions of the quote''s lines' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  insert into "better_supabase"."quote_line_terms" ("line_id", "tenant_id", "continues")
+  select ql."id", v_row."tenant_id", ql."position" in (select (e.value #>> '{}')::integer from jsonb_array_elements(choose_quote_continuation.positions) e)
+  from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"
+  on conflict ("line_id") do update set "continues" = excluded."continues";
+  return "better_supabase"."quote_continuing_lines"(v_row."id");
+end;
+$$;
+revoke execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines that continue to an order or an invoice: those not stopped by
+-- choose_quote_continuation (all of them before a choice), with their billing
+-- method, in position order.
+create or replace function "better_supabase"."quote_continuing_lines"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  select * into v_row from "better_supabase"."quotes" x where x."id" = quote_continuing_lines.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'billingMethod', coalesce(tt."billing_method", 'fixed')) order by ql."position")
+    from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id"
+    where ql."parent_id" = v_row."id" and coalesce(tt."continues", true)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."quote_continuing_lines"(uuid) from public, anon;
+grant execute on function "better_supabase"."quote_continuing_lines"(uuid) to authenticated, service_role;
+
+-- Alternative quotes for one deal: the customer takes one, and accepting it
+-- closes the others and wins the deal.
+create table "better_supabase"."quote_alternative_sets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "deal_id" uuid not null,
+  "accepted_quote_id" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "deal_id")
+);
+create index "quote_alternative_sets_deal_idx" on "better_supabase"."quote_alternative_sets" ("deal_id");
+alter table "better_supabase"."quote_alternative_sets" enable row level security;
+revoke all on "better_supabase"."quote_alternative_sets" from public, anon, authenticated;
+grant select on "better_supabase"."quote_alternative_sets" to authenticated;
+grant all on "better_supabase"."quote_alternative_sets" to service_role;
+create policy bsb_quote_alternative_sets_read on "better_supabase"."quote_alternative_sets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+create table "better_supabase"."quote_alternatives" (
+  "quote_id" uuid primary key references "better_supabase"."quotes" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "set_id" uuid not null references "better_supabase"."quote_alternative_sets" ("id") on delete cascade,
+  "label" text constraint bsb_quote_alternatives_label_check check ("label" is null or length("label") >= 1 and length("label") <= 120)
+);
+create index "quote_alternatives_set_idx" on "better_supabase"."quote_alternatives" ("set_id");
+create index "quote_alternatives_tenant_idx" on "better_supabase"."quote_alternatives" ("tenant_id");
+alter table "better_supabase"."quote_alternatives" enable row level security;
+revoke all on "better_supabase"."quote_alternatives" from public, anon, authenticated;
+grant select on "better_supabase"."quote_alternatives" to authenticated;
+grant all on "better_supabase"."quote_alternatives" to service_role;
+create policy bsb_quote_alternatives_read on "better_supabase"."quote_alternatives"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+-- Offers several quotes for one deal as alternatives: quotes is a list of
+-- { quote, label } of at least two quotes in the organization that you can
+-- edit and that are in no set. One set per deal. Accepting one of them
+-- withdraws the others and wins the deal.
+create or replace function "better_supabase"."create_quote_alternatives"(tenant uuid, deal uuid, quotes jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if jsonb_typeof(create_quote_alternatives.quotes) is distinct from 'array'
+    or jsonb_array_length(create_quote_alternatives.quotes) not between 2 and 10 then
+    raise exception 'quotes is a list of 2 to 10 { quote, label }' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if (select count(distinct e.value ->> 'quote') from jsonb_array_elements(create_quote_alternatives.quotes) e) <> jsonb_array_length(create_quote_alternatives.quotes) then
+    raise exception 'name each quote once' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."quote_alternative_sets" z where z."tenant_id" = create_quote_alternatives.tenant and z."deal_id" = create_quote_alternatives.deal) then
+    raise exception 'this deal already has a set of alternative quotes' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+  end if;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    if not exists (
+      select 1 from "better_supabase"."quotes" x
+      where x."id" = (v_item ->> 'quote')::uuid and x."tenant_id" = create_quote_alternatives.tenant and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false))
+    ) then
+      raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+    end if;
+    if exists (select 1 from "better_supabase"."quote_alternatives" al where al."quote_id" = (v_item ->> 'quote')::uuid) then
+      raise exception 'a quote is already one of a set of alternatives' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+    end if;
+  end loop;
+  insert into "better_supabase"."quote_alternative_sets" ("tenant_id", "deal_id") values (create_quote_alternatives.tenant, create_quote_alternatives.deal)
+    returning * into v_set;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    insert into "better_supabase"."quote_alternatives" ("quote_id", "tenant_id", "set_id", "label")
+    values ((v_item ->> 'quote')::uuid, v_set."tenant_id", v_set."id", nullif(trim(v_item ->> 'label'), ''));
+    update "better_supabase"."quotes" x set "origin_type" = coalesce(x."origin_type", 'deal'), "origin_id" = coalesce(x."origin_id", create_quote_alternatives.deal::text) where x."id" = (v_item ->> 'quote')::uuid;
+  end loop;
+  select * into v_set from "better_supabase"."quote_alternative_sets" z where z."id" = v_set."id";
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) to authenticated, service_role;
+
+-- The set of alternative quotes of a deal, or null.
+create or replace function "better_supabase"."get_quote_alternatives"(tenant uuid, deal uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+begin
+  select * into v_set from "better_supabase"."quote_alternative_sets" z
+    where z."tenant_id" = get_quote_alternatives.tenant and z."deal_id" = get_quote_alternatives.deal
+      and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', z."tenant_id", 'quotes.read'), false));
+  if v_set."id" is null then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) to authenticated, service_role;
+
+-- Called when a quote is accepted: if it is one of a set of alternatives, the
+-- set takes it as the accepted quote, every other open quote of the set is
+-- withdrawn (recording quote.withdrawn) and the deal is won. Only functions of
+-- this schema call it.
+create or replace function "better_supabase"."close_quote_alternatives"(quote uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+  v_row "better_supabase"."quotes";
+begin
+  select z.* into v_set from "better_supabase"."quote_alternative_sets" z
+    join "better_supabase"."quote_alternatives" al on al."set_id" = z."id"
+    where al."quote_id" = close_quote_alternatives.quote for update of z;
+  if v_set."id" is null then
+    return;
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = close_quote_alternatives.quote;
+  update "better_supabase"."quote_alternative_sets" z set "accepted_quote_id" = v_row."id" where z."id" = v_set."id";
+  for v_row in
+    select x.* from "better_supabase"."quotes" x join "better_supabase"."quote_alternatives" al on al."quote_id" = x."id"
+    where al."set_id" = v_set."id" and x."id" <> close_quote_alternatives.quote
+      and not x."status" not in ('draft', 'changes_requested', 'sent', 'viewed')
+    order by x."created_at"
+    for update of x
+  loop
+    perform set_config('better_supabase.transition_reason', coalesce(nullif(trim('Another alternative was accepted'), ''), ''), true);
+    update "better_supabase"."quotes" x set "status" = 'withdrawn', "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    perform set_config('better_supabase.transition_reason', '', true);
+    null;
+  end loop;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = close_quote_alternatives.quote;
+end;
+$$;
+revoke execute on function "better_supabase"."close_quote_alternatives"(uuid) from public, anon, authenticated;
+
 -- Makes another variant of a quote: a new draft quote with the same pricing,
 -- party and lines, grouped under the same root. label names it (A, B, Basic,
 -- Premium) and is unique within the group; attrs change the new quote like
@@ -1997,6 +2492,70 @@ grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternative_sets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternative_sets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternative_sets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternative_sets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternatives" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternatives" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternatives" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternatives" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_groups" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_groups" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_groups" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_groups" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_terms" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_terms" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_terms" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_terms" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."quotes" as restrictive
   for select to public
   using (
@@ -2089,7 +2648,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:b75767b032f7f2232f5d3bd15c50b638b642fefdf81c92f5ba0c1e9f89d0ee55
+-- @bsb-hash sha256:65d6f8b484885d78ec2ec54b71fc0ea5d62499616c7d0c9482fb06379ad4d8ce
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2946,6 +3505,7 @@ begin
     end if;
   end if;
   if decide_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -3001,7 +3561,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("better_supabase"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -3110,6 +3670,7 @@ begin
     end if;
   end if;
   if respond_to_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -3185,7 +3746,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("better_supabase"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -3292,6 +3853,7 @@ begin
     end if;
   end if;
   if respond_to_portal_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -3827,6 +4389,502 @@ end;
 $$;
 revoke execute on function "better_supabase"."clone_quote"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."clone_quote"(uuid, jsonb) to authenticated, service_role;
+-- Groups of quote lines. A group with hide_detail shows the customer one line
+-- with the group's total and none of the lines in it.
+create table "better_supabase"."quote_line_groups" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "quote_id" uuid not null references "better_supabase"."quotes" ("id") on delete cascade,
+  "key" text not null constraint bsb_quote_line_groups_key_check check ("key" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "title" text not null constraint bsb_quote_line_groups_title_check check (length("title") >= 1 and length("title") <= 200),
+  "hide_detail" boolean not null default false,
+  "position" integer not null default 0,
+  unique ("quote_id", "key")
+);
+create index "quote_line_groups_tenant_idx" on "better_supabase"."quote_line_groups" ("tenant_id", "quote_id");
+alter table "better_supabase"."quote_line_groups" enable row level security;
+revoke all on "better_supabase"."quote_line_groups" from public, anon, authenticated;
+grant select on "better_supabase"."quote_line_groups" to authenticated;
+grant all on "better_supabase"."quote_line_groups" to service_role;
+create policy bsb_quote_line_groups_read on "better_supabase"."quote_line_groups"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"));
+
+-- What a quote line adds: its group, how it is billed once the quote
+-- continues, a tiered or cost-plus price that set its unit amount, and
+-- whether it continues to the order or invoice.
+create table "better_supabase"."quote_line_terms" (
+  "line_id" uuid primary key references "better_supabase"."quote_lines" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "group_key" text,
+  "billing_method" text not null default 'fixed' constraint bsb_quote_line_terms_billing_method_check check ("billing_method" in ('fixed', 'time_and_materials', 'subscription')),
+  "pricing" jsonb constraint bsb_quote_line_terms_pricing_check check ("pricing" is null or jsonb_typeof("pricing") = 'object'),
+  "continues" boolean not null default true
+);
+create index "quote_line_terms_tenant_idx" on "better_supabase"."quote_line_terms" ("tenant_id");
+alter table "better_supabase"."quote_line_terms" enable row level security;
+revoke all on "better_supabase"."quote_line_terms" from public, anon, authenticated;
+grant select on "better_supabase"."quote_line_terms" to authenticated;
+grant all on "better_supabase"."quote_line_terms" to service_role;
+create policy bsb_quote_line_terms_read on "better_supabase"."quote_line_terms"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"));
+
+-- A tiered or cost-plus price as the unit amount of quantity units, in minor
+-- units. volume: the unit amount of the tier the quantity falls in.
+-- graduated: each tier prices its own slice and the unit amount is the
+-- average, rounded. cost_plus: cost plus markupBps (100 is 1%), rounded.
+create or replace function "better_supabase"."quote_line_price"(pricing jsonb, quantity numeric)
+returns bigint
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_tier jsonb;
+  v_lower numeric := 0;
+  v_upper numeric;
+  v_total numeric := 0;
+  v_count integer;
+begin
+  if jsonb_typeof(quote_line_price.pricing) is distinct from 'object' or quote_line_price.quantity is null or quote_line_price.quantity <= 0 then
+    raise exception 'pricing is an object and the quantity is positive' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  if quote_line_price.pricing ->> 'kind' = 'cost_plus' then
+    if coalesce(quote_line_price.pricing ->> 'cost', '') !~ '^[0-9]{1,18}$' or coalesce(quote_line_price.pricing ->> 'markupBps', '') !~ '^[0-9]{1,6}$' then
+      raise exception 'cost_plus pricing takes cost in minor units and markupBps' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    return round((quote_line_price.pricing ->> 'cost')::numeric * (10000 + (quote_line_price.pricing ->> 'markupBps')::numeric) / 10000.0)::bigint;
+  end if;
+  if quote_line_price.pricing ->> 'kind' is distinct from 'tiered'
+    or quote_line_price.pricing ->> 'mode' not in ('volume', 'graduated')
+    or jsonb_typeof(quote_line_price.pricing -> 'tiers') is distinct from 'array' then
+    raise exception 'pricing is cost_plus or tiered with a mode and tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  v_count := jsonb_array_length(quote_line_price.pricing -> 'tiers');
+  if v_count not between 1 and 50 then
+    raise exception 'a tiered price has 1 to 50 tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_tier in select e.value from jsonb_array_elements(quote_line_price.pricing -> 'tiers') with ordinality e (value, position) order by e.position loop
+    if coalesce(v_tier ->> 'unitAmount', '') !~ '^[0-9]{1,18}$' then
+      raise exception 'each tier has a unitAmount in minor units' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    v_upper := case when jsonb_typeof(v_tier -> 'upTo') = 'number' then (v_tier ->> 'upTo')::numeric end;
+    if v_upper is not null and v_upper <= v_lower then
+      raise exception 'tiers go up: each upTo is above the one before' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_upper is null and (v_tier is distinct from (quote_line_price.pricing -> 'tiers' -> (v_count - 1))) then
+      raise exception 'only the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if quote_line_price.pricing ->> 'mode' = 'volume' then
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return (v_tier ->> 'unitAmount')::bigint;
+      end if;
+    else
+      v_total := v_total + (v_tier ->> 'unitAmount')::numeric * (least(quote_line_price.quantity, coalesce(v_upper, quote_line_price.quantity)) - least(quote_line_price.quantity, v_lower));
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return round(v_total / quote_line_price.quantity)::bigint;
+      end if;
+    end if;
+    v_lower := v_upper;
+  end loop;
+  raise exception 'the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+end;
+$$;
+revoke execute on function "better_supabase"."quote_line_price"(jsonb, numeric) from public, anon;
+grant execute on function "better_supabase"."quote_line_price"(jsonb, numeric) to authenticated, service_role;
+
+-- Sets the groups of a quote: a list of { key, title, hideDetail }. A group
+-- missing from the list is deleted and its lines lose the group.
+create or replace function "better_supabase"."set_quote_line_groups"(quote uuid, groups jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+  v_item jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = set_quote_line_groups.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_groups.groups) is distinct from 'array' then
+    raise exception 'groups is a list of { key, title, hideDetail }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  update "better_supabase"."quote_line_terms" tt set "group_key" = null
+    where tt."group_key" is not null and tt."line_id" in (
+      select ql."id" from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"
+    ) and tt."group_key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  delete from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"
+    and gr."key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  for v_item in select e.value from jsonb_array_elements(set_quote_line_groups.groups) e loop
+    if coalesce(v_item ->> 'key', '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or nullif(trim(v_item ->> 'title'), '') is null then
+      raise exception 'each group has a key of lowercase letters, digits, - and _ and a title' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    insert into "better_supabase"."quote_line_groups" ("tenant_id", "quote_id", "key", "title", "hide_detail", "position")
+    values (v_row."tenant_id", v_row."id", v_item ->> 'key', trim(v_item ->> 'title'), coalesce((v_item ->> 'hideDetail')::boolean, false), v_position)
+    on conflict ("quote_id", "key") do update set "title" = excluded."title", "hide_detail" = excluded."hide_detail", "position" = excluded."position";
+    v_position := v_position + 1;
+  end loop;
+  return coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) to authenticated, service_role;
+
+-- Sets the terms of quote lines, a list of { position, group, billingMethod,
+-- pricing, continue }; a key left out keeps its value. A pricing object
+-- (tiered or cost_plus, see quote_line_price) sets the line's unit amount from
+-- its quantity, so the totals follow; pricing null clears the description and
+-- keeps the amount. Set the terms after set_quote_lines, which replaces lines.
+create or replace function "better_supabase"."set_quote_line_terms"(quote uuid, terms jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+  v_term jsonb;
+  v_line uuid;
+  v_quantity numeric;
+  v_count integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = set_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_terms.terms) is distinct from 'array' then
+    raise exception 'terms is a list of { position, group, billingMethod, pricing, continue }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_term in select e.value from jsonb_array_elements(set_quote_line_terms.terms) e loop
+    select ql."id", ql."quantity" into v_line, v_quantity from "better_supabase"."quote_lines" ql
+      where ql."parent_id" = v_row."id" and ql."position" = (v_term ->> 'position')::integer;
+    if v_line is null then
+      raise exception 'no line at that position' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'billingMethod' and v_term ->> 'billingMethod' not in ('fixed', 'time_and_materials', 'subscription') then
+      raise exception 'billingMethod is fixed, time_and_materials, subscription' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ->> 'group' is not null and not exists (select 1 from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id" and gr."key" = v_term ->> 'group') then
+      raise exception 'the group isn''t one of the quote''s groups; set the groups first' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      perform "better_supabase"."quote_line_price"(v_term -> 'pricing', v_quantity);
+    end if;
+    insert into "better_supabase"."quote_line_terms" ("line_id", "tenant_id", "group_key", "billing_method", "pricing", "continues")
+    values (v_line, v_row."tenant_id", nullif(v_term ->> 'group', ''), coalesce(v_term ->> 'billingMethod', 'fixed'),
+      case when jsonb_typeof(v_term -> 'pricing') = 'object' then v_term -> 'pricing' end, coalesce((v_term ->> 'continue')::boolean, true))
+    on conflict ("line_id") do update set
+      "group_key" = case when v_term ? 'group' then excluded."group_key" else "better_supabase"."quote_line_terms"."group_key" end,
+      "billing_method" = case when v_term ? 'billingMethod' then excluded."billing_method" else "better_supabase"."quote_line_terms"."billing_method" end,
+      "pricing" = case when v_term ? 'pricing' then excluded."pricing" else "better_supabase"."quote_line_terms"."pricing" end,
+      "continues" = case when v_term ? 'continue' then excluded."continues" else "better_supabase"."quote_line_terms"."continues" end;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      update "better_supabase"."quote_lines" ql set "unit_amount" = "better_supabase"."quote_line_price"(v_term -> 'pricing', v_quantity)
+        where ql."id" = v_line;
+    end if;
+    v_count := v_count + 1;
+  end loop;
+  return jsonb_build_object('updated', v_count);
+end;
+$$;
+revoke execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines a customer sees: lines of a group with hide_detail collapse into
+-- one line named after the group, quantity 1, with the group's net total.
+-- lines is a quote's line list (as the quote reads return it), matched to the
+-- terms by position. Without hidden groups the list is returned as it is.
+create or replace function "better_supabase"."quote_hide_group_detail"(quote uuid, lines jsonb)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with src as (
+    select e.value, e.ordinality, gr."key" as group_key, gr."title" as title, gr."position" as group_position
+    from jsonb_array_elements(quote_hide_group_detail.lines) with ordinality e
+    left join "better_supabase"."quote_lines" ql on ql."parent_id" = quote_hide_group_detail.quote and ql."position" = (e.value ->> 'position')::integer
+    left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id"
+    left join "better_supabase"."quote_line_groups" gr on gr."quote_id" = quote_hide_group_detail.quote and gr."key" = tt."group_key" and gr."hide_detail"
+  ), shown as (
+    select s.ordinality, s.value from src s where s.group_key is null
+    union all
+    select min(s.ordinality), jsonb_build_object('position', min((s.value ->> 'position')::integer), 'description', min(s.title), 'quantity', 1,
+      'unitAmount', sum(round((s.value ->> 'quantity')::numeric * (s.value ->> 'unitAmount')::numeric * (10000 - coalesce((s.value ->> 'discountBps')::numeric, 0)) / 10000.0))::bigint::text,
+      'discountBps', 0, 'taxRateBps', case when count(distinct coalesce(s.value ->> 'taxRateBps', '0')) = 1 then min(coalesce((s.value ->> 'taxRateBps')::integer, 0)) end,
+      'group', s.group_key)
+    from src s where s.group_key is not null group by s.group_key
+  )
+  select coalesce(jsonb_agg(x.value order by x.ordinality), '[]'::jsonb) from shown x;
+$$;
+revoke execute on function "better_supabase"."quote_hide_group_detail"(uuid, jsonb) from public, anon, authenticated;
+
+-- The terms of a quote's lines and its groups, for staff who can read it.
+create or replace function "better_supabase"."get_quote_line_terms"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  select * into v_row from "better_supabase"."quotes" x where x."id" = get_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'groups', coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'group', tt."group_key", 'billingMethod', coalesce(tt."billing_method", 'fixed'), 'pricing', tt."pricing", 'continue', coalesce(tt."continues", true), 'net', round(ql."quantity" * ql."unit_amount" * (10000 - ql."discount_bps") / 10000.0)::text) order by ql."position")
+      from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id" where ql."parent_id" = v_row."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."get_quote_line_terms"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_quote_line_terms"(uuid) to authenticated, service_role;
+
+-- After acceptance, the staff member picks which lines continue to an order
+-- or an invoice: positions lists them, every other line stops. The quote must
+-- be accepted. The lines still open to a choice are those quote_continuing_lines returns.
+create or replace function "better_supabase"."choose_quote_continuation"(quote uuid, positions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = choose_quote_continuation.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'accepted' then
+    raise exception 'choose what continues once the quote is accepted' using errcode = '55000', hint = 'QUOTE_NOT_ACCEPTED';
+  end if;
+  if jsonb_typeof(choose_quote_continuation.positions) is distinct from 'array' or exists (
+    select 1 from jsonb_array_elements(choose_quote_continuation.positions) e
+    where jsonb_typeof(e.value) <> 'number' or not exists (
+      select 1 from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id" and ql."position" = (e.value #>> '{}')::integer
+    )
+  ) then
+    raise exception 'positions lists positions of the quote''s lines' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  insert into "better_supabase"."quote_line_terms" ("line_id", "tenant_id", "continues")
+  select ql."id", v_row."tenant_id", ql."position" in (select (e.value #>> '{}')::integer from jsonb_array_elements(choose_quote_continuation.positions) e)
+  from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"
+  on conflict ("line_id") do update set "continues" = excluded."continues";
+  return "better_supabase"."quote_continuing_lines"(v_row."id");
+end;
+$$;
+revoke execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines that continue to an order or an invoice: those not stopped by
+-- choose_quote_continuation (all of them before a choice), with their billing
+-- method, in position order.
+create or replace function "better_supabase"."quote_continuing_lines"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  select * into v_row from "better_supabase"."quotes" x where x."id" = quote_continuing_lines.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'billingMethod', coalesce(tt."billing_method", 'fixed')) order by ql."position")
+    from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id"
+    where ql."parent_id" = v_row."id" and coalesce(tt."continues", true)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."quote_continuing_lines"(uuid) from public, anon;
+grant execute on function "better_supabase"."quote_continuing_lines"(uuid) to authenticated, service_role;
+
+-- Alternative quotes for one deal: the customer takes one, and accepting it
+-- closes the others and wins the deal.
+create table "better_supabase"."quote_alternative_sets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "deal_id" uuid not null,
+  "accepted_quote_id" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "deal_id")
+);
+create index "quote_alternative_sets_deal_idx" on "better_supabase"."quote_alternative_sets" ("deal_id");
+alter table "better_supabase"."quote_alternative_sets" enable row level security;
+revoke all on "better_supabase"."quote_alternative_sets" from public, anon, authenticated;
+grant select on "better_supabase"."quote_alternative_sets" to authenticated;
+grant all on "better_supabase"."quote_alternative_sets" to service_role;
+create policy bsb_quote_alternative_sets_read on "better_supabase"."quote_alternative_sets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+create table "better_supabase"."quote_alternatives" (
+  "quote_id" uuid primary key references "better_supabase"."quotes" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "set_id" uuid not null references "better_supabase"."quote_alternative_sets" ("id") on delete cascade,
+  "label" text constraint bsb_quote_alternatives_label_check check ("label" is null or length("label") >= 1 and length("label") <= 120)
+);
+create index "quote_alternatives_set_idx" on "better_supabase"."quote_alternatives" ("set_id");
+create index "quote_alternatives_tenant_idx" on "better_supabase"."quote_alternatives" ("tenant_id");
+alter table "better_supabase"."quote_alternatives" enable row level security;
+revoke all on "better_supabase"."quote_alternatives" from public, anon, authenticated;
+grant select on "better_supabase"."quote_alternatives" to authenticated;
+grant all on "better_supabase"."quote_alternatives" to service_role;
+create policy bsb_quote_alternatives_read on "better_supabase"."quote_alternatives"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+-- Offers several quotes for one deal as alternatives: quotes is a list of
+-- { quote, label } of at least two quotes in the organization that you can
+-- edit and that are in no set. One set per deal. Accepting one of them
+-- withdraws the others and wins the deal.
+create or replace function "better_supabase"."create_quote_alternatives"(tenant uuid, deal uuid, quotes jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if jsonb_typeof(create_quote_alternatives.quotes) is distinct from 'array'
+    or jsonb_array_length(create_quote_alternatives.quotes) not between 2 and 10 then
+    raise exception 'quotes is a list of 2 to 10 { quote, label }' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if (select count(distinct e.value ->> 'quote') from jsonb_array_elements(create_quote_alternatives.quotes) e) <> jsonb_array_length(create_quote_alternatives.quotes) then
+    raise exception 'name each quote once' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."deals" d where d."id" = create_quote_alternatives.deal and d."tenant_id" = create_quote_alternatives.tenant) then
+    raise exception 'no such deal in this organization' using errcode = 'P0002', hint = 'QUOTE_ORIGIN_NOT_FOUND';
+  end if;
+  if exists (select 1 from "better_supabase"."quote_alternative_sets" z where z."tenant_id" = create_quote_alternatives.tenant and z."deal_id" = create_quote_alternatives.deal) then
+    raise exception 'this deal already has a set of alternative quotes' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+  end if;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    if not exists (
+      select 1 from "better_supabase"."quotes" x
+      where x."id" = (v_item ->> 'quote')::uuid and x."tenant_id" = create_quote_alternatives.tenant and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false))
+    ) then
+      raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+    end if;
+    if exists (select 1 from "better_supabase"."quote_alternatives" al where al."quote_id" = (v_item ->> 'quote')::uuid) then
+      raise exception 'a quote is already one of a set of alternatives' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+    end if;
+  end loop;
+  insert into "better_supabase"."quote_alternative_sets" ("tenant_id", "deal_id") values (create_quote_alternatives.tenant, create_quote_alternatives.deal)
+    returning * into v_set;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    insert into "better_supabase"."quote_alternatives" ("quote_id", "tenant_id", "set_id", "label")
+    values ((v_item ->> 'quote')::uuid, v_set."tenant_id", v_set."id", nullif(trim(v_item ->> 'label'), ''));
+    update "better_supabase"."quotes" x set "origin_type" = coalesce(x."origin_type", 'deal'), "origin_id" = coalesce(x."origin_id", create_quote_alternatives.deal::text) where x."id" = (v_item ->> 'quote')::uuid;
+  end loop;
+  select * into v_set from "better_supabase"."quote_alternative_sets" z where z."id" = v_set."id";
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) to authenticated, service_role;
+
+-- The set of alternative quotes of a deal, or null.
+create or replace function "better_supabase"."get_quote_alternatives"(tenant uuid, deal uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+begin
+  select * into v_set from "better_supabase"."quote_alternative_sets" z
+    where z."tenant_id" = get_quote_alternatives.tenant and z."deal_id" = get_quote_alternatives.deal
+      and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', z."tenant_id", 'quotes.read'), false));
+  if v_set."id" is null then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) to authenticated, service_role;
+
+-- Called when a quote is accepted: if it is one of a set of alternatives, the
+-- set takes it as the accepted quote, every other open quote of the set is
+-- withdrawn (recording quote.withdrawn) and the deal is won. Only functions of
+-- this schema call it.
+create or replace function "better_supabase"."close_quote_alternatives"(quote uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+  v_row "better_supabase"."quotes";
+begin
+  select z.* into v_set from "better_supabase"."quote_alternative_sets" z
+    join "better_supabase"."quote_alternatives" al on al."set_id" = z."id"
+    where al."quote_id" = close_quote_alternatives.quote for update of z;
+  if v_set."id" is null then
+    return;
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = close_quote_alternatives.quote;
+  update "better_supabase"."quote_alternative_sets" z set "accepted_quote_id" = v_row."id" where z."id" = v_set."id";
+  for v_row in
+    select x.* from "better_supabase"."quotes" x join "better_supabase"."quote_alternatives" al on al."quote_id" = x."id"
+    where al."set_id" = v_set."id" and x."id" <> close_quote_alternatives.quote
+      and not x."status" not in ('draft', 'changes_requested', 'sent', 'viewed')
+    order by x."created_at"
+    for update of x
+  loop
+    perform set_config('better_supabase.transition_reason', coalesce(nullif(trim('Another alternative was accepted'), ''), ''), true);
+    update "better_supabase"."quotes" x set "status" = 'withdrawn', "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    perform set_config('better_supabase.transition_reason', '', true);
+    perform "better_supabase".emit_event('quote.withdrawn', jsonb_build_object('organizationId', v_row."tenant_id", 'quoteId', v_row."id", 'subjectType', 'quote', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'revision', v_row."revision"), 'quotes/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/quotes');
+  end loop;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = close_quote_alternatives.quote;
+  perform "better_supabase"."mark_deal_won"(v_set."deal_id", 'Quote accepted: ' || v_row."identifier");
+end;
+$$;
+revoke execute on function "better_supabase"."close_quote_alternatives"(uuid) from public, anon, authenticated;
+
 -- Makes another variant of a quote: a new draft quote with the same pricing,
 -- party and lines, grouped under the same root. label names it (A, B, Basic,
 -- Premium) and is unique within the group; attrs change the new quote like
@@ -4193,6 +5251,70 @@ grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternative_sets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternative_sets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternative_sets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternative_sets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternatives" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternatives" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternatives" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternatives" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_groups" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_groups" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_groups" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_groups" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_terms" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_terms" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_terms" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_terms" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."quotes" as restrictive
   for select to public
   using (
@@ -4292,7 +5414,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:1061ddbe08ebe3cf11bada701978ad02290b143efa76b00df7adace8eaeabce6
+-- @bsb-hash sha256:a9712d55161441527c0e7fb41720d829dd63e5397844fa156bf3dbd8125ae148
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5130,6 +6252,7 @@ begin
       null;
   end case;
   if decide_quote.decision = 'accepted' then
+    perform "app_private"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -5185,7 +6308,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "app_private"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("app_private"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "app_private"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "app_private"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -5276,6 +6399,7 @@ begin
       null;
   end case;
   if respond_to_quote.decision = 'accepted' then
+    perform "app_private"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -5351,7 +6475,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "app_private"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("app_private"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "app_private"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "app_private"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -5440,6 +6564,7 @@ begin
       null;
   end case;
   if respond_to_portal_quote.decision = 'accepted' then
+    perform "app_private"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -5930,6 +7055,498 @@ end;
 $$;
 revoke execute on function "app_private"."clone_quote"(uuid, jsonb) from public, anon;
 grant execute on function "app_private"."clone_quote"(uuid, jsonb) to authenticated, service_role;
+-- Groups of quote lines. A group with hide_detail shows the customer one line
+-- with the group's total and none of the lines in it.
+create table "app_private"."quote_line_groups" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "quote_id" uuid not null references "app_private"."quotes" ("id") on delete cascade,
+  "key" text not null constraint bsb_quote_line_groups_key_check check ("key" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "title" text not null constraint bsb_quote_line_groups_title_check check (length("title") >= 1 and length("title") <= 200),
+  "hide_detail" boolean not null default false,
+  "position" integer not null default 0,
+  unique ("quote_id", "key")
+);
+create index "quote_line_groups_tenant_idx" on "app_private"."quote_line_groups" ("tenant_id", "quote_id");
+alter table "app_private"."quote_line_groups" enable row level security;
+revoke all on "app_private"."quote_line_groups" from public, anon, authenticated;
+grant select on "app_private"."quote_line_groups" to authenticated;
+grant all on "app_private"."quote_line_groups" to service_role;
+create policy bsb_quote_line_groups_read on "app_private"."quote_line_groups"
+  for select to authenticated
+  using (exists (select 1 from "app_private"."quotes" q where q."id" = "quote_id"));
+
+-- What a quote line adds: its group, how it is billed once the quote
+-- continues, a tiered or cost-plus price that set its unit amount, and
+-- whether it continues to the order or invoice.
+create table "app_private"."quote_line_terms" (
+  "line_id" uuid primary key references "app_private"."quote_lines" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "group_key" text,
+  "billing_method" text not null default 'fixed' constraint bsb_quote_line_terms_billing_method_check check ("billing_method" in ('fixed', 'time_and_materials', 'subscription')),
+  "pricing" jsonb constraint bsb_quote_line_terms_pricing_check check ("pricing" is null or jsonb_typeof("pricing") = 'object'),
+  "continues" boolean not null default true
+);
+create index "quote_line_terms_tenant_idx" on "app_private"."quote_line_terms" ("tenant_id");
+alter table "app_private"."quote_line_terms" enable row level security;
+revoke all on "app_private"."quote_line_terms" from public, anon, authenticated;
+grant select on "app_private"."quote_line_terms" to authenticated;
+grant all on "app_private"."quote_line_terms" to service_role;
+create policy bsb_quote_line_terms_read on "app_private"."quote_line_terms"
+  for select to authenticated
+  using (exists (select 1 from "app_private"."quote_lines" ql join "app_private"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"));
+
+-- A tiered or cost-plus price as the unit amount of quantity units, in minor
+-- units. volume: the unit amount of the tier the quantity falls in.
+-- graduated: each tier prices its own slice and the unit amount is the
+-- average, rounded. cost_plus: cost plus markupBps (100 is 1%), rounded.
+create or replace function "app_private"."quote_line_price"(pricing jsonb, quantity numeric)
+returns bigint
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_tier jsonb;
+  v_lower numeric := 0;
+  v_upper numeric;
+  v_total numeric := 0;
+  v_count integer;
+begin
+  if jsonb_typeof(quote_line_price.pricing) is distinct from 'object' or quote_line_price.quantity is null or quote_line_price.quantity <= 0 then
+    raise exception 'pricing is an object and the quantity is positive' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  if quote_line_price.pricing ->> 'kind' = 'cost_plus' then
+    if coalesce(quote_line_price.pricing ->> 'cost', '') !~ '^[0-9]{1,18}$' or coalesce(quote_line_price.pricing ->> 'markupBps', '') !~ '^[0-9]{1,6}$' then
+      raise exception 'cost_plus pricing takes cost in minor units and markupBps' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    return round((quote_line_price.pricing ->> 'cost')::numeric * (10000 + (quote_line_price.pricing ->> 'markupBps')::numeric) / 10000.0)::bigint;
+  end if;
+  if quote_line_price.pricing ->> 'kind' is distinct from 'tiered'
+    or quote_line_price.pricing ->> 'mode' not in ('volume', 'graduated')
+    or jsonb_typeof(quote_line_price.pricing -> 'tiers') is distinct from 'array' then
+    raise exception 'pricing is cost_plus or tiered with a mode and tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  v_count := jsonb_array_length(quote_line_price.pricing -> 'tiers');
+  if v_count not between 1 and 50 then
+    raise exception 'a tiered price has 1 to 50 tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_tier in select e.value from jsonb_array_elements(quote_line_price.pricing -> 'tiers') with ordinality e (value, position) order by e.position loop
+    if coalesce(v_tier ->> 'unitAmount', '') !~ '^[0-9]{1,18}$' then
+      raise exception 'each tier has a unitAmount in minor units' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    v_upper := case when jsonb_typeof(v_tier -> 'upTo') = 'number' then (v_tier ->> 'upTo')::numeric end;
+    if v_upper is not null and v_upper <= v_lower then
+      raise exception 'tiers go up: each upTo is above the one before' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_upper is null and (v_tier is distinct from (quote_line_price.pricing -> 'tiers' -> (v_count - 1))) then
+      raise exception 'only the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if quote_line_price.pricing ->> 'mode' = 'volume' then
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return (v_tier ->> 'unitAmount')::bigint;
+      end if;
+    else
+      v_total := v_total + (v_tier ->> 'unitAmount')::numeric * (least(quote_line_price.quantity, coalesce(v_upper, quote_line_price.quantity)) - least(quote_line_price.quantity, v_lower));
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return round(v_total / quote_line_price.quantity)::bigint;
+      end if;
+    end if;
+    v_lower := v_upper;
+  end loop;
+  raise exception 'the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+end;
+$$;
+revoke execute on function "app_private"."quote_line_price"(jsonb, numeric) from public, anon;
+grant execute on function "app_private"."quote_line_price"(jsonb, numeric) to authenticated, service_role;
+
+-- Sets the groups of a quote: a list of { key, title, hideDetail }. A group
+-- missing from the list is deleted and its lines lose the group.
+create or replace function "app_private"."set_quote_line_groups"(quote uuid, groups jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."quotes";
+  v_item jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."quotes" x where x."id" = set_quote_line_groups.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_groups.groups) is distinct from 'array' then
+    raise exception 'groups is a list of { key, title, hideDetail }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  update "app_private"."quote_line_terms" tt set "group_key" = null
+    where tt."group_key" is not null and tt."line_id" in (
+      select ql."id" from "app_private"."quote_lines" ql where ql."parent_id" = v_row."id"
+    ) and tt."group_key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  delete from "app_private"."quote_line_groups" gr where gr."quote_id" = v_row."id"
+    and gr."key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  for v_item in select e.value from jsonb_array_elements(set_quote_line_groups.groups) e loop
+    if coalesce(v_item ->> 'key', '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or nullif(trim(v_item ->> 'title'), '') is null then
+      raise exception 'each group has a key of lowercase letters, digits, - and _ and a title' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    insert into "app_private"."quote_line_groups" ("tenant_id", "quote_id", "key", "title", "hide_detail", "position")
+    values (v_row."tenant_id", v_row."id", v_item ->> 'key', trim(v_item ->> 'title'), coalesce((v_item ->> 'hideDetail')::boolean, false), v_position)
+    on conflict ("quote_id", "key") do update set "title" = excluded."title", "hide_detail" = excluded."hide_detail", "position" = excluded."position";
+    v_position := v_position + 1;
+  end loop;
+  return coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "app_private"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."set_quote_line_groups"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."set_quote_line_groups"(uuid, jsonb) to authenticated, service_role;
+
+-- Sets the terms of quote lines, a list of { position, group, billingMethod,
+-- pricing, continue }; a key left out keeps its value. A pricing object
+-- (tiered or cost_plus, see quote_line_price) sets the line's unit amount from
+-- its quantity, so the totals follow; pricing null clears the description and
+-- keeps the amount. Set the terms after set_quote_lines, which replaces lines.
+create or replace function "app_private"."set_quote_line_terms"(quote uuid, terms jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."quotes";
+  v_term jsonb;
+  v_line uuid;
+  v_quantity numeric;
+  v_count integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."quotes" x where x."id" = set_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_terms.terms) is distinct from 'array' then
+    raise exception 'terms is a list of { position, group, billingMethod, pricing, continue }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_term in select e.value from jsonb_array_elements(set_quote_line_terms.terms) e loop
+    select ql."id", ql."quantity" into v_line, v_quantity from "app_private"."quote_lines" ql
+      where ql."parent_id" = v_row."id" and ql."position" = (v_term ->> 'position')::integer;
+    if v_line is null then
+      raise exception 'no line at that position' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'billingMethod' and v_term ->> 'billingMethod' not in ('fixed', 'time_and_materials', 'subscription') then
+      raise exception 'billingMethod is fixed, time_and_materials, subscription' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ->> 'group' is not null and not exists (select 1 from "app_private"."quote_line_groups" gr where gr."quote_id" = v_row."id" and gr."key" = v_term ->> 'group') then
+      raise exception 'the group isn''t one of the quote''s groups; set the groups first' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      perform "app_private"."quote_line_price"(v_term -> 'pricing', v_quantity);
+    end if;
+    insert into "app_private"."quote_line_terms" ("line_id", "tenant_id", "group_key", "billing_method", "pricing", "continues")
+    values (v_line, v_row."tenant_id", nullif(v_term ->> 'group', ''), coalesce(v_term ->> 'billingMethod', 'fixed'),
+      case when jsonb_typeof(v_term -> 'pricing') = 'object' then v_term -> 'pricing' end, coalesce((v_term ->> 'continue')::boolean, true))
+    on conflict ("line_id") do update set
+      "group_key" = case when v_term ? 'group' then excluded."group_key" else "app_private"."quote_line_terms"."group_key" end,
+      "billing_method" = case when v_term ? 'billingMethod' then excluded."billing_method" else "app_private"."quote_line_terms"."billing_method" end,
+      "pricing" = case when v_term ? 'pricing' then excluded."pricing" else "app_private"."quote_line_terms"."pricing" end,
+      "continues" = case when v_term ? 'continue' then excluded."continues" else "app_private"."quote_line_terms"."continues" end;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      update "app_private"."quote_lines" ql set "unit_amount" = "app_private"."quote_line_price"(v_term -> 'pricing', v_quantity)
+        where ql."id" = v_line;
+    end if;
+    v_count := v_count + 1;
+  end loop;
+  return jsonb_build_object('updated', v_count);
+end;
+$$;
+revoke execute on function "app_private"."set_quote_line_terms"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."set_quote_line_terms"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines a customer sees: lines of a group with hide_detail collapse into
+-- one line named after the group, quantity 1, with the group's net total.
+-- lines is a quote's line list (as the quote reads return it), matched to the
+-- terms by position. Without hidden groups the list is returned as it is.
+create or replace function "app_private"."quote_hide_group_detail"(quote uuid, lines jsonb)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with src as (
+    select e.value, e.ordinality, gr."key" as group_key, gr."title" as title, gr."position" as group_position
+    from jsonb_array_elements(quote_hide_group_detail.lines) with ordinality e
+    left join "app_private"."quote_lines" ql on ql."parent_id" = quote_hide_group_detail.quote and ql."position" = (e.value ->> 'position')::integer
+    left join "app_private"."quote_line_terms" tt on tt."line_id" = ql."id"
+    left join "app_private"."quote_line_groups" gr on gr."quote_id" = quote_hide_group_detail.quote and gr."key" = tt."group_key" and gr."hide_detail"
+  ), shown as (
+    select s.ordinality, s.value from src s where s.group_key is null
+    union all
+    select min(s.ordinality), jsonb_build_object('position', min((s.value ->> 'position')::integer), 'description', min(s.title), 'quantity', 1,
+      'unitAmount', sum(round((s.value ->> 'quantity')::numeric * (s.value ->> 'unitAmount')::numeric * (10000 - coalesce((s.value ->> 'discountBps')::numeric, 0)) / 10000.0))::bigint::text,
+      'discountBps', 0, 'taxRateBps', case when count(distinct coalesce(s.value ->> 'taxRateBps', '0')) = 1 then min(coalesce((s.value ->> 'taxRateBps')::integer, 0)) end,
+      'group', s.group_key)
+    from src s where s.group_key is not null group by s.group_key
+  )
+  select coalesce(jsonb_agg(x.value order by x.ordinality), '[]'::jsonb) from shown x;
+$$;
+revoke execute on function "app_private"."quote_hide_group_detail"(uuid, jsonb) from public, anon, authenticated;
+
+-- The terms of a quote's lines and its groups, for staff who can read it.
+create or replace function "app_private"."get_quote_line_terms"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."quotes";
+begin
+  select * into v_row from "app_private"."quotes" x where x."id" = get_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'groups', coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "app_private"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'group', tt."group_key", 'billingMethod', coalesce(tt."billing_method", 'fixed'), 'pricing', tt."pricing", 'continue', coalesce(tt."continues", true), 'net', round(ql."quantity" * ql."unit_amount" * (10000 - ql."discount_bps") / 10000.0)::text) order by ql."position")
+      from "app_private"."quote_lines" ql left join "app_private"."quote_line_terms" tt on tt."line_id" = ql."id" where ql."parent_id" = v_row."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "app_private"."get_quote_line_terms"(uuid) from public, anon;
+grant execute on function "app_private"."get_quote_line_terms"(uuid) to authenticated, service_role;
+
+-- After acceptance, the staff member picks which lines continue to an order
+-- or an invoice: positions lists them, every other line stops. The quote must
+-- be accepted. The lines still open to a choice are those quote_continuing_lines returns.
+create or replace function "app_private"."choose_quote_continuation"(quote uuid, positions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."quotes";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."quotes" x where x."id" = choose_quote_continuation.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'accepted' then
+    raise exception 'choose what continues once the quote is accepted' using errcode = '55000', hint = 'QUOTE_NOT_ACCEPTED';
+  end if;
+  if jsonb_typeof(choose_quote_continuation.positions) is distinct from 'array' or exists (
+    select 1 from jsonb_array_elements(choose_quote_continuation.positions) e
+    where jsonb_typeof(e.value) <> 'number' or not exists (
+      select 1 from "app_private"."quote_lines" ql where ql."parent_id" = v_row."id" and ql."position" = (e.value #>> '{}')::integer
+    )
+  ) then
+    raise exception 'positions lists positions of the quote''s lines' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  insert into "app_private"."quote_line_terms" ("line_id", "tenant_id", "continues")
+  select ql."id", v_row."tenant_id", ql."position" in (select (e.value #>> '{}')::integer from jsonb_array_elements(choose_quote_continuation.positions) e)
+  from "app_private"."quote_lines" ql where ql."parent_id" = v_row."id"
+  on conflict ("line_id") do update set "continues" = excluded."continues";
+  return "app_private"."quote_continuing_lines"(v_row."id");
+end;
+$$;
+revoke execute on function "app_private"."choose_quote_continuation"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."choose_quote_continuation"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines that continue to an order or an invoice: those not stopped by
+-- choose_quote_continuation (all of them before a choice), with their billing
+-- method, in position order.
+create or replace function "app_private"."quote_continuing_lines"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."quotes";
+begin
+  select * into v_row from "app_private"."quotes" x where x."id" = quote_continuing_lines.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'billingMethod', coalesce(tt."billing_method", 'fixed')) order by ql."position")
+    from "app_private"."quote_lines" ql left join "app_private"."quote_line_terms" tt on tt."line_id" = ql."id"
+    where ql."parent_id" = v_row."id" and coalesce(tt."continues", true)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."quote_continuing_lines"(uuid) from public, anon;
+grant execute on function "app_private"."quote_continuing_lines"(uuid) to authenticated, service_role;
+
+-- Alternative quotes for one deal: the customer takes one, and accepting it
+-- closes the others and wins the deal.
+create table "app_private"."quote_alternative_sets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "deal_id" uuid not null,
+  "accepted_quote_id" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "deal_id")
+);
+create index "quote_alternative_sets_deal_idx" on "app_private"."quote_alternative_sets" ("deal_id");
+alter table "app_private"."quote_alternative_sets" enable row level security;
+revoke all on "app_private"."quote_alternative_sets" from public, anon, authenticated;
+grant select on "app_private"."quote_alternative_sets" to authenticated;
+grant all on "app_private"."quote_alternative_sets" to service_role;
+create policy bsb_quote_alternative_sets_read on "app_private"."quote_alternative_sets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+create table "app_private"."quote_alternatives" (
+  "quote_id" uuid primary key references "app_private"."quotes" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "set_id" uuid not null references "app_private"."quote_alternative_sets" ("id") on delete cascade,
+  "label" text constraint bsb_quote_alternatives_label_check check ("label" is null or length("label") >= 1 and length("label") <= 120)
+);
+create index "quote_alternatives_set_idx" on "app_private"."quote_alternatives" ("set_id");
+create index "quote_alternatives_tenant_idx" on "app_private"."quote_alternatives" ("tenant_id");
+alter table "app_private"."quote_alternatives" enable row level security;
+revoke all on "app_private"."quote_alternatives" from public, anon, authenticated;
+grant select on "app_private"."quote_alternatives" to authenticated;
+grant all on "app_private"."quote_alternatives" to service_role;
+create policy bsb_quote_alternatives_read on "app_private"."quote_alternatives"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+-- Offers several quotes for one deal as alternatives: quotes is a list of
+-- { quote, label } of at least two quotes in the organization that you can
+-- edit and that are in no set. One set per deal. Accepting one of them
+-- withdraws the others and wins the deal.
+create or replace function "app_private"."create_quote_alternatives"(tenant uuid, deal uuid, quotes jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "app_private"."quote_alternative_sets";
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if jsonb_typeof(create_quote_alternatives.quotes) is distinct from 'array'
+    or jsonb_array_length(create_quote_alternatives.quotes) not between 2 and 10 then
+    raise exception 'quotes is a list of 2 to 10 { quote, label }' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if (select count(distinct e.value ->> 'quote') from jsonb_array_elements(create_quote_alternatives.quotes) e) <> jsonb_array_length(create_quote_alternatives.quotes) then
+    raise exception 'name each quote once' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if exists (select 1 from "app_private"."quote_alternative_sets" z where z."tenant_id" = create_quote_alternatives.tenant and z."deal_id" = create_quote_alternatives.deal) then
+    raise exception 'this deal already has a set of alternative quotes' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+  end if;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    if not exists (
+      select 1 from "app_private"."quotes" x
+      where x."id" = (v_item ->> 'quote')::uuid and x."tenant_id" = create_quote_alternatives.tenant and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false))
+    ) then
+      raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+    end if;
+    if exists (select 1 from "app_private"."quote_alternatives" al where al."quote_id" = (v_item ->> 'quote')::uuid) then
+      raise exception 'a quote is already one of a set of alternatives' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+    end if;
+  end loop;
+  insert into "app_private"."quote_alternative_sets" ("tenant_id", "deal_id") values (create_quote_alternatives.tenant, create_quote_alternatives.deal)
+    returning * into v_set;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    insert into "app_private"."quote_alternatives" ("quote_id", "tenant_id", "set_id", "label")
+    values ((v_item ->> 'quote')::uuid, v_set."tenant_id", v_set."id", nullif(trim(v_item ->> 'label'), ''));
+    update "app_private"."quotes" x set "origin_type" = coalesce(x."origin_type", 'deal'), "origin_id" = coalesce(x."origin_id", create_quote_alternatives.deal::text) where x."id" = (v_item ->> 'quote')::uuid;
+  end loop;
+  select * into v_set from "app_private"."quote_alternative_sets" z where z."id" = v_set."id";
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "app_private"."quote_alternatives" al join "app_private"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "app_private"."create_quote_alternatives"(uuid, uuid, jsonb) from public, anon;
+grant execute on function "app_private"."create_quote_alternatives"(uuid, uuid, jsonb) to authenticated, service_role;
+
+-- The set of alternative quotes of a deal, or null.
+create or replace function "app_private"."get_quote_alternatives"(tenant uuid, deal uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "app_private"."quote_alternative_sets";
+begin
+  select * into v_set from "app_private"."quote_alternative_sets" z
+    where z."tenant_id" = get_quote_alternatives.tenant and z."deal_id" = get_quote_alternatives.deal
+      and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', z."tenant_id", 'quotes.read'), false));
+  if v_set."id" is null then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "app_private"."quote_alternatives" al join "app_private"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "app_private"."get_quote_alternatives"(uuid, uuid) from public, anon;
+grant execute on function "app_private"."get_quote_alternatives"(uuid, uuid) to authenticated, service_role;
+
+-- Called when a quote is accepted: if it is one of a set of alternatives, the
+-- set takes it as the accepted quote, every other open quote of the set is
+-- withdrawn (recording quote.withdrawn) and the deal is won. Only functions of
+-- this schema call it.
+create or replace function "app_private"."close_quote_alternatives"(quote uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "app_private"."quote_alternative_sets";
+  v_row "app_private"."quotes";
+begin
+  select z.* into v_set from "app_private"."quote_alternative_sets" z
+    join "app_private"."quote_alternatives" al on al."set_id" = z."id"
+    where al."quote_id" = close_quote_alternatives.quote for update of z;
+  if v_set."id" is null then
+    return;
+  end if;
+  select * into v_row from "app_private"."quotes" x where x."id" = close_quote_alternatives.quote;
+  update "app_private"."quote_alternative_sets" z set "accepted_quote_id" = v_row."id" where z."id" = v_set."id";
+  for v_row in
+    select x.* from "app_private"."quotes" x join "app_private"."quote_alternatives" al on al."quote_id" = x."id"
+    where al."set_id" = v_set."id" and x."id" <> close_quote_alternatives.quote
+      and not x."status" not in ('draft', 'changes_requested', 'sent', 'viewed')
+    order by x."created_at"
+    for update of x
+  loop
+    perform set_config('better_supabase.transition_reason', coalesce(nullif(trim('Another alternative was accepted'), ''), ''), true);
+    update "app_private"."quotes" x set "status" = 'withdrawn', "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    perform set_config('better_supabase.transition_reason', '', true);
+    null;
+  end loop;
+  select * into v_row from "app_private"."quotes" x where x."id" = close_quote_alternatives.quote;
+end;
+$$;
+revoke execute on function "app_private"."close_quote_alternatives"(uuid) from public, anon, authenticated;
+
 -- Makes another variant of a quote: a new draft quote with the same pricing,
 -- party and lines, grouped under the same root. label names it (A, B, Basic,
 -- Premium) and is unique within the group; attrs change the new quote like
@@ -6293,6 +7910,70 @@ grant execute on function "app_private"."quote_totals_by_billing_party"(uuid) to
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "app_private"."quote_alternative_sets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."quote_alternative_sets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."quote_alternative_sets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."quote_alternative_sets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."quote_alternatives" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."quote_alternatives" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."quote_alternatives" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."quote_alternatives" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."quote_line_groups" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "app_private"."quotes" q where q."id" = "quote_id"))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."quote_line_groups" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."quote_line_groups" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."quote_line_groups" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."quote_line_terms" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "app_private"."quote_lines" ql join "app_private"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."quote_line_terms" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."quote_line_terms" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."quote_line_terms" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."quotes" as restrictive
   for select to public
   using (
@@ -6385,7 +8066,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:4a8661dd8b09e9feb1cadc7c4a847f4b9b340b6b3bcde4bc06372b301e2e47d4
+-- @bsb-hash sha256:78514aefe02d949450802c9e32ec5c7e916f88871e3acae8c25a6f8b596f5569
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7218,6 +8899,7 @@ begin
       null;
   end case;
   if decide_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -7273,7 +8955,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("better_supabase"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -7364,6 +9046,7 @@ begin
       null;
   end case;
   if respond_to_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -7439,7 +9122,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("better_supabase"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -7528,6 +9211,7 @@ begin
       null;
   end case;
   if respond_to_portal_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -8018,6 +9702,498 @@ end;
 $$;
 revoke execute on function "better_supabase"."clone_quote"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."clone_quote"(uuid, jsonb) to authenticated, service_role;
+-- Groups of quote lines. A group with hide_detail shows the customer one line
+-- with the group's total and none of the lines in it.
+create table "better_supabase"."quote_line_groups" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "quote_id" uuid not null references "better_supabase"."quotes" ("id") on delete cascade,
+  "key" text not null constraint bsb_quote_line_groups_key_check check ("key" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "title" text not null constraint bsb_quote_line_groups_title_check check (length("title") >= 1 and length("title") <= 200),
+  "hide_detail" boolean not null default false,
+  "position" integer not null default 0,
+  unique ("quote_id", "key")
+);
+create index "quote_line_groups_tenant_idx" on "better_supabase"."quote_line_groups" ("tenant_id", "quote_id");
+alter table "better_supabase"."quote_line_groups" enable row level security;
+revoke all on "better_supabase"."quote_line_groups" from public, anon, authenticated;
+grant select on "better_supabase"."quote_line_groups" to authenticated;
+grant all on "better_supabase"."quote_line_groups" to service_role;
+create policy bsb_quote_line_groups_read on "better_supabase"."quote_line_groups"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"));
+
+-- What a quote line adds: its group, how it is billed once the quote
+-- continues, a tiered or cost-plus price that set its unit amount, and
+-- whether it continues to the order or invoice.
+create table "better_supabase"."quote_line_terms" (
+  "line_id" uuid primary key references "better_supabase"."quote_lines" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "group_key" text,
+  "billing_method" text not null default 'fixed' constraint bsb_quote_line_terms_billing_method_check check ("billing_method" in ('fixed', 'time_and_materials', 'subscription')),
+  "pricing" jsonb constraint bsb_quote_line_terms_pricing_check check ("pricing" is null or jsonb_typeof("pricing") = 'object'),
+  "continues" boolean not null default true
+);
+create index "quote_line_terms_tenant_idx" on "better_supabase"."quote_line_terms" ("tenant_id");
+alter table "better_supabase"."quote_line_terms" enable row level security;
+revoke all on "better_supabase"."quote_line_terms" from public, anon, authenticated;
+grant select on "better_supabase"."quote_line_terms" to authenticated;
+grant all on "better_supabase"."quote_line_terms" to service_role;
+create policy bsb_quote_line_terms_read on "better_supabase"."quote_line_terms"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"));
+
+-- A tiered or cost-plus price as the unit amount of quantity units, in minor
+-- units. volume: the unit amount of the tier the quantity falls in.
+-- graduated: each tier prices its own slice and the unit amount is the
+-- average, rounded. cost_plus: cost plus markupBps (100 is 1%), rounded.
+create or replace function "better_supabase"."quote_line_price"(pricing jsonb, quantity numeric)
+returns bigint
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_tier jsonb;
+  v_lower numeric := 0;
+  v_upper numeric;
+  v_total numeric := 0;
+  v_count integer;
+begin
+  if jsonb_typeof(quote_line_price.pricing) is distinct from 'object' or quote_line_price.quantity is null or quote_line_price.quantity <= 0 then
+    raise exception 'pricing is an object and the quantity is positive' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  if quote_line_price.pricing ->> 'kind' = 'cost_plus' then
+    if coalesce(quote_line_price.pricing ->> 'cost', '') !~ '^[0-9]{1,18}$' or coalesce(quote_line_price.pricing ->> 'markupBps', '') !~ '^[0-9]{1,6}$' then
+      raise exception 'cost_plus pricing takes cost in minor units and markupBps' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    return round((quote_line_price.pricing ->> 'cost')::numeric * (10000 + (quote_line_price.pricing ->> 'markupBps')::numeric) / 10000.0)::bigint;
+  end if;
+  if quote_line_price.pricing ->> 'kind' is distinct from 'tiered'
+    or quote_line_price.pricing ->> 'mode' not in ('volume', 'graduated')
+    or jsonb_typeof(quote_line_price.pricing -> 'tiers') is distinct from 'array' then
+    raise exception 'pricing is cost_plus or tiered with a mode and tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  v_count := jsonb_array_length(quote_line_price.pricing -> 'tiers');
+  if v_count not between 1 and 50 then
+    raise exception 'a tiered price has 1 to 50 tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_tier in select e.value from jsonb_array_elements(quote_line_price.pricing -> 'tiers') with ordinality e (value, position) order by e.position loop
+    if coalesce(v_tier ->> 'unitAmount', '') !~ '^[0-9]{1,18}$' then
+      raise exception 'each tier has a unitAmount in minor units' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    v_upper := case when jsonb_typeof(v_tier -> 'upTo') = 'number' then (v_tier ->> 'upTo')::numeric end;
+    if v_upper is not null and v_upper <= v_lower then
+      raise exception 'tiers go up: each upTo is above the one before' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_upper is null and (v_tier is distinct from (quote_line_price.pricing -> 'tiers' -> (v_count - 1))) then
+      raise exception 'only the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if quote_line_price.pricing ->> 'mode' = 'volume' then
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return (v_tier ->> 'unitAmount')::bigint;
+      end if;
+    else
+      v_total := v_total + (v_tier ->> 'unitAmount')::numeric * (least(quote_line_price.quantity, coalesce(v_upper, quote_line_price.quantity)) - least(quote_line_price.quantity, v_lower));
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return round(v_total / quote_line_price.quantity)::bigint;
+      end if;
+    end if;
+    v_lower := v_upper;
+  end loop;
+  raise exception 'the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+end;
+$$;
+revoke execute on function "better_supabase"."quote_line_price"(jsonb, numeric) from public, anon;
+grant execute on function "better_supabase"."quote_line_price"(jsonb, numeric) to authenticated, service_role;
+
+-- Sets the groups of a quote: a list of { key, title, hideDetail }. A group
+-- missing from the list is deleted and its lines lose the group.
+create or replace function "better_supabase"."set_quote_line_groups"(quote uuid, groups jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+  v_item jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = set_quote_line_groups.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_groups.groups) is distinct from 'array' then
+    raise exception 'groups is a list of { key, title, hideDetail }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  update "better_supabase"."quote_line_terms" tt set "group_key" = null
+    where tt."group_key" is not null and tt."line_id" in (
+      select ql."id" from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"
+    ) and tt."group_key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  delete from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"
+    and gr."key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  for v_item in select e.value from jsonb_array_elements(set_quote_line_groups.groups) e loop
+    if coalesce(v_item ->> 'key', '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or nullif(trim(v_item ->> 'title'), '') is null then
+      raise exception 'each group has a key of lowercase letters, digits, - and _ and a title' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    insert into "better_supabase"."quote_line_groups" ("tenant_id", "quote_id", "key", "title", "hide_detail", "position")
+    values (v_row."tenant_id", v_row."id", v_item ->> 'key', trim(v_item ->> 'title'), coalesce((v_item ->> 'hideDetail')::boolean, false), v_position)
+    on conflict ("quote_id", "key") do update set "title" = excluded."title", "hide_detail" = excluded."hide_detail", "position" = excluded."position";
+    v_position := v_position + 1;
+  end loop;
+  return coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) to authenticated, service_role;
+
+-- Sets the terms of quote lines, a list of { position, group, billingMethod,
+-- pricing, continue }; a key left out keeps its value. A pricing object
+-- (tiered or cost_plus, see quote_line_price) sets the line's unit amount from
+-- its quantity, so the totals follow; pricing null clears the description and
+-- keeps the amount. Set the terms after set_quote_lines, which replaces lines.
+create or replace function "better_supabase"."set_quote_line_terms"(quote uuid, terms jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+  v_term jsonb;
+  v_line uuid;
+  v_quantity numeric;
+  v_count integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = set_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_terms.terms) is distinct from 'array' then
+    raise exception 'terms is a list of { position, group, billingMethod, pricing, continue }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_term in select e.value from jsonb_array_elements(set_quote_line_terms.terms) e loop
+    select ql."id", ql."quantity" into v_line, v_quantity from "better_supabase"."quote_lines" ql
+      where ql."parent_id" = v_row."id" and ql."position" = (v_term ->> 'position')::integer;
+    if v_line is null then
+      raise exception 'no line at that position' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'billingMethod' and v_term ->> 'billingMethod' not in ('fixed', 'time_and_materials', 'subscription') then
+      raise exception 'billingMethod is fixed, time_and_materials, subscription' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ->> 'group' is not null and not exists (select 1 from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id" and gr."key" = v_term ->> 'group') then
+      raise exception 'the group isn''t one of the quote''s groups; set the groups first' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      perform "better_supabase"."quote_line_price"(v_term -> 'pricing', v_quantity);
+    end if;
+    insert into "better_supabase"."quote_line_terms" ("line_id", "tenant_id", "group_key", "billing_method", "pricing", "continues")
+    values (v_line, v_row."tenant_id", nullif(v_term ->> 'group', ''), coalesce(v_term ->> 'billingMethod', 'fixed'),
+      case when jsonb_typeof(v_term -> 'pricing') = 'object' then v_term -> 'pricing' end, coalesce((v_term ->> 'continue')::boolean, true))
+    on conflict ("line_id") do update set
+      "group_key" = case when v_term ? 'group' then excluded."group_key" else "better_supabase"."quote_line_terms"."group_key" end,
+      "billing_method" = case when v_term ? 'billingMethod' then excluded."billing_method" else "better_supabase"."quote_line_terms"."billing_method" end,
+      "pricing" = case when v_term ? 'pricing' then excluded."pricing" else "better_supabase"."quote_line_terms"."pricing" end,
+      "continues" = case when v_term ? 'continue' then excluded."continues" else "better_supabase"."quote_line_terms"."continues" end;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      update "better_supabase"."quote_lines" ql set "unit_amount" = "better_supabase"."quote_line_price"(v_term -> 'pricing', v_quantity)
+        where ql."id" = v_line;
+    end if;
+    v_count := v_count + 1;
+  end loop;
+  return jsonb_build_object('updated', v_count);
+end;
+$$;
+revoke execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines a customer sees: lines of a group with hide_detail collapse into
+-- one line named after the group, quantity 1, with the group's net total.
+-- lines is a quote's line list (as the quote reads return it), matched to the
+-- terms by position. Without hidden groups the list is returned as it is.
+create or replace function "better_supabase"."quote_hide_group_detail"(quote uuid, lines jsonb)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with src as (
+    select e.value, e.ordinality, gr."key" as group_key, gr."title" as title, gr."position" as group_position
+    from jsonb_array_elements(quote_hide_group_detail.lines) with ordinality e
+    left join "better_supabase"."quote_lines" ql on ql."parent_id" = quote_hide_group_detail.quote and ql."position" = (e.value ->> 'position')::integer
+    left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id"
+    left join "better_supabase"."quote_line_groups" gr on gr."quote_id" = quote_hide_group_detail.quote and gr."key" = tt."group_key" and gr."hide_detail"
+  ), shown as (
+    select s.ordinality, s.value from src s where s.group_key is null
+    union all
+    select min(s.ordinality), jsonb_build_object('position', min((s.value ->> 'position')::integer), 'description', min(s.title), 'quantity', 1,
+      'unitAmount', sum(round((s.value ->> 'quantity')::numeric * (s.value ->> 'unitAmount')::numeric * (10000 - coalesce((s.value ->> 'discountBps')::numeric, 0)) / 10000.0))::bigint::text,
+      'discountBps', 0, 'taxRateBps', case when count(distinct coalesce(s.value ->> 'taxRateBps', '0')) = 1 then min(coalesce((s.value ->> 'taxRateBps')::integer, 0)) end,
+      'group', s.group_key)
+    from src s where s.group_key is not null group by s.group_key
+  )
+  select coalesce(jsonb_agg(x.value order by x.ordinality), '[]'::jsonb) from shown x;
+$$;
+revoke execute on function "better_supabase"."quote_hide_group_detail"(uuid, jsonb) from public, anon, authenticated;
+
+-- The terms of a quote's lines and its groups, for staff who can read it.
+create or replace function "better_supabase"."get_quote_line_terms"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  select * into v_row from "better_supabase"."quotes" x where x."id" = get_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'groups', coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'group', tt."group_key", 'billingMethod', coalesce(tt."billing_method", 'fixed'), 'pricing', tt."pricing", 'continue', coalesce(tt."continues", true), 'net', round(ql."quantity" * ql."unit_amount" * (10000 - ql."discount_bps") / 10000.0)::text) order by ql."position")
+      from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id" where ql."parent_id" = v_row."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."get_quote_line_terms"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_quote_line_terms"(uuid) to authenticated, service_role;
+
+-- After acceptance, the staff member picks which lines continue to an order
+-- or an invoice: positions lists them, every other line stops. The quote must
+-- be accepted. The lines still open to a choice are those quote_continuing_lines returns.
+create or replace function "better_supabase"."choose_quote_continuation"(quote uuid, positions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = choose_quote_continuation.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'accepted' then
+    raise exception 'choose what continues once the quote is accepted' using errcode = '55000', hint = 'QUOTE_NOT_ACCEPTED';
+  end if;
+  if jsonb_typeof(choose_quote_continuation.positions) is distinct from 'array' or exists (
+    select 1 from jsonb_array_elements(choose_quote_continuation.positions) e
+    where jsonb_typeof(e.value) <> 'number' or not exists (
+      select 1 from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id" and ql."position" = (e.value #>> '{}')::integer
+    )
+  ) then
+    raise exception 'positions lists positions of the quote''s lines' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  insert into "better_supabase"."quote_line_terms" ("line_id", "tenant_id", "continues")
+  select ql."id", v_row."tenant_id", ql."position" in (select (e.value #>> '{}')::integer from jsonb_array_elements(choose_quote_continuation.positions) e)
+  from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"
+  on conflict ("line_id") do update set "continues" = excluded."continues";
+  return "better_supabase"."quote_continuing_lines"(v_row."id");
+end;
+$$;
+revoke execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines that continue to an order or an invoice: those not stopped by
+-- choose_quote_continuation (all of them before a choice), with their billing
+-- method, in position order.
+create or replace function "better_supabase"."quote_continuing_lines"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  select * into v_row from "better_supabase"."quotes" x where x."id" = quote_continuing_lines.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'billingMethod', coalesce(tt."billing_method", 'fixed')) order by ql."position")
+    from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id"
+    where ql."parent_id" = v_row."id" and coalesce(tt."continues", true)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."quote_continuing_lines"(uuid) from public, anon;
+grant execute on function "better_supabase"."quote_continuing_lines"(uuid) to authenticated, service_role;
+
+-- Alternative quotes for one deal: the customer takes one, and accepting it
+-- closes the others and wins the deal.
+create table "better_supabase"."quote_alternative_sets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "deal_id" uuid not null,
+  "accepted_quote_id" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("tenant_id", "deal_id")
+);
+create index "quote_alternative_sets_deal_idx" on "better_supabase"."quote_alternative_sets" ("deal_id");
+alter table "better_supabase"."quote_alternative_sets" enable row level security;
+revoke all on "better_supabase"."quote_alternative_sets" from public, anon, authenticated;
+grant select on "better_supabase"."quote_alternative_sets" to authenticated;
+grant all on "better_supabase"."quote_alternative_sets" to service_role;
+create policy bsb_quote_alternative_sets_read on "better_supabase"."quote_alternative_sets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+create table "better_supabase"."quote_alternatives" (
+  "quote_id" uuid primary key references "better_supabase"."quotes" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "set_id" uuid not null references "better_supabase"."quote_alternative_sets" ("id") on delete cascade,
+  "label" text constraint bsb_quote_alternatives_label_check check ("label" is null or length("label") >= 1 and length("label") <= 120)
+);
+create index "quote_alternatives_set_idx" on "better_supabase"."quote_alternatives" ("set_id");
+create index "quote_alternatives_tenant_idx" on "better_supabase"."quote_alternatives" ("tenant_id");
+alter table "better_supabase"."quote_alternatives" enable row level security;
+revoke all on "better_supabase"."quote_alternatives" from public, anon, authenticated;
+grant select on "better_supabase"."quote_alternatives" to authenticated;
+grant all on "better_supabase"."quote_alternatives" to service_role;
+create policy bsb_quote_alternatives_read on "better_supabase"."quote_alternatives"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+-- Offers several quotes for one deal as alternatives: quotes is a list of
+-- { quote, label } of at least two quotes in the organization that you can
+-- edit and that are in no set. One set per deal. Accepting one of them
+-- withdraws the others and wins the deal.
+create or replace function "better_supabase"."create_quote_alternatives"(tenant uuid, deal uuid, quotes jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if jsonb_typeof(create_quote_alternatives.quotes) is distinct from 'array'
+    or jsonb_array_length(create_quote_alternatives.quotes) not between 2 and 10 then
+    raise exception 'quotes is a list of 2 to 10 { quote, label }' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if (select count(distinct e.value ->> 'quote') from jsonb_array_elements(create_quote_alternatives.quotes) e) <> jsonb_array_length(create_quote_alternatives.quotes) then
+    raise exception 'name each quote once' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."quote_alternative_sets" z where z."tenant_id" = create_quote_alternatives.tenant and z."deal_id" = create_quote_alternatives.deal) then
+    raise exception 'this deal already has a set of alternative quotes' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+  end if;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    if not exists (
+      select 1 from "better_supabase"."quotes" x
+      where x."id" = (v_item ->> 'quote')::uuid and x."tenant_id" = create_quote_alternatives.tenant and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false))
+    ) then
+      raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+    end if;
+    if exists (select 1 from "better_supabase"."quote_alternatives" al where al."quote_id" = (v_item ->> 'quote')::uuid) then
+      raise exception 'a quote is already one of a set of alternatives' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+    end if;
+  end loop;
+  insert into "better_supabase"."quote_alternative_sets" ("tenant_id", "deal_id") values (create_quote_alternatives.tenant, create_quote_alternatives.deal)
+    returning * into v_set;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    insert into "better_supabase"."quote_alternatives" ("quote_id", "tenant_id", "set_id", "label")
+    values ((v_item ->> 'quote')::uuid, v_set."tenant_id", v_set."id", nullif(trim(v_item ->> 'label'), ''));
+    update "better_supabase"."quotes" x set "origin_type" = coalesce(x."origin_type", 'deal'), "origin_id" = coalesce(x."origin_id", create_quote_alternatives.deal::text) where x."id" = (v_item ->> 'quote')::uuid;
+  end loop;
+  select * into v_set from "better_supabase"."quote_alternative_sets" z where z."id" = v_set."id";
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) to authenticated, service_role;
+
+-- The set of alternative quotes of a deal, or null.
+create or replace function "better_supabase"."get_quote_alternatives"(tenant uuid, deal uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+begin
+  select * into v_set from "better_supabase"."quote_alternative_sets" z
+    where z."tenant_id" = get_quote_alternatives.tenant and z."deal_id" = get_quote_alternatives.deal
+      and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', z."tenant_id", 'quotes.read'), false));
+  if v_set."id" is null then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) to authenticated, service_role;
+
+-- Called when a quote is accepted: if it is one of a set of alternatives, the
+-- set takes it as the accepted quote, every other open quote of the set is
+-- withdrawn (recording quote.withdrawn) and the deal is won. Only functions of
+-- this schema call it.
+create or replace function "better_supabase"."close_quote_alternatives"(quote uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+  v_row "better_supabase"."quotes";
+begin
+  select z.* into v_set from "better_supabase"."quote_alternative_sets" z
+    join "better_supabase"."quote_alternatives" al on al."set_id" = z."id"
+    where al."quote_id" = close_quote_alternatives.quote for update of z;
+  if v_set."id" is null then
+    return;
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = close_quote_alternatives.quote;
+  update "better_supabase"."quote_alternative_sets" z set "accepted_quote_id" = v_row."id" where z."id" = v_set."id";
+  for v_row in
+    select x.* from "better_supabase"."quotes" x join "better_supabase"."quote_alternatives" al on al."quote_id" = x."id"
+    where al."set_id" = v_set."id" and x."id" <> close_quote_alternatives.quote
+      and not x."status" not in ('draft', 'changes_requested', 'sent', 'viewed')
+    order by x."created_at"
+    for update of x
+  loop
+    perform set_config('better_supabase.transition_reason', coalesce(nullif(trim('Another alternative was accepted'), ''), ''), true);
+    update "better_supabase"."quotes" x set "status" = 'withdrawn', "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    perform set_config('better_supabase.transition_reason', '', true);
+    null;
+  end loop;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = close_quote_alternatives.quote;
+end;
+$$;
+revoke execute on function "better_supabase"."close_quote_alternatives"(uuid) from public, anon, authenticated;
+
 -- Makes another variant of a quote: a new draft quote with the same pricing,
 -- party and lines, grouped under the same root. label names it (A, B, Basic,
 -- Premium) and is unique within the group; attrs change the new quote like
@@ -8381,6 +10557,70 @@ grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternative_sets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternative_sets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternative_sets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternative_sets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternatives" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternatives" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternatives" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternatives" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_groups" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_groups" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_groups" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_groups" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_terms" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_terms" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_terms" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_terms" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."quotes" as restrictive
   for select to public
   using (
@@ -8625,6 +10865,82 @@ as $$ select "better_supabase"."clone_quote"($1, $2) $$;
 revoke execute on function "api"."clone_quote"(uuid, jsonb) from public, anon;
 grant execute on function "api"."clone_quote"(uuid, jsonb) to authenticated, service_role;
 
+create or replace function "api"."quote_line_price"(pricing jsonb, quantity numeric)
+returns bigint
+language sql
+immutable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."quote_line_price"($1, $2) $$;
+revoke execute on function "api"."quote_line_price"(jsonb, numeric) from public, anon;
+grant execute on function "api"."quote_line_price"(jsonb, numeric) to authenticated, service_role;
+
+create or replace function "api"."set_quote_line_groups"(quote uuid, groups jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_quote_line_groups"($1, $2) $$;
+revoke execute on function "api"."set_quote_line_groups"(uuid, jsonb) from public, anon;
+grant execute on function "api"."set_quote_line_groups"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."set_quote_line_terms"(quote uuid, terms jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_quote_line_terms"($1, $2) $$;
+revoke execute on function "api"."set_quote_line_terms"(uuid, jsonb) from public, anon;
+grant execute on function "api"."set_quote_line_terms"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."get_quote_line_terms"(quote uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_quote_line_terms"($1) $$;
+revoke execute on function "api"."get_quote_line_terms"(uuid) from public, anon;
+grant execute on function "api"."get_quote_line_terms"(uuid) to authenticated, service_role;
+
+create or replace function "api"."choose_quote_continuation"(quote uuid, positions jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."choose_quote_continuation"($1, $2) $$;
+revoke execute on function "api"."choose_quote_continuation"(uuid, jsonb) from public, anon;
+grant execute on function "api"."choose_quote_continuation"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."quote_continuing_lines"(quote uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."quote_continuing_lines"($1) $$;
+revoke execute on function "api"."quote_continuing_lines"(uuid) from public, anon;
+grant execute on function "api"."quote_continuing_lines"(uuid) to authenticated, service_role;
+
+create or replace function "api"."create_quote_alternatives"(tenant uuid, deal uuid, quotes jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."create_quote_alternatives"($1, $2, $3) $$;
+revoke execute on function "api"."create_quote_alternatives"(uuid, uuid, jsonb) from public, anon;
+grant execute on function "api"."create_quote_alternatives"(uuid, uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."get_quote_alternatives"(tenant uuid, deal uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_quote_alternatives"($1, $2) $$;
+revoke execute on function "api"."get_quote_alternatives"(uuid, uuid) from public, anon;
+grant execute on function "api"."get_quote_alternatives"(uuid, uuid) to authenticated, service_role;
+
 create or replace function "api"."create_quote_variant"(quote uuid, label text, attrs jsonb default null)
 returns jsonb
 language sql
@@ -8699,7 +11015,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:aeb87d397036033ad67b54ed6fcf996ca389a0e476784c8595bb0dcc80758e0b
+-- @bsb-hash sha256:9e476c42a4119e95d6d62daab0af874c9595f289b7ba79e1b526d04b69013299
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9530,6 +11846,7 @@ begin
       null;
   end case;
   if decide_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -9585,7 +11902,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("better_supabase"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -9676,6 +11993,7 @@ begin
       null;
   end case;
   if respond_to_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -9751,7 +12069,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("better_supabase"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -9840,6 +12158,7 @@ begin
       null;
   end case;
   if respond_to_portal_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -10330,6 +12649,490 @@ end;
 $$;
 revoke execute on function "better_supabase"."clone_quote"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."clone_quote"(uuid, jsonb) to authenticated, service_role;
+-- Groups of quote lines. A group with hide_detail shows the customer one line
+-- with the group's total and none of the lines in it.
+-- better_supabase.quote_line_groups is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."quote_line_groups" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."quote_line_groups" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."quote_line_groups" add column if not exists "quote_id" uuid references "better_supabase"."quotes" ("id") on delete cascade;
+alter table "better_supabase"."quote_line_groups" add column if not exists "key" text constraint bsb_quote_line_groups_key_check check ("key" ~ '^[a-z0-9][a-z0-9_-]{0,62}$');
+alter table "better_supabase"."quote_line_groups" add column if not exists "title" text constraint bsb_quote_line_groups_title_check check (length("title") >= 1 and length("title") <= 200);
+alter table "better_supabase"."quote_line_groups" add column if not exists "hide_detail" boolean not null default false;
+alter table "better_supabase"."quote_line_groups" add column if not exists "position" integer not null default 0;
+create index if not exists "quote_line_groups_tenant_idx" on "better_supabase"."quote_line_groups" ("tenant_id", "quote_id");
+create unique index if not exists "bsb_quote_line_groups_key_key" on "better_supabase"."quote_line_groups" ("quote_id", "key");
+alter table "better_supabase"."quote_line_groups" enable row level security;
+grant select on "better_supabase"."quote_line_groups" to authenticated;
+grant all on "better_supabase"."quote_line_groups" to service_role;
+create policy bsb_quote_line_groups_select on "better_supabase"."quote_line_groups"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"));
+
+-- What a quote line adds: its group, how it is billed once the quote
+-- continues, a tiered or cost-plus price that set its unit amount, and
+-- whether it continues to the order or invoice.
+-- better_supabase.quote_line_terms is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."quote_line_terms" add column if not exists "line_id" uuid;
+alter table "better_supabase"."quote_line_terms" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."quote_line_terms" add column if not exists "group_key" text;
+alter table "better_supabase"."quote_line_terms" add column if not exists "billing_method" text not null default 'fixed' constraint bsb_quote_line_terms_billing_method_check check ("billing_method" in ('fixed', 'time_and_materials', 'subscription'));
+alter table "better_supabase"."quote_line_terms" add column if not exists "pricing" jsonb constraint bsb_quote_line_terms_pricing_check check ("pricing" is null or jsonb_typeof("pricing") = 'object');
+alter table "better_supabase"."quote_line_terms" add column if not exists "continues" boolean not null default true;
+create index if not exists "quote_line_terms_tenant_idx" on "better_supabase"."quote_line_terms" ("tenant_id");
+create unique index if not exists "bsb_quote_line_terms_line_key" on "better_supabase"."quote_line_terms" ("line_id");
+alter table "better_supabase"."quote_line_terms" enable row level security;
+grant select on "better_supabase"."quote_line_terms" to authenticated;
+grant all on "better_supabase"."quote_line_terms" to service_role;
+create policy bsb_quote_line_terms_select on "better_supabase"."quote_line_terms"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"));
+
+-- A tiered or cost-plus price as the unit amount of quantity units, in minor
+-- units. volume: the unit amount of the tier the quantity falls in.
+-- graduated: each tier prices its own slice and the unit amount is the
+-- average, rounded. cost_plus: cost plus markupBps (100 is 1%), rounded.
+create or replace function "better_supabase"."quote_line_price"(pricing jsonb, quantity numeric)
+returns bigint
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_tier jsonb;
+  v_lower numeric := 0;
+  v_upper numeric;
+  v_total numeric := 0;
+  v_count integer;
+begin
+  if jsonb_typeof(quote_line_price.pricing) is distinct from 'object' or quote_line_price.quantity is null or quote_line_price.quantity <= 0 then
+    raise exception 'pricing is an object and the quantity is positive' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  if quote_line_price.pricing ->> 'kind' = 'cost_plus' then
+    if coalesce(quote_line_price.pricing ->> 'cost', '') !~ '^[0-9]{1,18}$' or coalesce(quote_line_price.pricing ->> 'markupBps', '') !~ '^[0-9]{1,6}$' then
+      raise exception 'cost_plus pricing takes cost in minor units and markupBps' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    return round((quote_line_price.pricing ->> 'cost')::numeric * (10000 + (quote_line_price.pricing ->> 'markupBps')::numeric) / 10000.0)::bigint;
+  end if;
+  if quote_line_price.pricing ->> 'kind' is distinct from 'tiered'
+    or quote_line_price.pricing ->> 'mode' not in ('volume', 'graduated')
+    or jsonb_typeof(quote_line_price.pricing -> 'tiers') is distinct from 'array' then
+    raise exception 'pricing is cost_plus or tiered with a mode and tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  v_count := jsonb_array_length(quote_line_price.pricing -> 'tiers');
+  if v_count not between 1 and 50 then
+    raise exception 'a tiered price has 1 to 50 tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_tier in select e.value from jsonb_array_elements(quote_line_price.pricing -> 'tiers') with ordinality e (value, position) order by e.position loop
+    if coalesce(v_tier ->> 'unitAmount', '') !~ '^[0-9]{1,18}$' then
+      raise exception 'each tier has a unitAmount in minor units' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    v_upper := case when jsonb_typeof(v_tier -> 'upTo') = 'number' then (v_tier ->> 'upTo')::numeric end;
+    if v_upper is not null and v_upper <= v_lower then
+      raise exception 'tiers go up: each upTo is above the one before' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_upper is null and (v_tier is distinct from (quote_line_price.pricing -> 'tiers' -> (v_count - 1))) then
+      raise exception 'only the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if quote_line_price.pricing ->> 'mode' = 'volume' then
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return (v_tier ->> 'unitAmount')::bigint;
+      end if;
+    else
+      v_total := v_total + (v_tier ->> 'unitAmount')::numeric * (least(quote_line_price.quantity, coalesce(v_upper, quote_line_price.quantity)) - least(quote_line_price.quantity, v_lower));
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return round(v_total / quote_line_price.quantity)::bigint;
+      end if;
+    end if;
+    v_lower := v_upper;
+  end loop;
+  raise exception 'the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+end;
+$$;
+revoke execute on function "better_supabase"."quote_line_price"(jsonb, numeric) from public, anon;
+grant execute on function "better_supabase"."quote_line_price"(jsonb, numeric) to authenticated, service_role;
+
+-- Sets the groups of a quote: a list of { key, title, hideDetail }. A group
+-- missing from the list is deleted and its lines lose the group.
+create or replace function "better_supabase"."set_quote_line_groups"(quote uuid, groups jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+  v_item jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = set_quote_line_groups.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_groups.groups) is distinct from 'array' then
+    raise exception 'groups is a list of { key, title, hideDetail }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  update "better_supabase"."quote_line_terms" tt set "group_key" = null
+    where tt."group_key" is not null and tt."line_id" in (
+      select ql."id" from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"
+    ) and tt."group_key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  delete from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"
+    and gr."key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  for v_item in select e.value from jsonb_array_elements(set_quote_line_groups.groups) e loop
+    if coalesce(v_item ->> 'key', '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or nullif(trim(v_item ->> 'title'), '') is null then
+      raise exception 'each group has a key of lowercase letters, digits, - and _ and a title' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    insert into "better_supabase"."quote_line_groups" ("tenant_id", "quote_id", "key", "title", "hide_detail", "position")
+    values (v_row."tenant_id", v_row."id", v_item ->> 'key', trim(v_item ->> 'title'), coalesce((v_item ->> 'hideDetail')::boolean, false), v_position)
+    on conflict ("quote_id", "key") do update set "title" = excluded."title", "hide_detail" = excluded."hide_detail", "position" = excluded."position";
+    v_position := v_position + 1;
+  end loop;
+  return coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) to authenticated, service_role;
+
+-- Sets the terms of quote lines, a list of { position, group, billingMethod,
+-- pricing, continue }; a key left out keeps its value. A pricing object
+-- (tiered or cost_plus, see quote_line_price) sets the line's unit amount from
+-- its quantity, so the totals follow; pricing null clears the description and
+-- keeps the amount. Set the terms after set_quote_lines, which replaces lines.
+create or replace function "better_supabase"."set_quote_line_terms"(quote uuid, terms jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+  v_term jsonb;
+  v_line uuid;
+  v_quantity numeric;
+  v_count integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = set_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_terms.terms) is distinct from 'array' then
+    raise exception 'terms is a list of { position, group, billingMethod, pricing, continue }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_term in select e.value from jsonb_array_elements(set_quote_line_terms.terms) e loop
+    select ql."id", ql."quantity" into v_line, v_quantity from "better_supabase"."quote_lines" ql
+      where ql."parent_id" = v_row."id" and ql."position" = (v_term ->> 'position')::integer;
+    if v_line is null then
+      raise exception 'no line at that position' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'billingMethod' and v_term ->> 'billingMethod' not in ('fixed', 'time_and_materials', 'subscription') then
+      raise exception 'billingMethod is fixed, time_and_materials, subscription' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ->> 'group' is not null and not exists (select 1 from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id" and gr."key" = v_term ->> 'group') then
+      raise exception 'the group isn''t one of the quote''s groups; set the groups first' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      perform "better_supabase"."quote_line_price"(v_term -> 'pricing', v_quantity);
+    end if;
+    insert into "better_supabase"."quote_line_terms" ("line_id", "tenant_id", "group_key", "billing_method", "pricing", "continues")
+    values (v_line, v_row."tenant_id", nullif(v_term ->> 'group', ''), coalesce(v_term ->> 'billingMethod', 'fixed'),
+      case when jsonb_typeof(v_term -> 'pricing') = 'object' then v_term -> 'pricing' end, coalesce((v_term ->> 'continue')::boolean, true))
+    on conflict ("line_id") do update set
+      "group_key" = case when v_term ? 'group' then excluded."group_key" else "better_supabase"."quote_line_terms"."group_key" end,
+      "billing_method" = case when v_term ? 'billingMethod' then excluded."billing_method" else "better_supabase"."quote_line_terms"."billing_method" end,
+      "pricing" = case when v_term ? 'pricing' then excluded."pricing" else "better_supabase"."quote_line_terms"."pricing" end,
+      "continues" = case when v_term ? 'continue' then excluded."continues" else "better_supabase"."quote_line_terms"."continues" end;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      update "better_supabase"."quote_lines" ql set "unit_amount" = "better_supabase"."quote_line_price"(v_term -> 'pricing', v_quantity)
+        where ql."id" = v_line;
+    end if;
+    v_count := v_count + 1;
+  end loop;
+  return jsonb_build_object('updated', v_count);
+end;
+$$;
+revoke execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines a customer sees: lines of a group with hide_detail collapse into
+-- one line named after the group, quantity 1, with the group's net total.
+-- lines is a quote's line list (as the quote reads return it), matched to the
+-- terms by position. Without hidden groups the list is returned as it is.
+create or replace function "better_supabase"."quote_hide_group_detail"(quote uuid, lines jsonb)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with src as (
+    select e.value, e.ordinality, gr."key" as group_key, gr."title" as title, gr."position" as group_position
+    from jsonb_array_elements(quote_hide_group_detail.lines) with ordinality e
+    left join "better_supabase"."quote_lines" ql on ql."parent_id" = quote_hide_group_detail.quote and ql."position" = (e.value ->> 'position')::integer
+    left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id"
+    left join "better_supabase"."quote_line_groups" gr on gr."quote_id" = quote_hide_group_detail.quote and gr."key" = tt."group_key" and gr."hide_detail"
+  ), shown as (
+    select s.ordinality, s.value from src s where s.group_key is null
+    union all
+    select min(s.ordinality), jsonb_build_object('position', min((s.value ->> 'position')::integer), 'description', min(s.title), 'quantity', 1,
+      'unitAmount', sum(round((s.value ->> 'quantity')::numeric * (s.value ->> 'unitAmount')::numeric * (10000 - coalesce((s.value ->> 'discountBps')::numeric, 0)) / 10000.0))::bigint::text,
+      'discountBps', 0, 'taxRateBps', case when count(distinct coalesce(s.value ->> 'taxRateBps', '0')) = 1 then min(coalesce((s.value ->> 'taxRateBps')::integer, 0)) end,
+      'group', s.group_key)
+    from src s where s.group_key is not null group by s.group_key
+  )
+  select coalesce(jsonb_agg(x.value order by x.ordinality), '[]'::jsonb) from shown x;
+$$;
+revoke execute on function "better_supabase"."quote_hide_group_detail"(uuid, jsonb) from public, anon, authenticated;
+
+-- The terms of a quote's lines and its groups, for staff who can read it.
+create or replace function "better_supabase"."get_quote_line_terms"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  select * into v_row from "better_supabase"."quotes" x where x."id" = get_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'groups', coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'group', tt."group_key", 'billingMethod', coalesce(tt."billing_method", 'fixed'), 'pricing', tt."pricing", 'continue', coalesce(tt."continues", true), 'net', round(ql."quantity" * ql."unit_amount" * (10000 - ql."discount_bps") / 10000.0)::text) order by ql."position")
+      from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id" where ql."parent_id" = v_row."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."get_quote_line_terms"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_quote_line_terms"(uuid) to authenticated, service_role;
+
+-- After acceptance, the staff member picks which lines continue to an order
+-- or an invoice: positions lists them, every other line stops. The quote must
+-- be accepted. The lines still open to a choice are those quote_continuing_lines returns.
+create or replace function "better_supabase"."choose_quote_continuation"(quote uuid, positions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = choose_quote_continuation.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'accepted' then
+    raise exception 'choose what continues once the quote is accepted' using errcode = '55000', hint = 'QUOTE_NOT_ACCEPTED';
+  end if;
+  if jsonb_typeof(choose_quote_continuation.positions) is distinct from 'array' or exists (
+    select 1 from jsonb_array_elements(choose_quote_continuation.positions) e
+    where jsonb_typeof(e.value) <> 'number' or not exists (
+      select 1 from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id" and ql."position" = (e.value #>> '{}')::integer
+    )
+  ) then
+    raise exception 'positions lists positions of the quote''s lines' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  insert into "better_supabase"."quote_line_terms" ("line_id", "tenant_id", "continues")
+  select ql."id", v_row."tenant_id", ql."position" in (select (e.value #>> '{}')::integer from jsonb_array_elements(choose_quote_continuation.positions) e)
+  from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"
+  on conflict ("line_id") do update set "continues" = excluded."continues";
+  return "better_supabase"."quote_continuing_lines"(v_row."id");
+end;
+$$;
+revoke execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines that continue to an order or an invoice: those not stopped by
+-- choose_quote_continuation (all of them before a choice), with their billing
+-- method, in position order.
+create or replace function "better_supabase"."quote_continuing_lines"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  select * into v_row from "better_supabase"."quotes" x where x."id" = quote_continuing_lines.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'billingMethod', coalesce(tt."billing_method", 'fixed')) order by ql."position")
+    from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id"
+    where ql."parent_id" = v_row."id" and coalesce(tt."continues", true)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."quote_continuing_lines"(uuid) from public, anon;
+grant execute on function "better_supabase"."quote_continuing_lines"(uuid) to authenticated, service_role;
+
+-- Alternative quotes for one deal: the customer takes one, and accepting it
+-- closes the others and wins the deal.
+-- better_supabase.quote_alternative_sets is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."quote_alternative_sets" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."quote_alternative_sets" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."quote_alternative_sets" add column if not exists "deal_id" uuid;
+alter table "better_supabase"."quote_alternative_sets" add column if not exists "accepted_quote_id" uuid;
+alter table "better_supabase"."quote_alternative_sets" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "quote_alternative_sets_deal_idx" on "better_supabase"."quote_alternative_sets" ("deal_id");
+alter table "better_supabase"."quote_alternative_sets" enable row level security;
+grant select on "better_supabase"."quote_alternative_sets" to authenticated;
+grant all on "better_supabase"."quote_alternative_sets" to service_role;
+create policy bsb_quote_alternative_sets_select on "better_supabase"."quote_alternative_sets"
+  for select to authenticated
+  using ("tenant_id" in (select better_supabase.tenant_ids_with('quotes.read')));
+
+-- better_supabase.quote_alternatives is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."quote_alternatives" add column if not exists "quote_id" uuid references "better_supabase"."quotes" ("id") on delete cascade;
+alter table "better_supabase"."quote_alternatives" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."quote_alternatives" add column if not exists "set_id" uuid references "better_supabase"."quote_alternative_sets" ("id") on delete cascade;
+alter table "better_supabase"."quote_alternatives" add column if not exists "label" text constraint bsb_quote_alternatives_label_check check ("label" is null or length("label") >= 1 and length("label") <= 120);
+create index if not exists "quote_alternatives_set_idx" on "better_supabase"."quote_alternatives" ("set_id");
+create index if not exists "quote_alternatives_tenant_idx" on "better_supabase"."quote_alternatives" ("tenant_id");
+alter table "better_supabase"."quote_alternatives" enable row level security;
+grant select on "better_supabase"."quote_alternatives" to authenticated;
+grant all on "better_supabase"."quote_alternatives" to service_role;
+create policy bsb_quote_alternatives_select on "better_supabase"."quote_alternatives"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+-- Offers several quotes for one deal as alternatives: quotes is a list of
+-- { quote, label } of at least two quotes in the organization that you can
+-- edit and that are in no set. One set per deal. Accepting one of them
+-- withdraws the others and wins the deal.
+create or replace function "better_supabase"."create_quote_alternatives"(tenant uuid, deal uuid, quotes jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if jsonb_typeof(create_quote_alternatives.quotes) is distinct from 'array'
+    or jsonb_array_length(create_quote_alternatives.quotes) not between 2 and 10 then
+    raise exception 'quotes is a list of 2 to 10 { quote, label }' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if (select count(distinct e.value ->> 'quote') from jsonb_array_elements(create_quote_alternatives.quotes) e) <> jsonb_array_length(create_quote_alternatives.quotes) then
+    raise exception 'name each quote once' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."quote_alternative_sets" z where z."tenant_id" = create_quote_alternatives.tenant and z."deal_id" = create_quote_alternatives.deal) then
+    raise exception 'this deal already has a set of alternative quotes' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+  end if;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    if not exists (
+      select 1 from "better_supabase"."quotes" x
+      where x."id" = (v_item ->> 'quote')::uuid and x."tenant_id" = create_quote_alternatives.tenant and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'quotes.write'), false))
+    ) then
+      raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+    end if;
+    if exists (select 1 from "better_supabase"."quote_alternatives" al where al."quote_id" = (v_item ->> 'quote')::uuid) then
+      raise exception 'a quote is already one of a set of alternatives' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+    end if;
+  end loop;
+  insert into "better_supabase"."quote_alternative_sets" ("tenant_id", "deal_id") values (create_quote_alternatives.tenant, create_quote_alternatives.deal)
+    returning * into v_set;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    insert into "better_supabase"."quote_alternatives" ("quote_id", "tenant_id", "set_id", "label")
+    values ((v_item ->> 'quote')::uuid, v_set."tenant_id", v_set."id", nullif(trim(v_item ->> 'label'), ''));
+    update "better_supabase"."quotes" x set "origin_type" = coalesce(x."origin_type", 'deal'), "origin_id" = coalesce(x."origin_id", create_quote_alternatives.deal::text) where x."id" = (v_item ->> 'quote')::uuid;
+  end loop;
+  select * into v_set from "better_supabase"."quote_alternative_sets" z where z."id" = v_set."id";
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) to authenticated, service_role;
+
+-- The set of alternative quotes of a deal, or null.
+create or replace function "better_supabase"."get_quote_alternatives"(tenant uuid, deal uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+begin
+  select * into v_set from "better_supabase"."quote_alternative_sets" z
+    where z."tenant_id" = get_quote_alternatives.tenant and z."deal_id" = get_quote_alternatives.deal
+      and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', z."tenant_id", 'quotes.read'), false));
+  if v_set."id" is null then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) to authenticated, service_role;
+
+-- Called when a quote is accepted: if it is one of a set of alternatives, the
+-- set takes it as the accepted quote, every other open quote of the set is
+-- withdrawn (recording quote.withdrawn) and the deal is won. Only functions of
+-- this schema call it.
+create or replace function "better_supabase"."close_quote_alternatives"(quote uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+  v_row "better_supabase"."quotes";
+begin
+  select z.* into v_set from "better_supabase"."quote_alternative_sets" z
+    join "better_supabase"."quote_alternatives" al on al."set_id" = z."id"
+    where al."quote_id" = close_quote_alternatives.quote for update of z;
+  if v_set."id" is null then
+    return;
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = close_quote_alternatives.quote;
+  update "better_supabase"."quote_alternative_sets" z set "accepted_quote_id" = v_row."id" where z."id" = v_set."id";
+  for v_row in
+    select x.* from "better_supabase"."quotes" x join "better_supabase"."quote_alternatives" al on al."quote_id" = x."id"
+    where al."set_id" = v_set."id" and x."id" <> close_quote_alternatives.quote
+      and not x."status" not in ('draft', 'changes_requested', 'sent', 'viewed')
+    order by x."created_at"
+    for update of x
+  loop
+    perform set_config('better_supabase.transition_reason', coalesce(nullif(trim('Another alternative was accepted'), ''), ''), true);
+    update "better_supabase"."quotes" x set "status" = 'withdrawn', "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    perform set_config('better_supabase.transition_reason', '', true);
+    null;
+  end loop;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = close_quote_alternatives.quote;
+end;
+$$;
+revoke execute on function "better_supabase"."close_quote_alternatives"(uuid) from public, anon, authenticated;
+
 -- Makes another variant of a quote: a new draft quote with the same pricing,
 -- party and lines, grouped under the same root. label names it (A, B, Basic,
 -- Premium) and is unique within the group; attrs change the new quote like
@@ -10693,6 +13496,70 @@ grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternative_sets" as restrictive
+  for select to public
+  using (
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or ("tenant_id" in (select better_supabase.tenant_ids_with('quotes.read')))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternative_sets" as restrictive
+  for insert to public
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternative_sets" as restrictive
+  for update to public
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternative_sets" as restrictive
+  for delete to public
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternatives" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternatives" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternatives" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternatives" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_groups" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_groups" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_groups" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_groups" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_terms" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_terms" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_terms" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_terms" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."quotes" as restrictive
   for select to public
   using (
@@ -10785,7 +13652,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:7f96a05e362fb045047af60484ab29c30c6f8fd29dbf29521d26d4bcd1f5ceac
+-- @bsb-hash sha256:eed17cbd743e151ca32b09bd7967ae3a6f7b028b13fef604bb065dbd76d5dfd6
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11618,6 +14485,7 @@ begin
       null;
   end case;
   if decide_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -11673,7 +14541,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("better_supabase"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -11764,6 +14632,7 @@ begin
       null;
   end case;
   if respond_to_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -11839,7 +14708,7 @@ begin
     'depositDue', v_row."deposit_due"::text,
     'listTotal', v_row."list_total"::text, 'subtotal', v_row."subtotal"::text, 'discountTotal', v_row."discount_total"::text,
     'taxTotal', v_row."tax_total"::text, 'total', v_row."total"::text,
-    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb)) with ordinality e),
+    'lines', (select coalesce(jsonb_agg(e.value - array['taxCodeId', 'unitCost', 'costSource', 'locationId', 'binId', 'billingParty', 'billingPartyId', 'billingAccountId'] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements("better_supabase"."quote_hide_group_detail"(v_row."id", coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb))) with ordinality e),
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -11928,6 +14797,7 @@ begin
       null;
   end case;
   if respond_to_portal_quote.decision = 'accepted' then
+    perform "better_supabase"."close_quote_alternatives"(v_row."id");
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_quote_accept"(uuid)');
   begin
@@ -12418,6 +15288,498 @@ end;
 $$;
 revoke execute on function "better_supabase"."clone_quote"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."clone_quote"(uuid, jsonb) to authenticated, service_role;
+-- Groups of quote lines. A group with hide_detail shows the customer one line
+-- with the group's total and none of the lines in it.
+create table "better_supabase"."quote_line_groups" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "quote_id" uuid not null references "better_supabase"."quotes" ("id") on delete cascade,
+  "key" text not null constraint bsb_quote_line_groups_key_check check ("key" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "title" text not null constraint bsb_quote_line_groups_title_check check (length("title") >= 1 and length("title") <= 200),
+  "hide_detail" boolean not null default false,
+  "position" integer not null default 0,
+  unique ("quote_id", "key")
+);
+create index "quote_line_groups_tenant_idx" on "better_supabase"."quote_line_groups" ("org_id", "quote_id");
+alter table "better_supabase"."quote_line_groups" enable row level security;
+revoke all on "better_supabase"."quote_line_groups" from public, anon, authenticated;
+grant select on "better_supabase"."quote_line_groups" to authenticated;
+grant all on "better_supabase"."quote_line_groups" to service_role;
+create policy bsb_quote_line_groups_read on "better_supabase"."quote_line_groups"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"));
+
+-- What a quote line adds: its group, how it is billed once the quote
+-- continues, a tiered or cost-plus price that set its unit amount, and
+-- whether it continues to the order or invoice.
+create table "better_supabase"."quote_line_terms" (
+  "line_id" uuid primary key references "better_supabase"."quote_lines" ("id") on delete cascade,
+  "org_id" uuid not null,
+  "group_key" text,
+  "billing_method" text not null default 'fixed' constraint bsb_quote_line_terms_billing_method_check check ("billing_method" in ('fixed', 'time_and_materials', 'subscription')),
+  "pricing" jsonb constraint bsb_quote_line_terms_pricing_check check ("pricing" is null or jsonb_typeof("pricing") = 'object'),
+  "continues" boolean not null default true
+);
+create index "quote_line_terms_tenant_idx" on "better_supabase"."quote_line_terms" ("org_id");
+alter table "better_supabase"."quote_line_terms" enable row level security;
+revoke all on "better_supabase"."quote_line_terms" from public, anon, authenticated;
+grant select on "better_supabase"."quote_line_terms" to authenticated;
+grant all on "better_supabase"."quote_line_terms" to service_role;
+create policy bsb_quote_line_terms_read on "better_supabase"."quote_line_terms"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"));
+
+-- A tiered or cost-plus price as the unit amount of quantity units, in minor
+-- units. volume: the unit amount of the tier the quantity falls in.
+-- graduated: each tier prices its own slice and the unit amount is the
+-- average, rounded. cost_plus: cost plus markupBps (100 is 1%), rounded.
+create or replace function "better_supabase"."quote_line_price"(pricing jsonb, quantity numeric)
+returns bigint
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_tier jsonb;
+  v_lower numeric := 0;
+  v_upper numeric;
+  v_total numeric := 0;
+  v_count integer;
+begin
+  if jsonb_typeof(quote_line_price.pricing) is distinct from 'object' or quote_line_price.quantity is null or quote_line_price.quantity <= 0 then
+    raise exception 'pricing is an object and the quantity is positive' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  if quote_line_price.pricing ->> 'kind' = 'cost_plus' then
+    if coalesce(quote_line_price.pricing ->> 'cost', '') !~ '^[0-9]{1,18}$' or coalesce(quote_line_price.pricing ->> 'markupBps', '') !~ '^[0-9]{1,6}$' then
+      raise exception 'cost_plus pricing takes cost in minor units and markupBps' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    return round((quote_line_price.pricing ->> 'cost')::numeric * (10000 + (quote_line_price.pricing ->> 'markupBps')::numeric) / 10000.0)::bigint;
+  end if;
+  if quote_line_price.pricing ->> 'kind' is distinct from 'tiered'
+    or quote_line_price.pricing ->> 'mode' not in ('volume', 'graduated')
+    or jsonb_typeof(quote_line_price.pricing -> 'tiers') is distinct from 'array' then
+    raise exception 'pricing is cost_plus or tiered with a mode and tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  v_count := jsonb_array_length(quote_line_price.pricing -> 'tiers');
+  if v_count not between 1 and 50 then
+    raise exception 'a tiered price has 1 to 50 tiers' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_tier in select e.value from jsonb_array_elements(quote_line_price.pricing -> 'tiers') with ordinality e (value, position) order by e.position loop
+    if coalesce(v_tier ->> 'unitAmount', '') !~ '^[0-9]{1,18}$' then
+      raise exception 'each tier has a unitAmount in minor units' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    v_upper := case when jsonb_typeof(v_tier -> 'upTo') = 'number' then (v_tier ->> 'upTo')::numeric end;
+    if v_upper is not null and v_upper <= v_lower then
+      raise exception 'tiers go up: each upTo is above the one before' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_upper is null and (v_tier is distinct from (quote_line_price.pricing -> 'tiers' -> (v_count - 1))) then
+      raise exception 'only the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if quote_line_price.pricing ->> 'mode' = 'volume' then
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return (v_tier ->> 'unitAmount')::bigint;
+      end if;
+    else
+      v_total := v_total + (v_tier ->> 'unitAmount')::numeric * (least(quote_line_price.quantity, coalesce(v_upper, quote_line_price.quantity)) - least(quote_line_price.quantity, v_lower));
+      if v_upper is null or quote_line_price.quantity <= v_upper then
+        return round(v_total / quote_line_price.quantity)::bigint;
+      end if;
+    end if;
+    v_lower := v_upper;
+  end loop;
+  raise exception 'the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+end;
+$$;
+revoke execute on function "better_supabase"."quote_line_price"(jsonb, numeric) from public, anon;
+grant execute on function "better_supabase"."quote_line_price"(jsonb, numeric) to authenticated, service_role;
+
+-- Sets the groups of a quote: a list of { key, title, hideDetail }. A group
+-- missing from the list is deleted and its lines lose the group.
+create or replace function "better_supabase"."set_quote_line_groups"(quote uuid, groups jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+  v_item jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = set_quote_line_groups.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."org_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_groups.groups) is distinct from 'array' then
+    raise exception 'groups is a list of { key, title, hideDetail }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  update "better_supabase"."quote_line_terms" tt set "group_key" = null
+    where tt."group_key" is not null and tt."line_id" in (
+      select ql."id" from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"
+    ) and tt."group_key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  delete from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"
+    and gr."key" <> all (coalesce((select array_agg(e.value ->> 'key') from jsonb_array_elements(set_quote_line_groups.groups) e), array[]::text[]));
+  for v_item in select e.value from jsonb_array_elements(set_quote_line_groups.groups) e loop
+    if coalesce(v_item ->> 'key', '') !~ '^[a-z0-9][a-z0-9_-]{0,62}$' or nullif(trim(v_item ->> 'title'), '') is null then
+      raise exception 'each group has a key of lowercase letters, digits, - and _ and a title' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    insert into "better_supabase"."quote_line_groups" ("org_id", "quote_id", "key", "title", "hide_detail", "position")
+    values (v_row."org_id", v_row."id", v_item ->> 'key', trim(v_item ->> 'title'), coalesce((v_item ->> 'hideDetail')::boolean, false), v_position)
+    on conflict ("quote_id", "key") do update set "title" = excluded."title", "hide_detail" = excluded."hide_detail", "position" = excluded."position";
+    v_position := v_position + 1;
+  end loop;
+  return coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) to authenticated, service_role;
+
+-- Sets the terms of quote lines, a list of { position, group, billingMethod,
+-- pricing, continue }; a key left out keeps its value. A pricing object
+-- (tiered or cost_plus, see quote_line_price) sets the line's unit amount from
+-- its quantity, so the totals follow; pricing null clears the description and
+-- keeps the amount. Set the terms after set_quote_lines, which replaces lines.
+create or replace function "better_supabase"."set_quote_line_terms"(quote uuid, terms jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+  v_term jsonb;
+  v_line uuid;
+  v_quantity numeric;
+  v_count integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = set_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."org_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if not v_row."status" in ('draft', 'changes_requested') then
+    raise exception 'this quote can''t change in its status' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
+  end if;
+  if jsonb_typeof(set_quote_line_terms.terms) is distinct from 'array' then
+    raise exception 'terms is a list of { position, group, billingMethod, pricing, continue }' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  for v_term in select e.value from jsonb_array_elements(set_quote_line_terms.terms) e loop
+    select ql."id", ql."quantity" into v_line, v_quantity from "better_supabase"."quote_lines" ql
+      where ql."parent_id" = v_row."id" and ql."position" = (v_term ->> 'position')::integer;
+    if v_line is null then
+      raise exception 'no line at that position' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'billingMethod' and v_term ->> 'billingMethod' not in ('fixed', 'time_and_materials', 'subscription') then
+      raise exception 'billingMethod is fixed, time_and_materials, subscription' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ->> 'group' is not null and not exists (select 1 from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id" and gr."key" = v_term ->> 'group') then
+      raise exception 'the group isn''t one of the quote''s groups; set the groups first' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+    end if;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      perform "better_supabase"."quote_line_price"(v_term -> 'pricing', v_quantity);
+    end if;
+    insert into "better_supabase"."quote_line_terms" ("line_id", "org_id", "group_key", "billing_method", "pricing", "continues")
+    values (v_line, v_row."org_id", nullif(v_term ->> 'group', ''), coalesce(v_term ->> 'billingMethod', 'fixed'),
+      case when jsonb_typeof(v_term -> 'pricing') = 'object' then v_term -> 'pricing' end, coalesce((v_term ->> 'continue')::boolean, true))
+    on conflict ("line_id") do update set
+      "group_key" = case when v_term ? 'group' then excluded."group_key" else "better_supabase"."quote_line_terms"."group_key" end,
+      "billing_method" = case when v_term ? 'billingMethod' then excluded."billing_method" else "better_supabase"."quote_line_terms"."billing_method" end,
+      "pricing" = case when v_term ? 'pricing' then excluded."pricing" else "better_supabase"."quote_line_terms"."pricing" end,
+      "continues" = case when v_term ? 'continue' then excluded."continues" else "better_supabase"."quote_line_terms"."continues" end;
+    if v_term ? 'pricing' and jsonb_typeof(v_term -> 'pricing') = 'object' then
+      update "better_supabase"."quote_lines" ql set "unit_amount" = "better_supabase"."quote_line_price"(v_term -> 'pricing', v_quantity)
+        where ql."id" = v_line;
+    end if;
+    v_count := v_count + 1;
+  end loop;
+  return jsonb_build_object('updated', v_count);
+end;
+$$;
+revoke execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines a customer sees: lines of a group with hide_detail collapse into
+-- one line named after the group, quantity 1, with the group's net total.
+-- lines is a quote's line list (as the quote reads return it), matched to the
+-- terms by position. Without hidden groups the list is returned as it is.
+create or replace function "better_supabase"."quote_hide_group_detail"(quote uuid, lines jsonb)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with src as (
+    select e.value, e.ordinality, gr."key" as group_key, gr."title" as title, gr."position" as group_position
+    from jsonb_array_elements(quote_hide_group_detail.lines) with ordinality e
+    left join "better_supabase"."quote_lines" ql on ql."parent_id" = quote_hide_group_detail.quote and ql."position" = (e.value ->> 'position')::integer
+    left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id"
+    left join "better_supabase"."quote_line_groups" gr on gr."quote_id" = quote_hide_group_detail.quote and gr."key" = tt."group_key" and gr."hide_detail"
+  ), shown as (
+    select s.ordinality, s.value from src s where s.group_key is null
+    union all
+    select min(s.ordinality), jsonb_build_object('position', min((s.value ->> 'position')::integer), 'description', min(s.title), 'quantity', 1,
+      'unitAmount', sum(round((s.value ->> 'quantity')::numeric * (s.value ->> 'unitAmount')::numeric * (10000 - coalesce((s.value ->> 'discountBps')::numeric, 0)) / 10000.0))::bigint::text,
+      'discountBps', 0, 'taxRateBps', case when count(distinct coalesce(s.value ->> 'taxRateBps', '0')) = 1 then min(coalesce((s.value ->> 'taxRateBps')::integer, 0)) end,
+      'group', s.group_key)
+    from src s where s.group_key is not null group by s.group_key
+  )
+  select coalesce(jsonb_agg(x.value order by x.ordinality), '[]'::jsonb) from shown x;
+$$;
+revoke execute on function "better_supabase"."quote_hide_group_detail"(uuid, jsonb) from public, anon, authenticated;
+
+-- The terms of a quote's lines and its groups, for staff who can read it.
+create or replace function "better_supabase"."get_quote_line_terms"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  select * into v_row from "better_supabase"."quotes" x where x."id" = get_quote_line_terms.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."org_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'groups', coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb),
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'group', tt."group_key", 'billingMethod', coalesce(tt."billing_method", 'fixed'), 'pricing', tt."pricing", 'continue', coalesce(tt."continues", true), 'net', round(ql."quantity" * ql."unit_amount" * (10000 - ql."discount_bps") / 10000.0)::text) order by ql."position")
+      from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id" where ql."parent_id" = v_row."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."get_quote_line_terms"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_quote_line_terms"(uuid) to authenticated, service_role;
+
+-- After acceptance, the staff member picks which lines continue to an order
+-- or an invoice: positions lists them, every other line stops. The quote must
+-- be accepted. The lines still open to a choice are those quote_continuing_lines returns.
+create or replace function "better_supabase"."choose_quote_continuation"(quote uuid, positions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = choose_quote_continuation.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."org_id", 'quotes.write'), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'accepted' then
+    raise exception 'choose what continues once the quote is accepted' using errcode = '55000', hint = 'QUOTE_NOT_ACCEPTED';
+  end if;
+  if jsonb_typeof(choose_quote_continuation.positions) is distinct from 'array' or exists (
+    select 1 from jsonb_array_elements(choose_quote_continuation.positions) e
+    where jsonb_typeof(e.value) <> 'number' or not exists (
+      select 1 from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id" and ql."position" = (e.value #>> '{}')::integer
+    )
+  ) then
+    raise exception 'positions lists positions of the quote''s lines' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
+  end if;
+  insert into "better_supabase"."quote_line_terms" ("line_id", "org_id", "continues")
+  select ql."id", v_row."org_id", ql."position" in (select (e.value #>> '{}')::integer from jsonb_array_elements(choose_quote_continuation.positions) e)
+  from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"
+  on conflict ("line_id") do update set "continues" = excluded."continues";
+  return "better_supabase"."quote_continuing_lines"(v_row."id");
+end;
+$$;
+revoke execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) to authenticated, service_role;
+
+-- The lines that continue to an order or an invoice: those not stopped by
+-- choose_quote_continuation (all of them before a choice), with their billing
+-- method, in position order.
+create or replace function "better_supabase"."quote_continuing_lines"(quote uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."quotes";
+begin
+  select * into v_row from "better_supabase"."quotes" x where x."id" = quote_continuing_lines.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."org_id", 'quotes.read'), false));
+  if v_row."id" is null then
+    raise exception 'no such quote you can read' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'billingMethod', coalesce(tt."billing_method", 'fixed')) order by ql."position")
+    from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id"
+    where ql."parent_id" = v_row."id" and coalesce(tt."continues", true)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."quote_continuing_lines"(uuid) from public, anon;
+grant execute on function "better_supabase"."quote_continuing_lines"(uuid) to authenticated, service_role;
+
+-- Alternative quotes for one deal: the customer takes one, and accepting it
+-- closes the others and wins the deal.
+create table "better_supabase"."quote_alternative_sets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "deal_id" uuid not null,
+  "accepted_quote_id" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("org_id", "deal_id")
+);
+create index "quote_alternative_sets_deal_idx" on "better_supabase"."quote_alternative_sets" ("deal_id");
+alter table "better_supabase"."quote_alternative_sets" enable row level security;
+revoke all on "better_supabase"."quote_alternative_sets" from public, anon, authenticated;
+grant select on "better_supabase"."quote_alternative_sets" to authenticated;
+grant all on "better_supabase"."quote_alternative_sets" to service_role;
+create policy bsb_quote_alternative_sets_read on "better_supabase"."quote_alternative_sets"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+create table "better_supabase"."quote_alternatives" (
+  "quote_id" uuid primary key references "better_supabase"."quotes" ("id") on delete cascade,
+  "org_id" uuid not null,
+  "set_id" uuid not null references "better_supabase"."quote_alternative_sets" ("id") on delete cascade,
+  "label" text constraint bsb_quote_alternatives_label_check check ("label" is null or length("label") >= 1 and length("label") <= 120)
+);
+create index "quote_alternatives_set_idx" on "better_supabase"."quote_alternatives" ("set_id");
+create index "quote_alternatives_tenant_idx" on "better_supabase"."quote_alternatives" ("org_id");
+alter table "better_supabase"."quote_alternatives" enable row level security;
+revoke all on "better_supabase"."quote_alternatives" from public, anon, authenticated;
+grant select on "better_supabase"."quote_alternatives" to authenticated;
+grant all on "better_supabase"."quote_alternatives" to service_role;
+create policy bsb_quote_alternatives_read on "better_supabase"."quote_alternatives"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
+
+-- Offers several quotes for one deal as alternatives: quotes is a list of
+-- { quote, label } of at least two quotes in the organization that you can
+-- edit and that are in no set. One set per deal. Accepting one of them
+-- withdraws the others and wins the deal.
+create or replace function "better_supabase"."create_quote_alternatives"(tenant uuid, deal uuid, quotes jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if jsonb_typeof(create_quote_alternatives.quotes) is distinct from 'array'
+    or jsonb_array_length(create_quote_alternatives.quotes) not between 2 and 10 then
+    raise exception 'quotes is a list of 2 to 10 { quote, label }' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if (select count(distinct e.value ->> 'quote') from jsonb_array_elements(create_quote_alternatives.quotes) e) <> jsonb_array_length(create_quote_alternatives.quotes) then
+    raise exception 'name each quote once' using errcode = '22023', hint = 'QUOTE_ALTERNATIVES_INVALID';
+  end if;
+  if exists (select 1 from "better_supabase"."quote_alternative_sets" z where z."org_id" = create_quote_alternatives.tenant and z."deal_id" = create_quote_alternatives.deal) then
+    raise exception 'this deal already has a set of alternative quotes' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+  end if;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    if not exists (
+      select 1 from "better_supabase"."quotes" x
+      where x."id" = (v_item ->> 'quote')::uuid and x."org_id" = create_quote_alternatives.tenant and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."org_id", 'quotes.write'), false))
+    ) then
+      raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';
+    end if;
+    if exists (select 1 from "better_supabase"."quote_alternatives" al where al."quote_id" = (v_item ->> 'quote')::uuid) then
+      raise exception 'a quote is already one of a set of alternatives' using errcode = '23505', hint = 'QUOTE_ALTERNATIVES_EXIST';
+    end if;
+  end loop;
+  insert into "better_supabase"."quote_alternative_sets" ("org_id", "deal_id") values (create_quote_alternatives.tenant, create_quote_alternatives.deal)
+    returning * into v_set;
+  for v_item in select e.value from jsonb_array_elements(create_quote_alternatives.quotes) e loop
+    insert into "better_supabase"."quote_alternatives" ("quote_id", "org_id", "set_id", "label")
+    values ((v_item ->> 'quote')::uuid, v_set."org_id", v_set."id", nullif(trim(v_item ->> 'label'), ''));
+    update "better_supabase"."quotes" x set "origin_type" = coalesce(x."origin_type", 'deal'), "origin_id" = coalesce(x."origin_id", create_quote_alternatives.deal::text) where x."id" = (v_item ->> 'quote')::uuid;
+  end loop;
+  select * into v_set from "better_supabase"."quote_alternative_sets" z where z."id" = v_set."id";
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) to authenticated, service_role;
+
+-- The set of alternative quotes of a deal, or null.
+create or replace function "better_supabase"."get_quote_alternatives"(tenant uuid, deal uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+begin
+  select * into v_set from "better_supabase"."quote_alternative_sets" z
+    where z."org_id" = get_quote_alternatives.tenant and z."deal_id" = get_quote_alternatives.deal
+      and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', z."org_id", 'quotes.read'), false));
+  if v_set."id" is null then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_set."id", 'deal', v_set."deal_id", 'acceptedQuote', v_set."accepted_quote_id", 'quotes', coalesce((
+    select jsonb_agg(jsonb_build_object('quote', al."quote_id", 'label', al."label", 'status', x."status", 'total', x."total"::text) order by x."created_at")
+    from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) to authenticated, service_role;
+
+-- Called when a quote is accepted: if it is one of a set of alternatives, the
+-- set takes it as the accepted quote, every other open quote of the set is
+-- withdrawn (recording quote.withdrawn) and the deal is won. Only functions of
+-- this schema call it.
+create or replace function "better_supabase"."close_quote_alternatives"(quote uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_set "better_supabase"."quote_alternative_sets";
+  v_row "better_supabase"."quotes";
+begin
+  select z.* into v_set from "better_supabase"."quote_alternative_sets" z
+    join "better_supabase"."quote_alternatives" al on al."set_id" = z."id"
+    where al."quote_id" = close_quote_alternatives.quote for update of z;
+  if v_set."id" is null then
+    return;
+  end if;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = close_quote_alternatives.quote;
+  update "better_supabase"."quote_alternative_sets" z set "accepted_quote_id" = v_row."id" where z."id" = v_set."id";
+  for v_row in
+    select x.* from "better_supabase"."quotes" x join "better_supabase"."quote_alternatives" al on al."quote_id" = x."id"
+    where al."set_id" = v_set."id" and x."id" <> close_quote_alternatives.quote
+      and not x."status" not in ('draft', 'changes_requested', 'sent', 'viewed')
+    order by x."created_at"
+    for update of x
+  loop
+    perform set_config('better_supabase.transition_reason', coalesce(nullif(trim('Another alternative was accepted'), ''), ''), true);
+    update "better_supabase"."quotes" x set "status" = 'withdrawn', "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    perform set_config('better_supabase.transition_reason', '', true);
+    null;
+  end loop;
+  select * into v_row from "better_supabase"."quotes" x where x."id" = close_quote_alternatives.quote;
+end;
+$$;
+revoke execute on function "better_supabase"."close_quote_alternatives"(uuid) from public, anon, authenticated;
+
 -- Makes another variant of a quote: a new draft quote with the same pricing,
 -- party and lines, grouped under the same root. label names it (A, B, Basic,
 -- Premium) and is unique within the group; attrs change the new quote like
@@ -12781,6 +16143,70 @@ grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternative_sets" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternative_sets" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternative_sets" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternative_sets" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternatives" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternatives" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternatives" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternatives" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_groups" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_groups" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_groups" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_groups" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_terms" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_terms" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_terms" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_terms" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."quotes" as restrictive
   for select to public
   using (

@@ -101,6 +101,21 @@ extra pay lines. `payrollLines` (SQL `commission_payroll_lines`) returns one
 line per seller and currency for the finalized and paid statements that end in a
 range, for the app to pass to its payroll run.
 
+## Versioned plans, payout plans and clawbacks
+
+Every change to a plan keeps the version it replaced, and a commission records the version that priced it. A sale is priced by the version in force on its date, so editing a plan never reprices an old commission. `commissions.planVersions(planId)` lists the versions, newest first.
+
+A plan can carry a clawback term. `setClawbackDays({ planId, days })` makes a new version with the term, or `days: null` for none. When a record is cancelled, `clawback({ source, cancelledOn, reason })` takes back the commissions earned on it if the cancellation falls within the term of the version that priced them. A commission on an open or no statement is reversed. A commission on a finalized or paid statement is reversed on the ledger, and its amount comes off the seller's next statement when you build it. Calling `clawback` again for the same record changes nothing. `listClawbacks({ sellerId })` returns them with the status `reversed`, `netted` or `applied`.
+
+Earning and payout are separate plans. A payout plan holds a commission for `holdDays` after the sale, and a statement only collects commissions whose payable date falls in its range. `savePayoutPlan({ name, holdDays })` creates one, and `assignPayoutPlan({ planId, sellerId, startsOn, endsOn })` gives it to a seller. A seller without a payout plan has no hold.
+
+```ts
+await commissions.setClawbackDays({ planId, days: 30 }).orThrow();
+await commissions
+  .clawback({ source: { type: "invoices", id: "inv-1" }, reason: "cancelled" })
+  .orThrow();
+```
+
 ## Paging a list
 
 `listCommissions`, `listStatements` and `listPlans` stay as the capped convenience lists. A member without `commissions.read` sees only their own commissions and statements in every page, facet and count.
@@ -138,8 +153,9 @@ A cursor belongs to the sort it came from, so start again from the first page wh
 
 ## Events
 
-| Event                                                         | Carries                                                            |
-| ------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `commission_plan.created`, `commission_plan.updated`          | `organizationId`, `id`, `name`, `kind`                             |
-| `commission.accrued`, `commission.reversed`                   | `organizationId`, `id`, `planId`, `sellerId`, `amount`, `currency` |
-| `commission_statement.finalized`, `commission_statement.paid` | `organizationId`, `id`, `sellerId`, `total`, `currency`            |
+| Event                                                         | Carries                                                                                                      |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `commission_plan.created`, `commission_plan.updated`          | `organizationId`, `id`, `name`, `kind`                                                                       |
+| `commission.accrued`, `commission.reversed`                   | `organizationId`, `id`, `planId`, `sellerId`, `amount`, `currency`                                           |
+| `commission.recovered`                                        | `organizationId`, `id`, `commissionId`, `sellerId`, `sourceType`, `sourceId`, `amount`, `currency`, `status` |
+| `commission_statement.finalized`, `commission_statement.paid` | `organizationId`, `id`, `sellerId`, `total`, `currency`                                                      |

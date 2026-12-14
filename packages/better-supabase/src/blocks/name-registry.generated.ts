@@ -686,18 +686,22 @@ export interface BlockNameRegistry {
   };
   readonly "commissions": {
     readonly tables: {
-      readonly "plans": "id" | "tenant" | "name" | "kind" | "rateBps" | "tiers" | "archivedAt" | "createdAt" | "updatedAt";
+      readonly "plans": "id" | "tenant" | "name" | "kind" | "rateBps" | "tiers" | "archivedAt" | "createdAt" | "updatedAt" | "clawbackDays" | "version";
+      readonly "planVersions": "id" | "tenant" | "plan" | "version" | "name" | "kind" | "rateBps" | "tiers" | "clawbackDays" | "createdAt";
+      readonly "payoutPlans": "id" | "tenant" | "name" | "holdDays" | "archivedAt" | "createdAt" | "updatedAt";
+      readonly "payoutAssignments": "id" | "tenant" | "plan" | "seller" | "startsOn" | "endsOn" | "createdAt";
+      readonly "clawbacks": "id" | "tenant" | "commission" | "seller" | "amount" | "currency" | "cancelledOn" | "reason" | "status" | "statement" | "ledgerTransaction" | "createdAt";
       readonly "assignments": "id" | "tenant" | "plan" | "seller" | "subjectType" | "subjectId" | "startsOn" | "endsOn" | "createdAt";
-      readonly "entries": "id" | "tenant" | "plan" | "seller" | "sourceType" | "sourceId" | "basis" | "amount" | "currency" | "occurredOn" | "status" | "statement" | "ledgerTransaction" | "reversedAt" | "createdAt";
+      readonly "entries": "id" | "tenant" | "plan" | "seller" | "sourceType" | "sourceId" | "basis" | "amount" | "currency" | "occurredOn" | "status" | "statement" | "ledgerTransaction" | "reversedAt" | "createdAt" | "payableOn" | "planVersion";
       readonly "statements": "id" | "tenant" | "seller" | "currency" | "startsOn" | "endsOn" | "status" | "total" | "ledgerTransaction" | "finalizedAt" | "paidAt" | "paidBy" | "createdAt";
     };
-    readonly functions: "accrue_commission" | "assign_commission_plan" | "build_commission_statement" | "commission_accrue" | "commission_amount" | "commission_close_range" | "commission_payroll_lines" | "commission_plan_for" | "commission_statement_build" | "commission_statement_finalize" | "commission_tiers_valid" | "end_commission_assignment" | "finalize_commission_statement" | "get_commission_statement" | "list_commission_plans" | "list_commission_statements" | "list_commissions" | "pay_commission_statement" | "reverse_commission" | "upsert_commission_plan";
+    readonly functions: "accrue_commission" | "assign_commission_payout_plan" | "assign_commission_plan" | "build_commission_statement" | "clawback_commissions" | "commission_accrue" | "commission_amount" | "commission_close_range" | "commission_payout_hold" | "commission_payroll_lines" | "commission_plan_for" | "commission_plan_version" | "commission_statement_build" | "commission_statement_finalize" | "commission_tiers_valid" | "end_commission_assignment" | "finalize_commission_statement" | "get_commission_statement" | "list_commission_clawbacks" | "list_commission_plan_versions" | "list_commission_plans" | "list_commission_statements" | "list_commissions" | "pay_commission_statement" | "reverse_commission" | "set_commission_plan_clawback" | "upsert_commission_payout_plan" | "upsert_commission_plan";
     readonly actions: "read" | "write" | "manage";
     readonly hooks: never;
     readonly entities: {
-      readonly "commission_plan": "id" | "tenant_id" | "name" | "kind" | "rate_bps" | "tiers" | "archived_at" | "created_at" | "updated_at";
+      readonly "commission_plan": "id" | "tenant_id" | "name" | "kind" | "rate_bps" | "tiers" | "archived_at" | "created_at" | "updated_at" | "clawback_days" | "version";
       readonly "commission_assignment": "id" | "tenant_id" | "plan_id" | "seller_id" | "subject_type" | "subject_id" | "starts_on" | "ends_on" | "created_at";
-      readonly "commission": "id" | "tenant_id" | "plan_id" | "seller_id" | "source_type" | "source_id" | "basis" | "amount" | "currency" | "occurred_on" | "status" | "statement_id" | "ledger_transaction_id" | "reversed_at" | "created_at";
+      readonly "commission": "id" | "tenant_id" | "plan_id" | "seller_id" | "source_type" | "source_id" | "basis" | "amount" | "currency" | "occurred_on" | "status" | "statement_id" | "ledger_transaction_id" | "reversed_at" | "created_at" | "payable_on" | "plan_version";
       readonly "commission_statement": "id" | "tenant_id" | "seller_id" | "currency" | "starts_on" | "ends_on" | "status" | "total" | "ledger_transaction_id" | "finalized_at" | "paid_at" | "paid_by" | "created_at";
     };
     readonly primary: "commission_plan";
@@ -920,7 +924,7 @@ export interface BlockNameRegistry {
       readonly "members": "tenant" | "deal" | "user" | "role";
       readonly "lines": "id" | "tenant" | "parent" | "productType" | "productId" | "description" | "quantity" | "unitAmount" | "discountBps" | "taxRateBps" | "taxCode" | "position" | "createdAt";
     };
-    readonly functions: "archive_deal" | "close_deal" | "create_deal" | "deal_board" | "deal_forecast" | "deal_health" | "delete_deal" | "get_deal" | "list_deals_for_subject" | "page_deals" | "purge_deal" | "reopen_deal" | "set_deal_contacts" | "set_deal_lines" | "set_deal_lines_recount" | "set_deal_members" | "update_deals";
+    readonly functions: "archive_deal" | "close_deal" | "create_deal" | "deal_board" | "deal_forecast" | "deal_health" | "delete_deal" | "get_deal" | "list_deals_for_subject" | "mark_deal_won" | "page_deals" | "purge_deal" | "reopen_deal" | "set_deal_contacts" | "set_deal_lines" | "set_deal_lines_recount" | "set_deal_members" | "update_deals";
     readonly actions: "read" | "write" | "manage" | "purge";
     readonly hooks: "before_deal_create" | "after_deal_create" | "before_deal_update" | "after_deal_update";
     readonly entities: {
@@ -2200,13 +2204,17 @@ export interface BlockNameRegistry {
   };
   readonly "quotes": {
     readonly tables: {
+      readonly "alternativeSets": "id" | "tenant" | "deal" | "acceptedQuote" | "createdAt";
+      readonly "alternatives": "quote" | "tenant" | "set" | "label";
+      readonly "lineGroups": "id" | "tenant" | "quote" | "key" | "title" | "hideDetail" | "position";
+      readonly "lineTerms": "line" | "tenant" | "groupKey" | "billingMethod" | "pricing" | "continues";
       readonly "quotes": "id" | "tenant" | "number" | "identifier" | "revision" | "title" | "companyType" | "companyId" | "contactType" | "contactId" | "owner" | "currency" | "status" | "validUntil" | "terms" | "note" | "originType" | "originId" | "tokenHash" | "sentAt" | "viewedAt" | "decidedAt" | "decidedBy" | "decisionNote" | "decidedUser" | "decidedIp" | "decidedUserAgent" | "pricesIncludeTax" | "discountBps" | "discountAmount" | "depositBps" | "depositAmount" | "depositRequired" | "depositDue" | "unpublishedChanges" | "buyer" | "variantOf" | "variantLabel" | "isSelected" | "template" | "sourceTemplate" | "createdBy" | "createdAt" | "updatedAt" | "listTotal" | "discountTotal" | "subtotal" | "taxTotal" | "total";
       readonly "lines": "id" | "tenant" | "parent" | "productType" | "productId" | "description" | "quantity" | "unitAmount" | "discountBps" | "taxRateBps" | "taxCode" | "position" | "createdAt" | "section" | "optional" | "selected" | "periods" | "unit" | "discountKind" | "taxCodeId" | "unitCost" | "discountAmount" | "costSource" | "locationId" | "binId" | "billingParty" | "billingPartyId" | "billingAccountId";
       readonly "versions": "id" | "tenant" | "quote" | "revision" | "snapshot" | "total" | "currency" | "publishedBy" | "publishedAt";
       readonly "versionLines": "id" | "tenant" | "version" | "position" | "description" | "quantity" | "unitAmount" | "periods" | "unit" | "discountKind" | "discountBps" | "taxRateBps" | "taxCode" | "section" | "optional" | "selected" | "productType" | "productId";
       readonly "taxLines": "id" | "tenant" | "parent" | "taxRateBps" | "taxCode" | "net" | "tax" | "gross" | "discount";
     };
-    readonly functions: "clone_quote" | "create_quote" | "create_quote_variant" | "decide_quote" | "expire_quotes" | "get_quote" | "import_quote" | "list_quote_variants" | "list_quotes_for_subject" | "page_quotes" | "portal_quote" | "public_quote" | "quote_client_guard" | "quote_totals_by_billing_party" | "quote_updated_at" | "quote_version" | "quote_versions" | "respond_to_portal_quote" | "respond_to_quote" | "revise_quote" | "select_quote_variant" | "send_quote" | "set_quote_lines" | "set_quote_lines_recount" | "update_quote" | "withdraw_quote";
+    readonly functions: "choose_quote_continuation" | "clone_quote" | "close_quote_alternatives" | "create_quote" | "create_quote_alternatives" | "create_quote_variant" | "decide_quote" | "expire_quotes" | "get_quote" | "get_quote_alternatives" | "get_quote_line_terms" | "import_quote" | "list_quote_variants" | "list_quotes_for_subject" | "page_quotes" | "portal_quote" | "public_quote" | "quote_client_guard" | "quote_continuing_lines" | "quote_hide_group_detail" | "quote_line_price" | "quote_totals_by_billing_party" | "quote_updated_at" | "quote_version" | "quote_versions" | "respond_to_portal_quote" | "respond_to_quote" | "revise_quote" | "select_quote_variant" | "send_quote" | "set_quote_line_groups" | "set_quote_line_terms" | "set_quote_lines" | "set_quote_lines_recount" | "update_quote" | "withdraw_quote";
     readonly actions: "read" | "write" | "manage" | "decide" | "send" | "accept" | "reject" | "requestChanges" | "withdraw";
     readonly hooks: "before_quote_send" | "after_quote_send" | "before_quote_accept" | "after_quote_accept" | "before_quote_clone" | "after_quote_clone";
     readonly entities: {
@@ -2615,14 +2623,15 @@ export interface BlockNameRegistry {
   };
   readonly "signatures": {
     readonly tables: {
-      readonly "requests": "id" | "tenant" | "subjectType" | "subjectId" | "version" | "contentHash" | "signers" | "order" | "status" | "approval" | "message" | "meaning" | "requestedBy" | "createdAt" | "completedAt";
+      readonly "requests": "id" | "tenant" | "subjectType" | "subjectId" | "version" | "contentHash" | "signers" | "order" | "status" | "approval" | "message" | "meaning" | "verification" | "verificationTtl" | "verifyBy" | "requestedBy" | "createdAt" | "completedAt";
       readonly "signatures": "id" | "request" | "tenant" | "signer" | "method" | "typedName" | "image" | "signedHash" | "ip" | "userAgent" | "signedAt" | "hashAlg" | "aal" | "amr" | "seal" | "timestampToken" | "sealedAt";
+      readonly "proofs": "id" | "request" | "tenant" | "signer" | "kind" | "status" | "channel" | "destinationHash" | "codeHash" | "expiresAt" | "attempts" | "maxAttempts" | "result" | "path" | "ip" | "userAgent" | "verifiedAt" | "createdAt";
     };
-    readonly functions: "cancel_signature_request" | "create_signature_request" | "decline_signature_request" | "get_signature_request" | "list_signature_requests" | "page_signature_requests" | "seal_signature" | "sign_signature" | "signature_verification";
+    readonly functions: "attach_signature_voicelog" | "cancel_signature_request" | "complete_signature_request" | "create_signature_request" | "decline_signature_request" | "expire_signature_requests" | "get_signature_request" | "issue_signature_code" | "list_signature_proofs" | "list_signature_requests" | "page_signature_requests" | "record_signature_idin" | "require_signature_verification" | "seal_signature" | "sign_signature" | "signature_code_hash" | "signature_proofs_met" | "signature_verification" | "verify_signature_code";
     readonly actions: "read" | "request" | "manage";
     readonly hooks: "before_signature_request" | "after_signature_request" | "before_signature_sign" | "after_signature_sign";
     readonly entities: {
-      readonly "signature_request": "id" | "tenant_id" | "subject_type" | "subject_id" | "version_id" | "content_hash" | "signers" | "sign_order" | "status" | "approval_request_id" | "message" | "meaning" | "requested_by" | "created_at" | "completed_at";
+      readonly "signature_request": "id" | "tenant_id" | "subject_type" | "subject_id" | "version_id" | "content_hash" | "signers" | "sign_order" | "status" | "approval_request_id" | "message" | "meaning" | "verification" | "verification_ttl" | "verify_until" | "requested_by" | "created_at" | "completed_at";
     };
     readonly primary: "signature_request";
   };

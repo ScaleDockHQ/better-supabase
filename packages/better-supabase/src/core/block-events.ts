@@ -783,6 +783,12 @@ export interface SignatureEventData extends SubjectEventData {
   readonly method?: string;
   /** For `signature_request.completed`: what signing meant, such as `approved`. */
   readonly meaning?: string | null;
+  /**
+   * For `signature_request.verification_started` and
+   * `signature_request.verified`: the proofs the request asked for (`code`,
+   * `idin`, `voicelog`).
+   */
+  readonly verification?: readonly string[];
 }
 
 /** `template.published` from the templates module. */
