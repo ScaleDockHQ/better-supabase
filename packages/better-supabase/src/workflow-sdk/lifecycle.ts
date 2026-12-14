@@ -15,6 +15,7 @@ import type { WorkflowRunMirror } from "./mirror.ts";
 import { emitBlockEvent } from "../core/block-events.ts";
 import { defineEvents, event } from "../core/event-map.ts";
 import { consoleLogger } from "../core/logger.ts";
+import { nowInstant } from "../core/temporal.ts";
 import { mirrorRun, WORKFLOW_SDK_ENGINE } from "./mirror.ts";
 
 /** The data of `workflow_sdk.run_completed` and `workflow_sdk.run_failed`. */
@@ -162,7 +163,7 @@ export function registerWorkflowLifecycle(
           externalId: data.runId,
           definition: data.workflowName,
           status: transition === "run_completed" ? "completed" : "failed",
-          completedAt: Temporal.Now.instant(),
+          completedAt: nowInstant(),
           ...(transition === "run_failed"
             ? { error: data.errorCode ?? data.errorMessage ?? "failed" }
             : {}),

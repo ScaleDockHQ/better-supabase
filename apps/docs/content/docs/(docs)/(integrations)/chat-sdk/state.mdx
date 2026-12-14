@@ -62,8 +62,9 @@ state-pg to `createSupabaseState`, or to run both over the same rows, set
 `storage: "state-pg"` and map the key columns to `seq`:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "chat-sdk-state": {
+blocks: [
+  {
+    block: "chat-sdk-state",
     options: { storage: "state-pg" },
     columns: { lists: { id: "seq" }, queues: { id: "seq" } },
     // Over the tables state-pg created in public:
@@ -75,7 +76,7 @@ blocks: {
       queues: "public.chat_state_queues",
     },
   },
-},
+],
 ```
 
 The functions then write values as JSON text and read them back as `jsonb`,

@@ -140,7 +140,7 @@ begin
     ${p("updatedAt")} = now()
   where x.${p("id")} = v_plan.${p("id")}
   returning * into v_plan;
-  ${q.recordPlan("maintenance_plan.task_done", "v_plan", "maintenance task done", `, 'taskId', new.${w("id")}`)}
+  ${q.recordPlan("maintenance_plan.task_completed", "v_plan", "maintenance task completed", `, 'taskId', new.${w("id")}`)}
   return null;
 end;
 $$;

@@ -46,7 +46,7 @@ const EVENTS: BlockSqlEvents<MaintenanceEvents> = {
     subject: "maintenance-plans",
     payload: [...PLAN, "taskId"],
   },
-  "maintenance_plan.task_done": {
+  "maintenance_plan.task_completed": {
     subject: "maintenance-plans",
     payload: [...PLAN, "taskId"],
   },

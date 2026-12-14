@@ -1,10 +1,11 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+
 import { resumeHook } from "workflow/api";
 import { HookNotFoundError } from "workflow/errors";
 
 import type { ApprovalWaiter, ApprovalWakeOptions } from "./approval-wait.ts";
 
 import {
-  ApprovalDecisionInvalidError,
   approvalWaiter as workflowApprovalWaiter,
   checkDecision,
   tokenOf,
@@ -22,7 +23,17 @@ export type {
   WorkflowApprovalWaiter,
 } from "./approval-wait.ts";
 
-export { ApprovalDecisionInvalidError } from "./approval-wait.ts";
+/** Thrown by `approvalWaiter.wake` when the payload does not pass its `schema`. */
+export class ApprovalDecisionInvalidError extends TypeError {
+  readonly code = "APPROVAL_DECISION_INVALID";
+  readonly issues: readonly StandardSchemaV1.Issue[];
+
+  constructor(issues: readonly StandardSchemaV1.Issue[]) {
+    super("better-supabase: the approval decision does not pass its schema");
+    this.name = "ApprovalDecisionInvalidError";
+    this.issues = issues;
+  }
+}
 
 const WAKE_ATTEMPTS = 4;
 const WAKE_RETRY_MS = 150;

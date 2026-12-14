@@ -30507,7 +30507,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "maintenance_plan.triggered",
           "maintenance_plan.completed",
           "maintenance_plan.task_opened",
-          "maintenance_plan.task_done",
+          "maintenance_plan.task_completed",
           "maintenance_meter_reading.recorded",
           "maintenance_calibration.recorded"
         ]

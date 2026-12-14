@@ -332,7 +332,7 @@
   "./webmcp": 226439,
   "./workflow-sdk": 59785,
   "./workflow-sdk/builder": 45020,
-  "./workflow-sdk/workflow": 863,
+  "./workflow-sdk/workflow": 1210,
   "./workflow-sdk/world": 89729,
   "./yjs": 40125,
   "better-supabase CLI (startup)": 33956,

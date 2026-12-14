@@ -50,18 +50,6 @@ export interface ApprovalWakeOptions {
   readonly schema?: StandardSchemaV1;
 }
 
-/** Thrown by `approvalWaiter.wake` when the payload does not pass its `schema`. */
-export class ApprovalDecisionInvalidError extends TypeError {
-  readonly code = "APPROVAL_DECISION_INVALID";
-  readonly issues: readonly StandardSchemaV1.Issue[];
-
-  constructor(issues: readonly StandardSchemaV1.Issue[]) {
-    super("better-supabase: the approval decision does not pass its schema");
-    this.name = "ApprovalDecisionInvalidError";
-    this.issues = issues;
-  }
-}
-
 /**
  * Runs a Standard Schema: the output, or the issues. A schema that throws
  * counts as invalid, so an unexpected decision never resumes a branch.
