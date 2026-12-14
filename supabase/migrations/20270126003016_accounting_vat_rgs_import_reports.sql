@@ -1,3 +1,5 @@
+-- Currency codes are three-letter ISO 4217 codes, char(3) in every block.
+-- squawk-ignore-file ban-char-field
 SET local check_function_bodies = off;
 
 CREATE TABLE "better_supabase"."accounting_import_reports" (
