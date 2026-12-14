@@ -7,10 +7,10 @@ import {
   invoiceTotal,
   isAccountingEntity,
   memoryAccountingProvider,
-  readAccountingContact,
-  readAccountingInvoice,
-  readAccountingPosting,
-  readLedgerAccounts,
+  parseAccountingContact,
+  parseAccountingInvoice,
+  parseAccountingPosting,
+  getLedgerAccounts,
   retryAfterSecondsOf,
   syncErrorOfStatus,
 } from "../../../src/blocks/sync/accounting.ts";
@@ -57,7 +57,7 @@ const request = (
 
 describe("accounting payload readers", () => {
   it("reads a contact and drops empty fields", () => {
-    const result = readAccountingContact({
+    const result = parseAccountingContact({
       name: "Acme BV",
       email: "  ",
       vatNumber: "NL123456789B01",
@@ -72,14 +72,14 @@ describe("accounting payload readers", () => {
   });
 
   it("refuses a contact without a name", () => {
-    const result = readAccountingContact({ email: "a@b.nl" });
+    const result = parseAccountingContact({ email: "a@b.nl" });
 
     expect(result.error?.kind).toBe("invalid_input");
-    expect(result.error?.hint).toBe("ACCOUNTING_PAYLOAD_INVALID");
+    expect(result.error?.hint).toBe("SYNC_ACCOUNTING_PAYLOAD_INVALID");
   });
 
   it("reads an invoice and turns numbers into decimal strings", () => {
-    const result = readAccountingInvoice(invoice);
+    const result = parseAccountingInvoice(invoice);
 
     expect(result.data?.lines[0]?.quantity).toBe("2");
     expect(invoiceTotal(result.data?.lines ?? [])).toBe(121_000_000n);
@@ -87,14 +87,14 @@ describe("accounting payload readers", () => {
 
   it("refuses an invoice with a bad date, currency or line", () => {
     expect(
-      readAccountingInvoice({ ...invoice, dueDate: "31-12-2026" }).ok,
+      parseAccountingInvoice({ ...invoice, dueDate: "31-12-2026" }).ok,
     ).toBe(false);
-    expect(readAccountingInvoice({ ...invoice, currency: "eur" }).ok).toBe(
+    expect(parseAccountingInvoice({ ...invoice, currency: "eur" }).ok).toBe(
       false,
     );
-    expect(readAccountingInvoice({ ...invoice, lines: [] }).ok).toBe(false);
+    expect(parseAccountingInvoice({ ...invoice, lines: [] }).ok).toBe(false);
     expect(
-      readAccountingInvoice({
+      parseAccountingInvoice({
         ...invoice,
         lines: [
           { description: "x", quantity: "a", unitPrice: "1", taxRate: "0" },
@@ -114,9 +114,9 @@ describe("accounting payload readers", () => {
       ],
     };
 
-    expect(readAccountingPosting(base).ok).toBe(true);
+    expect(parseAccountingPosting(base).ok).toBe(true);
     expect(
-      readAccountingPosting({
+      parseAccountingPosting({
         ...base,
         lines: [
           { account: "4000", debit: "100.00" },
@@ -125,7 +125,7 @@ describe("accounting payload readers", () => {
       }).ok,
     ).toBe(false);
     expect(
-      readAccountingPosting({
+      parseAccountingPosting({
         ...base,
         lines: [
           { account: "4000", debit: "1", credit: "1" },
@@ -137,11 +137,11 @@ describe("accounting payload readers", () => {
 
   it("reads the ledger account map from settings", () => {
     expect(
-      readLedgerAccounts({
+      getLedgerAccounts({
         ledgerAccounts: { "8000": 123, "4000": "abc", x: "" },
       }),
     ).toEqual({ "8000": "123", "4000": "abc" });
-    expect(readLedgerAccounts({})).toEqual({});
+    expect(getLedgerAccounts({})).toEqual({});
   });
 
   it("knows the accounting entities", () => {
@@ -214,7 +214,7 @@ describe("memoryAccountingProvider", () => {
       .catch((error: unknown) => error);
 
     expect((failure as SyncProviderError).code).toBe(
-      "ACCOUNTING_ENTITY_UNKNOWN",
+      "SYNC_ACCOUNTING_ENTITY_UNKNOWN",
     );
   });
 
@@ -222,8 +222,12 @@ describe("memoryAccountingProvider", () => {
     const provider = memoryAccountingProvider();
     const { remoteId } = await provider.push(request("invoice", invoice));
 
-    provider.recordPayment(remoteId, "50.00", "2026-12-05");
-    provider.recordPayment(remoteId, "121.00");
+    provider.recordPayment({
+      invoiceRemoteId: remoteId,
+      paid: "50.00",
+      paidOn: "2026-12-05",
+    });
+    provider.recordPayment({ invoiceRemoteId: remoteId, paid: "121.00" });
 
     const page = await provider.pull?.({
       connection,

@@ -14,7 +14,7 @@ import {
   ACCOUNTING_PAYMENT_ENTITY,
   ACCOUNTING_PAYMENT_STREAM,
   accountingPush,
-  readLedgerAccounts,
+  getLedgerAccounts,
   SyncProviderError,
 } from "better-supabase/blocks/sync";
 
@@ -103,7 +103,7 @@ export function salesInvoiceBody(
   }
 
   const vatCodes = obj(connection.settings["vatCodes"]);
-  const ledger = readLedgerAccounts(connection.settings);
+  const ledger = getLedgerAccounts(connection.settings);
   const condition = setting(connection, "paymentCondition");
 
   const lines = invoice.lines.map((line) => {
@@ -166,7 +166,7 @@ export function journalEntryBody(
     );
   }
 
-  const ledger = readLedgerAccounts(connection.settings);
+  const ledger = getLedgerAccounts(connection.settings);
 
   return {
     JournalCode: journal,
@@ -259,7 +259,7 @@ export function exactOnlineSync(options: ExactSyncOptions): SyncProvider {
     // Exact allows 60 calls a minute and 5,000 a day per division and app.
     limits: { batch: 10, concurrency: 1 },
     push: accountingPush({
-      async contact(request, contact): Promise<SyncPushResult> {
+      async contact({ request, payload: contact }): Promise<SyncPushResult> {
         const client = clientOf(request.connection);
         const body = accountBody(contact);
 
@@ -286,7 +286,7 @@ export function exactOnlineSync(options: ExactSyncOptions): SyncProvider {
         return { remoteId: idOf(created.record, "ID") };
       },
 
-      async invoice(request, invoice): Promise<SyncPushResult> {
+      async invoice({ request, payload: invoice }): Promise<SyncPushResult> {
         // Exact does not change a posted invoice, so an invoice that synced
         // before is left as it is.
         if (request.remoteId !== undefined) {
@@ -319,7 +319,7 @@ export function exactOnlineSync(options: ExactSyncOptions): SyncProvider {
         return { remoteId: idOf(created.record, "InvoiceID") };
       },
 
-      async posting(request, posting): Promise<SyncPushResult> {
+      async posting({ request, payload: posting }): Promise<SyncPushResult> {
         if (request.remoteId !== undefined) {
           return { remoteId: request.remoteId };
         }

@@ -132,7 +132,9 @@ export interface AccountingPaymentStatus {
 
 const invalid = (message: string): Result<never> =>
   err(
-    dbError("invalid_input", message, { hint: "ACCOUNTING_PAYLOAD_INVALID" }),
+    dbError("invalid_input", message, {
+      hint: "SYNC_ACCOUNTING_PAYLOAD_INVALID",
+    }),
   );
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -178,7 +180,7 @@ function optionalText(
 }
 
 /** Reads a `contact` payload, `invalid_input` when `name` is missing. */
-export function readAccountingContact(
+export function parseAccountingContact(
   payload: unknown,
 ): Result<AccountingContact> {
   const fields = fieldsOf(payload);
@@ -214,7 +216,7 @@ export function readAccountingContact(
 }
 
 /** Reads an `invoice` payload and checks its dates, amounts and lines. */
-export function readAccountingInvoice(
+export function parseAccountingInvoice(
   payload: unknown,
 ): Result<AccountingInvoice> {
   const fields = fieldsOf(payload);
@@ -295,7 +297,7 @@ function scaled(value: string): bigint {
 }
 
 /** Reads a `posting` payload and checks that debits equal credits. */
-export function readAccountingPosting(
+export function parseAccountingPosting(
   payload: unknown,
 ): Result<AccountingPosting> {
   const fields = fieldsOf(payload);
@@ -367,7 +369,7 @@ export function readAccountingPosting(
  * Maps your ledger account codes to the remote ledger ids, from the
  * connection's `settings.ledgerAccounts`. A code that is not mapped is absent.
  */
-export function readLedgerAccounts(
+export function getLedgerAccounts(
   settings: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, string>> {
   const raw = fieldsOf(settings["ledgerAccounts"]) ?? {};
@@ -465,24 +467,24 @@ export function retryAfterSecondsOf(
 function rejected(result: Result<unknown>): SyncProviderError {
   return new SyncProviderError(
     result.error?.message ?? "The payload is invalid",
-    { kind: "permanent", code: "ACCOUNTING_PAYLOAD_INVALID" },
+    { kind: "permanent", code: "SYNC_ACCOUNTING_PAYLOAD_INVALID" },
   );
 }
 
 /** What `push` of an accounting adapter does with one validated payload. */
 export interface AccountingPushHandlers {
-  contact(
-    request: SyncPushRequest,
-    payload: AccountingContact,
-  ): Promise<SyncPushResult>;
-  invoice(
-    request: SyncPushRequest,
-    payload: AccountingInvoice,
-  ): Promise<SyncPushResult>;
-  posting(
-    request: SyncPushRequest,
-    payload: AccountingPosting,
-  ): Promise<SyncPushResult>;
+  contact(input: {
+    readonly request: SyncPushRequest;
+    readonly payload: AccountingContact;
+  }): Promise<SyncPushResult>;
+  invoice(input: {
+    readonly request: SyncPushRequest;
+    readonly payload: AccountingInvoice;
+  }): Promise<SyncPushResult>;
+  posting(input: {
+    readonly request: SyncPushRequest;
+    readonly payload: AccountingPosting;
+  }): Promise<SyncPushResult>;
 }
 
 /**
@@ -497,26 +499,26 @@ export function accountingPush(
   return (request) => {
     switch (request.entity) {
       case "contact": {
-        const parsed = readAccountingContact(request.payload);
+        const parsed = parseAccountingContact(request.payload);
 
         return parsed.ok
-          ? handlers.contact(request, parsed.data)
+          ? handlers.contact({ request, payload: parsed.data })
           : Promise.reject(rejected(parsed));
       }
 
       case "invoice": {
-        const parsed = readAccountingInvoice(request.payload);
+        const parsed = parseAccountingInvoice(request.payload);
 
         return parsed.ok
-          ? handlers.invoice(request, parsed.data)
+          ? handlers.invoice({ request, payload: parsed.data })
           : Promise.reject(rejected(parsed));
       }
 
       case "posting": {
-        const parsed = readAccountingPosting(request.payload);
+        const parsed = parseAccountingPosting(request.payload);
 
         return parsed.ok
-          ? handlers.posting(request, parsed.data)
+          ? handlers.posting({ request, payload: parsed.data })
           : Promise.reject(rejected(parsed));
       }
 
@@ -524,7 +526,7 @@ export function accountingPush(
         return Promise.reject(
           new SyncProviderError(
             `The entity "${request.entity}" is not an accounting entity`,
-            { kind: "permanent", code: "ACCOUNTING_ENTITY_UNKNOWN" },
+            { kind: "permanent", code: "SYNC_ACCOUNTING_ENTITY_UNKNOWN" },
           ),
         );
       }
@@ -540,7 +542,11 @@ export interface MemoryAccountingProvider extends SyncProvider {
     readonly payload: unknown;
   }[];
   /** Records a payment on an invoice that was pushed. */
-  recordPayment(invoiceRemoteId: string, paid: string, paidOn?: string): void;
+  recordPayment(input: {
+    readonly invoiceRemoteId: string;
+    readonly paid: string;
+    readonly paidOn?: string;
+  }): void;
 }
 
 /**
@@ -585,15 +591,15 @@ export function memoryAccountingProvider(
     entities: ACCOUNTING_ENTITIES,
     pushed,
     push: accountingPush({
-      contact: (request, payload) => store("contact", request, payload),
-      invoice: async (request, payload) => {
+      contact: ({ request, payload }) => store("contact", request, payload),
+      invoice: async ({ request, payload }) => {
         const result = await store("invoice", request, payload);
 
         invoices.set(result.remoteId, payload);
 
         return result;
       },
-      posting: (request, payload) => store("posting", request, payload),
+      posting: ({ request, payload }) => store("posting", request, payload),
     }),
     pull: (request: SyncPullRequest): Promise<SyncPullPage> => {
       if (request.stream !== ACCOUNTING_PAYMENT_STREAM) {
@@ -614,7 +620,7 @@ export function memoryAccountingProvider(
 
       return Promise.resolve({ items, cursor: items.length, done: true });
     },
-    recordPayment(invoiceRemoteId, paid, paidOn) {
+    recordPayment({ invoiceRemoteId, paid, paidOn }) {
       const invoice = invoices.get(invoiceRemoteId);
 
       if (invoice === undefined) {

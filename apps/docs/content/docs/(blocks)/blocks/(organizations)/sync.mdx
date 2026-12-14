@@ -190,9 +190,9 @@ The `payments` stream returns items of entity `payment_status` whose data is an
 payment. Your `apply` hook matches the remote id to the local invoice.
 
 Core ships `accountingPush` to validate the payloads and route each entity to a
-handler, `readAccountingContact`, `readAccountingInvoice` and
-`readAccountingPosting` to read them, `syncErrorOfStatus` to turn an HTTP
-status into a `SyncProviderError` kind, and `memoryAccountingProvider` for tests.
+handler, which takes `{ request, payload }`, `parseAccountingContact`, `parseAccountingInvoice` and
+`parseAccountingPosting` to read them, `syncErrorOfStatus` to turn an HTTP
+status into a `SyncProviderError` kind, and `memoryAccountingProvider` for tests, whose `recordPayment({ invoiceRemoteId, paid, paidOn })` records a payment.
 The provider packages are separate: [Moneybird](/docs/blocks/moneybird),
 [Exact Online](/docs/blocks/exact-online) and others follow, each built from the public API documentation.
 

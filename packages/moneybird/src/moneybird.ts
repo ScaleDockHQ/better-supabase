@@ -15,7 +15,7 @@ import {
   ACCOUNTING_PAYMENT_ENTITY,
   ACCOUNTING_PAYMENT_STREAM,
   accountingPush,
-  readLedgerAccounts,
+  getLedgerAccounts,
   SyncProviderError,
 } from "better-supabase/blocks/sync";
 
@@ -124,7 +124,7 @@ export function invoiceBody(
   connection: SyncConnectionInfo,
 ): Json {
   const taxRates = obj(connection.settings["taxRates"]);
-  const ledger = readLedgerAccounts(connection.settings);
+  const ledger = getLedgerAccounts(connection.settings);
   const paymentConditionId = textSetting(connection, "paymentConditionId");
   const workflowId = textSetting(connection, "workflowId");
   const documentStyleId = textSetting(connection, "documentStyleId");
@@ -181,7 +181,7 @@ export function journalBody(
   posting: AccountingPosting,
   connection: SyncConnectionInfo,
 ): Json {
-  const ledger = readLedgerAccounts(connection.settings);
+  const ledger = getLedgerAccounts(connection.settings);
 
   return {
     general_journal_document: {
@@ -304,7 +304,7 @@ export function moneybirdSync(options: MoneybirdSyncOptions): SyncProvider {
     // Moneybird allows 150 requests per 5 minutes per token.
     limits: { batch: 20, concurrency: 1 },
     push: accountingPush({
-      async contact(request, contact) {
+      async contact({ request, payload: contact }) {
         const client = await clientOf(request.connection);
 
         const remoteId =
@@ -327,7 +327,7 @@ export function moneybirdSync(options: MoneybirdSyncOptions): SyncProvider {
         );
       },
 
-      async invoice(request, invoice) {
+      async invoice({ request, payload: invoice }) {
         const client = await clientOf(request.connection);
         const body = invoiceBody(invoice, request.connection);
         const reference = invoice.reference ?? invoice.number;
@@ -370,7 +370,7 @@ export function moneybirdSync(options: MoneybirdSyncOptions): SyncProvider {
         return done(created);
       },
 
-      async posting(request, posting) {
+      async posting({ request, payload: posting }) {
         const client = await clientOf(request.connection);
         const body = journalBody(posting, request.connection);
 
