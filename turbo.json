@@ -355,6 +355,12 @@
         "packages/registry/registry.json"
       ]
     },
+    "//#client-functions:check": {
+      "inputs": [
+        "scripts/build-client-functions.ts",
+        "packages/better-supabase/src/**"
+      ]
+    },
     "//#recipes": {
       "inputs": [
         "scripts/build-recipes.ts",

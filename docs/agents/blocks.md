@@ -405,7 +405,7 @@ prioritized list at the top of the roadmap page
 A block that adds the list contract follows ADR 1292 and the five-step recipe
 under "The list contract" in `apps/docs/content/docs/(reference)/extending/blocks.mdx`.
 Three things trip it: a list also needs a `get` (add the SQL function, its
-contract, its name in `src/sql/client-functions.ts` and the client method), a
+contract, the client method, then `pnpm client-functions`), a
 new `security-definer-functions` count raises `tests/sql/practices-baseline.json`
 for that module, and the example's `better-supabase upgrade` rewrites the
 `900_*.sql` schema files that the migration is diffed from.
