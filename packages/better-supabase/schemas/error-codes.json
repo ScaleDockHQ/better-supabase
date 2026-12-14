@@ -951,6 +951,18 @@
     "message": "a booking for more than one seat can"
   },
   {
+    "code": "BOOKING_PENCIL_CLOSED",
+    "message": "the pencil was already decided or has expired"
+  },
+  {
+    "code": "BOOKING_PENCIL_INVALID",
+    "message": "a pencil needs a known resource, a start before its end, and a source with both its type and id"
+  },
+  {
+    "code": "BOOKING_PENCIL_NOT_FOUND",
+    "message": "no such pencil you can change"
+  },
+  {
     "code": "BOOKING_RANGE_INVALID",
     "message": "ask for at most 62 days of slots"
   },
@@ -1461,6 +1473,18 @@
   },
   {
     "code": "CHAIN_FORBIDDEN"
+  },
+  {
+    "code": "CHANGE_ORDER_INVALID",
+    "message": "a change order has a title, a kind of addition or reduction and hours or an amount above zero"
+  },
+  {
+    "code": "CHANGE_ORDER_NOT_FOUND",
+    "message": "no such change order you can read"
+  },
+  {
+    "code": "CHANGE_ORDER_STATE",
+    "message": "the change order is not in a state that action applies to"
   },
   {
     "code": "CHANNELS_FORBIDDEN",
@@ -3027,6 +3051,42 @@
     "message": "The platform"
   },
   {
+    "code": "HOURS_APPROVAL_DECIDED",
+    "message": "the approval was already answered"
+  },
+  {
+    "code": "HOURS_APPROVAL_ENTRY_STATE",
+    "message": "some entries are unknown, not billable, already billed or already sent for approval"
+  },
+  {
+    "code": "HOURS_APPROVAL_INVALID",
+    "message": "name the time entries to send"
+  },
+  {
+    "code": "HOURS_APPROVAL_NOT_FOUND",
+    "message": "no such approval you can answer"
+  },
+  {
+    "code": "HOURS_CARD_CLOSED",
+    "message": "the hours card is closed or expired"
+  },
+  {
+    "code": "HOURS_CARD_ENTRY_STATE",
+    "message": "some entries are unknown, not billable, on another record, already debited or already billed"
+  },
+  {
+    "code": "HOURS_CARD_EXHAUSTED",
+    "message": "the hours card does not hold that many hours"
+  },
+  {
+    "code": "HOURS_CARD_INVALID",
+    "message": "an hours card needs hours above zero, a name up to 200 characters and a record with both its type and id"
+  },
+  {
+    "code": "HOURS_CARD_NOT_FOUND",
+    "message": "no such hours card you can change"
+  },
+  {
     "code": "HTTP_POST_BACKLOG"
   },
   {
@@ -4162,6 +4222,22 @@
   {
     "code": "LINES_RECORD_INVALID",
     "message": "no such record, or its lines are locked"
+  },
+  {
+    "code": "LOAN_CAR_BUSY",
+    "message": "the loan car is already reserved for that period"
+  },
+  {
+    "code": "LOAN_CAR_INVALID",
+    "message": "a reservation needs a start before its end, and a subject with both its type and id"
+  },
+  {
+    "code": "LOAN_CAR_NOT_FOUND",
+    "message": "no such active loan car in this organization"
+  },
+  {
+    "code": "LOAN_CAR_STATE",
+    "message": "the reservation is not in a state that action applies to"
   },
   {
     "code": "MAIL_ACCOUNT_NOT_FOUND",
@@ -5319,6 +5395,10 @@
     "message": "Not allowed to read the members"
   },
   {
+    "code": "PROJECT_BILLING_INVALID",
+    "message": "phases must be a list"
+  },
+  {
     "code": "PROJECT_BUDGET_FORBIDDEN",
     "message": "not allowed to manage project budgets"
   },
@@ -5337,6 +5417,18 @@
   {
     "code": "PROJECT_NOT_FOUND",
     "message": "project not found"
+  },
+  {
+    "code": "PROJECT_PHASE_BILLED",
+    "message": "a billed phase cannot be replaced"
+  },
+  {
+    "code": "PROJECT_PHASE_INVALID",
+    "message": "a phase must be complete before it is billed"
+  },
+  {
+    "code": "PROJECT_PHASE_NOT_FOUND",
+    "message": "no such phase you can read"
   },
   {
     "code": "PROJECT_UPDATE_INVALID",
@@ -7207,6 +7299,22 @@
   {
     "code": "WORK_CENTER_NOT_FOUND",
     "message": "no such work center in this organization"
+  },
+  {
+    "code": "WORK_ORDER_DEPENDENCY_INVALID",
+    "message": "behavior is shift, hold or warn"
+  },
+  {
+    "code": "WORK_ORDER_DEPENDENCY_LOOP",
+    "message": "a work order cannot depend on itself, directly or through others"
+  },
+  {
+    "code": "WORK_ORDER_NOT_FOUND",
+    "message": "no such work order you can change"
+  },
+  {
+    "code": "WORK_ORDER_PHASE_INVALID",
+    "message": "phases must be a list"
   },
   {
     "code": "WORKFLOW_COMPILED_FORBIDDEN",

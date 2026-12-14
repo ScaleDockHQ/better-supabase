@@ -48,7 +48,7 @@ Bookable resources with weekly hours and exceptions, services with durations and
 - Entities: `booking`
 - Tables: `bookings`
 - Permission keys: `bookings.manage`, `bookings.create`, `bookings.read`
-- Events (`BookingsEvents`): `booking.archived`, `booking.cancelled`, `booking.charge_added`, `booking.charge_paid`, `booking.charge_waived`, `booking.confirmed`, `booking.expired`, `booking.no_show_recorded`, `booking.reserved`, `booking.restored`, `booking_waitlist_entry.claimed`, `booking_waitlist_entry.created`, `booking_waitlist_entry.expired`, `booking_waitlist_entry.offered`, `booking_waitlist_entry.withdrawn`
+- Events (`BookingsEvents`): `booking.archived`, `booking.cancelled`, `booking.charge_added`, `booking.charge_paid`, `booking.charge_waived`, `booking.confirmed`, `booking.expired`, `booking.no_show_recorded`, `booking.reserved`, `booking.restored`, `booking_loan_car.reserved`, `booking_loan_car.returned`, `booking_pencil.confirmed`, `booking_pencil.created`, `booking_pencil.released`, `booking_waitlist_entry.claimed`, `booking_waitlist_entry.created`, `booking_waitlist_entry.expired`, `booking_waitlist_entry.offered`, `booking_waitlist_entry.withdrawn`
 
 ## passes
 
