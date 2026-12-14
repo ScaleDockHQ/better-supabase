@@ -105,7 +105,7 @@ const NAMES: BlockSqlNames = {
  * `@chat-adapter/state-pg` (text values, a `seq` key inside a composite primary
  * key), so either adapter reads the other's rows.
  */
-export function statePgStorage(ctx: BlockSqlContext): boolean {
+function statePgStorage(ctx: BlockSqlContext): boolean {
   const storage = ctx.text("storage", "block");
 
   if (!STORAGE_FORMATS.some((format) => format === storage)) {
