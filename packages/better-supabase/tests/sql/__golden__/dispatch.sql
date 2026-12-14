@@ -8767,7 +8767,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:f3fb9baf2b94fe7351882db739b520ecf5308581251c932546b358ecb2489162
+-- @bsb-hash sha256:c9c059d025947ad1067375eb4e8cd7ca508b64d2cfda78e43af31a872b25c0e8
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8985,6 +8985,7 @@ alter table "better_supabase"."work_order_dependencies" add column if not exists
 alter table "better_supabase"."work_order_dependencies" add column if not exists "behavior" text not null default 'warn' constraint bsb_work_order_dependencies_behavior_check check ("behavior" in ('shift', 'hold', 'warn'));
 create index if not exists "work_order_dependencies_tenant_idx" on "better_supabase"."work_order_dependencies" ("tenant_id");
 create index if not exists "work_order_dependencies_other_idx" on "better_supabase"."work_order_dependencies" ("depends_on_id");
+create unique index if not exists "bsb_work_order_dependencies_pair_key" on "better_supabase"."work_order_dependencies" ("work_order_id", "depends_on_id");
 alter table "better_supabase"."work_order_dependencies" enable row level security;
 grant select on "better_supabase"."work_order_dependencies" to authenticated;
 grant all on "better_supabase"."work_order_dependencies" to service_role;

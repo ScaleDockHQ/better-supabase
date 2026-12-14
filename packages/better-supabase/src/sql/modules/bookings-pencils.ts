@@ -152,7 +152,7 @@ create table if not exists ${pencils} (
 );
 create index if not exists ${index("pencils", "resource_idx")} on ${pencils} (${k("resource")}, ${k("startsAt")}) where ${k("status")} = 'pencil';
 create index if not exists ${index("pencils", "tenant_idx")} on ${pencils} (${k("tenant")}, ${k("status")});
-create index if not exists ${index("pencils", "booking_idx")} on ${pencils} (${k("booking")});
+create index if not exists ${index("pencils", ctx.naming.rename("booking_idx"))} on ${pencils} (${k("booking")});
 create index if not exists ${index("pencils", "resource_fk_idx")} on ${pencils} (${k("resource")});
 create index if not exists ${index("pencils", "service_idx")} on ${pencils} (${k("service")});
 ${lockTable(pencils, { read: true })}
@@ -181,7 +181,7 @@ create table if not exists ${cars} (
 );
 create index if not exists ${index("loanCars", "car_idx")} on ${cars} (${c("car")}, ${c("startsAt")}) where ${c("status")} in ('reserved', 'out');
 create index if not exists ${index("loanCars", "tenant_idx")} on ${cars} (${c("tenant")}, ${c("status")});
-create index if not exists ${index("loanCars", "booking_idx")} on ${cars} (${c("booking")});
+create index if not exists ${index("loanCars", ctx.naming.rename("booking_idx"))} on ${cars} (${c("booking")});
 create index if not exists ${index("loanCars", "car_fk_idx")} on ${cars} (${c("car")});
 ${lockTable(cars, { read: true })}
 ${readPolicy("loanCars", cars, c("tenant"))}
@@ -404,7 +404,7 @@ begin
   end if;
   begin
     insert into ${cars} (${c("tenant")}, ${c("car")}, ${c("booking")}, ${c("subjectType")}, ${c("subjectId")}, ${c("startsAt")}, ${c("endsAt")}, ${c("createdBy")})
-    values (reserve_loan_car.tenant, v_car.${r("id")}, (v_a ->> 'bookingId')::uuid, v_a ->> 'subjectType', v_a ->> 'subjectId',
+    values (reserve_loan_car.tenant, v_car.${r("id")}, (v_a ->> '${ctx.naming.rename("bookingId")}')::uuid, v_a ->> 'subjectType', v_a ->> 'subjectId',
       (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz, auth.uid())
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then

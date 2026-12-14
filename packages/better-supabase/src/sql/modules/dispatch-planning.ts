@@ -53,7 +53,11 @@ create table if not exists ${deps} (
   check (${d("workOrder")} <> ${d("dependsOn")})
 );
 create index if not exists ${index("dependencies", "tenant_idx")} on ${deps} (${d("tenant")});
-create index if not exists ${index("dependencies", "other_idx")} on ${deps} (${d("dependsOn")});
+create index if not exists ${index("dependencies", "other_idx")} on ${deps} (${d("dependsOn")});${
+    ctx.owns("dependencies")
+      ? ""
+      : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("dependencies").name}_pair_key`)} on ${deps} (${d("workOrder")}, ${d("dependsOn")});`
+  }
 ${lockModuleTable(ctx, "dependencies", { read: true })}
 ${readPolicy("dependencies", deps, d("tenant"))}
 `;
