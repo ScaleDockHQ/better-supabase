@@ -2051,7 +2051,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:3b06eef9abbc9aecfad4ca8aaac36ffc1a8ca937e260854f2381e713a2fca2f8
+-- @bsb-hash sha256:605e7ae8ddaa3f1cca61cf8d4c83600407677348cac8c9f8b6a267a1dd868235
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3968,9 +3968,9 @@ begin
       values (v_entry."tenant_id", v_entry."id", v_entry."seller_id", v_entry."amount", v_entry."currency", v_on, left(nullif(trim(clawback_commissions.reason), ''), 500), 'netted', v_tx)
       returning * into v_claw;
     end if;
-    perform "better_supabase".emit_event('commission.clawed_back', jsonb_build_object('organizationId', v_claw."tenant_id", 'id', v_claw."id", 'commissionId', v_claw."commission_id", 'sellerId', v_claw."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_claw."amount"::text, 'currency', v_claw."currency", 'status', v_claw."status"), 'commissions/' || v_entry."id"::text, (v_claw."tenant_id")::text, null, 'better-supabase/commissions');
+    perform "better_supabase".emit_event('commission.recovered', jsonb_build_object('organizationId', v_claw."tenant_id", 'id', v_claw."id", 'commissionId', v_claw."commission_id", 'sellerId', v_claw."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_claw."amount"::text, 'currency', v_claw."currency", 'status', v_claw."status"), 'commissions/' || v_entry."id"::text, (v_claw."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
-    event_type => 'commission.clawed_back',
+    event_type => 'commission.recovered',
     category => 'billing',
     target_type => 'commission',
     record_id => v_entry."id"::text,

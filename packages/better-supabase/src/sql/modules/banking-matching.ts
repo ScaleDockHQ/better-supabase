@@ -158,7 +158,7 @@ export function bankingMatching(ctx: BlockSqlContext): string {
         return `
   return coalesce((
     select jsonb_agg(jsonb_build_object('targetType', 'invoice', 'targetId', s.id, 'label', s.label,
-      'balance', s.balance::text, 'currency', s.currency, 'score', s.score, 'reasons', to_jsonb(s.reasons))
+      'balance', s.balance::text, 'currency', s.currency, 'score', s.score, 'reasons', to_jsonb(s.reasons), 'dueOn', s.due_on)
       order by s.score desc, s.due_on nulls last, s.id)
     from (
       select c.${i("id")} as id, ${has("identifier") ? `coalesce(c.${i("identifier")}, c.${i("title")})` : `c.${i("title")}`} as label,

@@ -22,6 +22,21 @@ export {
   type SavePaymentMethodInput,
 } from "./payments.ts";
 
+export {
+  DEFAULT_MANDATE_RETRY,
+  reversalRetryable,
+  type CaptureMandateInput,
+  type CaptureMandateOutcome,
+  type MandateRetryPolicy,
+  type PaymentMandate,
+  type PaymentMandateListOptions,
+  type PaymentMandates,
+  type PaymentMandateStatus,
+  type ReverseMandateInput,
+  type ReverseMandateOutcome,
+  type SavePaymentMandateInput,
+} from "./mandates.ts";
+
 export { stripePaymentsEvents } from "./stripe.ts";
 
 export {
@@ -51,6 +66,7 @@ export type {
   PaymentAccountEventData,
   PaymentDisputeEventData,
   PaymentEventData,
+  PaymentMandateEventData,
   PaymentMethodEventData,
   PaymentRefundEventData,
   PaymentsEvents,

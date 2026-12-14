@@ -804,3 +804,51 @@ describe("startFor retention, deployment and hook", () => {
     ).rejects.toThrow("needs a token");
   });
 });
+
+describe("startFor with a mirror", () => {
+  it("records the started run with its tenant, actor and subject", async () => {
+    const recorded: Record<string, unknown>[] = [];
+
+    await startFor(user, approve, ["i1"], {
+      subject: { type: "invoice", id: "inv_1" },
+      attributes: { source: "test" },
+      mirror: {
+        record: (input) => {
+          recorded.push({ ...input });
+
+          return AsyncResult.from(async () => ok("run_1"));
+        },
+      },
+    });
+
+    expect(recorded).toEqual([
+      {
+        engine: "workflow-sdk",
+        externalId: "wrun_new",
+        definition: "approve",
+        status: "queued",
+        tenant: "t1",
+        actor: "u1",
+        subject: { type: "invoice", id: "inv_1" },
+        mode: "live",
+        attributes: { source: "test" },
+      },
+    ]);
+  });
+
+  it("still resolves the run when the mirror write fails", async () => {
+    const error = vi.spyOn(console, "error").mockReturnValue(undefined);
+
+    const run = await startFor(user, approve, ["i1"], {
+      mirror: {
+        record: () =>
+          AsyncResult.from(async () => {
+            throw new Error("down");
+          }),
+      },
+    });
+
+    expect(run.runId).toBe("wrun_new");
+    error.mockRestore();
+  });
+});

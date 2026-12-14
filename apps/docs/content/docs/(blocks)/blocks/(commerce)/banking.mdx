@@ -175,6 +175,64 @@ a transaction aside, such as a transfer between your own accounts, and
 `referencePayload(reference)` reads the payload back from an RF reference or
 a Dutch betalingskenmerk.
 
+### Automatic booking
+
+`planBankMatch(transaction, suggestions, policy)` decides whether a payment
+can be booked without a person, and `autoMatch({ transactionId, policy })`
+runs it for one transaction: it reads the suggestions, books when the plan is
+`auto` and otherwise changes nothing and returns the plan with its reason. The
+rule is strict: the amount alone never books. A match needs the amount and
+either the invoice number (`reference` or `remittance`) or a booking date within
+`dateToleranceDays` (default 7) of the due date.
+
+| Evidence                                    | Confidence |
+| ------------------------------------------- | ---------- |
+| structured reference and the amount         | 0.98       |
+| invoice number in the remittance and amount | 0.95       |
+| amount and a booking date near the due date | 0.70       |
+
+A plan books when its confidence reaches `threshold` (default 0.85), so the
+number-based matches book and the date-based ones go to review unless you lower
+the threshold. One payment may cover several invoices: when no single invoice
+fits, the invoices the payment names are tried together, and when their open
+balances add up to it exactly, each gets its own match for its balance. Two
+equally good answers, a named invoice whose amount does not fit, and an amount
+that fits an invoice nothing names go to review with the reason `ambiguous`,
+`amount_mismatch` or `amount_only`. `acceptBestMatch` keeps its older, looser
+behavior and can book on the amount alone.
+
+```ts
+const done = await db.banking
+  .autoMatch({ transactionId, policy: { threshold: 0.9 } })
+  .orThrow();
+
+if (done.plan.kind === "review") {
+  console.log(done.plan.reason, done.plan.suggestions);
+}
+```
+
+Suggestions carry the invoice's `dueOn` for the date evidence.
+
+### VAT savings pot
+
+`planVatSavings(receipts, { percentage, target }, alreadyReserved)` sets a fixed
+percentage of the money coming in aside for the tax office. Only receipts in
+the policy's currency count, and a receipt in `alreadyReserved` is skipped.
+Each entry has a stable `key` (`vat-savings:<transaction id>`). The target is
+either a hold or a transfer:
+
+- `{ kind: "hold", ledgerAccountId }` gives `place_ledger_hold` arguments for the
+  [ledger](/docs/blocks/ledger) block: the amount, `bank_transaction` as the
+  reference type and the transaction id as the reference id, so placing a hold
+  twice for one receipt is easy to spot.
+- `{ kind: "transfer", savingsIban }` marks a transfer to a savings account.
+  `plan.transfers` is a list of `SepaCreditTransfer` that
+  `sepaCreditTransferXml` writes as a pain.001 file.
+
+The plan is pure and does not store anything: place the holds or send the file
+in your own code, and pass the receipts you already handled as
+`alreadyReserved`. The share is rounded half up to the cent.
+
 ## Bank rules
 
 A bank rule matches a transaction by a [filter tree](/docs/blocks/rules) over
@@ -264,7 +322,7 @@ authorization: its `reference` (the `MndtId`), the `signedOn` date, the
 debtor's name and IBAN, the `scheme` (`sepa_core` or `sepa_b2b`), how many
 `collections` were made under it, and whether it was revoked (`revokedOn`) or
 completed by a final collection (`final`). `better-supabase/blocks/banking`
-exports pure functions over that record. Keep the mandates in your own table.
+exports pure functions over that record. The [payments](/docs/blocks/payments#sepa-mandates) block stores the mandates, captures them through a first online payment and retries after a reversal; its `PaymentMandate` goes into these functions as it is.
 
 ```ts
 import {

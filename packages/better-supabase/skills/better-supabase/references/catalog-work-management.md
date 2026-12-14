@@ -293,7 +293,7 @@ Preventive maintenance plans that fall due by time, by a meter or by an RRULE, m
 - Client: `maintenanceBlock` from `better-supabase/blocks/maintenance`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `recurrence`
-- Works with: `assets`, `dispatch`, `inventory`, `outbox`, `audit`, `qualifications`
+- Works with: `assets`, `dispatch`, `inventory`, `outbox`, `audit`, `qualifications`, `tasks`
 - Entities: `maintenance_plan`, `maintenance_plan_part`, `maintenance_meter`, `maintenance_meter_reading`, `maintenance_calibration`
 - Tables: `maintenance_plans`, `maintenance_plan_parts`, `maintenance_meters`, `maintenance_meter_readings`, `maintenance_calibrations`
 - Permission keys: `maintenance.read`, `maintenance.record`, `maintenance.manage`

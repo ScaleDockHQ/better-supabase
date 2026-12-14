@@ -503,6 +503,32 @@ approver can decide before the run reaches `createHook`; after that it throws
 and returns `expired` at once for a deadline that has passed. `wake`
 sends `null` when you pass no payload.
 
+### Checking the decision
+
+Pass a Standard Schema (Zod, Valibot, ArkType and others) as `schema`, and
+`wait` resolves `resumed` with the schema's output, or `{ status: "invalid",
+issues }` when the payload does not pass. A schema that throws also ends
+`invalid`, so a malformed decision never takes a branch. The same `schema` on
+`wake` checks the payload before the run resumes: a payload that does not pass
+throws `ApprovalDecisionInvalidError` with the issues, and nothing resumes.
+
+```ts
+import { z } from "zod";
+
+const decision = z.object({ approved: z.boolean() });
+
+// in the workflow
+const outcome = await approvalWaiter.wait(approvalId, {
+  expiresAt,
+  schema: decision,
+});
+if (outcome.status !== "resumed") return outcome.status;
+// outcome.payload is { approved: boolean }
+
+// in server code
+await approvalWaiter.wake(approvalId, body, { schema: decision });
+```
+
 ### Webhooks that resume a hook
 
 A third party that calls back when it finishes (a payment, a signature, a
@@ -705,6 +731,33 @@ import { startOnce } from "better-supabase/workflow-sdk";
 const run = await startOnce(context, syncWorkflow, [installationId], {
   key: `sync:${installationId}`,
   registry: createWorkflows({ transport }).runs,
+});
+```
+
+### Runs on the Vercel World
+
+The Supabase World copies every run into the `workflows` module's
+`workflow_runs` with a trigger. An app on the Vercel World has no such trigger,
+so pass a service-role `createWorkflows(...).runs` as `mirror` to `startFor`
+(and `startOnce`), and as `runs` to `registerWorkflowLifecycle`. The start
+records the run as `queued` with the tenant, actor, subject and principal from
+its attributes, and the lifecycle hooks record `completed` or `failed`. Both
+writes use the engine name `workflow-sdk`, the same as the trigger, and are best
+effort: a failed write is logged and the start or the run goes on. A run
+cancelled from the dashboard is not reported, because the SDK reports only the
+end states this process writes.
+
+```ts
+import {
+  registerWorkflowLifecycle,
+  startFor,
+} from "better-supabase/workflow-sdk";
+
+const runs = createWorkflows({ transport: serviceTransport }).runs;
+
+registerWorkflowLifecycle({ runs });
+const run = await startFor(context, syncWorkflow, [installationId], {
+  mirror: runs,
 });
 ```
 

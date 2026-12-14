@@ -19,6 +19,7 @@ import {
   consolidationContract,
   consolidationOn,
 } from "./accounting-consolidation.ts";
+import { accountingControls } from "./accounting-controls.ts";
 import { accountingData } from "./accounting-data.ts";
 import {
   accountingDimensionRules,
@@ -26,6 +27,10 @@ import {
 } from "./accounting-dimension-rules.ts";
 import { accountingEntryFunctions } from "./accounting-entries.ts";
 import { accountingFxFunctions, fxContract } from "./accounting-fx.ts";
+import {
+  importReportFunctions,
+  importReportTables,
+} from "./accounting-import-reports.ts";
 import {
   accountingImportFunctions,
   accountingImportTargets,
@@ -48,6 +53,7 @@ import {
   recognitionSources,
   recognitionTables,
 } from "./accounting-recognition.ts";
+import { rgsFunctions, rgsTables } from "./accounting-rgs.ts";
 import { accountingSeeds } from "./accounting-seeds.ts";
 import { accountingSetupFunctions } from "./accounting-setup.ts";
 import { accountingConfig, ENTRY_RESERVED } from "./accounting-shared.ts";
@@ -284,6 +290,33 @@ const NAMES: BlockSqlNames = {
         uses: "uses",
         firstSeenAt: "first_seen_at",
         lastSeenAt: "last_seen_at",
+      },
+    },
+    rgsMappings: {
+      name: "accounting_rgs_mappings",
+      app: {},
+      lifecycle: tenantTable,
+      columns: {
+        tenant: "tenant_id",
+        account: "account_id",
+        rgsCode: "rgs_code",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
+    },
+    importReports: {
+      name: "accounting_import_reports",
+      app: {},
+      lifecycle: tenantTable,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        reportDate: "report_date",
+        source: "source",
+        posted: "posted",
+        skipped: "skipped",
+        createdBy: "created_by",
+        createdAt: "created_at",
       },
     },
     journals: {
@@ -576,7 +609,7 @@ function build(ctx: BlockSqlContext): string {
 -- currency, with dimensions, exchange rates, tax codes, reports and the
 -- period and year-end close, the documents other blocks book, tax reports
 -- and budgets.
-${accountingTables(ctx)}${accountingDimensionRules(ctx)}${postingSetupTables(ctx)}${accountingSetupFunctions(ctx)}${postingSetupFunctions(ctx)}${accountingEntryFunctions(ctx)}${accountingPostingFunctions(ctx)}${accountingCloseFunctions(ctx)}${accountingReportFunctions(ctx)}${accountingLedgerReports(ctx)}${accountingOpeningFunctions(ctx)}${accountingImportFunctions(ctx)}${accountingTaxReport(ctx)}${accountingBudgets(ctx)}${accountingFxFunctions(ctx)}${accountingConsolidation(ctx)}${recognitionTables(ctx)}${recognitionFunctions(ctx)}`;
+${accountingTables(ctx)}${accountingDimensionRules(ctx)}${postingSetupTables(ctx)}${rgsTables(ctx)}${importReportTables(ctx)}${accountingSetupFunctions(ctx)}${postingSetupFunctions(ctx)}${accountingEntryFunctions(ctx)}${accountingPostingFunctions(ctx)}${accountingCloseFunctions(ctx)}${accountingReportFunctions(ctx)}${accountingLedgerReports(ctx)}${accountingOpeningFunctions(ctx)}${accountingImportFunctions(ctx)}${accountingTaxReport(ctx)}${rgsFunctions(ctx)}${accountingControls(ctx)}${importReportFunctions(ctx)}${accountingBudgets(ctx)}${accountingFxFunctions(ctx)}${accountingConsolidation(ctx)}${recognitionTables(ctx)}${recognitionFunctions(ctx)}`;
 }
 
 const dimensionRulesContract: readonly BlockSqlContractFunction[] = [
@@ -735,6 +768,32 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     { name: "list_accounting_posting_setup", args: ["{id}"], returns: "jsonb" },
+    {
+      name: "set_accounting_rgs_mappings",
+      args: ["{id}", "jsonb"],
+      returns: "jsonb",
+    },
+    { name: "list_accounting_rgs_mappings", args: ["{id}"], returns: "jsonb" },
+    {
+      name: "accounting_control_snapshot",
+      args: ["{id}", "date", "date"],
+      returns: "jsonb",
+    },
+    {
+      name: "save_accounting_import_report",
+      args: ["{id}", "date", "text", "jsonb", "jsonb"],
+      returns: "jsonb",
+    },
+    {
+      name: "list_accounting_import_reports",
+      args: ["{id}", "date", "date"],
+      returns: "jsonb",
+    },
+    {
+      name: "accounting_imported_sources",
+      args: ["{id}", "text", "jsonb"],
+      returns: "jsonb",
+    },
     { name: "list_accounting_posting_gaps", args: ["{id}"], returns: "jsonb" },
     {
       name: "page_accounting_accounts",
