@@ -1959,9 +1959,10 @@ export interface BlockNameRegistry {
       readonly "refunds": "id" | "tenant" | "payment" | "reference" | "idempotencyKey" | "amount" | "currency" | "status" | "reason" | "settledAt" | "createdBy" | "createdAt" | "updatedAt";
       readonly "disputes": "id" | "tenant" | "payment" | "reference" | "amount" | "currency" | "status" | "reason" | "evidenceDueAt" | "closedAt" | "createdAt" | "updatedAt";
       readonly "methods": "id" | "tenant" | "payerType" | "payerId" | "provider" | "customer" | "reference" | "type" | "brand" | "last4" | "expires" | "mandateReference" | "mandateStatus" | "isDefault" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "mandates": "id" | "tenant" | "payerType" | "payerId" | "provider" | "reference" | "scheme" | "signedOn" | "debtorName" | "debtorIban" | "debtorBic" | "oneOff" | "status" | "collections" | "lastCollectedOn" | "final" | "firstPayment" | "activatedAt" | "revokedOn" | "revokedReason" | "retryAfterDays" | "retryMaxAttempts" | "retryAttempts" | "reversedOn" | "nextRetryOn" | "requestDue" | "createdBy" | "createdAt" | "updatedAt";
       readonly "providerEvents": "provider" | "eventId" | "type" | "payment" | "outcome" | "receivedAt";
     };
-    readonly functions: "apply_payment_event" | "delete_payment_method" | "get_payment" | "list_payment_accounts" | "list_payment_disputes" | "list_payment_methods" | "list_payment_refunds" | "list_payments" | "open_payment" | "open_payment_refund" | "payment_apply" | "payment_refund_apply" | "save_payment_account" | "save_payment_method" | "sync_payment" | "sync_payment_refund";
+    readonly functions: "apply_payment_event" | "create_payment_mandate" | "delete_payment_method" | "get_payment" | "get_payment_mandate" | "link_payment_mandate" | "list_payment_accounts" | "list_payment_disputes" | "list_payment_mandates" | "list_payment_methods" | "list_payment_refunds" | "list_payments" | "open_payment" | "open_payment_refund" | "payment_apply" | "payment_refund_apply" | "record_payment_mandate_collection" | "reverse_payment_mandate_collection" | "revoke_payment_mandate" | "save_payment_account" | "save_payment_method" | "sync_payment" | "sync_payment_refund";
     readonly actions: "read" | "write" | "manage";
     readonly hooks: never;
     readonly entities: {
@@ -1970,6 +1971,7 @@ export interface BlockNameRegistry {
       readonly "payment_dispute": "id" | "tenant_id" | "payment_id" | "reference" | "amount" | "currency" | "status" | "reason" | "evidence_due_at" | "closed_at" | "created_at" | "updated_at";
       readonly "payment_account": "id" | "tenant_id" | "provider" | "reference" | "status" | "capabilities" | "is_default" | "credential_ref" | "created_at" | "updated_at";
       readonly "payment_method": "id" | "tenant_id" | "payer_type" | "payer_id" | "provider" | "customer" | "reference" | "type" | "brand" | "last4" | "expires" | "mandate_reference" | "mandate_status" | "is_default" | "created_by" | "created_at" | "updated_at";
+      readonly "payment_mandate": "id" | "tenant_id" | "payer_type" | "payer_id" | "provider" | "reference" | "scheme" | "signed_on" | "debtor_name" | "debtor_iban" | "debtor_bic" | "one_off" | "status" | "collections" | "last_collected_on" | "final" | "capture_id" | "activated_at" | "revoked_on" | "revoked_reason" | "retry_after_days" | "retry_max_attempts" | "retry_attempts" | "reversed_on" | "next_retry_on" | "request_due" | "created_by" | "created_at" | "updated_at";
     };
     readonly primary: "payment";
   };

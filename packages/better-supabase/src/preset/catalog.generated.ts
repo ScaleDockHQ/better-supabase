@@ -14704,6 +14704,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "payment_method": {
             "table": "methods",
             "singular": "payment_method"
+          },
+          "payment_mandate": {
+            "table": "mandates",
+            "singular": "payment_mandate"
           }
         },
         "tables": {
@@ -14802,6 +14806,40 @@ export const PRESET_CATALOG: PresetCatalog = {
               "mandateReference": "mandate_reference",
               "mandateStatus": "mandate_status",
               "isDefault": "is_default",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "mandates": {
+            "name": "payment_mandates",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "payerType": "payer_type",
+              "payerId": "payer_id",
+              "provider": "provider",
+              "reference": "reference",
+              "scheme": "scheme",
+              "signedOn": "signed_on",
+              "debtorName": "debtor_name",
+              "debtorIban": "debtor_iban",
+              "debtorBic": "debtor_bic",
+              "oneOff": "one_off",
+              "status": "status",
+              "collections": "collections",
+              "lastCollectedOn": "last_collected_on",
+              "final": "final",
+              "firstPayment": "capture_id",
+              "activatedAt": "activated_at",
+              "revokedOn": "revoked_on",
+              "revokedReason": "revoked_reason",
+              "retryAfterDays": "retry_after_days",
+              "retryMaxAttempts": "retry_max_attempts",
+              "retryAttempts": "retry_attempts",
+              "reversedOn": "reversed_on",
+              "nextRetryOn": "next_retry_on",
+              "requestDue": "request_due",
               "createdBy": "created_by",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
@@ -22745,6 +22783,21 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "PaymentListOptions"
         },
         {
+          "name": "PaymentMandate"
+        },
+        {
+          "name": "PaymentMandateEventData"
+        },
+        {
+          "name": "PaymentMandateListOptions"
+        },
+        {
+          "name": "PaymentMandates"
+        },
+        {
+          "name": "PaymentMandateStatus"
+        },
+        {
           "name": "PaymentMethodEventData"
         },
         {
@@ -22779,6 +22832,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "SavedPaymentMethod"
         },
         {
+          "name": "SavePaymentMandateInput"
+        },
+        {
           "name": "SavePaymentMethodInput"
         }
       ],
@@ -22799,7 +22855,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "payment_account.created",
           "payment_account.updated",
           "payment_method.created",
-          "payment_method.deleted"
+          "payment_method.deleted",
+          "payment_mandate.created",
+          "payment_mandate.activated",
+          "payment_mandate.revoked",
+          "payment_mandate.collected",
+          "payment_mandate.reversed"
         ]
       },
       "entityPermissions": {
@@ -33582,7 +33643,19 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "BankMatchInput"
         },
         {
+          "name": "BankMatchPlan"
+        },
+        {
+          "name": "BankMatchPolicy"
+        },
+        {
           "name": "BankMatchReason"
+        },
+        {
+          "name": "BankMatchReviewReason"
+        },
+        {
+          "name": "BankMatchSubject"
         },
         {
           "name": "BankMatchSuggestion"
