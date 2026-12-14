@@ -153,6 +153,60 @@ code is the rule's component, or the hour type when it has none. A period
 with no applied run has no worked lines, so apply a run before you create the
 payroll run, and refresh the payroll run after you reverse one.
 
+## Allowances
+
+An allowance (toeslag) is a percentage on top of the hour for a time window, on
+some weekdays or on public holidays. `allowanceRule` builds the rule for a
+profile from the percentage, so that `percent: 50` gives a `multiplierBps` of 15000. Put holiday rules before weekday rules, because the first match claims a
+minute.
+
+```ts
+import {
+  allowanceRule,
+  settleAllowances,
+} from "better-supabase/blocks/time-rules";
+
+const rules = [
+  allowanceRule({
+    name: "Holiday",
+    hourType: "holiday",
+    percent: 100,
+    publicHoliday: true,
+  }),
+  allowanceRule({
+    name: "Sunday",
+    hourType: "sunday",
+    percent: 50,
+    weekdays: [7],
+  }),
+  allowanceRule({
+    name: "Evening",
+    hourType: "evening",
+    percent: 25,
+    from: "20:00",
+    to: "24:00",
+  }),
+];
+
+const result = settleAllowances({
+  totals: run.totals,
+  settlement: { sunday: "time_for_time" },
+  hourlyRates: { [userId]: 2400 },
+});
+
+result.payouts; // money per user and hour type, for payroll
+result.credits; // minutes of time off earned, for a time-for-time balance
+```
+
+`settleAllowances` reads the totals of a run. A total at 150% earns half its
+minutes as an allowance. Each hour type pays out at the user's gross hourly rate
+in minor units (`hourlyRates`) or is credited as the same number of minutes of
+time off. `settlement` chooses per hour type and `defaultSettlement` (`payout`
+unless set) covers the rest. A payout without a rate for its user throws a
+`RangeError`. Totals at 100% or less earn no allowance. The function does not
+write anything: the payouts go to a payroll export and the credits to whatever
+keeps the time-for-time balance.
+
 ## Hint codes
 
 | Code                           | Meaning                                          |

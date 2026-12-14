@@ -272,6 +272,100 @@ const caoRules = {
 };
 ```
 
+### Rule sets per contract type
+
+A collective agreement or contract type changes the base rules.
+`defineWorkingTimeRuleSet(base, cao)` returns a new rule set: a rule with the id
+of a base rule replaces it in place, other rules are added, and `remove` drops
+base rules by id. `checkWorkingTimeByContract(roster, sets, contractTypes)`
+checks each employee against the set of that employee's contract type, where
+`sets` is `{ default, byContractType }` and `contractTypes` maps an employee id
+to a contract type. The report adds `ruleSetByEmployee`.
+
+```ts
+import {
+  checkWorkingTimeByContract,
+  defineWorkingTimeRuleSet,
+  DUTCH_WORKING_TIME_RULES,
+  warnPlannedShift,
+} from "better-supabase/blocks/shifts";
+
+const care = defineWorkingTimeRuleSet(DUTCH_WORKING_TIME_RULES, {
+  name: "Care CAO",
+  rules: [
+    { id: "atw.shift_length", kind: "max_shift_length", minutes: 9 * 60 },
+    { id: "cao.week", kind: "max_week", minutes: 40 * 60 },
+  ],
+});
+
+const sets = { default: DUTCH_WORKING_TIME_RULES, byContractType: { care } };
+const report = checkWorkingTimeByContract(roster, sets, { [userId]: "care" });
+```
+
+`warnPlannedShift(roster, shift, sets, contractTypes)` is the check to run when
+a planner adds or moves a shift. It returns the violations that involve the
+shift, so the roster can mark that shift before it is saved. It is a warning and
+never refuses the shift. A shift in `roster` with the same id is replaced, which
+covers a move. `diffWorkingTimeReports(before, after)` returns the violations an
+edit added and resolved, with the new `count` and the `delta`, for the live
+counter next to the roster.
+
+## Auto-scheduler
+
+`autoSchedule` proposes a draft roster. It is a pure function: it reads and
+writes nothing, its result has `status: "draft"`, and it never publishes. You
+create the shifts from the draft in `draft` status and a planner publishes them
+as a separate step.
+
+```ts
+import { autoSchedule } from "better-supabase/blocks/shifts";
+
+const draft = autoSchedule({
+  strategy: "balanced",
+  shifts: [
+    {
+      id: "s1",
+      start: "2026-04-06T09:00",
+      end: "2026-04-06T17:00",
+      headcount: 2,
+      requires: ["forklift"],
+    },
+  ],
+  employees: [
+    {
+      id: "ann",
+      hourlyCost: 2400,
+      qualifications: ["forklift"],
+      maxMinutesPerWeek: 38 * 60,
+    },
+    { id: "bob", hourlyCost: 2000, contractType: "care" },
+  ],
+  existing: roster,
+  ruleSets: sets,
+});
+
+draft.assignments; // shift, employee, minutes, cost, preferred
+draft.unassigned; // slots nobody could take, with the reason
+draft.kpis; // fill rate, minutes, cost, spread, preference hits
+```
+
+It fills shifts in order of start time, one slot per `headcount`. For each slot it
+leaves out employees who lack a required qualification, are unavailable, already
+work an overlapping shift, would pass their `maxMinutesPerWeek` or, with
+`ruleSets`, would break a working-time rule (see above). Among the rest the
+strategy picks: `cost` the lowest cost for the shift, `balanced` the fewest
+minutes so far, and `preference` an employee whose `preferred` window covers the
+shift, then the fewest minutes. Ties go to the lower employee id, so the same
+input gives the same draft.
+
+A slot nobody can take goes to `unassigned` with the main `reason`
+(`no_qualified_employee`, `unavailable`, `overlap`, `hours_limit` or
+`working_time`) and `ruledOut`, the number of employees each reason excluded.
+The KPIs are `fillRate`, `totalMinutes`, `totalCost`, `minutesByEmployee`,
+`spreadMinutes` between the busiest and the least busy employee and
+`preferenceHits`. The scheduler is greedy, not optimal; compare drafts of
+different strategies by their KPIs.
+
 ## Time entries
 
 With time-entries installed, run `toTimeEntries` with the service role, for
