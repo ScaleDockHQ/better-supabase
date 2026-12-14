@@ -1,6 +1,6 @@
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:cd407160ec170c1b100dff785a5dd7d7772777c07f397dcfa71a7f6b3ee66b10
+-- @bsb-hash sha256:462419f95c41b23a9f6d5bfde2640f313f70d297738b9b5b2b348f4fbdf04cc9
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1922,7 +1922,7 @@ begin
   v_text := upper(regexp_replace(concat_ws(' ', v_row."remittance", v_row."structured_reference"), '[^A-Za-z0-9]', '', 'g'));
   return coalesce((
     select jsonb_agg(jsonb_build_object('targetType', 'invoice', 'targetId', s.id, 'label', s.label,
-      'balance', s.balance::text, 'currency', s.currency, 'score', s.score, 'reasons', to_jsonb(s.reasons))
+      'balance', s.balance::text, 'currency', s.currency, 'score', s.score, 'reasons', to_jsonb(s.reasons), 'dueOn', s.due_on)
       order by s.score desc, s.due_on nulls last, s.id)
     from (
       select c."id" as id, coalesce(c."identifier", c."title") as label,
