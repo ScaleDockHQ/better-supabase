@@ -19,7 +19,7 @@ a rule.
 - `pnpm verify` is the full gate (format, lint, prose, typecheck, Knip,
   boundaries, tests, doctor, audit). CI runs it on every pull request and on
   `main`, with the library's unit suite in 18 coverage shards (ADR 1230). Run
-  `verify` locally only to reproduce a CI failure. `pnpm ci:wait` watches the PR's checks.
+  `verify` locally only to reproduce a CI failure.
 - `pnpm fix` (`ultracite fix`), `pnpm lint`, `pnpm typecheck`, `pnpm test`
   (no coverage; `pnpm --filter better-supabase test:coverage` is for thresholds).
 - `pnpm supabase:start`, `pnpm supabase:reset`, `pnpm supabase:test`, then
@@ -160,7 +160,8 @@ Agent notes, by topic: [`adapters`](docs/agents/adapters.md),
 [`commands`](docs/agents/commands.md),
 [`core`](docs/agents/core.md), [`database`](docs/agents/database.md),
 [`eve`](docs/agents/eve.md),
-[`formatting`](docs/agents/formatting.md), [`nextjs`](docs/agents/nextjs.md),
+[`formatting`](docs/agents/formatting.md),
+[`providers`](docs/agents/providers.md), [`nextjs`](docs/agents/nextjs.md),
 [`tooling`](docs/agents/tooling.md) and
 [`vercel-upstream-issues`](docs/agents/vercel-upstream-issues.md).
 

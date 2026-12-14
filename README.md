@@ -256,6 +256,7 @@ Setup, the local stack, scripts and the release process are in [`CONTRIBUTING.md
 
 ```
 packages/better-supabase/  the library, its CLI and the consumer skills
+packages/<provider>/       provider adapters such as @better-supabase/mollie (private for now)
 apps/docs/                 the documentation site
 apps/examples/             one app per adapter
 supabase/                  the local stack and the fixture schema

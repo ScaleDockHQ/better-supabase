@@ -1,12 +1,25 @@
 import { temporal } from "../../core/temporal-required.ts";
 
 /**
- * Dutch leave comes in two kinds: statutory days (wettelijke vakantiedagen,
- * four times the weekly working hours a year) and extra-statutory days
- * (bovenwettelijke vakantiedagen, what a contract or collective agreement
- * adds), each with its own expiry.
+ * Dutch leave comes in kinds: statutory days (wettelijke vakantiedagen, four
+ * times the weekly working hours a year), extra-statutory days (bovenwettelijke
+ * vakantiedagen, what a contract or collective agreement adds), age days
+ * (leeftijdsdagen, extra days from a certain age) and ADV days
+ * (arbeidsduurverkorting, time off for working the full week), each with its
+ * own expiry.
  */
-export type LeaveEntitlementKind = "statutory" | "extra_statutory";
+export type LeaveEntitlementKind =
+  | "statutory"
+  | "extra_statutory"
+  | "age"
+  | "adv";
+
+/**
+ * The kinds in the order days are used on a tie of expiry. Statutory days go
+ * first because they are the ones that expire first.
+ */
+export const LEAVE_ENTITLEMENT_KINDS: readonly LeaveEntitlementKind[] =
+  Object.freeze(["statutory", "extra_statutory", "age", "adv"]);
 
 /** How long after the end of the year they were accrued days stay usable. */
 export interface LeaveExpiryRule {
@@ -20,14 +33,17 @@ export type LeaveExpiryRules = Readonly<
 
 /**
  * The Dutch defaults: statutory days expire 6 months after the year they were
- * accrued, extra-statutory days after 5 years (the limitation period). A
- * contract or collective agreement may set other terms.
+ * accrued, extra-statutory days after 5 years (the limitation period). Age and
+ * ADV days are contractual, so they follow the extra-statutory term. A contract
+ * or collective agreement may set other terms.
  */
 export const DUTCH_LEAVE_EXPIRY: Readonly<
   Record<LeaveEntitlementKind, LeaveExpiryRule>
 > = Object.freeze({
   statutory: Object.freeze({ months: 6 }),
   extra_statutory: Object.freeze({ months: 60 }),
+  age: Object.freeze({ months: 60 }),
+  adv: Object.freeze({ months: 60 }),
 });
 
 /** The first day days of `kind` accrued in `year` can no longer be taken. */
@@ -143,6 +159,8 @@ export interface LeaveBalances {
   readonly lots: readonly LeaveLot[];
   readonly statutory: LeaveKindBalance;
   readonly extraStatutory: LeaveKindBalance;
+  /** The balance of every kind, including `age` and `adv`. */
+  readonly byKind: Readonly<Record<LeaveEntitlementKind, LeaveKindBalance>>;
   /** Leave taken that no usable grant covered. */
   readonly overdrawn: number;
 }
@@ -171,7 +189,8 @@ export function leaveBalances(input: LeaveBalancesInput): LeaveBalances {
     .toSorted(
       (a, b) =>
         PlainDate.compare(a.expiresOn, b.expiresOn) ||
-        (a.kind === b.kind ? 0 : a.kind === "statutory" ? -1 : 1) ||
+        LEAVE_ENTITLEMENT_KINDS.indexOf(a.kind) -
+          LEAVE_ENTITLEMENT_KINDS.indexOf(b.kind) ||
         a.year - b.year,
     );
 
@@ -226,10 +245,18 @@ export function leaveBalances(input: LeaveBalancesInput): LeaveBalances {
         { remaining: 0, expired: 0 },
       );
 
+  const byKind = {
+    statutory: sum("statutory"),
+    extra_statutory: sum("extra_statutory"),
+    age: sum("age"),
+    adv: sum("adv"),
+  };
+
   return {
     lots: result,
-    statutory: sum("statutory"),
-    extraStatutory: sum("extra_statutory"),
+    statutory: byKind.statutory,
+    extraStatutory: byKind.extra_statutory,
+    byKind,
     overdrawn,
   };
 }

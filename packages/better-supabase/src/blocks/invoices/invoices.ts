@@ -1130,7 +1130,11 @@ export function createInvoices<
         ),
     ...invoiceCollections(call, invoice),
     ...invoiceOpenItems(call, invoice),
-    ...invoiceEDelivery(call, (input) => client.create(input)),
+    ...invoiceEDelivery(
+      call,
+      (input) => client.create(input),
+      (input) => client.issue(input),
+    ),
     ...invoiceSources(call),
     match: (invoiceId) =>
       call("purchase_bill_match", { invoice: invoiceId }, matchOf),

@@ -35090,6 +35090,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "OpenShift"
+        },
+        {
+          "name": "PlannedShiftWarning"
+        },
+        {
           "name": "RosterShift",
           "fields": true
         },
@@ -38261,6 +38267,12 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "entityTypes": [
         {
+          "name": "DossierInvoiceInput"
+        },
+        {
+          "name": "DunningBundleInvoice"
+        },
+        {
           "name": "EInvoiceDelivery"
         },
         {
@@ -38326,6 +38338,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "InvoiceDirection"
+        },
+        {
+          "name": "InvoiceDispute"
         },
         {
           "name": "InvoiceDunning"

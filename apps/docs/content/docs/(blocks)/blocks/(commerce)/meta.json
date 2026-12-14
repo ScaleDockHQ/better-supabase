@@ -24,6 +24,7 @@
     "promotions",
     "invoices",
     "payments",
+    "mollie",
     "reviews",
     "billable-time",
     "shipments",
