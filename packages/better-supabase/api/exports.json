@@ -10093,6 +10093,7 @@
     ],
     "types": [
       "ApprovedEntry",
+      "ApproveSuggestionInput",
       "BalanceMinutes",
       "BlockTransport",
       "CarryOverRule",

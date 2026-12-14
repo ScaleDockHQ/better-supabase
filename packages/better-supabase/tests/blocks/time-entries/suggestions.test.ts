@@ -104,9 +104,13 @@ describe("createTimeSuggestions", () => {
     const [first] = (await port.suggest({ userId: "u1", on })).suggestions;
 
     expect(first).toBeDefined();
-    expect(await port.approve(first?.id ?? "", "boss", { minutes: 450 })).toBe(
-      450,
-    );
+    expect(
+      await port.approve({
+        suggestionId: first?.id ?? "",
+        approvedBy: "boss",
+        minutes: 450,
+      }),
+    ).toBe(450);
     expect(write).toHaveBeenCalledWith(
       expect.objectContaining({
         approvedBy: "boss",
@@ -114,10 +118,12 @@ describe("createTimeSuggestions", () => {
         minutes: 450,
       }),
     );
-    await expect(port.approve(first?.id ?? "", "boss")).rejects.toThrow(
-      RangeError,
-    );
-    await expect(port.approve("made-up", "boss")).rejects.toThrow(RangeError);
+    await expect(
+      port.approve({ suggestionId: first?.id ?? "", approvedBy: "boss" }),
+    ).rejects.toThrow(RangeError);
+    await expect(
+      port.approve({ suggestionId: "made-up", approvedBy: "boss" }),
+    ).rejects.toThrow(RangeError);
   });
 
   it("lets a failed write be approved again", async () => {
@@ -129,8 +135,12 @@ describe("createTimeSuggestions", () => {
     const port = createTimeSuggestions({ sources, write });
     const [first] = (await port.suggest({ userId: "u1", on })).suggestions;
 
-    await expect(port.approve(first?.id ?? "", "boss")).rejects.toThrow("no");
-    expect(await port.approve(first?.id ?? "", "boss")).toBe("ok");
+    await expect(
+      port.approve({ suggestionId: first?.id ?? "", approvedBy: "boss" }),
+    ).rejects.toThrow("no");
+    expect(
+      await port.approve({ suggestionId: first?.id ?? "", approvedBy: "boss" }),
+    ).toBe("ok");
   });
 
   it("drops suggestions that already logged minutes cover", async () => {
@@ -148,7 +158,11 @@ describe("createTimeSuggestions", () => {
     const [first] = (await port.suggest({ userId: "u1", on })).suggestions;
 
     await expect(
-      port.approve(first?.id ?? "", "b", { minutes: 0 }),
+      port.approve({
+        suggestionId: first?.id ?? "",
+        approvedBy: "b",
+        minutes: 0,
+      }),
     ).rejects.toThrow(RangeError);
   });
 });

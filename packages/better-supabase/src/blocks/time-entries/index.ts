@@ -67,6 +67,7 @@ export {
   type HistorySourceOptions,
   type PastEntry,
   type PlannedWork,
+  type ApproveSuggestionInput,
   type SuggestionConfidence,
   type SuggestionRequest,
   type SuggestResult,

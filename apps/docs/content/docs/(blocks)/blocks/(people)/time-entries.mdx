@@ -297,7 +297,11 @@ const suggestions = createTimeSuggestions({
 
 const { suggestions: list, errors } = await suggestions.suggest({ userId, on });
 
-await suggestions.approve(list[0].id, approverId, { minutes: 450 });
+await suggestions.approve({
+  suggestionId: list[0].id,
+  approvedBy: approverId,
+  minutes: 450,
+});
 ```
 
 A source is `{ name, suggest({ userId, on }) }` and returns drafts.

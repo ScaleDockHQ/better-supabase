@@ -211,6 +211,14 @@ export interface SuggestResult {
   }[];
 }
 
+/** What `approve` takes: the suggestion, who approves it, and optional edits. */
+export interface ApproveSuggestionInput {
+  readonly suggestionId: string;
+  readonly approvedBy: string;
+  readonly minutes?: number;
+  readonly description?: string;
+}
+
 /** The suggestion port. */
 export interface TimeSuggestions<T> {
   suggest(request: SuggestionRequest): Promise<SuggestResult>;
@@ -219,11 +227,7 @@ export interface TimeSuggestions<T> {
    * once, and only a suggestion this instance returned. `minutes` and
    * `description` may be edited on the way.
    */
-  approve(
-    suggestionId: string,
-    approvedBy: string,
-    edits?: { readonly minutes?: number; readonly description?: string },
-  ): Promise<T>;
+  approve(input: ApproveSuggestionInput): Promise<T>;
 }
 
 const RANK: Record<SuggestionConfidence, number> = {
@@ -305,7 +309,7 @@ export function createTimeSuggestions<T>(
       return { suggestions, errors };
     },
 
-    async approve(suggestionId, approvedBy, edits) {
+    async approve({ suggestionId, approvedBy, ...edits }) {
       const suggestion = open.get(suggestionId);
 
       if (!suggestion) {
@@ -315,7 +319,7 @@ export function createTimeSuggestions<T>(
       }
 
       if (
-        edits?.minutes !== undefined &&
+        edits.minutes !== undefined &&
         (!Number.isSafeInteger(edits.minutes) || edits.minutes <= 0)
       ) {
         throw new RangeError("minutes is a whole number above zero");
@@ -327,9 +331,9 @@ export function createTimeSuggestions<T>(
         return await options.write({
           userId: suggestion.userId,
           on: suggestion.on,
-          minutes: edits?.minutes ?? suggestion.minutes,
+          minutes: edits.minutes ?? suggestion.minutes,
           subject: suggestion.subject,
-          description: edits?.description ?? suggestion.description,
+          description: edits.description ?? suggestion.description,
           billable: suggestion.billable,
           suggestionId,
           source: suggestion.source,

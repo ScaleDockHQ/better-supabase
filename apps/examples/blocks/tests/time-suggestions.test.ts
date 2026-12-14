@@ -21,7 +21,10 @@ describe("planningSuggestions", () => {
 
     expect(saved).toEqual([]);
 
-    await port.approve(suggestions[0]?.id ?? "", "boss");
+    await port.approve({
+      suggestionId: suggestions[0]?.id ?? "",
+      approvedBy: "boss",
+    });
 
     expect(saved).toHaveLength(1);
   });
