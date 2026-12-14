@@ -6,7 +6,7 @@ import {
   INVOICE_RESPONSE_CODES,
   invoiceResponseStatus,
   peppolTimeline,
-  readApplicationResponse,
+  parseApplicationResponse,
 } from "../../src/e-invoicing/response.ts";
 
 const xmlParser = fastXmlParser;
@@ -40,7 +40,7 @@ const response = (
 const IR = "urn:fdc:peppol.eu:poacc:bis:invoice_response:3";
 const MLR = "urn:fdc:peppol.eu:poacc:bis:mlr:3";
 
-describe("readApplicationResponse", () => {
+describe("parseApplicationResponse", () => {
   it("reads an invoice response with its reasons", async () => {
     const xml = response(
       IR,
@@ -51,7 +51,7 @@ describe("readApplicationResponse", () => {
       </cac:Status>`,
     );
 
-    expect(await readApplicationResponse(xml, { xmlParser })).toEqual({
+    expect(await parseApplicationResponse(xml, { xmlParser })).toEqual({
       kind: "invoice_response",
       id: "R-9",
       code: "RE",
@@ -64,7 +64,7 @@ describe("readApplicationResponse", () => {
   });
 
   it("reads a message level response", async () => {
-    const read = await readApplicationResponse(
+    const read = await parseApplicationResponse(
       response(
         MLR,
         "RE",
@@ -83,13 +83,13 @@ describe("readApplicationResponse", () => {
 
   it("refuses a document that is not an application response", async () => {
     await expect(
-      readApplicationResponse("<Invoice><ID>1</ID></Invoice>", { xmlParser }),
+      parseApplicationResponse("<Invoice><ID>1</ID></Invoice>", { xmlParser }),
     ).rejects.toThrow(/ApplicationResponse/);
   });
 
   it("refuses a code outside the list", async () => {
     await expect(
-      readApplicationResponse(response(IR, "ZZ"), { xmlParser }),
+      parseApplicationResponse(response(IR, "ZZ"), { xmlParser }),
     ).rejects.toThrow(/ZZ/);
   });
 });

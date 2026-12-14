@@ -108,14 +108,14 @@ function instantOf(date: string | undefined, time: string | undefined) {
  * `ApplicationResponse` root, or with a code outside `INVOICE_RESPONSE_CODES`,
  * throws a `TypeError`.
  */
-export async function readApplicationResponse(
+export async function parseApplicationResponse(
   xml: string,
   options: ReadApplicationResponseOptions = {},
 ): Promise<ApplicationResponse> {
   const parserModule =
     options.xmlParser ??
     (await getXmlParser(
-      "readApplicationResponse",
+      "parseApplicationResponse",
       ", or pass it as options.xmlParser",
     ));
 
@@ -132,7 +132,7 @@ export async function readApplicationResponse(
 
   if (root === undefined) {
     throw new TypeError(
-      "readApplicationResponse: the document is not a UBL ApplicationResponse",
+      "parseApplicationResponse: the document is not a UBL ApplicationResponse",
     );
   }
 
@@ -142,7 +142,7 @@ export async function readApplicationResponse(
 
   if (!isResponseCode(code)) {
     throw new TypeError(
-      `readApplicationResponse: ${JSON.stringify(code)} is not a response code (${CODES.join(", ")})`,
+      `parseApplicationResponse: ${JSON.stringify(code)} is not a response code (${CODES.join(", ")})`,
     );
   }
 

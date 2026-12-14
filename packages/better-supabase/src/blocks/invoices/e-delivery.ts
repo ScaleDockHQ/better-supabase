@@ -188,7 +188,7 @@ export interface InvoiceEDelivery<I> {
     readonly organizationId?: string;
   }): AsyncResult<EInvoiceStatusApplied>;
   /**
-   * Applies a Peppol invoice response (read with `readApplicationResponse`) to
+   * Applies a Peppol invoice response (read with `parseApplicationResponse`) to
    * the delivery it answers: `AP`, `CA` and `PD` approve it, `RE` rejects it
    * with the reasons, and `AB`, `IP` and `UQ` change nothing. Works like
    * `applyEInvoiceStatus`.

@@ -55,7 +55,7 @@ export {
   type PeppolTimelineEvent,
   type PeppolTimelineStep,
   peppolTimeline,
-  readApplicationResponse,
+  parseApplicationResponse,
   type ReadApplicationResponseOptions,
 } from "./response.ts";
 

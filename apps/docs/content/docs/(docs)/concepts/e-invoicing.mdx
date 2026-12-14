@@ -325,7 +325,7 @@ reads the log.
 
 The buyer answers with a Peppol BIS Invoice Response, and the receiver's access
 point with a Message Level Response (MLR). Both are a UBL `ApplicationResponse`.
-`readApplicationResponse(xml)` reads one into its `kind`, `code`, the number of
+`parseApplicationResponse(xml)` reads one into its `kind`, `code`, the number of
 the invoice it answers, its sender and receiver and its reasons (a status
 reason code and text). The codes are `AB` (acknowledged), `IP` (in process),
 `UQ` (under query), `CA` (conditionally accepted), `RE` (rejected), `AP`
@@ -346,10 +346,10 @@ MLR `AB` or `AP` as received, and `paid` stays once reached.
 ```ts
 import {
   peppolTimeline,
-  readApplicationResponse,
+  parseApplicationResponse,
 } from "better-supabase/e-invoicing";
 
-const response = await readApplicationResponse(xml);
+const response = await parseApplicationResponse(xml);
 await invoices.applyInvoiceResponse({ channel: "ap", messageId, response });
 
 const { steps, current } = peppolTimeline([
