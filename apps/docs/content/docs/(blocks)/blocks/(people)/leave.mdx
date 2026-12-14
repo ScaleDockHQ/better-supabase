@@ -217,6 +217,67 @@ for someone who starts or leaves during the year: the calendar days employed
 over the days in the year, rounded half up. `leaveExpiresOn(kind, year)`
 returns the first day a grant can no longer be taken.
 
+### Age days, ADV days and collective closures
+
+Two more kinds sit next to the statutory and extra-statutory ones: `age`
+(leeftijdsdagen) and `adv` (arbeidsduurverkorting). Both are contractual, so
+they follow the extra-statutory expiry of 5 years unless `expiry` says
+otherwise. `leaveBalances` returns every kind in `byKind`, and uses days in the
+order statutory, extra-statutory, age, ADV when their expiry is the same.
+
+```ts
+import {
+  advEntitlement,
+  ageLeaveEntitlement,
+  closureLeave,
+  leaveBalances,
+} from "better-supabase/blocks/leave";
+
+const age = ageLeaveEntitlement({
+  tiers: [
+    { fromAge: 55, amount: 8 * 60 },
+    { fromAge: 60, amount: 16 * 60 },
+  ],
+  birthDate: "1969-03-02",
+  year: 2026,
+});
+
+const adv = advEntitlement({
+  contractMinutesPerWeek: 40 * 60,
+  fullTimeMinutesPerWeek: 40 * 60,
+  paidMinutesPerWeek: 36 * 60,
+});
+
+const taken = closureLeave({
+  closures: [{ from: "2026-12-24", to: "2027-01-01", label: "Winter" }],
+  schedule: { 1: 480, 2: 480, 3: 480, 4: 480, 5: 480 },
+  holidays: ["2026-12-25", "2026-12-26", "2027-01-01"],
+});
+
+const balances = leaveBalances({
+  grants: [
+    { kind: "age", year: 2026, amount: age },
+    { kind: "adv", year: 2026, amount: adv },
+  ],
+  taken,
+  asOf: "2026-12-31",
+});
+```
+
+`ageLeaveEntitlement({ tiers, birthDate, year })` gives the amount of the
+highest tier whose `fromAge` the employee has reached on 1 January of the year;
+`ageOn: "end_of_year"` reads the age on 31 December instead. `advEntitlement`
+gives the hours the agreement shortens the full-time week by, over 52 weeks, in
+the share of the contract's hours to the full-time week. Use
+`proRataEntitlement` on either for a start or end during the year.
+
+`closureLeave({ closures, schedule, holidays, startOn, endOn })` lists the leave
+a collective closure takes from one employee: one entry for each scheduled
+workday in a closure, with the minutes the employee would have worked. `schedule`
+maps an ISO weekday (1 is Monday) to minutes. Public holidays, days off and days
+outside the employment give nothing, and overlapping closures count once. Pass
+the result in `taken`.
+
 ## Configure
 
 ```ts title="better-supabase.config.ts"
