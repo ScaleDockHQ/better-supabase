@@ -32400,10 +32400,22 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "CommissionAssignment"
         },
         {
+          "name": "CommissionClawback"
+        },
+        {
+          "name": "CommissionClawbackStatus"
+        },
+        {
           "name": "CommissionEventData"
         },
         {
           "name": "CommissionListOptions"
+        },
+        {
+          "name": "CommissionPayoutAssignment"
+        },
+        {
+          "name": "CommissionPayoutPlan"
         },
         {
           "name": "CommissionPayrollLine"
@@ -32416,6 +32428,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "CommissionPlanKind"
+        },
+        {
+          "name": "CommissionPlanVersion"
         },
         {
           "name": "CommissionPlanWithAssignments"
@@ -32446,6 +32461,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "CommissionStatus"
+        },
+        {
+          "name": "CommissionTerms"
         },
         {
           "name": "CommissionTier"
@@ -41991,7 +42009,13 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "QuoteAlternatives"
+        },
+        {
           "name": "QuoteAnswer"
+        },
+        {
+          "name": "QuoteBillingMethod"
         },
         {
           "name": "QuoteDecision"
@@ -42010,7 +42034,19 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "QuoteLine"
         },
         {
+          "name": "QuoteLineGroup"
+        },
+        {
           "name": "QuoteLineInput"
+        },
+        {
+          "name": "QuoteLinePricing"
+        },
+        {
+          "name": "QuoteLineTerms"
+        },
+        {
+          "name": "QuoteLineTermsInput"
         },
         {
           "name": "QuotePricing"
@@ -42033,6 +42069,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "QuoteTaxLine"
+        },
+        {
+          "name": "QuoteTerms"
         },
         {
           "name": "QuoteVariants"

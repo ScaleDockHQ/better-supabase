@@ -5478,6 +5478,14 @@
     "message": "only the service role names who opened a quote"
   },
   {
+    "code": "QUOTE_ALTERNATIVES_EXIST",
+    "message": "this deal already has a set of alternative quotes"
+  },
+  {
+    "code": "QUOTE_ALTERNATIVES_INVALID",
+    "message": "name each quote once"
+  },
+  {
     "code": "QUOTE_ATTRS_INVALID",
     "message": "a deposit is a share (depositBps) or an amount (depositAmount), not both"
   },
@@ -5510,12 +5518,16 @@
     "message": "say who answers"
   },
   {
+    "code": "QUOTE_NOT_ACCEPTED",
+    "message": "choose what continues once the quote is accepted"
+  },
+  {
     "code": "QUOTE_NOT_EDITABLE",
     "message": "only a draft quote, or one with changes requested, can change"
   },
   {
     "code": "QUOTE_NOT_FOUND",
-    "message": "no such quote"
+    "message": "no such quote you can edit"
   },
   {
     "code": "QUOTE_NOT_OPEN",
@@ -5527,7 +5539,7 @@
   },
   {
     "code": "QUOTE_ORIGIN_NOT_FOUND",
-    "message": "no such deal you can quote"
+    "message": "no such deal in this organization"
   },
   {
     "code": "QUOTE_ORIGIN_UNSUPPORTED",
@@ -6275,8 +6287,12 @@
     "message": "an earlier signer hasn"
   },
   {
+    "code": "SIGNATURE_PROOF_NOT_ASKED",
+    "message": "this request is closed or asks for no one-time code"
+  },
+  {
     "code": "SIGNATURE_REQUEST_CLOSED",
-    "message": "this request is no longer pending"
+    "message": "proofs can be asked only of a pending request nobody signed yet"
   },
   {
     "code": "SIGNATURE_REQUEST_NOT_FOUND",

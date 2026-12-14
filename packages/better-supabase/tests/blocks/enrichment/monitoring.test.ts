@@ -101,7 +101,11 @@ describe("credit score monitoring", () => {
     expect(small.alert).toBeUndefined();
     expect(notifier.alerts).toHaveLength(0);
 
-    scores.set("12345678", 60, "2026-03-01T00:00:00Z");
+    scores.set({
+      registrationNumber: "12345678",
+      score: 60,
+      scoredAt: "2026-03-01T00:00:00Z",
+    });
 
     const big = await monitorCreditScore({
       port: scores,

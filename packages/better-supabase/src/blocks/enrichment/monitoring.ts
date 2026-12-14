@@ -300,7 +300,11 @@ export function createFakeBusinessRegistry(
 
 /** Credit scores in memory, for tests. `set` changes the next score. */
 export interface FakeCreditScores extends CreditScorePort {
-  set(registrationNumber: string, score: number, scoredAt?: string): void;
+  set(input: {
+    readonly registrationNumber: string;
+    readonly score: number;
+    readonly scoredAt?: string;
+  }): void;
 }
 
 /** An in-memory `CreditScorePort`. */
@@ -318,7 +322,7 @@ export function createFakeCreditScores(
   return {
     apiVersion: 1,
     name,
-    set: (registrationNumber, score, scoredAt = "1970-01-01T00:00:00Z") => {
+    set: ({ registrationNumber, score, scoredAt = "1970-01-01T00:00:00Z" }) => {
       held.set(registrationNumber, { registrationNumber, score, scoredAt });
     },
     score: ({ registrationNumber }) =>
