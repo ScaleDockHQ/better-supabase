@@ -8,6 +8,8 @@ import {
   importedBudgetTotals,
 } from "../../../src/blocks/project-budgets/budget-import.ts";
 import { budgetVsActual } from "../../../src/blocks/project-budgets/change-orders.ts";
+import { createProjectBudgets } from "../../../src/blocks/project-budgets/index.ts";
+import { money } from "../../../src/commerce/money.ts";
 import { fakeBudgetParser } from "../../../src/testing/budget-parser.ts";
 
 const order = (
@@ -148,5 +150,359 @@ describe("budget import port", () => {
     });
 
     expect(result.ok).toBe(false);
+  });
+});
+
+const AT = "2027-02-01T09:00:00Z";
+
+const CHANGE = {
+  id: "co-1",
+  organizationId: "org-1",
+  budgetId: "b1",
+  number: 1,
+  title: "Extra wall",
+  kind: "addition",
+  hours: "4.5",
+  amount: "45000",
+  reason: "client asked",
+  status: "approved",
+  submittedAt: AT,
+  decidedBy: "u2",
+  decidedAt: AT,
+  decisionNote: "ok",
+  createdBy: "u1",
+  createdAt: AT,
+};
+
+const DRAFT = {
+  ...CHANGE,
+  id: "co-2",
+  number: 2,
+  kind: "reduction",
+  hours: 0,
+  amount: "0",
+  reason: null,
+  status: "draft",
+  submittedAt: null,
+  decidedBy: null,
+  decidedAt: null,
+  decisionNote: null,
+  createdBy: null,
+};
+
+const PHASE = {
+  id: "ph-1",
+  label: "Design",
+  amount: "100000",
+  completedAt: AT,
+  billedAt: AT,
+};
+
+const METHOD = {
+  budgetId: "b1",
+  projectId: "p1",
+  organizationId: "org-1",
+  method: "subscription",
+  hoursCardId: "card-1",
+  fee: "50000",
+  interval: "monthly",
+  startsOn: "2027-01-01",
+  endsOn: "2027-12-31",
+  phases: [PHASE, { id: "ph-2", label: "Build", amount: "200000" }],
+  updatedAt: AT,
+};
+
+function fakeTransport(results: Record<string, unknown>) {
+  const calls: [string, Record<string, unknown>][] = [];
+
+  return {
+    calls,
+    transport: {
+      call(
+        _schema: string,
+        fn: string,
+        args: Readonly<Record<string, unknown>>,
+      ) {
+        calls.push([fn, { ...args }]);
+
+        return Promise.resolve(results[fn]);
+      },
+    },
+  };
+}
+
+describe("project billing methods", () => {
+  it("sets a subscription with its phases and reads it back", async () => {
+    const fake = fakeTransport({
+      save_project_billing_method: METHOD,
+      get_project_billing_method: METHOD,
+    });
+
+    const budgets = createProjectBudgets({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const saved = await budgets
+      .setBillingMethod({
+        projectId: "p1",
+        method: "subscription",
+        hoursCardId: "card-1",
+        fee: 50_000n,
+        interval: "monthly",
+        startsOn: Temporal.PlainDate.from("2027-01-01"),
+        endsOn: Temporal.PlainDate.from("2027-12-31"),
+        phases: [{ label: "Design", amount: 100_000n }],
+      })
+      .orThrow();
+
+    const read = await budgets.billingMethod("p1").orThrow();
+
+    expect(saved).toMatchObject({
+      method: "subscription",
+      hoursCardId: "card-1",
+      fee: 50_000n,
+      interval: "monthly",
+    });
+    expect(saved.startsOn?.toString()).toBe("2027-01-01");
+    expect(saved.endsOn?.toString()).toBe("2027-12-31");
+    expect(saved.phases[0]?.completedAt?.toString()).toBe(AT);
+    expect(saved.phases[1]).toEqual({
+      id: "ph-2",
+      label: "Build",
+      amount: 200_000n,
+    });
+    expect(read?.budgetId).toBe("b1");
+    expect(fake.calls).toEqual([
+      [
+        "save_project_billing_method",
+        {
+          tenant: "org-1",
+          project_id: "p1",
+          attrs: {
+            method: "subscription",
+            hoursCardId: "card-1",
+            fee: "50000",
+            interval: "monthly",
+            startsOn: "2027-01-01",
+            endsOn: "2027-12-31",
+          },
+          phases: [{ label: "Design", amount: "100000" }],
+        },
+      ],
+      ["get_project_billing_method", { project_id: "p1" }],
+    ]);
+  });
+
+  it("sends only the method, reads none, and marks a phase", async () => {
+    const bare = {
+      ...METHOD,
+      method: "fixed_price",
+      hoursCardId: null,
+      fee: null,
+      interval: null,
+      startsOn: null,
+      endsOn: null,
+      phases: [],
+    };
+
+    const fake = fakeTransport({
+      save_project_billing_method: bare,
+      get_project_billing_method: null,
+      update_project_phase: PHASE,
+    });
+
+    const budgets = createProjectBudgets({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const saved = await budgets
+      .setBillingMethod({ projectId: "p1", method: "fixed_price" })
+      .orThrow();
+
+    const none = await budgets.billingMethod("p2").orThrow();
+
+    const phase = await budgets
+      .updatePhase({ phaseId: "ph-1", complete: true, billed: true })
+      .orThrow();
+
+    await budgets.updatePhase({ phaseId: "ph-1" }).orThrow();
+
+    expect(saved).toEqual({
+      budgetId: "b1",
+      projectId: "p1",
+      organizationId: "org-1",
+      method: "fixed_price",
+      phases: [],
+      updatedAt: Temporal.Instant.from(AT),
+    });
+    expect(none).toBeNull();
+    expect(phase.amount).toBe(100_000n);
+    expect(fake.calls).toEqual([
+      [
+        "save_project_billing_method",
+        {
+          tenant: "org-1",
+          project_id: "p1",
+          attrs: { method: "fixed_price" },
+          phases: null,
+        },
+      ],
+      ["get_project_billing_method", { project_id: "p2" }],
+      [
+        "update_project_phase",
+        { phase_id: "ph-1", attrs: { complete: true, billed: true } },
+      ],
+      ["update_project_phase", { phase_id: "ph-1", attrs: {} }],
+    ]);
+  });
+});
+
+describe("change orders", () => {
+  it("creates a change order with its amount and reads a decided one", async () => {
+    const fake = fakeTransport({
+      create_change_order: CHANGE,
+      decide_change_order: CHANGE,
+    });
+
+    const budgets = createProjectBudgets({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const created = await budgets
+      .createChangeOrder({
+        projectId: "p1",
+        title: "Extra wall",
+        kind: "addition",
+        hours: 4.5,
+        amount: money(45_000n, "EUR"),
+        reason: "client asked",
+      })
+      .orThrow();
+
+    await budgets
+      .decideChangeOrder({
+        changeOrderId: "co-1",
+        action: "approve",
+        note: "ok",
+      })
+      .orThrow();
+
+    expect(created).toMatchObject({
+      number: 1,
+      hours: 4.5,
+      amount: 45_000n,
+      reason: "client asked",
+      status: "approved",
+      decidedBy: "u2",
+      decisionNote: "ok",
+      createdBy: "u1",
+    });
+    expect(created.submittedAt?.toString()).toBe(AT);
+    expect(fake.calls).toEqual([
+      [
+        "create_change_order",
+        {
+          tenant: "org-1",
+          project_id: "p1",
+          attrs: {
+            title: "Extra wall",
+            kind: "addition",
+            hours: 4.5,
+            amount: "45000",
+            reason: "client asked",
+          },
+        },
+      ],
+      [
+        "decide_change_order",
+        { change_id: "co-1", action: "approve", note: "ok" },
+      ],
+    ]);
+  });
+
+  it("creates a bare draft and lists change orders", async () => {
+    const fake = fakeTransport({
+      create_change_order: DRAFT,
+      decide_change_order: { ...DRAFT, status: "submitted" },
+      list_change_orders: [CHANGE, DRAFT],
+    });
+
+    const budgets = createProjectBudgets({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const draft = await budgets
+      .createChangeOrder({
+        projectId: "p1",
+        title: "Less paint",
+        kind: "reduction",
+      })
+      .orThrow();
+
+    const submitted = await budgets
+      .decideChangeOrder({ changeOrderId: "co-2", action: "submit" })
+      .orThrow();
+
+    const all = await budgets.changeOrders({ projectId: "p1" }).orThrow();
+    await budgets
+      .changeOrders({ projectId: "p1", status: "approved" })
+      .orThrow();
+
+    expect(draft).toEqual({
+      id: "co-2",
+      organizationId: "org-1",
+      budgetId: "b1",
+      number: 2,
+      title: "Extra wall",
+      kind: "reduction",
+      hours: 0,
+      amount: 0n,
+      status: "draft",
+      createdAt: Temporal.Instant.from(AT),
+    });
+    expect(submitted.status).toBe("submitted");
+    expect(all.map((c) => c.id)).toEqual(["co-1", "co-2"]);
+    expect(fake.calls).toEqual([
+      [
+        "create_change_order",
+        {
+          tenant: "org-1",
+          project_id: "p1",
+          attrs: { title: "Less paint", kind: "reduction" },
+        },
+      ],
+      [
+        "decide_change_order",
+        { change_id: "co-2", action: "submit", note: null },
+      ],
+      ["list_change_orders", { project_id: "p1", status: null }],
+      ["list_change_orders", { project_id: "p1", status: "approved" }],
+    ]);
+  });
+
+  it("fails on hours or an amount that are not numbers", async () => {
+    const fake = fakeTransport({
+      decide_change_order: { ...CHANGE, hours: "many" },
+      list_change_orders: [{ ...CHANGE, amount: "1.5" }],
+    });
+
+    const budgets = createProjectBudgets({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const hours = await budgets.decideChangeOrder({
+      changeOrderId: "co-1",
+      action: "approve",
+    });
+
+    const amount = await budgets.changeOrders({ projectId: "p1" });
+
+    expect(hours.ok).toBe(false);
+    expect(amount.ok).toBe(false);
   });
 });
