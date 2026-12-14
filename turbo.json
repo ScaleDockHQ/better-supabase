@@ -361,6 +361,13 @@
         "packages/better-supabase/src/**"
       ]
     },
+    "//#error-codes:check": {
+      "inputs": [
+        "scripts/build-error-codes.ts",
+        "packages/better-supabase/src/cli/error-codes.ts",
+        "packages/better-supabase/src/sql/**"
+      ]
+    },
     "//#recipes": {
       "inputs": [
         "scripts/build-recipes.ts",

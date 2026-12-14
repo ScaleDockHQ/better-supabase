@@ -52,6 +52,8 @@ const config: OxfmtConfig = defineConfig({
     "packages/better-supabase/src/blocks/hint-codes.generated.ts",
     // `client-functions:check` compares it with the writer's output byte for byte.
     "packages/better-supabase/src/sql/client-functions.generated.ts",
+    // `error-codes:check` compares it with the writer's output byte for byte.
+    "packages/better-supabase/src/cli/error-codes.generated.ts",
     "packages/better-supabase/src/blocks/messages/hint-messages.generated.ts",
     // `gen-pg-node-fields.ts --check` compares it with its output byte for byte.
     "packages/better-supabase/src/cli/schema-reader/node-fields.generated.ts",

@@ -48,6 +48,8 @@
     "env:local": "node scripts/env-local.ts",
     "env:pull": "vercel env pull .env.local --environment=development --yes",
     "env:pull:production": "vercel env pull .env.production.local --environment=production --yes",
+    "error-codes": "node scripts/build-error-codes.ts",
+    "error-codes:check": "node scripts/build-error-codes.ts --check",
     "example:perf-report": "node scripts/example-perf-report.ts",
     "fix": "ultracite fix",
     "format": "oxfmt .",
@@ -82,7 +84,7 @@
     "typecheck:matrix": "turbo run typecheck:matrix",
     "typecheck:perf": "turbo run typecheck:perf",
     "typecheck:tooling": "tsc --noEmit -p tsconfig.json",
-    "verify": "turbo run format:check audit:high lint lint:root typecheck typecheck:tooling test test:scripts check:prose check:skills check:test-budget check:adrs check:agent-docs check:app-architecture check:empty-translations check:example-coverage check:example-generated check:migration-order check:naming check:no-permdock recipes:check skill-references:check catalog:check client-functions:check docs:drift knip gen:check doctor check:publish typecheck:matrix typecheck:declarations test:compiled --output-logs=errors-only && turbo run typecheck:perf --output-logs=errors-only && turbo boundaries",
+    "verify": "turbo run format:check audit:high lint lint:root typecheck typecheck:tooling test test:scripts check:prose check:skills check:test-budget check:adrs check:agent-docs check:app-architecture check:empty-translations check:example-coverage check:example-generated check:migration-order check:naming check:no-permdock recipes:check skill-references:check catalog:check client-functions:check error-codes:check docs:drift knip gen:check doctor check:publish typecheck:matrix typecheck:declarations test:compiled --output-logs=errors-only && turbo run typecheck:perf --output-logs=errors-only && turbo boundaries",
     "version-packages": "node scripts/root-changelog.ts && changeset version && node scripts/sync-versions.ts && pnpm run registry:build && pnpm run format",
     "worktree:setup": "node scripts/worktree-setup.ts"
   },

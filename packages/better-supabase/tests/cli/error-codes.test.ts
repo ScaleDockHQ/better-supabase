@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { DoctorContext } from "../../src/cli/doctor/rules.ts";
@@ -8,16 +7,12 @@ import {
   ERROR_CODE_RULES,
   raisesWithoutCode,
 } from "../../src/cli/doctor/error-codes.ts";
-import { ERROR_CODES, scanErrorCodes } from "../../src/cli/error-codes.ts";
+import { ERROR_CODES } from "../../src/cli/error-codes.ts";
 import { primeFiles } from "../helpers/prime-statements.ts";
 
 describe("error codes", () => {
-  it("matches the codes the SQL modules raise", async () => {
-    const scanned = await scanErrorCodes(
-      resolve(import.meta.dirname, "../../src/sql"),
-    );
-
-    expect(scanned).toEqual(ERROR_CODES);
+  // `pnpm error-codes:check` compares the table and the catalog with the SQL modules.
+  it("lists the codes the CLI reports", () => {
     expect(catalog).toEqual(ERROR_CODES);
     expect(
       ERROR_CODES.some((entry) => entry.code === "IMPORT_ITEM_INVALID"),
