@@ -16,6 +16,7 @@ const CALL = /^[a-z_"][a-z0-9_".]*(\.[a-z_"][a-z0-9_"]*)+$/;
 /** One template type, from the app's `options.types` or a block contribution. */
 export interface TemplateType extends Omit<TemplateContribution, "children"> {
   readonly idColumn: string;
+  readonly tenantColumn: string;
   /** Each child with the column that references the root row. */
   readonly children?: readonly {
     readonly table: string;
@@ -105,6 +106,16 @@ function normalize(
     throw new TypeError(`${where}.idColumn must be a column name`);
   }
 
+  if (entry.policies !== undefined && typeof entry.policies !== "boolean") {
+    throw new TypeError(`${where}.policies must be a boolean`);
+  }
+
+  const tenantColumn = entry.tenantColumn ?? ctx.colName("templates", "tenant");
+
+  if (!COLUMN.test(tenantColumn)) {
+    throw new TypeError(`${where}.tenantColumn must be a column name`);
+  }
+
   if (entry.extension !== undefined && !TABLE.test(entry.extension)) {
     throw new TypeError(`${where}.extension must be "schema.table"`);
   }
@@ -116,6 +127,7 @@ function normalize(
     type: entry.type,
     storage: entry.storage,
     idColumn,
+    tenantColumn,
     ...(children === undefined
       ? {}
       : {

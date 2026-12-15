@@ -61,6 +61,17 @@ export type {
 } from "./collections.ts";
 
 export {
+  aiReadiness,
+  type KnowledgeFeedbackReason,
+  type KnowledgeQuality,
+  type KnowledgeQualityMethods,
+  type KnowledgeReadiness,
+  type ReadinessCheck,
+  type ReadinessOptions,
+  type StaleKnowledgeDocument,
+} from "./quality.ts";
+
+export {
   dbTransport,
   rpcTransport,
   sqlTransport,

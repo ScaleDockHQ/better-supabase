@@ -35,7 +35,7 @@ import {
   projectIdentifierSql,
   projectWorkFunctions,
 } from "./tasks-projects.ts";
-import { cloneTenant } from "./templates-clone.ts";
+import { afterCloneHook, cloneTenant } from "./templates-clone.ts";
 
 export interface TaskNames {
   readonly fn: (name: string) => string;
@@ -1401,7 +1401,7 @@ begin
     v_copy := ${fn("clone_task")}(v_child, coalesce(clone_task.overrides, '{}'::jsonb) - 'templateId' - 'parentId');
     update ${t("items")} x set ${w("parent")} = v_id where x.${w("id")} = (v_copy ->> 'id')::uuid;
   end loop;
-  ${ctx.hook("after_task_clone", [["uuid", "v_id"]])}
+  ${afterCloneHook(ctx, "after_task_clone", { created: "v_id", source: "clone_task.source", overrides: "clone_task.overrides" })}
   return (select ${row("x")} from ${t("items")} x where x.${w("id")} = v_id);
 end;
 $$;

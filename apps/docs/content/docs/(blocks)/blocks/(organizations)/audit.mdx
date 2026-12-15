@@ -302,6 +302,40 @@ const reads = await subjects.reads
 // [{ id, actorId, actorName, at, purpose, emergency, block, function }]
 ```
 
+## Recording tool decisions
+
+`decisionAuditSink(audit.record)` returns an `onDecision` sink that writes every tool decision of the MCP server, the agent runner or your own routes to the log. The log then answers which token called which tool, for whom, and how it ended:
+
+```ts
+import { decisionAuditSink } from "better-supabase/blocks/audit";
+
+const audit = createAudit({ transport: serviceTransport });
+
+const bsb = createMcp(betterSupabase, {
+  name: "crm",
+  version: "1.0.0",
+  onDecision: decisionAuditSink(audit.record, {
+    organizationId: (event) => tenantOf(event.requestId),
+  }),
+});
+```
+
+`auditDecisionOf(event)` is the mapping it uses:
+
+| Audit field               | From the decision                                                         |
+| ------------------------- | ------------------------------------------------------------------------- |
+| `eventType`               | `tool.granted`, `tool.denied` or `tool.approval_required`                 |
+| `category`                | `ai`                                                                      |
+| `outcome`                 | `success`, `denied` or `pending`                                          |
+| `source`                  | the `source` option, `mcp` by default; pass `cli` or `api` for the others |
+| `targetType`, `record`    | `tool` and the tool's name                                                |
+| `actorId`                 | the principal, the user the call is for                                   |
+| `actorKind`, `actorLabel` | the agent or OAuth client acting for them                                 |
+| `requestId`               | the request's id                                                          |
+| `metadata`                | the tool, the permission, the reason and the OAuth `client_id`            |
+
+Build the audit client on a service-role transport, as for the CloudEvent sink: only the service role can set the actor. A failed write never changes the tool call.
+
 ## Recording CloudEvents
 
 `audit.sink()` returns an `EventSink` that records each CloudEvent it

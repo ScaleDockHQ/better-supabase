@@ -117,13 +117,39 @@ A member is skipped when they:
 - fall outside the queue's `hours`, `{ timeZone, start, end, days }` (UTC and
   Monday to Friday unless set);
 - reached the queue's `dailyCap` or `weeklyCap`, counted from the pick log per
-  local day and ISO week in the hours' time zone.
+  local day and ISO week in the hours' time zone;
+- hold as many open items as their own `capacity`, or have a `capacity` of 0.
 
 A queue with no available member passes the record to the next queue, and
 `assign` returns `undefined` when none picks. `setMembers` replaces the members (at most 200, each a member of the
 organization); members who stay keep their place in the rotation, and
 `active: false` keeps a member in the queue without giving them records.
 `assignmentQueueInputSchema` validates what `saveQueue` takes.
+
+### Capacity
+
+A member's `capacity` is the most open items they hold, counted the same
+way as the `load` strategy counts them. Set it per member with `setMembers`:
+
+```ts title="lib/assignment-capacity.ts"
+await assignment
+  .setMembers({
+    queueId,
+    members: [
+      { userId: senior, capacity: 20 },
+      { userId: junior, capacity: 8 },
+      { userId: lead, capacity: 0 },
+    ],
+  })
+  .orThrow();
+```
+
+A `load` queue then fills members by their share of their own limit: at 6
+of 20 and 4 of 8 the next record goes to the senior. A member at their
+limit gets nothing until they close an item, and a capacity of 0 keeps a
+member in the queue to watch without giving them records. A member without
+a capacity has no limit and follows the members with one. For a type
+without open items to count, only a capacity of 0 has an effect.
 
 ## Assign
 

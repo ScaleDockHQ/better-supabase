@@ -92,6 +92,7 @@ import {
   trackingFunctions,
   trackingTables,
 } from "./inventory-tracking.ts";
+import { inventoryVariantLevels } from "./inventory-variant-levels.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 type CommerceKey = keyof CommerceEventData;
@@ -686,7 +687,7 @@ function build(ctx: BlockSqlContext): string {
 -- weighted average cost, reservations with expiry, allocations with
 -- backorders, transfers, purchase requisitions and purchase orders with
 -- receiving into goods receipts.
-${tables(ctx, names)}${stockLedger(ctx, names)}${trackingFunctions(ctx, names)}${allocationFunctions(ctx, names)}${allocationImportFunctions(ctx, names)}${addressColumn(ctx)}${locationFunctions(ctx, names)}${addressFunctions(ctx, names)}${stockFunctions(ctx, names)}${reorderClearFunctions(ctx, names)}${countFunctions(ctx, names)}${serialImportFunctions(ctx, names)}${reservationFunctions(ctx, names)}${transferFunctions(ctx, names)}${purchaseOrderFunctions(ctx, names)}${requisitionFunctions(ctx, names)}${inventoryReads(ctx)}${inventoryPages(ctx)}${accountingSourcesSql(ctx, inventoryAccountingSources(ctx))}`;
+${tables(ctx, names)}${stockLedger(ctx, names)}${trackingFunctions(ctx, names)}${allocationFunctions(ctx, names)}${allocationImportFunctions(ctx, names)}${addressColumn(ctx)}${locationFunctions(ctx, names)}${addressFunctions(ctx, names)}${stockFunctions(ctx, names)}${reorderClearFunctions(ctx, names)}${countFunctions(ctx, names)}${serialImportFunctions(ctx, names)}${reservationFunctions(ctx, names)}${transferFunctions(ctx, names)}${purchaseOrderFunctions(ctx, names)}${requisitionFunctions(ctx, names)}${inventoryReads(ctx)}${inventoryVariantLevels(ctx)}${inventoryPages(ctx)}${accountingSourcesSql(ctx, inventoryAccountingSources(ctx))}`;
 }
 
 const ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] = [
@@ -721,6 +722,16 @@ const ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] = [
   },
   { name: "release_allocation", args: ["uuid"], returns: "jsonb" },
   {
+    name: "release_line_allocations",
+    args: ["{id}", "text", "text", "numeric"],
+    returns: "numeric",
+  },
+  {
+    name: "transfer_line_allocations",
+    args: ["{id}", "text", "text", "text", "text", "text", "numeric"],
+    returns: "numeric",
+  },
+  {
     name: "transfer_allocation",
     args: ["uuid", "text", "text", "text"],
     returns: "jsonb",
@@ -744,6 +755,16 @@ const UNCHECKED_ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] = [
     args: ["uuid", "text", "text", "text", "numeric"],
     returns: "jsonb",
   },
+  {
+    name: "release_line_allocations_unchecked",
+    args: ["{id}", "text", "text", "numeric"],
+    returns: "numeric",
+  },
+  {
+    name: "transfer_line_allocations_unchecked",
+    args: ["{id}", "text", "text", "text", "text", "text", "numeric"],
+    returns: "numeric",
+  },
 ];
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -761,6 +782,11 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     {
       name: "inventory_levels",
       args: ["{id}", "uuid[]", "uuid"],
+      returns: "jsonb",
+    },
+    {
+      name: "inventory_variant_levels",
+      args: ["{id}", "uuid[]"],
       returns: "jsonb",
     },
     { name: "inventory_status_counts", args: ["{id}"], returns: "jsonb" },
