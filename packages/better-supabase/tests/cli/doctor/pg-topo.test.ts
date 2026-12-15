@@ -184,6 +184,36 @@ create view app.v as select app.f('x') as n;`,
     expect(found).toEqual([]);
   });
 
+  it("reads function overloads with different argument lists as separate definitions", async () => {
+    const fn = (args: string): string =>
+      `create or replace function app.rows(${args}) returns setof uuid language sql as $$ select gen_random_uuid() $$;`;
+
+    expect(
+      await run("BS722", {
+        "a.sql": [
+          "create schema if not exists app;",
+          fn("p_permission text"),
+          fn("p_permission text, p_ids uuid[]"),
+          fn("p_permission text, p_tenant uuid"),
+          fn("p_user uuid, p_permission text, p_claims jsonb default '{}'"),
+        ].join("\n"),
+      }),
+    ).toEqual([]);
+  });
+
+  it("still reports one overload defined twice", async () => {
+    const fn = (body: string): string =>
+      `create or replace function app.rows(p_permission text) returns int language sql as $$ select ${body} $$;`;
+
+    const found = await run("BS722", {
+      "a.sql": "create schema if not exists app;",
+      "b.sql": fn("1"),
+      "c.sql": fn("2"),
+    });
+
+    expect(found.length).toBeGreaterThan(0);
+  });
+
   it("leaves repeated idempotent schema statements alone", async () => {
     expect(
       await run("BS722", {
