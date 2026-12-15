@@ -1,12 +1,12 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
--- @bsb-block warranty@1 managed
--- @bsb-hash sha256:340fb7797de5d461f28f6609757197a1297ad1db6397dcfbc6711bdfb946a18f
--- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
+-- @bsb-block warranty@2 managed
+-- @bsb-hash sha256:93762318bf6c1cacfafdbb7aabf92241864dce179372343e2de716742ca1b9db
+-- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- Warranty claims: a supplier or manufacturer, an asset, a covered amount and
+-- Warranty claims: a supplier or manufacturer, an optional asset, a covered amount and
 -- a decision. Status moves draft, submitted, approved or denied, then closed.
 
 create table "better_supabase"."warranty_claims" (
@@ -15,7 +15,7 @@ create table "better_supabase"."warranty_claims" (
   "title" text not null constraint bsb_warranty_claims_title_check check (char_length("title") >= 1 and char_length("title") <= 200),
   "supplier_id" uuid,
   "manufacturer" text,
-  "asset_id" uuid not null,
+  "asset_id" uuid,
   "amount" bigint not null constraint bsb_warranty_claims_amount_check check ("amount" >= 0),
   "currency" text not null constraint bsb_warranty_claims_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'draft' constraint bsb_warranty_claims_status_check check ("status" in ('draft', 'submitted', 'approved', 'denied', 'closed')),
@@ -39,7 +39,7 @@ create table "better_supabase"."warranty_claims" (
   constraint bsb_warranty_claims_check3 check ("received_amount" <= coalesce("approved_amount", 0)),
   unique ("tenant_id", "id")
 );
-create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id");
+create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id") where "asset_id" is not null;
 create index "bsb_warranty_claims_status_idx" on "better_supabase"."warranty_claims" ("tenant_id", "status");
 create index "bsb_warranty_claims_source_idx" on "better_supabase"."warranty_claims" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
 alter table "better_supabase"."warranty_claims" enable row level security;
@@ -171,7 +171,7 @@ begin
   if v_title is null or char_length(v_title) not between 1 and 200 then
     raise exception 'title must be 1 to 200 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_asset is null or v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+  if v_asset is not null and v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_supplier is not null and v_supplier !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -1239,26 +1239,26 @@ create trigger bsb_updated_at before update on "better_supabase"."warranty_claim
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
--- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
+-- @bsb-hash sha256:f11159a06fcec26c962185d484ef4eeef74da44d79c26701a0fff694ecbc7990
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('warranty', 1, 'managed')
+values ('warranty', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
--- @bsb-block warranty@1 managed
--- @bsb-hash sha256:0206d195ba0a21c8df29255a5c93de0856d209b712e0d4e1e1e6f480e2a2eb6b
--- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
+-- @bsb-block warranty@2 managed
+-- @bsb-hash sha256:b7af4dabce1f7fd3ff39760046043aefbe68a20770fe20245de08aa73feee19c
+-- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- Warranty claims: a supplier or manufacturer, an asset, a covered amount and
+-- Warranty claims: a supplier or manufacturer, an optional asset, a covered amount and
 -- a decision. Status moves draft, submitted, approved or denied, then closed.
 
 create table "better_supabase"."warranty_claims" (
@@ -1267,7 +1267,7 @@ create table "better_supabase"."warranty_claims" (
   "title" text not null constraint bsb_warranty_claims_title_check check (char_length("title") >= 1 and char_length("title") <= 200),
   "supplier_id" uuid,
   "manufacturer" text,
-  "asset_id" uuid not null,
+  "asset_id" uuid,
   "amount" bigint not null constraint bsb_warranty_claims_amount_check check ("amount" >= 0),
   "currency" text not null constraint bsb_warranty_claims_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'draft' constraint bsb_warranty_claims_status_check check ("status" in ('draft', 'submitted', 'approved', 'denied', 'closed')),
@@ -1291,7 +1291,7 @@ create table "better_supabase"."warranty_claims" (
   constraint bsb_warranty_claims_check3 check ("received_amount" <= coalesce("approved_amount", 0)),
   unique ("tenant_id", "id")
 );
-create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id");
+create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id") where "asset_id" is not null;
 create index "bsb_warranty_claims_status_idx" on "better_supabase"."warranty_claims" ("tenant_id", "status");
 create index "bsb_warranty_claims_source_idx" on "better_supabase"."warranty_claims" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
 alter table "better_supabase"."warranty_claims" enable row level security;
@@ -1423,7 +1423,7 @@ begin
   if v_title is null or char_length(v_title) not between 1 and 200 then
     raise exception 'title must be 1 to 200 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_asset is null or v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+  if v_asset is not null and v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_supplier is not null and v_supplier !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -2494,22 +2494,22 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
--- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
+-- @bsb-hash sha256:f11159a06fcec26c962185d484ef4eeef74da44d79c26701a0fff694ecbc7990
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('warranty', 1, 'managed')
+values ('warranty', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
--- @bsb-block warranty@1 managed
--- @bsb-hash sha256:2330b8e9517e9c4de22c03028674837b46bb098802a10ff8eef20c5fe5113132
--- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
+-- @bsb-block warranty@2 managed
+-- @bsb-hash sha256:f4f15cb821e1941986e71750587021e9cc85dd7163dd43eb17fa8a56febcdb67
+-- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -2518,7 +2518,7 @@ grant usage on schema "app_private" to anon, authenticated, service_role;
 alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
 alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
 alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
--- Warranty claims: a supplier or manufacturer, an asset, a covered amount and
+-- Warranty claims: a supplier or manufacturer, an optional asset, a covered amount and
 -- a decision. Status moves draft, submitted, approved or denied, then closed.
 
 create table "app_private"."warranty_claims" (
@@ -2527,7 +2527,7 @@ create table "app_private"."warranty_claims" (
   "title" text not null constraint bsb_warranty_claims_title_check check (char_length("title") >= 1 and char_length("title") <= 200),
   "supplier_id" uuid,
   "manufacturer" text,
-  "asset_id" uuid not null,
+  "asset_id" uuid,
   "amount" bigint not null constraint bsb_warranty_claims_amount_check check ("amount" >= 0),
   "currency" text not null constraint bsb_warranty_claims_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'draft' constraint bsb_warranty_claims_status_check check ("status" in ('draft', 'submitted', 'approved', 'denied', 'closed')),
@@ -2551,7 +2551,7 @@ create table "app_private"."warranty_claims" (
   constraint bsb_warranty_claims_check3 check ("received_amount" <= coalesce("approved_amount", 0)),
   unique ("tenant_id", "id")
 );
-create index "bsb_warranty_claims_asset_idx" on "app_private"."warranty_claims" ("tenant_id", "asset_id");
+create index "bsb_warranty_claims_asset_idx" on "app_private"."warranty_claims" ("tenant_id", "asset_id") where "asset_id" is not null;
 create index "bsb_warranty_claims_status_idx" on "app_private"."warranty_claims" ("tenant_id", "status");
 create index "bsb_warranty_claims_source_idx" on "app_private"."warranty_claims" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
 alter table "app_private"."warranty_claims" enable row level security;
@@ -2683,7 +2683,7 @@ begin
   if v_title is null or char_length(v_title) not between 1 and 200 then
     raise exception 'title must be 1 to 200 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_asset is null or v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+  if v_asset is not null and v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_supplier is not null and v_supplier !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -3751,26 +3751,26 @@ create trigger bsb_updated_at before update on "app_private"."warranty_claims"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
--- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
+-- @bsb-hash sha256:f11159a06fcec26c962185d484ef4eeef74da44d79c26701a0fff694ecbc7990
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('warranty', 1, 'managed')
+values ('warranty', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
--- @bsb-block warranty@1 managed
--- @bsb-hash sha256:9bb6afb09857125d2ab55477cf6f15c9a338247a52d3f0dcf83a31c5df94e1d1
--- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
+-- @bsb-block warranty@2 managed
+-- @bsb-hash sha256:ca48addf581c3c9ebf4270b813429e7c9495a485d1c38365193966f2f43ca7da
+-- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- Warranty claims: a supplier or manufacturer, an asset, a covered amount and
+-- Warranty claims: a supplier or manufacturer, an optional asset, a covered amount and
 -- a decision. Status moves draft, submitted, approved or denied, then closed.
 
 create table "better_supabase"."warranty_claims" (
@@ -3779,7 +3779,7 @@ create table "better_supabase"."warranty_claims" (
   "title" text not null constraint bsb_warranty_claims_title_check check (char_length("title") >= 1 and char_length("title") <= 200),
   "supplier_id" uuid,
   "manufacturer" text,
-  "asset_id" uuid not null,
+  "asset_id" uuid,
   "amount" bigint not null constraint bsb_warranty_claims_amount_check check ("amount" >= 0),
   "currency" text not null constraint bsb_warranty_claims_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'draft' constraint bsb_warranty_claims_status_check check ("status" in ('draft', 'submitted', 'approved', 'denied', 'closed')),
@@ -3803,7 +3803,7 @@ create table "better_supabase"."warranty_claims" (
   constraint bsb_warranty_claims_check3 check ("received_amount" <= coalesce("approved_amount", 0)),
   unique ("tenant_id", "id")
 );
-create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id");
+create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id") where "asset_id" is not null;
 create index "bsb_warranty_claims_status_idx" on "better_supabase"."warranty_claims" ("tenant_id", "status");
 create index "bsb_warranty_claims_source_idx" on "better_supabase"."warranty_claims" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
 alter table "better_supabase"."warranty_claims" enable row level security;
@@ -3935,7 +3935,7 @@ begin
   if v_title is null or char_length(v_title) not between 1 and 200 then
     raise exception 'title must be 1 to 200 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_asset is null or v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+  if v_asset is not null and v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_supplier is not null and v_supplier !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -5100,26 +5100,26 @@ grant execute on function "api"."list_warranty_claims"(uuid, jsonb) to authentic
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
--- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
+-- @bsb-hash sha256:f11159a06fcec26c962185d484ef4eeef74da44d79c26701a0fff694ecbc7990
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('warranty', 1, 'managed')
+values ('warranty', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
--- @bsb-block warranty@1 managed
--- @bsb-hash sha256:d64ada62de44bde6318eee278eef8c86aeabe04c281709c4775b3575c460230e
--- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
+-- @bsb-block warranty@2 managed
+-- @bsb-hash sha256:0b4f7a01d85c5655f12ef15bb9e8bae6fd76078a916fd5c4ecb254e59025e1f5
+-- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- Warranty claims: a supplier or manufacturer, an asset, a covered amount and
+-- Warranty claims: a supplier or manufacturer, an optional asset, a covered amount and
 -- a decision. Status moves draft, submitted, approved or denied, then closed.
 
 -- better_supabase.warranty_claims is the app's table: this block adds only the columns it needs.
@@ -5143,7 +5143,7 @@ alter table "better_supabase"."warranty_claims" add column if not exists "receiv
 alter table "better_supabase"."warranty_claims" add column if not exists "created_by" uuid;
 alter table "better_supabase"."warranty_claims" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."warranty_claims" add column if not exists "updated_at" timestamptz not null default now();
-create index if not exists "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id");
+create index if not exists "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id") where "asset_id" is not null;
 create index if not exists "bsb_warranty_claims_status_idx" on "better_supabase"."warranty_claims" ("tenant_id", "status");
 create index if not exists "bsb_warranty_claims_source_idx" on "better_supabase"."warranty_claims" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
 alter table "better_supabase"."warranty_claims" enable row level security;
@@ -5265,7 +5265,7 @@ begin
   if v_title is null or char_length(v_title) not between 1 and 200 then
     raise exception 'title must be 1 to 200 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_asset is null or v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+  if v_asset is not null and v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_supplier is not null and v_supplier !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -6333,26 +6333,26 @@ create trigger bsb_updated_at before update on "better_supabase"."warranty_claim
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
--- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
+-- @bsb-hash sha256:f11159a06fcec26c962185d484ef4eeef74da44d79c26701a0fff694ecbc7990
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('warranty', 1, 'managed')
+values ('warranty', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
--- @bsb-block warranty@1 managed
--- @bsb-hash sha256:4afbbdd0ab2b19dd1aae1595d6ecbc260d65be8fb893decc3f4e965200646351
--- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
+-- @bsb-block warranty@2 managed
+-- @bsb-hash sha256:5f846a405c83b329f2e46e2976c445073b3438ab09687461abfb16fb76b64fe3
+-- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- Warranty claims: a supplier or manufacturer, an asset, a covered amount and
+-- Warranty claims: a supplier or manufacturer, an optional asset, a covered amount and
 -- a decision. Status moves draft, submitted, approved or denied, then closed.
 
 create table "better_supabase"."warranty_claims" (
@@ -6361,7 +6361,7 @@ create table "better_supabase"."warranty_claims" (
   "title" text not null constraint bsb_warranty_claims_title_check check (char_length("title") >= 1 and char_length("title") <= 200),
   "supplier_id" uuid,
   "manufacturer" text,
-  "asset_id" uuid not null,
+  "asset_id" uuid,
   "amount" bigint not null constraint bsb_warranty_claims_amount_check check ("amount" >= 0),
   "currency" text not null constraint bsb_warranty_claims_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'draft' constraint bsb_warranty_claims_status_check check ("status" in ('draft', 'submitted', 'approved', 'denied', 'closed')),
@@ -6385,7 +6385,7 @@ create table "better_supabase"."warranty_claims" (
   constraint bsb_warranty_claims_check3 check ("received_amount" <= coalesce("approved_amount", 0)),
   unique ("org_id", "id")
 );
-create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("org_id", "asset_id");
+create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("org_id", "asset_id") where "asset_id" is not null;
 create index "bsb_warranty_claims_status_idx" on "better_supabase"."warranty_claims" ("org_id", "status");
 create index "bsb_warranty_claims_source_idx" on "better_supabase"."warranty_claims" ("org_id", "source_type", "source_id") where "source_id" is not null;
 alter table "better_supabase"."warranty_claims" enable row level security;
@@ -6517,7 +6517,7 @@ begin
   if v_title is null or char_length(v_title) not between 1 and 200 then
     raise exception 'title must be 1 to 200 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_asset is null or v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+  if v_asset is not null and v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_supplier is not null and v_supplier !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -7585,13 +7585,13 @@ create trigger bsb_updated_at before update on "better_supabase"."warranty_claim
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
--- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
+-- @bsb-hash sha256:f11159a06fcec26c962185d484ef4eeef74da44d79c26701a0fff694ecbc7990
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('warranty', 1, 'managed')
+values ('warranty', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

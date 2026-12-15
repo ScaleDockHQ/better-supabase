@@ -630,7 +630,7 @@ begin
   if v_title is null or char_length(v_title) not between 1 and 200 then
     raise exception 'title must be 1 to 200 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_asset is null or v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+  if v_asset is not null and v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_supplier is not null and v_supplier !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -938,6 +938,7 @@ CREATE OR REPLACE FUNCTION better_supabase.data_lifecycle_tables()
     ('user', 'better_supabase.reviews', '"better_supabase"."reviews"', 'author_id', true, '{}'::text[], true),
     ('user', 'better_supabase.leave_requests', '"better_supabase"."leave_requests"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.assets', '"better_supabase"."assets"', 'created_by', true, '{}'::text[], true),
+    ('user', 'better_supabase.asset_vehicle_reports', '"better_supabase"."asset_vehicle_reports"', 'created_by', true, '{}'::text[], true),
     ('user', 'better_supabase.score_models', '"better_supabase"."score_models"', 'created_by', true, '{}'::text[], true),
     ('user', 'better_supabase.score_model_versions', '"better_supabase"."score_model_versions"', 'saved_by', true, '{}'::text[], true),
     ('user', 'better_supabase.passes', '"better_supabase"."passes"', 'holder_id', true, '{}'::text[], true),
@@ -1387,6 +1388,8 @@ CREATE OR REPLACE FUNCTION better_supabase.data_lifecycle_tables()
     ('organization', 'better_supabase.asset_locations', '"better_supabase"."asset_locations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.assets', '"better_supabase"."assets"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.asset_assignments', '"better_supabase"."asset_assignments"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.asset_vehicles', '"better_supabase"."asset_vehicles"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.asset_vehicle_reports', '"better_supabase"."asset_vehicle_reports"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.asset_depreciations', '"better_supabase"."asset_depreciations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.score_models', '"better_supabase"."score_models"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.score_model_versions', '"better_supabase"."score_model_versions"', 'tenant_id', true, '{}'::text[], true),
@@ -4668,10 +4671,64 @@ CREATE POLICY "bsb_asset_vehicle_reports_read" ON "better_supabase"."asset_vehic
   TO "authenticated"
   USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.tenant_ids_with('assets.read'::text) AS tenant_ids_with))));
 
+CREATE POLICY "bsb_tenant_scope_delete" ON "better_supabase"."asset_vehicle_reports"
+  AS RESTRICTIVE
+  FOR DELETE
+  TO PUBLIC
+  USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
+
+CREATE POLICY "bsb_tenant_scope_insert" ON "better_supabase"."asset_vehicle_reports"
+  AS RESTRICTIVE
+  FOR INSERT
+  TO PUBLIC
+  WITH CHECK ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
+
+CREATE POLICY "bsb_tenant_scope_select" ON "better_supabase"."asset_vehicle_reports"
+  AS RESTRICTIVE
+  FOR SELECT
+  TO PUBLIC
+  USING
+    (((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))) OR (tenant_id = ANY (ARRAY( SELECT
+    better_supabase.tenant_ids_with('assets.read'::text) AS tenant_ids_with)))));
+
+CREATE POLICY "bsb_tenant_scope_update" ON "better_supabase"."asset_vehicle_reports"
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO PUBLIC
+  USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))))
+  WITH CHECK ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
+
 CREATE POLICY "bsb_asset_vehicles_read" ON "better_supabase"."asset_vehicles"
   FOR SELECT
   TO "authenticated"
   USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.tenant_ids_with('assets.read'::text) AS tenant_ids_with))));
+
+CREATE POLICY "bsb_tenant_scope_delete" ON "better_supabase"."asset_vehicles"
+  AS RESTRICTIVE
+  FOR DELETE
+  TO PUBLIC
+  USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
+
+CREATE POLICY "bsb_tenant_scope_insert" ON "better_supabase"."asset_vehicles"
+  AS RESTRICTIVE
+  FOR INSERT
+  TO PUBLIC
+  WITH CHECK ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
+
+CREATE POLICY "bsb_tenant_scope_select" ON "better_supabase"."asset_vehicles"
+  AS RESTRICTIVE
+  FOR SELECT
+  TO PUBLIC
+  USING
+    (((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))) OR (tenant_id = ANY (ARRAY( SELECT
+    better_supabase.tenant_ids_with('assets.read'::text) AS tenant_ids_with)))));
+
+CREATE POLICY "bsb_tenant_scope_update" ON "better_supabase"."asset_vehicles"
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO PUBLIC
+  USING ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))))
+  WITH CHECK ((tenant_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids))));
 
 CREATE POLICY "bsb_dispatch_route_proposals_read" ON "better_supabase"."dispatch_route_proposals"
   FOR SELECT

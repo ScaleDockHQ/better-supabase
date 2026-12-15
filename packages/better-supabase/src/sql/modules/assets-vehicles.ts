@@ -90,7 +90,11 @@ create table if not exists ${vehicles} (
   unique (${v("tenant")}, ${v("plate")}),
   unique (${v("asset")})
 );
-create index if not exists ${index("vehicles", "apk_idx")} on ${vehicles} (${v("tenant")}, ${v("apkExpiresOn")}) where ${v("apkExpiresOn")} is not null;
+create index if not exists ${index("vehicles", "apk_idx")} on ${vehicles} (${v("tenant")}, ${v("apkExpiresOn")}) where ${v("apkExpiresOn")} is not null;${
+    ctx.owns("vehicles")
+      ? ""
+      : `\ncreate unique index if not exists ${index("vehicles", "asset_key")} on ${vehicles} (${v("asset")});`
+  }
 ${lockTable(vehicles, { read: true })}
 ${policy("vehicles", v("tenant"))}
 
@@ -114,7 +118,11 @@ create table if not exists ${reports} (
   check ((${r("status")} = 'reported') = (${r("reportedAt")} is not null)),
   unique (${r("tenant")}, ${r("asset")}, ${r("kind")}, ${r("performedOn")})
 );
-create index if not exists ${index("vehicleReports", "status_idx")} on ${reports} (${r("tenant")}, ${r("status")}, ${r("performedOn")});
+create index if not exists ${index("vehicleReports", "status_idx")} on ${reports} (${r("tenant")}, ${r("status")}, ${r("performedOn")});${
+    ctx.owns("vehicleReports")
+      ? ""
+      : `\ncreate unique index if not exists ${index("vehicleReports", "report_key")} on ${reports} (${r("tenant")}, ${r("asset")}, ${r("kind")}, ${r("performedOn")});`
+  }
 ${lockTable(reports, { read: true })}
 ${policy("vehicleReports", r("tenant"))}
 

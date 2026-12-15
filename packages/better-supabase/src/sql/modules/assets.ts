@@ -34,12 +34,8 @@ import {
 import { assetImportSql, assetImportTargets } from "./assets-import.ts";
 import { lineLinks, ownershipCheck } from "./assets-links.ts";
 import { meterImportTargets, meterReadingsSql } from "./assets-meters.ts";
-import {
-  assetOwner,
-  ownerColumn,
-  ownershipData,
-  ownershipTablesSql,
-} from "./assets-owner.ts";
+import { assetOwner, ownerColumn, ownsAsset } from "./assets-owner-option.ts";
+import { ownershipData, ownershipTablesSql } from "./assets-owner.ts";
 import {
   assetStatuses,
   hasLocations,
@@ -133,7 +129,7 @@ const EVENTS: BlockSqlEvents<AssetsEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
-  options: ["postgis", "owner", "statuses"],
+  options: ["postgis", "owner", "ownerAccess", "statuses"],
   entities: {
     asset: {
       table: "assets",
@@ -284,12 +280,13 @@ const NAMES: BlockSqlNames = {
         asset: "asset_id",
         owner: "owner_id",
         ownership: "ownership",
+        ownerName: "owner_name",
         note: "note",
         changedBy: "changed_by",
         startedAt: "started_at",
         endedAt: "ended_at",
       },
-      optional: ["note", "changedBy"],
+      optional: ["ownerName", "note", "changedBy"],
     },
     meterReadings: {
       name: "asset_meter_readings",
@@ -323,6 +320,7 @@ const NAMES: BlockSqlNames = {
     vehicles: {
       name: "asset_vehicles",
       app: {},
+      lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -342,6 +340,7 @@ const NAMES: BlockSqlNames = {
     vehicleReports: {
       name: "asset_vehicle_reports",
       app: {},
+      lifecycle: { tenant: "tenant", user: "createdBy", export: true },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -467,6 +466,8 @@ create index if not exists ${sqlIdent(`${line.name}_asset_idx`)} on ${line.table
   const nested = nestsLocations(ctx);
   const pair = holdsPair(ctx);
   const owner = assetOwner(ctx);
+  // The owners blocks.assets.options.ownerAccess lets read their assets.
+  const ownerReads = ownsAsset(ctx, "");
   const kinded = ctx.has("assets", "kind");
 
   const statusValues = assetStatuses(ctx)
@@ -587,10 +588,17 @@ ${renderPolicy(
     name: policyName("assets"),
     command: "select",
     roles: ["authenticated"],
-    using: pair
-      ? `${ctx.scope.check(s("tenant"), read)}
+    using: `${
+      pair
+        ? `${ctx.scope.check(s("tenant"), read)}
     or (${s("assigneeType")} = 'member' and ${s("assigneeId")} = (select auth.uid())::text)`
-      : ctx.scope.check(s("tenant"), read),
+        : ctx.scope.check(s("tenant"), read)
+    }${
+      ownerReads === "false"
+        ? ""
+        : `
+    or ${ownerReads}`
+    }`,
   }),
   { target: assets },
 )}
@@ -790,6 +798,23 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
           },
         ]
       : []),
+    ...(ctx.has("assets", "ownership") && assetOwner(ctx) !== undefined
+      ? [
+          {
+            name: "record_asset_ownership_period",
+            args: [
+              "uuid",
+              "text",
+              "timestamptz",
+              "timestamptz",
+              "text",
+              "text",
+              "text",
+            ],
+            returns: "jsonb",
+          },
+        ]
+      : []),
     { name: "merge_assets", args: ["uuid", "uuid"], returns: "jsonb" },
     ...(ctx.has("assets", "parent")
       ? [{ name: "set_asset_parent", args: ["uuid", "uuid"], returns: "jsonb" }]
@@ -816,6 +841,7 @@ export const ASSETS: BlockSqlDefinition = {
     "asset_location_check_parent",
     "asset_check_parent",
     "asset_record_owner",
+    "asset_ownership_check_overlap",
   ],
   name: "assets",
   scopes: ["tenant"],
@@ -835,7 +861,7 @@ export const ASSETS: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
   names: NAMES,
   contract,
   build,
@@ -845,6 +871,12 @@ export const ASSETS: BlockSqlDefinition = {
       from: 1,
       description:
         "asset_assignments gains the nullable expected_return_on, condition_out, condition_in and acknowledged_at columns for lending equipment, assign_asset takes expected_return_on and condition_out, release_asset takes condition_in, and acknowledge_asset_assignment, asset_ownership_history and assets_owned_by are new. An index on (assignee_type, assignee_id, assigned_at) serves assets_owned_by. Existing rows keep null in the new columns.",
+      sql: () => "",
+    },
+    {
+      from: 2,
+      description:
+        "asset_ownerships gains the nullable owner_name column, a trigger that refuses overlapping periods of one asset (ASSETS_OWNERSHIP_OVERLAP), and record_asset_ownership_period for backdated periods. Stored periods keep a null owner_name. With options.owner.name the owner's foreign key becomes on delete set null, so a deleted owner's periods stay with its name.",
       sql: () => "",
     },
   ],

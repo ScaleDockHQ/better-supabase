@@ -8,8 +8,8 @@ export interface WarrantyClaimEventData {
   /** The claim. */
   readonly id: string;
   readonly title: string;
-  /** The asset the claim covers. */
-  readonly assetId: string;
+  /** The asset the claim covers, or `null` for a claim without one. */
+  readonly assetId: string | null;
   /** `draft`, `submitted`, `approved`, `denied` or `closed`. */
   readonly status: string;
 }

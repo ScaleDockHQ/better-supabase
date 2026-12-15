@@ -248,7 +248,7 @@ describe("memory module", () => {
     );
     expect(sql).toContain("if v_owner is null and not (");
     expect(sql).toMatch(
-      /\("owner_id" = \(select auth\.uid\(\)\) or \("owner_id" is null and /,
+      /\("owner_id" = \(select auth\.uid\(\)\) and .*\) or \("owner_id" is null and /,
     );
   });
 
@@ -269,6 +269,15 @@ describe("memory module", () => {
       "or (memory_view.tenant is null and v_owner is null)",
     );
     expect(sql).toContain("(memory_view.tenant is null or ");
+  });
+
+  it("reads an owner's memory in a tenant only while the owner can read that tenant", () => {
+    expect(body()).toContain(
+      `("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))`,
+    );
+    expect(body({ memory: { options: { tenant: false } } })).toContain(
+      `("owner_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))))`,
+    );
   });
 
   it("caps archival facts with options.maxItems", () => {

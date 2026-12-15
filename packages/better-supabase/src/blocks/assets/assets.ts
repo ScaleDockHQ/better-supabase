@@ -341,6 +341,11 @@ export interface AssetOwnershipPeriod {
   /** Absent for stock and other periods without an owner. */
   readonly owner?: AssetAssignee;
   readonly ownership?: AssetOwnership;
+  /**
+   * The owner's name when the period opened, with `owner.name` or as recorded;
+   * it stays after the owner is deleted.
+   */
+  readonly ownerName?: string;
   readonly note?: string;
   readonly changedBy?: string;
   readonly startedAt: Temporal.Instant;
@@ -478,6 +483,22 @@ export interface Assets extends AssetVehicles {
     note?: string;
     effectiveAt?: Temporal.Instant;
   }): AsyncResult<Asset>;
+  /**
+   * Needs `assets.assign` and `blocks.assets.options.owner`. Records a past
+   * ownership period, such as a former owner from before the asset was in the
+   * app. `endedAt` is no later than now, and a period that overlaps another of
+   * the asset fails with `ASSETS_OWNERSHIP_OVERLAP`. The current owner doesn't
+   * change. `ownerName` defaults to the owner's name through `owner.name`.
+   */
+  recordOwnershipPeriod(input: {
+    assetId: string;
+    ownership: AssetOwnership;
+    startedAt: Temporal.Instant;
+    endedAt: Temporal.Instant;
+    ownerId?: string;
+    ownerName?: string;
+    note?: string;
+  }): AsyncResult<AssetOwnershipPeriod>;
   /**
    * Needs `assets.manage`. Folds the duplicate `dropId` into `keepId`: every
    * row that points at the duplicate through a foreign key moves, the app's own
@@ -735,6 +756,7 @@ function periodOf(value: unknown, fn: string): AssetOwnershipPeriod {
         : { type: ownerType, id: ownerId },
     ),
     ...optional("ownership", ownershipOf(row["ownership"])),
+    ...optional("ownerName", optionalText(row["ownerName"])),
     ...optional("note", optionalText(row["note"])),
     ...optional("changedBy", optionalText(row["changedBy"])),
     ...optional("endedAt", optionalInstant(row["endedAt"])),
@@ -1072,6 +1094,20 @@ export function createAssets(options: AssetsOptions): Assets {
           effective_at: instantArg(effectiveAt) ?? null,
         },
         (value) => assetOf(value, "transfer_asset"),
+      ),
+    recordOwnershipPeriod: (input) =>
+      call(
+        "record_asset_ownership_period",
+        {
+          asset_id: input.assetId,
+          ownership: input.ownership,
+          started_at: instantArg(input.startedAt) ?? null,
+          ended_at: instantArg(input.endedAt) ?? null,
+          owner_id: input.ownerId ?? null,
+          owner_name: input.ownerName ?? null,
+          note: input.note ?? null,
+        },
+        (value) => periodOf(value, "record_asset_ownership_period"),
       ),
     merge: ({ keepId, dropId }) =>
       call("merge_assets", { keep_id: keepId, drop_id: dropId }, (value) =>
