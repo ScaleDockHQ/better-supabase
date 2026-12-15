@@ -1,3 +1,7 @@
+-- squawk-ignore-file ban-drop-not-null
+-- Warranty version 2 lets a claim name no asset. Readers already take a null
+-- asset_id (the TypeScript client types it string | null), and writers that
+-- pass one keep working, so no client breaks.
 SET local check_function_bodies = off;
 
 DROP POLICY "bsb_memories_read" ON "better_supabase"."memories";
