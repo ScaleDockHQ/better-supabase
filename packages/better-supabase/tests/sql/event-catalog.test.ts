@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { BLOCK_MANIFESTS } from "../../src/blocks/registry.ts";
+import { statusEventTemplates } from "../../src/blocks/state-machine/events.ts";
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
 
@@ -105,10 +106,16 @@ const OPTIONAL = new Set([
   "import_mapping.updated",
   "import_mapping.deleted",
   // Recorded only for a machine that turns lifecycle calls on.
-  "status.paused",
-  "status.resumed",
-  "status.flagged",
+  "*.status_paused",
+  "*.status_resumed",
+  "*.status_flagged",
 ]);
+
+/** `*.status_changed` stands for the event of any machine. */
+const records = (types: ReadonlySet<string>, type: string): boolean =>
+  type.startsWith("*.")
+    ? [...types].some((each) => each.endsWith(type.slice(1)))
+    : types.has(type);
 
 const declared = (module: string): string[] =>
   Object.keys(SQL_MODULES[module]?.names?.events ?? {});
@@ -125,7 +132,7 @@ describe("SQL module event catalog", () => {
       }
 
       return catalog
-        .filter((type) => !types.has(type) && !OPTIONAL.has(type))
+        .filter((type) => !records(types, type) && !OPTIONAL.has(type))
         .map((type) => `${module}: ${type} is never recorded`);
     });
 
@@ -134,7 +141,10 @@ describe("SQL module event catalog", () => {
 
   it("declares only types in its block's event map", () => {
     const unknown = Object.keys(SQL_MODULES).flatMap((module) => {
-      const known = new Set(OWNER.get(module)?.events.types);
+      const known = new Set([
+        ...(OWNER.get(module)?.events.types ?? []),
+        ...(module === "state-machine" ? statusEventTemplates.types : []),
+      ]);
 
       return declared(module)
         .filter((type) => !known.has(type))

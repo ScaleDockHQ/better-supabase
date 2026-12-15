@@ -21,11 +21,6 @@ import {
 
 const rfq = {
   subject: "rfqs",
-  payload: ["organizationId", "id", "number", "status"],
-} as const;
-
-const awarded = {
-  subject: "rfqs",
   payload: [
     "organizationId",
     "id",
@@ -43,9 +38,10 @@ const quote = {
 
 const EVENTS: BlockSqlEvents<RfqsEvents> = {
   "rfq.created": rfq,
+  "rfq.updated": rfq,
   "rfq.opened": rfq,
   "rfq.closed": rfq,
-  "rfq.awarded": awarded,
+  "rfq.awarded": rfq,
   "rfq.cancelled": rfq,
   "rfq_quote.submitted": quote,
   "rfq_quote.withdrawn": quote,

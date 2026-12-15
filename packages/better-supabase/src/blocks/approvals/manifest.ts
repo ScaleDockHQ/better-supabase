@@ -23,7 +23,7 @@ export const approvalsBlock: BlockOf<
     approval: {
       ...approvalListSurface,
       mutability: "state-machine",
-      emits: { create: false },
+      emits: { create: true },
     },
   },
   concerns: ["lifecycle"],

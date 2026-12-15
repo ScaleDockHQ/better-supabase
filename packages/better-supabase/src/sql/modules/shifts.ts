@@ -59,6 +59,7 @@ const TEMPLATE = ["organizationId", "shiftTemplateId", "name"] as const;
 
 const EVENTS: BlockSqlEvents<ShiftsEvents> = {
   "shift.created": { subject: "shifts", payload: [...SHIFT, "status"] },
+  "shift.updated": { subject: "shifts", payload: [...SHIFT, "status"] },
   "shift.published": { subject: "shifts", payload: SHIFT },
   "shift.cancelled": { subject: "shifts", payload: [...SHIFT, "reason"] },
   "shift_template.archived": { subject: "shifts", payload: TEMPLATE },

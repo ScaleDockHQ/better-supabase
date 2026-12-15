@@ -40,7 +40,7 @@ export const dispatchBlock: BlockOf<
     work_order_part: {
       mutability: "append-only",
       offline: "pack",
-      emits: { create: false, delete: false },
+      emits: { create: true, delete: false },
     },
   },
   concerns: ["lifecycle", "search"],

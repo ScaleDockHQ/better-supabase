@@ -475,6 +475,7 @@ begin
     exception when exclusion_violation then
       ${fail("SHIFT_ASSIGNMENT_OVERLAP", "an assigned member has another shift at the new time", "23P01")}
     end;
+    ${shiftEvent("shift.updated", `, 'status', v_row.${s("status")}`, "Shift updated")}
   end if;
   ${ctx.hook("after_shift_save", [["uuid", `v_row.${s("id")}`]])}
   return ${shiftJson(ctx, "v_row")};

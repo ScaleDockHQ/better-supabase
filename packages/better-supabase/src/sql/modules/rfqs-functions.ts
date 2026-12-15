@@ -209,6 +209,7 @@ begin
       ${sql.invalid(LINE_ERROR)}
     end;
   end if;
+  ${sql.recordRfq("rfq.updated", "v_row", "request for quotation updated")}
   return ${detail("v_row")};
 end;
 $$;
