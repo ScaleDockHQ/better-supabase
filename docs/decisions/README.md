@@ -754,6 +754,11 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1392](1392-record-attendance-sick-leave-and-holidays-as-three-blocks.md) | Attendance, sick leave and public holidays are three blocks, and the older blocks keep their own holiday handling | accepted | 2026-12-11 |
 | [1393](1393-turn-logged-hours-into-hour-types-without-changing-entries.md) | Time rules turn logged hours into hour types in reversible runs and never change the time entries | accepted | 2026-12-11 |
 | [1394](1394-provider-adapters-are-separate-packages.md) | Provider adapters are separate private packages `@better-supabase/<provider>` that depend on better-supabase as a peer | accepted | 2026-12-13 |
+| [1395](1395-mark-functions-only-a-person-may-call.md) | Mark the functions only a person may call | accepted | 2026-12-15 |
+| [1396](1396-let-each-organization-set-a-sign-in-policy.md) | Let each organization set a sign-in policy | accepted | 2026-12-15 |
+| [1397](1397-map-scim-groups-to-roles-per-organization.md) | Map SCIM groups to roles per organization | accepted | 2026-12-15 |
+| [1398](1398-store-block-percentages-in-basis-points.md) | Store block percentages in basis points | accepted | 2026-12-15 |
+| [1399](1399-hold-practice-counts-to-the-exact-baseline.md) | Hold practice counts to the exact baseline | accepted | 2026-12-15 |
 
 ## Archive
 
