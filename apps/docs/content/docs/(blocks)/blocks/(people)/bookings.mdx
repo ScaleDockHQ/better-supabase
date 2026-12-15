@@ -198,18 +198,18 @@ await bookings
   .orThrow();
 ```
 
-| Key                  | Default | Does                                                                                        |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `confirmation`       | `auto`  | `manual` makes every booking wait for a manager's approval                                  |
-| `autoConfirmPercent` | `100`   | Under `auto`, a booking that fills the slot past this share of its seats waits for approval |
-| `depositAmount`      | `0n`    | A booking waits for this deposit (minor units of `currency`, a bigint)                      |
-| `unpaidHoldFor`      | `24h`   | How long a hold waits for its deposit, 1 to 72 hours, and never past the start              |
-| `cancelWindow`       | `0`     | A customer's cancel this close to the start is late                                         |
-| `lateCancel`         | `fee`   | `refuse` refuses a late cancel; `fee` lets it through and adds `lateCancelFee` as a charge  |
-| `noShowFee`          | `0n`    | Added as a charge when a manager marks a no-show                                            |
-| `waitlist`           | `false` | Customers can wait for a full slot                                                          |
-| `offerFor`           | `2h`    | How long an offer of a freed slot holds it                                                  |
-| `waitlistLock`       | `1h`    | No offers this close to the start                                                           |
+| Key              | Default | Does                                                                                                       |
+| ---------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
+| `confirmation`   | `auto`  | `manual` makes every booking wait for a manager's approval                                                 |
+| `autoConfirmBps` | `10000` | Under `auto`, a booking that fills the slot past this share of its seats (basis points) waits for approval |
+| `depositAmount`  | `0n`    | A booking waits for this deposit (minor units of `currency`, a bigint)                                     |
+| `unpaidHoldFor`  | `24h`   | How long a hold waits for its deposit, 1 to 72 hours, and never past the start                             |
+| `cancelWindow`   | `0`     | A customer's cancel this close to the start is late                                                        |
+| `lateCancel`     | `fee`   | `refuse` refuses a late cancel; `fee` lets it through and adds `lateCancelFee` as a charge                 |
+| `noShowFee`      | `0n`    | Added as a charge when a manager marks a no-show                                                           |
+| `waitlist`       | `false` | Customers can wait for a full slot                                                                         |
+| `offerFor`       | `2h`    | How long an offer of a freed slot holds it                                                                 |
+| `waitlistLock`   | `1h`    | No offers this close to the start                                                                          |
 
 A booking that waits keeps its seats as a hold, with `awaiting` set:
 `deposit` until the deposit is paid (then it is confirmed, or waits for
