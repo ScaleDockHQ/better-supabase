@@ -53,7 +53,7 @@ one commit series:
   the old `ultracite check`.
 - `pnpm fix` runs `ultracite fix`: Oxfmt and the Oxlint autofixes. The
   root `oxlint.config.ts` holds every rule; workspace configs extend it.
-- Lefthook runs `ultracite fix` on staged files (120 s limit) and `pnpm check` (300 s) on
+- Lefthook runs `ultracite fix` on staged files (120 s limit) and `pnpm check` (600 s) on
   commit and push, and commitlint on the message. Lefthook calls the binary in
   `node_modules/.bin`, so keep `lefthook.yml` and the `check` script in sync. The hooks skip
   during a merge or rebase.
