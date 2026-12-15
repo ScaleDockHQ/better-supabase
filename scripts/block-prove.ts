@@ -30,11 +30,13 @@ import {
   formatSummary,
   readBlockMap,
   repoPaths,
+  staleFixtureEntries,
   ROOTS,
   STEP_KINDS,
 } from "./block-map-data.ts";
 import { changedFiles } from "./check-changed.ts";
 import { databaseUp, stackEnv } from "./regen.ts";
+import { hasExampleRows, LIBRARY_RESET } from "./seed-state.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const LIB = "packages/better-supabase";
@@ -246,6 +248,9 @@ const none = (kind: StepKind): StepResult => ({
   command: null,
 });
 
+const withNote = (step: StepResult, note: string | undefined): StepResult =>
+  note === undefined ? step : { ...step, note };
+
 async function prove(
   entries: readonly BlockEntry[],
   noDb: boolean,
@@ -263,9 +268,29 @@ async function prove(
 
   if (needsDb && !noDb && !up) {
     console.error(
-      `block:prove: ${String(count("pgtap"))} pgTAP files and ${String(count("integration"))} integration test files prove these blocks on the local stack, which is not running. Start it with \`pnpm supabase:start\`, then run this command again, or pass --no-db to prove only the unit and golden steps.`,
+      `block:prove: ${String(count("pgtap"))} pgTAP files and ${String(count("integration"))} integration test files prove these blocks on the local stack, which is not running. Start it with \`pnpm supabase:start\` and \`pnpm supabase:reset:library\`, then run this command again, or pass --no-db to prove only the unit and golden steps.`,
     );
     exit(2);
+  }
+
+  if (
+    up &&
+    count("pgtap") > 0 &&
+    (await hasExampleRows(env["SUPABASE_DB_URL"] ?? ""))
+  ) {
+    console.error(`block:prove: ${LIBRARY_RESET}`);
+    exit(2);
+  }
+
+  const stale = staleFixtureEntries(entries, changedFiles());
+
+  const staleNote =
+    stale.length === 0
+      ? undefined
+      : `proves the committed fixture SQL; the changed SQL of ${stale.join(", ")} is not installed until \`pnpm regen fixture-sql\` and a reset`;
+
+  if (staleNote !== undefined && count("pgtap") > 0 && !noDb) {
+    console.log(`block:prove: pgTAP ${staleNote}.`);
   }
 
   const steps: StepResult[] = [];
@@ -314,7 +339,7 @@ async function prove(
         steps.push(
           noDb
             ? notRun(kind, list.length, "--no-db was passed")
-            : await pgtapStep(list),
+            : withNote(await pgtapStep(list), staleNote),
         );
         break;
       }
