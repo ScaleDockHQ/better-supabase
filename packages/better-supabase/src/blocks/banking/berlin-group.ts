@@ -8,12 +8,20 @@ import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 
+/**
+ * `1.3`: the NextGenPSD2 framework 1.3.x, with `/v1/` paths. `2`: the PSD2
+ * Compliance V2 Suite of the openFinance API Framework, with `/v2/` paths.
+ */
+export type BerlinGroupVersion = "1.3" | "2";
+
 export interface BerlinGroupFeedOptions {
   /**
    * The bank's XS2A base URL up to the version, such as
-   * `https://api.bank.example/xs2a/v1`.
+   * `https://api.bank.example/xs2a/v1` or `https://api.bank.example/psd2/v2`.
    */
   readonly baseUrl: string;
+  /** The version the bank serves at `baseUrl`. Default `1.3`. */
+  readonly version?: BerlinGroupVersion;
   /**
    * The consent id the account holder gave. Creating a consent needs the
    * holder's strong customer authentication in a browser redirect, which this
@@ -80,12 +88,73 @@ function ibanOf(value: unknown): string | undefined {
   return isRecord(value) ? text(value["iban"]) : undefined;
 }
 
+function joined(value: unknown): string | undefined {
+  return Array.isArray(value)
+    ? text(
+        value
+          .filter((line): line is string => typeof line === "string")
+          .join(" "),
+      )
+    : undefined;
+}
+
+/** The fields of a transaction that 1.3 and the V2 suite place differently. */
+interface VersionedFields {
+  readonly name: string | undefined;
+  readonly remittance: string | undefined;
+  readonly reference: string | undefined;
+  readonly endToEnd: string | undefined;
+}
+
+/** The `Transactions` type of NextGenPSD2 1.3.12. */
+function fieldsV13(
+  value: Readonly<Record<string, unknown>>,
+  party: "creditor" | "debtor",
+): VersionedFields {
+  return {
+    name: text(value[`${party}Name`]),
+    remittance:
+      text(value["remittanceInformationUnstructured"]) ??
+      joined(value["remittanceInformationUnstructuredArray"]),
+    reference: text(value["creditorReference"]),
+    endToEnd: text(value["endToEndId"]),
+  };
+}
+
+/** The `Transactions` type of the V2 suite's data dictionary 2.4.1. */
+function fieldsV2(
+  value: Readonly<Record<string, unknown>>,
+  party: "creditor" | "debtor",
+): VersionedFields {
+  const described = value[party];
+  const references = value["references"];
+  const structured = value["remittanceInformationStructured"];
+
+  const reference = (Array.isArray(structured) ? structured : [])
+    .map((entry) =>
+      isRecord(entry) && isRecord(entry["creditorReferenceInformation"])
+        ? text(entry["creditorReferenceInformation"]["reference"])
+        : undefined,
+    )
+    .find((entry) => entry !== undefined);
+
+  return {
+    name: isRecord(described) ? text(described["name"]) : undefined,
+    remittance: joined(value["remittanceInformationUnstructured"]),
+    reference,
+    endToEnd: isRecord(references) ? text(references["endToEndId"]) : undefined,
+  };
+}
+
 /**
- * Reads one booked transaction of a Berlin Group `transactionDetails`. The
- * amount is signed in the bank's answer: a debit is negative. The counterparty
- * is the creditor of a debit and the debtor of a credit.
+ * Reads one booked transaction. The amount is signed in the bank's answer: a
+ * debit is negative. The counterparty is the creditor of a debit and the debtor
+ * of a credit.
  */
-function transactionOf(value: unknown): BankTransactionInput | undefined {
+function transactionOf(
+  value: unknown,
+  version: BerlinGroupVersion,
+): BankTransactionInput | undefined {
   if (!isRecord(value) || !isRecord(value["transactionAmount"])) {
     return undefined;
   }
@@ -104,26 +173,17 @@ function transactionOf(value: unknown): BankTransactionInput | undefined {
 
   const money = parseMoney(amount, currency);
   const debit = money.amount < 0n;
-  const name = debit ? text(value["creditorName"]) : text(value["debtorName"]);
+  const party = debit ? "creditor" : "debtor";
 
-  const iban = ibanOf(
-    debit ? value["creditorAccount"] : value["debtorAccount"],
-  );
+  const { name, remittance, reference, endToEnd } =
+    version === "2" ? fieldsV2(value, party) : fieldsV13(value, party);
 
-  const remittance =
-    text(value["remittanceInformationUnstructured"]) ??
-    (Array.isArray(value["remittanceInformationUnstructuredArray"])
-      ? value["remittanceInformationUnstructuredArray"]
-          .filter((line): line is string => typeof line === "string")
-          .join(" ")
-      : undefined);
+  const iban = ibanOf(value[`${party}Account`]);
 
   const externalId =
     text(value["transactionId"]) ?? text(value["entryReference"]);
 
   const valueOn = text(value["valueDate"]);
-  const reference = text(value["creditorReference"]);
-  const endToEnd = text(value["endToEndId"]);
 
   return {
     ...(externalId === undefined ? {} : { externalId }),
@@ -132,25 +192,27 @@ function transactionOf(value: unknown): BankTransactionInput | undefined {
     amount: money,
     ...(name === undefined ? {} : { counterpartyName: name }),
     ...(iban === undefined ? {} : { counterpartyIban: iban }),
-    ...(remittance === undefined || remittance === "" ? {} : { remittance }),
+    ...(remittance === undefined ? {} : { remittance }),
     ...(reference === undefined ? {} : { structuredReference: reference }),
     ...(endToEnd === undefined ? {} : { endToEndId: endToEnd }),
   };
 }
 
 /**
- * A `BankFeed` over the Berlin Group NextGenPSD2 XS2A framework, version
- * 1.3.12: `GET /accounts` and `GET /accounts/{id}/transactions` with
- * `bookingStatus=booked`, following `_links.next`. It uses the bank's existing
- * consent and bundles no TPP certificate handling: pass the signing headers in.
- * Banks differ in optional fields, so a transaction without an amount, currency
- * or date is skipped instead of failing the page; a transaction without
- * `transactionId` is imported with a content hash.
+ * A `BankFeed` over the Berlin Group's XS2A interface, NextGenPSD2 1.3.x or,
+ * with `version: "2"`, the PSD2 Compliance V2 Suite: `GET /accounts` and `GET
+ * /accounts/{id}/transactions` with `bookingStatus=booked`, following
+ * `_links.next`. It uses the bank's existing consent and bundles no TPP
+ * certificate handling: pass the signing headers in. Banks differ in optional
+ * fields, so a transaction without an amount, currency or date is skipped
+ * instead of failing the page; a transaction without `transactionId` is
+ * imported with a content hash.
  */
 export function berlinGroupFeed(options: BerlinGroupFeedOptions): BankFeed {
   const send = options.fetch ?? fetch;
   const base = options.baseUrl.replace(/\/+$/, "");
   const maxPages = options.maxPages ?? 50;
+  const version = options.version ?? "1.3";
 
   async function get(url: string): Promise<Result<unknown>> {
     const response = await send(url, {
@@ -233,7 +295,7 @@ export function berlinGroupFeed(options: BerlinGroupFeedOptions): BankFeed {
               : undefined;
 
           for (const value of Array.isArray(booked) ? booked : []) {
-            const transaction = transactionOf(value);
+            const transaction = transactionOf(value, version);
 
             if (transaction !== undefined) {
               out.push(transaction);
