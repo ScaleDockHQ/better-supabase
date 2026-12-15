@@ -5,6 +5,7 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { HiringScreening } from "./screening.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -24,6 +25,7 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import { screeningMethods } from "./screening.ts";
 
 export type JobStatus = "draft" | "open" | "closed";
 
@@ -137,7 +139,9 @@ export interface ApplicationDetail extends Application {
 }
 
 /** `F` types the jobs' extra columns, from the `fields` schema. */
-export interface Hiring<F extends object = Record<never, never>> {
+export interface Hiring<
+  F extends object = Record<never, never>,
+> extends HiringScreening {
   saveJob(input: {
     organizationId: string;
     job: JobInput<F>;
@@ -364,6 +368,7 @@ export function createHiring<
     }));
 
   const client: Hiring<F> = {
+    ...screeningMethods(call),
     saveJob: ({ organizationId, job }) => {
       const { id, fields: extra, ...attrs } = job;
 

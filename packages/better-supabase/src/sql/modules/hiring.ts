@@ -37,6 +37,11 @@ import {
   scoresWrite,
 } from "./hiring-adoption.ts";
 import { applicationList } from "./hiring-lists.ts";
+import {
+  SCREENING_CONTRACT,
+  SCREENING_TABLES,
+  screeningSql,
+} from "./hiring-screening.ts";
 import { closeInStages, jobStages, stageTriggers } from "./hiring-stages.ts";
 import { appUniqueIndex, asText, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -231,6 +236,7 @@ const NAMES: BlockSqlNames = {
       },
       optional: ["tenant", "notes"],
     },
+    ...SCREENING_TABLES,
   },
 };
 
@@ -916,7 +922,7 @@ ${applicationList(ctx, applicationJson, { name: "list_applications", param: "job
 -- The applications of many jobs in one read, as the caller: the jobs in the
 -- order given, each in board order. state keeps one state.
 ${applicationList(ctx, applicationJson, { name: "list_applications_for_jobs", param: "jobs uuid[]", type: "uuid[]", match: "x.job = any (list_applications_for_jobs.jobs)", first: "array_position(list_applications_for_jobs.jobs, x.job), " })}
-`;
+${screeningSql(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -962,6 +968,8 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["uuid[]", "text"],
       returns: "jsonb",
     },
+    { name: "overdue_applications", args: ["{id}"], returns: "jsonb" },
+    ...SCREENING_CONTRACT,
   ];
 }
 

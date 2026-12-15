@@ -2,7 +2,7 @@
 -- conversation from Road Runner and the member …a2; Globex (…0002) has the
 -- owner …a3 (supabase/seed.sql).
 begin;
-select plan(18);
+select plan(20);
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, anon, service_role;
@@ -156,6 +156,36 @@ select is(
   (select count(*)::int from better_supabase.inbox_drafts where metadata ->> 'replyKey' = 't1:p'),
   1,
   'the replayed suggestion adds no second draft'
+);
+
+-- Supervised: a member sends an ai draft under their own name, and the draft
+-- records who approved it and whether they changed it.
+insert into ids
+select 'ai-draft', (api.suggest_inbox_draft(
+  (select id from ids where name = 'conversation'),
+  '{"body":"We refund within five days"}', '{"replyKey":"t2:p"}'
+) ->> 'id')::uuid;
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  true
+);
+set local role authenticated;
+select is(
+  (api.send_inbox_draft(
+    (select id from ids where name = 'ai-draft'),
+    '{"body":"We refund within three days"}'
+  ) ->> 'body'),
+  'We refund within three days',
+  'a member sends an ai draft with their change'
+);
+reset role;
+select is(
+  (select jsonb_build_object('by', metadata ->> 'approvedBy', 'edited', metadata -> 'edited', 'at', metadata ? 'approvedAt')
+   from better_supabase.inbox_drafts where metadata ->> 'replyKey' = 't2:p'),
+  '{"by":"00000000-0000-4000-8000-0000000000a2","edited":true,"at":true}'::jsonb,
+  'the sent ai draft records its approver and the edit'
 );
 
 -- Anonymous.
