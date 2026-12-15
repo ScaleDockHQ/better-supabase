@@ -1,6 +1,6 @@
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@3 managed
--- @bsb-hash sha256:4f088e330c2da54730c515db9c15431dc97f331a1ee551cc948a30f3a663cb2e
+-- @bsb-hash sha256:fef08e999aeb1b44424db18572c6632c66ecae6cb89cde7c6214c7608d968c25
 -- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1145,7 +1145,7 @@ create table "better_supabase"."eval_calibrations" (
   "agreement_bps" integer not null constraint bsb_eval_calibrations_agreement_bps_check check ("agreement_bps" >= 0 and "agreement_bps" <= 10000),
   "created_at" timestamptz not null default now()
 );
-create index "eval_calibrations_scorer_idx" on "better_supabase"."eval_calibrations" ("scorer_hash", "created_at" desc);
+create index "eval_calibrations_scorer_idx" on "better_supabase"."eval_calibrations" ("tenant_id", "scorer_hash", "created_at" desc);
 alter table "better_supabase"."eval_calibrations" enable row level security;
 revoke all on "better_supabase"."eval_calibrations" from public, anon, authenticated;
 grant all on "better_supabase"."eval_calibrations" to service_role;
@@ -1167,6 +1167,7 @@ create table "better_supabase"."eval_monitors" (
   "created_at" timestamptz not null default now()
 );
 create unique index "bsb_eval_monitors_key" on "better_supabase"."eval_monitors" ((coalesce("tenant_id"::text, '')), "name");
+create index "eval_monitors_tenant_idx" on "better_supabase"."eval_monitors" ("tenant_id");
 alter table "better_supabase"."eval_monitors" enable row level security;
 revoke all on "better_supabase"."eval_monitors" from public, anon, authenticated;
 grant all on "better_supabase"."eval_monitors" to service_role;
@@ -1190,7 +1191,7 @@ grant all on "better_supabase"."eval_monitor_scores" to service_role;
 create or replace function "better_supabase"."record_eval_calibration"(scorer jsonb, labels jsonb, tenant uuid default null)
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -1231,7 +1232,7 @@ create or replace function "better_supabase"."get_eval_calibration"(scorer jsonb
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -1256,7 +1257,7 @@ grant execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) 
 create or replace function "better_supabase"."upsert_eval_monitor"(name text, sample_bps integer, scorers jsonb, tenant uuid default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -1309,7 +1310,7 @@ create or replace function "better_supabase"."get_eval_monitor"(monitor uuid)
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -1331,7 +1332,7 @@ create or replace function "better_supabase"."list_eval_monitors"(tenant uuid de
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -1358,7 +1359,7 @@ create or replace function "better_supabase"."list_eval_monitor_samples"(monitor
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -1403,7 +1404,7 @@ grant execute on function "better_supabase"."list_eval_monitor_samples"(uuid, in
 create or replace function "better_supabase"."record_eval_monitor_score"(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -1434,7 +1435,7 @@ create or replace function "better_supabase"."get_eval_monitor_health"(monitor u
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -1477,7 +1478,7 @@ grant execute on function "better_supabase"."get_eval_monitor_health"(uuid) to s
 create or replace function "better_supabase"."acknowledge_eval_monitor_status"(monitor uuid, status text)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column

@@ -141,7 +141,7 @@ create table if not exists ${calibrations} (
   ${c("agreement")} integer not null check (${c("agreement")} between 0 and 10000),
   ${c("createdAt")} timestamptz not null default now()
 );
-create index if not exists ${sqlIdent(`${calibrationsName}_scorer_idx`)} on ${calibrations} (${c("scorerHash")}, ${c("createdAt")} desc);
+create index if not exists ${sqlIdent(`${calibrationsName}_scorer_idx`)} on ${calibrations} (${c("tenant")}, ${c("scorerHash")}, ${c("createdAt")} desc);
 ${lockTable(calibrations)}
 
 -- A monitor scores sample_bps of the finished ai-chat runs. It keeps no prompt
@@ -161,6 +161,7 @@ create table if not exists ${monitors} (
   ${m("createdAt")} timestamptz not null default now()
 );
 create unique index if not exists ${sqlIdent(`bsb_${monitorsName}_key`)} on ${monitors} ((coalesce(${m("tenant")}::text, '')), ${m("name")});
+create index if not exists ${sqlIdent(`${monitorsName}_tenant_idx`)} on ${monitors} (${m("tenant")});
 ${lockTable(monitors)}
 
 create table if not exists ${scores} (
@@ -180,7 +181,7 @@ ${lockTable(scores)}
 create or replace function ${fn("record_eval_calibration")}(scorer jsonb, labels jsonb, tenant ${id} default null)
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -220,7 +221,7 @@ create or replace function ${fn("get_eval_calibration")}(scorer jsonb, tenant ${
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -244,7 +245,7 @@ ${serviceGrant(`${fn("get_eval_calibration")}(jsonb, ${id})`)}
 create or replace function ${fn("upsert_eval_monitor")}(name text, sample_bps integer, scorers jsonb, tenant ${id} default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -276,7 +277,7 @@ create or replace function ${fn("get_eval_monitor")}(monitor uuid)
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -297,7 +298,7 @@ create or replace function ${fn("list_eval_monitors")}(tenant ${id} default null
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -321,7 +322,7 @@ ${samplesSql(ctx, textOf, noMonitor)}
 create or replace function ${fn("record_eval_monitor_score")}(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -351,7 +352,7 @@ create or replace function ${fn("get_eval_monitor_health")}(monitor uuid)
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -393,7 +394,7 @@ ${serviceGrant(`${fn("get_eval_monitor_health")}(uuid)`)}
 create or replace function ${fn("acknowledge_eval_monitor_status")}(monitor uuid, status text)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -437,7 +438,7 @@ function samplesSql(
 create or replace function ${signature}
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 begin
@@ -467,7 +468,7 @@ create or replace function ${signature}
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
