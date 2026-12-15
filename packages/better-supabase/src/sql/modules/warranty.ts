@@ -27,6 +27,12 @@ import {
 import { OPERATIONS } from "./permissions-model.ts";
 import { transitionTrigger } from "./state-machine.ts";
 import {
+  creditedTotal,
+  feedbackJson,
+  warrantyFeedbackFunctions,
+  warrantyFeedbackTables,
+} from "./warranty-feedback.ts";
+import {
   insertLines,
   linesJson,
   warrantyLineFunctions,
@@ -47,6 +53,14 @@ const EVENTS: BlockSqlEvents<WarrantyEvents> = {
   "warranty_claim.received": {
     subject: "warranty-claims",
     payload: [...CLAIM, "amount", "receivedAmount"],
+  },
+  "warranty_claim.feedback_added": {
+    subject: "warranty-claims",
+    payload: [...CLAIM, "feedbackStatus"],
+  },
+  "warranty_claim.credited": {
+    subject: "warranty-claims",
+    payload: [...CLAIM, "amount", "creditedAmount", "sourceType", "sourceId"],
   },
 };
 
@@ -107,6 +121,40 @@ const NAMES: BlockSqlNames = {
         quantity: "quantity",
         amount: "amount",
         serial: "serial",
+        labourCode: "labour_code",
+        labourMinutes: "labour_minutes",
+      },
+    },
+    feedback: {
+      name: "warranty_claim_feedback",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "recordedBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        claim: "claim_id",
+        status: "status",
+        message: "message",
+        reference: "reference",
+        recordedBy: "recorded_by",
+        createdAt: "created_at",
+      },
+    },
+    credits: {
+      name: "warranty_claim_credits",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "createdBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        claim: "claim_id",
+        sourceType: "source_type",
+        sourceId: "source_id",
+        amount: "amount",
+        currency: "currency",
+        note: "note",
+        createdBy: "created_by",
+        createdAt: "created_at",
       },
     },
   },
@@ -130,12 +178,20 @@ function warrantySql(ctx: BlockSqlContext): WarrantySql {
 
   const l = (column: string): string => ctx.col("lines", column);
   const lines = ctx.table("lines");
+  const f = (column: string): string => ctx.col("feedback", column);
+  const r = (column: string): string => ctx.col("credits", column);
+  const feedback = ctx.table("feedback");
+  const credits = ctx.table("credits");
 
   return {
     claims: ctx.table("claims"),
     lines,
+    feedback,
+    credits,
     c,
     l,
+    f,
+    r,
     read,
     write,
     decide,
@@ -176,6 +232,8 @@ function warrantySql(ctx: BlockSqlContext): WarrantySql {
     'sourceId', ${row}.${c("sourceId")},
     'approvedAmount', ${row}.${c("approvedAmount")}::text,
     'receivedAmount', ${row}.${c("receivedAmount")}::text,
+    'creditedAmount', ${creditedTotal({ credits, r }, `${row}.${c("id")}`)}::text,
+    'feedback', ${feedbackJson({ feedback, f }, `${row}.${c("id")}`)},
     'lines', ${linesJson({ lines, l }, `${row}.${c("id")}`)})`,
   };
 }
@@ -235,7 +293,8 @@ create index if not exists ${index("status_idx")} on ${claims} (${c("tenant")}, 
 create index if not exists ${index("source_idx")} on ${claims} (${c("tenant")}, ${c("sourceType")}, ${c("sourceId")}) where ${c("sourceId")} is not null;
 ${lockTable(claims, { read: true })}
 ${readPolicy}
-${warrantyLinesTable(ctx, q)}`;
+${warrantyLinesTable(ctx, q)}
+${warrantyFeedbackTables(ctx, q)}`;
 }
 
 function functions(ctx: BlockSqlContext): string {
@@ -473,6 +532,7 @@ end;
 $$;
 ${userGrant(`${fn("decide_warranty_claim")}(uuid, text, text, bigint)`)}
 ${warrantyLineFunctions(ctx, q)}
+${warrantyFeedbackFunctions(ctx, q)}
 
 -- A claim by id. Needs warranty.read.
 create or replace function ${fn("get_warranty_claim")}(claim_id uuid)
@@ -592,6 +652,21 @@ function contract(): readonly BlockSqlContractFunction[] {
     {
       name: "record_warranty_claim_receipt",
       args: ["uuid", "bigint"],
+      returns: "jsonb",
+    },
+    {
+      name: "record_warranty_feedback",
+      args: ["uuid", "text", "text", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "credit_warranty_claim",
+      args: ["uuid", "bigint", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "list_warranty_credits",
+      args: ["{id}", "text", "text"],
       returns: "jsonb",
     },
     { name: "list_warranty_claims", args: ["{id}", "jsonb"], returns: "jsonb" },

@@ -5,7 +5,6 @@ import type {
 } from "../../core/block-fields.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { Logger } from "../../core/logger.ts";
-import type { AsyncResult } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { FilterQuery } from "../../list/filter-query.ts";
 import type { RecordRef } from "../../schema/types.ts";
@@ -15,6 +14,7 @@ import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { subjectRefOf } from "../../core/block-subjects.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
+import { AsyncResult } from "../../core/result.ts";
 import { compact } from "../sales-shared.ts";
 import {
   applyTemporal,
@@ -70,6 +70,21 @@ export interface SlaTarget {
   readonly resolutionMinutes?: number;
 }
 
+/**
+ * An impact-by-urgency priority matrix: `matrix[impact][urgency]` is the
+ * priority name, such as `{ high: { high: "p1", low: "p3" } }`.
+ */
+export type SlaPriorityMatrix = Readonly<
+  Record<string, Readonly<Record<string, string>>>
+>;
+
+/** A policy that fits a record, as `matchingPolicies` lists it. */
+export interface SlaPolicyMatch {
+  readonly id: string;
+  readonly name: string;
+  readonly priority?: string;
+}
+
 /** A holiday: a calendar date that business-hours clocks skip. */
 export interface SlaHoliday {
   /** `YYYY-MM-DD`, in the calendar's time zone. */
@@ -112,6 +127,8 @@ export interface SlaPolicy<F extends object = Record<never, never>> {
   readonly criteria?: FilterQuery;
   /** Minutes per priority, over the policy's own minutes. */
   readonly targets?: Readonly<Record<string, SlaTarget>>;
+  /** The impact-by-urgency priority matrix of the policy. */
+  readonly priorityMatrix?: SlaPriorityMatrix;
   /** The holiday calendar business-hours clocks skip. */
   readonly calendarId?: string;
   /** The extra columns, keyed by database name. */
@@ -140,6 +157,11 @@ export interface SlaClock {
    * clock ran. Business-hours clocks still count wall-clock seconds here.
    */
   readonly activeSeconds: number;
+  /**
+   * Whether the clock is running and has used up the policy's warning share of
+   * its time without breaching yet. False once met, paused or breached.
+   */
+  readonly atRisk: boolean;
   readonly warnedAt?: Temporal.Instant;
   readonly breachedAt?: Temporal.Instant;
   readonly metAt?: Temporal.Instant;
@@ -166,6 +188,8 @@ export interface SlaPolicyInput<F extends object = Record<never, never>> {
   readonly criteria?: FilterQuery | null;
   /** Minutes per priority; `null` clears them. */
   readonly targets?: Readonly<Record<string, SlaTarget>> | null;
+  /** The impact-by-urgency priority matrix; `null` clears it. */
+  readonly priorityMatrix?: SlaPriorityMatrix | null;
   /** A holiday calendar of the organization; `null` clears it. */
   readonly calendarId?: string | null;
   readonly archived?: boolean;
@@ -198,7 +222,36 @@ export interface Sla<F extends object = Record<never, never>> {
   start(input: {
     subject: RecordRef;
     priority?: string | undefined;
+    /**
+     * With `priority` left out, the priority the record type's priority matrix
+     * gives for `impact` and `urgency`.
+     */
+    impact?: string;
+    urgency?: string;
+    /**
+     * Links this policy, one of `matchingPolicies`, instead of choosing. Needed
+     * when `blocks.sla.options.autoLink` is `unique` and several match.
+     */
+    policyId?: string;
   }): AsyncResult<SlaClock[]>;
+  /**
+   * The priority the matrix of the record type's policy gives for an impact and
+   * an urgency. `undefined` without exactly one policy that has a matrix, or
+   * for a pair it doesn't list.
+   */
+  priorityFor(input: {
+    subjectType: string;
+    impact: string;
+    urgency: string;
+  }): AsyncResult<string | undefined>;
+  /**
+   * The active policies that fit a record at a priority, best first. With
+   * `autoLink` `unique`, `start` links none while more than one is listed.
+   */
+  matchingPolicies(input: {
+    subject: RecordRef;
+    priority?: string | undefined;
+  }): AsyncResult<readonly SlaPolicyMatch[]>;
   /** Moves a record's clocks: a reply, a resolution, a pause. */
   record(input: {
     subject: RecordRef;
@@ -290,6 +343,33 @@ function targetsOf(
   );
 }
 
+function matrixOf(value: unknown): SlaPriorityMatrix | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  return Object.fromEntries(
+    Object.entries(value).map(([impact, urgencies]) => [
+      impact,
+      Object.fromEntries(
+        Object.entries(recordOf(urgencies, "sla priority matrix")).map(
+          ([urgency, priority]) => [urgency, textOf(priority)],
+        ),
+      ),
+    ]),
+  );
+}
+
+const matchOf = (value: unknown): SlaPolicyMatch => {
+  const row = recordOf(value, "sla policy match");
+
+  return compact<SlaPolicyMatch>({
+    id: textOf(row["id"]),
+    name: textOf(row["name"]),
+    priority: optionalText(row["priority"]),
+  });
+};
+
 function calendarOf(value: unknown): SlaCalendar {
   const row = recordOf(value, "sla calendar");
 
@@ -322,6 +402,7 @@ function policyOf(value: unknown): SlaPolicy {
     escalations: stepsOf(row["escalations"]),
     criteria: isGroup(row["criteria"]) ? row["criteria"] : undefined,
     targets: targetsOf(row["targets"]),
+    priorityMatrix: matrixOf(row["priority_matrix"]),
     calendarId: optionalText(row["calendar_id"]),
     fields: isRecord(row["fields"]) ? row["fields"] : {},
   });
@@ -344,6 +425,7 @@ function clockOf(value: unknown): SlaClock {
     elapsedSeconds: elapsed,
     pausedSeconds: paused,
     activeSeconds: Math.max(0, elapsed - paused),
+    atRisk: row["atRisk"] === true,
     warnedAt: optionalInstant(row["warned_at"]),
     breachedAt: optionalInstant(row["breached_at"]),
     metAt: optionalInstant(row["met_at"]),
@@ -413,15 +495,55 @@ export function createSla<S extends StandardSchemaV1 | undefined = undefined>(
       ),
     removeCalendar: (id) =>
       call("delete_sla_calendar", { calendar: id }, (value) => value === true),
-    start: ({ subject, priority }) =>
+    start: ({ subject, priority, impact, urgency, policyId }) =>
+      (priority === undefined && impact !== undefined && urgency !== undefined
+        ? tenant().andThen((organizationId) =>
+            call(
+              "sla_priority_of",
+              {
+                tenant: organizationId,
+                subject_type: subject.type,
+                impact,
+                urgency,
+              },
+              optionalText,
+            ),
+          )
+        : AsyncResult.ok(priority)
+      ).andThen((resolved) =>
+        call(
+          "start_sla_clocks",
+          {
+            subject_type: subject.type,
+            subject_id: subject.id,
+            priority: resolved ?? null,
+            ...(policyId === undefined ? {} : { policy: policyId }),
+          },
+          clocks,
+        ),
+      ),
+    priorityFor: ({ subjectType, impact, urgency }) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "sla_priority_of",
+          {
+            tenant: organizationId,
+            subject_type: subjectType,
+            impact,
+            urgency,
+          },
+          optionalText,
+        ),
+      ),
+    matchingPolicies: ({ subject, priority }) =>
       call(
-        "start_sla_clocks",
+        "sla_matching_policies",
         {
           subject_type: subject.type,
           subject_id: subject.id,
           priority: priority ?? null,
         },
-        clocks,
+        (value) => recordsOf(value, "sla policy matches").map(matchOf),
       ),
     record: ({ subject, event }) =>
       call(

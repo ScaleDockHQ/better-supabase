@@ -321,4 +321,33 @@ describe("createMaintenance", () => {
 
     expect(getMeterRow.id).toBe(METER.id);
   });
+
+  it("sends leadDays and reads it back, 0 when the plan has none", async () => {
+    const t = fieldsTransport({
+      create_maintenance_plan: () => ({
+        ...PLAN,
+        kind: "time",
+        everyDays: 365,
+        leadDays: 14,
+      }),
+      get_maintenance_plan: () => PLAN,
+    });
+
+    const maintenance = createMaintenance({ transport: t, tenant: "org-1" });
+
+    const plan = await maintenance
+      .createPlan({
+        title: "Yearly",
+        kind: "time",
+        everyDays: 365,
+        leadDays: 14,
+      })
+      .orThrow();
+
+    const plain = await maintenance.getPlan("p1").orThrow();
+
+    expect(plan.leadDays).toBe(14);
+    expect(plain.leadDays).toBe(0);
+    expect(t.calls[0]?.[1]).toMatchObject({ input: { leadDays: 14 } });
+  });
 });

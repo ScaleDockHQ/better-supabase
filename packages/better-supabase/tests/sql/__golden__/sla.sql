@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:5e7fa6cac94bef72d42d50b1c62992e1242033ec2f5718c4a994d494ca72dc13
+-- @bsb-hash sha256:820a6b5b1ffecda3cf604963b53ef1bc19dc863924b5ad2cc95f47c18610cddc
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -44,6 +44,7 @@ create table "better_supabase"."sla_policies" (
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
   "targets" jsonb constraint bsb_sla_policies_targets_check check ("targets" is null or jsonb_typeof("targets") = 'object'),
+  "priority_matrix" jsonb constraint bsb_sla_policies_priority_matrix_check check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object'),
   "calendar_id" uuid references "better_supabase"."sla_calendars" ("id") on delete set null,
   "archived_at" timestamptz,
   "created_at" timestamptz not null default now(),
@@ -216,6 +217,19 @@ begin
   ) then
     raise exception 'targets are minutes per priority: firstResponseMinutes, nextResponseMinutes and resolutionMinutes' using errcode = '22023', hint = 'SLA_TARGETS_INVALID';
   end if;
+  if upsert_sla_policy.attrs ? 'priorityMatrix' and upsert_sla_policy.attrs -> 'priorityMatrix' <> 'null'::jsonb and (
+    jsonb_typeof(upsert_sla_policy.attrs -> 'priorityMatrix') <> 'object'
+    or exists (
+      select 1 from jsonb_each(upsert_sla_policy.attrs -> 'priorityMatrix') i
+      where jsonb_typeof(i.value) <> 'object'
+        or exists (
+          select 1 from jsonb_each(i.value) u
+          where jsonb_typeof(u.value) <> 'string' or length(u.value #>> '{}') not between 1 and 64
+        )
+    )
+  ) then
+    raise exception 'priorityMatrix maps each impact to an object that maps each urgency to a priority name' using errcode = '22023', hint = 'SLA_MATRIX_INVALID';
+  end if;
   if nullif(upsert_sla_policy.attrs ->> 'calendarId', '') is not null and not exists (
     select 1 from "better_supabase"."sla_calendars" c where c."id" = (upsert_sla_policy.attrs ->> 'calendarId')::uuid and c."tenant_id" = upsert_sla_policy.tenant
   ) then
@@ -235,8 +249,8 @@ begin
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -250,6 +264,7 @@ begin
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
         "targets" = case when upsert_sla_policy.attrs ? 'targets' then nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb) else x."targets" end,
+        "priority_matrix" = case when upsert_sla_policy.attrs ? 'priorityMatrix' then nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb) else x."priority_matrix" end,
         "calendar_id" = case when upsert_sla_policy.attrs ? 'calendarId' then nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid else x."calendar_id" end,
         "archived_at" = case when coalesce((upsert_sla_policy.attrs ->> 'archived')::boolean, false) then coalesce(x."archived_at", now()) else x."archived_at" end,
         "updated_at" = now()
@@ -389,7 +404,8 @@ grant execute on function "better_supabase"."delete_sla_calendar"(uuid) to authe
 -- policies with criteria first, in name order, the first whose criteria the
 -- record meets). Starting again, as when the priority changes, recomputes
 -- the due times of the open clocks from when they started.
-create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false)
+
+create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -401,6 +417,7 @@ declare
   v_candidate "better_supabase"."sla_policies";
   v_metric text;
   v_minutes integer;
+  v_matches integer := 0;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -411,15 +428,27 @@ begin
   if not (start_sla_clocks.trusted and pg_trigger_depth() > 0) and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to start clocks on this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
   end if;
+  if start_sla_clocks.policy is not null then
+    select * into v_policy from "better_supabase"."sla_policies" x
+    where x."id" = start_sla_clocks.policy
+      and x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null;
+    if v_policy."id" is null then
+      raise exception 'policy not found for this record type' using errcode = 'P0002', hint = 'SLA_POLICY_NOT_FOUND';
+    end if;
+  else
   for v_candidate in
     select * from "better_supabase"."sla_policies" x
     where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null
       and (x."priority" = start_sla_clocks.priority or x."priority" is null)
     order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
   loop
-    v_policy := v_candidate;
+    v_matches := v_matches + 1;
+    if v_matches = 1 then
+      v_policy := v_candidate;
+    end if;
     exit;
   end loop;
+  end if;
   if v_policy."id" is null then
     return '[]'::jsonb;
   end if;
@@ -444,8 +473,8 @@ begin
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
 
 -- Moves a record's clocks: responded meets the response clock and starts
 -- the next-response clock; resolved meets every open clock; reopened starts
@@ -558,6 +587,10 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
+    'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
+      x."warned_at" is not null
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
+    ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
     'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
@@ -567,6 +600,60 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_clocks_of"(text, text) from public, anon;
 grant execute on function "better_supabase"."sla_clocks_of"(text, text) to authenticated, service_role;
+
+-- The priority an impact and an urgency give in the priority matrix of the
+-- record type's policy. The matrix counts only when exactly one active policy
+-- of the type has one; otherwise, or for a pair the matrix doesn't list, null.
+create or replace function "better_supabase"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case when count(*) = 1 then (array_agg(x."priority_matrix" -> sla_priority_of.impact ->> sla_priority_of.urgency))[1] end
+  from "better_supabase"."sla_policies" x
+  where x."tenant_id" = sla_priority_of.tenant and x."subject_type" = sla_priority_of.subject_type and x."archived_at" is null
+    and x."priority_matrix" is not null
+$$;
+revoke execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+
+-- The active policies that fit a record at a priority, best first: the exact
+-- priority before the one without, policies with criteria first, by name.
+-- With options.autoLink "unique", start_sla_clocks links nothing while more
+-- than one is listed; pass the chosen one as its policy argument.
+create or replace function "better_supabase"."sla_matching_policies"(subject_type text, subject_id text, priority text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant text := null::text;
+  v_candidate "better_supabase"."sla_policies";
+  v_found jsonb := '[]'::jsonb;
+begin
+  if v_tenant is null then
+    raise exception 'unknown record' using errcode = 'P0002', hint = 'SLA_SUBJECT_INVALID';
+  end if;
+  if not ((auth.role() = 'service_role') or false) then
+    raise exception 'not allowed to read the policies of this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
+  end if;
+  for v_candidate in
+    select * from "better_supabase"."sla_policies" x
+    where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = sla_matching_policies.subject_type and x."archived_at" is null
+      and (x."priority" = sla_matching_policies.priority or x."priority" is null)
+    order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
+  loop
+    v_found := v_found || jsonb_build_array(jsonb_build_object('id', v_candidate."id", 'name', v_candidate."name", 'priority', v_candidate."priority"));
+  end loop;
+  return v_found;
+end;
+$$;
+revoke execute on function "better_supabase"."sla_matching_policies"(text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_matching_policies"(text, text, text) to authenticated, service_role;
 
 -- Records warnings and breaches of running clocks and notifies the record's
 -- watchers. Run it every minute or so from a job. Returns how many changed.
@@ -734,7 +821,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:fa6d644e6b623d651e81ea37a57c411cbefcf3bd10527a97ad94157d6699be22
+-- @bsb-hash sha256:700e78568484f4d36feaf3f47e538a38ec139d17f73790bb2fa2d23f4bd03d8e
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -777,6 +864,7 @@ create table "better_supabase"."sla_policies" (
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
   "targets" jsonb constraint bsb_sla_policies_targets_check check ("targets" is null or jsonb_typeof("targets") = 'object'),
+  "priority_matrix" jsonb constraint bsb_sla_policies_priority_matrix_check check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object'),
   "calendar_id" uuid references "better_supabase"."sla_calendars" ("id") on delete set null,
   "archived_at" timestamptz,
   "created_at" timestamptz not null default now(),
@@ -956,6 +1044,19 @@ begin
   ) then
     raise exception 'targets are minutes per priority: firstResponseMinutes, nextResponseMinutes and resolutionMinutes' using errcode = '22023', hint = 'SLA_TARGETS_INVALID';
   end if;
+  if upsert_sla_policy.attrs ? 'priorityMatrix' and upsert_sla_policy.attrs -> 'priorityMatrix' <> 'null'::jsonb and (
+    jsonb_typeof(upsert_sla_policy.attrs -> 'priorityMatrix') <> 'object'
+    or exists (
+      select 1 from jsonb_each(upsert_sla_policy.attrs -> 'priorityMatrix') i
+      where jsonb_typeof(i.value) <> 'object'
+        or exists (
+          select 1 from jsonb_each(i.value) u
+          where jsonb_typeof(u.value) <> 'string' or length(u.value #>> '{}') not between 1 and 64
+        )
+    )
+  ) then
+    raise exception 'priorityMatrix maps each impact to an object that maps each urgency to a priority name' using errcode = '22023', hint = 'SLA_MATRIX_INVALID';
+  end if;
   if nullif(upsert_sla_policy.attrs ->> 'calendarId', '') is not null and not exists (
     select 1 from "better_supabase"."sla_calendars" c where c."id" = (upsert_sla_policy.attrs ->> 'calendarId')::uuid and c."tenant_id" = upsert_sla_policy.tenant
   ) then
@@ -975,8 +1076,8 @@ begin
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -990,6 +1091,7 @@ begin
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
         "targets" = case when upsert_sla_policy.attrs ? 'targets' then nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb) else x."targets" end,
+        "priority_matrix" = case when upsert_sla_policy.attrs ? 'priorityMatrix' then nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb) else x."priority_matrix" end,
         "calendar_id" = case when upsert_sla_policy.attrs ? 'calendarId' then nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid else x."calendar_id" end,
         "archived_at" = case when coalesce((upsert_sla_policy.attrs ->> 'archived')::boolean, false) then coalesce(x."archived_at", now()) else x."archived_at" end,
         "updated_at" = now()
@@ -1146,7 +1248,8 @@ grant execute on function "better_supabase"."sla_subject_row"(text, text) to ser
 -- policies with criteria first, in name order, the first whose criteria the
 -- record meets). Starting again, as when the priority changes, recomputes
 -- the due times of the open clocks from when they started.
-create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false)
+
+create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1158,6 +1261,7 @@ declare
   v_candidate "better_supabase"."sla_policies";
   v_metric text;
   v_minutes integer;
+  v_matches integer := 0;
   v_fields jsonb;
   v_row jsonb;
 begin
@@ -1170,6 +1274,14 @@ begin
   if not (start_sla_clocks.trusted and pg_trigger_depth() > 0) and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to start clocks on this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
   end if;
+  if start_sla_clocks.policy is not null then
+    select * into v_policy from "better_supabase"."sla_policies" x
+    where x."id" = start_sla_clocks.policy
+      and x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null;
+    if v_policy."id" is null then
+      raise exception 'policy not found for this record type' using errcode = 'P0002', hint = 'SLA_POLICY_NOT_FOUND';
+    end if;
+  else
   for v_candidate in
     select * from "better_supabase"."sla_policies" x
     where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null
@@ -1185,9 +1297,13 @@ begin
         continue;
       end if;
     end if;
-    v_policy := v_candidate;
+    v_matches := v_matches + 1;
+    if v_matches = 1 then
+      v_policy := v_candidate;
+    end if;
     exit;
   end loop;
+  end if;
   if v_policy."id" is null then
     return '[]'::jsonb;
   end if;
@@ -1212,8 +1328,8 @@ begin
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
 
 -- Moves a record's clocks: responded meets the response clock and starts
 -- the next-response clock; resolved meets every open clock; reopened starts
@@ -1326,6 +1442,10 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
+    'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
+      x."warned_at" is not null
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
+    ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
     'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
@@ -1335,6 +1455,71 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_clocks_of"(text, text) from public, anon;
 grant execute on function "better_supabase"."sla_clocks_of"(text, text) to authenticated, service_role;
+
+-- The priority an impact and an urgency give in the priority matrix of the
+-- record type's policy. The matrix counts only when exactly one active policy
+-- of the type has one; otherwise, or for a pair the matrix doesn't list, null.
+create or replace function "better_supabase"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case when count(*) = 1 then (array_agg(x."priority_matrix" -> sla_priority_of.impact ->> sla_priority_of.urgency))[1] end
+  from "better_supabase"."sla_policies" x
+  where x."tenant_id" = sla_priority_of.tenant and x."subject_type" = sla_priority_of.subject_type and x."archived_at" is null
+    and x."priority_matrix" is not null
+$$;
+revoke execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+
+-- The active policies that fit a record at a priority, best first: the exact
+-- priority before the one without, policies with criteria first, by name.
+-- With options.autoLink "unique", start_sla_clocks links nothing while more
+-- than one is listed; pass the chosen one as its policy argument.
+create or replace function "better_supabase"."sla_matching_policies"(subject_type text, subject_id text, priority text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant text := null::text;
+  v_candidate "better_supabase"."sla_policies";
+  v_found jsonb := '[]'::jsonb;
+  v_fields jsonb;
+  v_row jsonb;
+begin
+  if v_tenant is null then
+    raise exception 'unknown record' using errcode = 'P0002', hint = 'SLA_SUBJECT_INVALID';
+  end if;
+  if not ((auth.role() = 'service_role') or false) then
+    raise exception 'not allowed to read the policies of this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
+  end if;
+  for v_candidate in
+    select * from "better_supabase"."sla_policies" x
+    where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = sla_matching_policies.subject_type and x."archived_at" is null
+      and (x."priority" = sla_matching_policies.priority or x."priority" is null)
+    order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
+  loop
+    if v_candidate."criteria" is not null then
+      if v_row is null then
+        v_row := "better_supabase"."sla_subject_row"(sla_matching_policies.subject_type, sla_matching_policies.subject_id);
+        v_fields := "better_supabase"."rule_field_map"(sla_matching_policies.subject_type);
+      end if;
+      if not "better_supabase"."rule_matches"(v_candidate."criteria", coalesce(v_row, '{}'::jsonb), v_fields, 'UTC', now()) then
+        continue;
+      end if;
+    end if;
+    v_found := v_found || jsonb_build_array(jsonb_build_object('id', v_candidate."id", 'name', v_candidate."name", 'priority', v_candidate."priority"));
+  end loop;
+  return v_found;
+end;
+$$;
+revoke execute on function "better_supabase"."sla_matching_policies"(text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_matching_policies"(text, text, text) to authenticated, service_role;
 
 -- Records warnings and breaches of running clocks and notifies the record's
 -- watchers. Run it every minute or so from a job. Returns how many changed.
@@ -1548,7 +1733,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:1a69fc44865e7d8f3608d0a1fb29a9bf164e322b0ed9a777fb825c59b62a7a8a
+-- @bsb-hash sha256:329812794e68250e0051d358f5a0d3d912371c664fe0af9eab772a0846e93dc8
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1596,6 +1781,7 @@ create table "app_private"."sla_policies" (
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
   "targets" jsonb constraint bsb_sla_policies_targets_check check ("targets" is null or jsonb_typeof("targets") = 'object'),
+  "priority_matrix" jsonb constraint bsb_sla_policies_priority_matrix_check check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object'),
   "calendar_id" uuid references "app_private"."sla_calendars" ("id") on delete set null,
   "archived_at" timestamptz,
   "created_at" timestamptz not null default now(),
@@ -1768,6 +1954,19 @@ begin
   ) then
     raise exception 'targets are minutes per priority: firstResponseMinutes, nextResponseMinutes and resolutionMinutes' using errcode = '22023', hint = 'SLA_TARGETS_INVALID';
   end if;
+  if upsert_sla_policy.attrs ? 'priorityMatrix' and upsert_sla_policy.attrs -> 'priorityMatrix' <> 'null'::jsonb and (
+    jsonb_typeof(upsert_sla_policy.attrs -> 'priorityMatrix') <> 'object'
+    or exists (
+      select 1 from jsonb_each(upsert_sla_policy.attrs -> 'priorityMatrix') i
+      where jsonb_typeof(i.value) <> 'object'
+        or exists (
+          select 1 from jsonb_each(i.value) u
+          where jsonb_typeof(u.value) <> 'string' or length(u.value #>> '{}') not between 1 and 64
+        )
+    )
+  ) then
+    raise exception 'priorityMatrix maps each impact to an object that maps each urgency to a priority name' using errcode = '22023', hint = 'SLA_MATRIX_INVALID';
+  end if;
   if nullif(upsert_sla_policy.attrs ->> 'calendarId', '') is not null and not exists (
     select 1 from "app_private"."sla_calendars" c where c."id" = (upsert_sla_policy.attrs ->> 'calendarId')::uuid and c."tenant_id" = upsert_sla_policy.tenant
   ) then
@@ -1787,8 +1986,8 @@ begin
   end if;
   begin
     if v_id is null then
-      insert into "app_private"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "app_private"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "app_private"."sla_policies" x set
@@ -1802,6 +2001,7 @@ begin
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
         "targets" = case when upsert_sla_policy.attrs ? 'targets' then nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb) else x."targets" end,
+        "priority_matrix" = case when upsert_sla_policy.attrs ? 'priorityMatrix' then nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb) else x."priority_matrix" end,
         "calendar_id" = case when upsert_sla_policy.attrs ? 'calendarId' then nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid else x."calendar_id" end,
         "archived_at" = case when coalesce((upsert_sla_policy.attrs ->> 'archived')::boolean, false) then coalesce(x."archived_at", now()) else x."archived_at" end,
         "updated_at" = now()
@@ -1941,7 +2141,8 @@ grant execute on function "app_private"."delete_sla_calendar"(uuid) to authentic
 -- policies with criteria first, in name order, the first whose criteria the
 -- record meets). Starting again, as when the priority changes, recomputes
 -- the due times of the open clocks from when they started.
-create or replace function "app_private"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false)
+
+create or replace function "app_private"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1953,6 +2154,7 @@ declare
   v_candidate "app_private"."sla_policies";
   v_metric text;
   v_minutes integer;
+  v_matches integer := 0;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1963,15 +2165,27 @@ begin
   if not (start_sla_clocks.trusted and pg_trigger_depth() > 0) and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to start clocks on this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
   end if;
+  if start_sla_clocks.policy is not null then
+    select * into v_policy from "app_private"."sla_policies" x
+    where x."id" = start_sla_clocks.policy
+      and x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"app_private"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null;
+    if v_policy."id" is null then
+      raise exception 'policy not found for this record type' using errcode = 'P0002', hint = 'SLA_POLICY_NOT_FOUND';
+    end if;
+  else
   for v_candidate in
     select * from "app_private"."sla_policies" x
     where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"app_private"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null
       and (x."priority" = start_sla_clocks.priority or x."priority" is null)
     order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
   loop
-    v_policy := v_candidate;
+    v_matches := v_matches + 1;
+    if v_matches = 1 then
+      v_policy := v_candidate;
+    end if;
     exit;
   end loop;
+  end if;
   if v_policy."id" is null then
     return '[]'::jsonb;
   end if;
@@ -1996,8 +2210,8 @@ begin
   return "app_private"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
 end;
 $$;
-revoke execute on function "app_private"."start_sla_clocks"(text, text, text, boolean) from public, anon;
-grant execute on function "app_private"."start_sla_clocks"(text, text, text, boolean) to authenticated, service_role;
+revoke execute on function "app_private"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
+grant execute on function "app_private"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
 
 -- Moves a record's clocks: responded meets the response clock and starts
 -- the next-response clock; resolved meets every open clock; reopened starts
@@ -2110,6 +2324,10 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
+    'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
+      x."warned_at" is not null
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "app_private"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
+    ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
     'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
@@ -2119,6 +2337,60 @@ as $$
 $$;
 revoke execute on function "app_private"."sla_clocks_of"(text, text) from public, anon;
 grant execute on function "app_private"."sla_clocks_of"(text, text) to authenticated, service_role;
+
+-- The priority an impact and an urgency give in the priority matrix of the
+-- record type's policy. The matrix counts only when exactly one active policy
+-- of the type has one; otherwise, or for a pair the matrix doesn't list, null.
+create or replace function "app_private"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case when count(*) = 1 then (array_agg(x."priority_matrix" -> sla_priority_of.impact ->> sla_priority_of.urgency))[1] end
+  from "app_private"."sla_policies" x
+  where x."tenant_id" = sla_priority_of.tenant and x."subject_type" = sla_priority_of.subject_type and x."archived_at" is null
+    and x."priority_matrix" is not null
+$$;
+revoke execute on function "app_private"."sla_priority_of"(uuid, text, text, text) from public, anon;
+grant execute on function "app_private"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+
+-- The active policies that fit a record at a priority, best first: the exact
+-- priority before the one without, policies with criteria first, by name.
+-- With options.autoLink "unique", start_sla_clocks links nothing while more
+-- than one is listed; pass the chosen one as its policy argument.
+create or replace function "app_private"."sla_matching_policies"(subject_type text, subject_id text, priority text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant text := null::text;
+  v_candidate "app_private"."sla_policies";
+  v_found jsonb := '[]'::jsonb;
+begin
+  if v_tenant is null then
+    raise exception 'unknown record' using errcode = 'P0002', hint = 'SLA_SUBJECT_INVALID';
+  end if;
+  if not ((auth.role() = 'service_role') or false) then
+    raise exception 'not allowed to read the policies of this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
+  end if;
+  for v_candidate in
+    select * from "app_private"."sla_policies" x
+    where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"app_private"."sla_policies")."tenant_id") and x."subject_type" = sla_matching_policies.subject_type and x."archived_at" is null
+      and (x."priority" = sla_matching_policies.priority or x."priority" is null)
+    order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
+  loop
+    v_found := v_found || jsonb_build_array(jsonb_build_object('id', v_candidate."id", 'name', v_candidate."name", 'priority', v_candidate."priority"));
+  end loop;
+  return v_found;
+end;
+$$;
+revoke execute on function "app_private"."sla_matching_policies"(text, text, text) from public, anon;
+grant execute on function "app_private"."sla_matching_policies"(text, text, text) to authenticated, service_role;
 
 -- Records warnings and breaches of running clocks and notifies the record's
 -- watchers. Run it every minute or so from a job. Returns how many changed.
@@ -2286,7 +2558,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:1f76acccd62f48dafd5b141dba28e655098db6c518a7a800aaf59a2af631746f
+-- @bsb-hash sha256:c1f9b69a368be9cc781b0e33e7e6afc761cfb9b7c9cf0873d86fd4417ef8ff64
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2329,6 +2601,7 @@ create table "better_supabase"."sla_policies" (
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
   "targets" jsonb constraint bsb_sla_policies_targets_check check ("targets" is null or jsonb_typeof("targets") = 'object'),
+  "priority_matrix" jsonb constraint bsb_sla_policies_priority_matrix_check check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object'),
   "calendar_id" uuid references "better_supabase"."sla_calendars" ("id") on delete set null,
   "archived_at" timestamptz,
   "created_at" timestamptz not null default now(),
@@ -2501,6 +2774,19 @@ begin
   ) then
     raise exception 'targets are minutes per priority: firstResponseMinutes, nextResponseMinutes and resolutionMinutes' using errcode = '22023', hint = 'SLA_TARGETS_INVALID';
   end if;
+  if upsert_sla_policy.attrs ? 'priorityMatrix' and upsert_sla_policy.attrs -> 'priorityMatrix' <> 'null'::jsonb and (
+    jsonb_typeof(upsert_sla_policy.attrs -> 'priorityMatrix') <> 'object'
+    or exists (
+      select 1 from jsonb_each(upsert_sla_policy.attrs -> 'priorityMatrix') i
+      where jsonb_typeof(i.value) <> 'object'
+        or exists (
+          select 1 from jsonb_each(i.value) u
+          where jsonb_typeof(u.value) <> 'string' or length(u.value #>> '{}') not between 1 and 64
+        )
+    )
+  ) then
+    raise exception 'priorityMatrix maps each impact to an object that maps each urgency to a priority name' using errcode = '22023', hint = 'SLA_MATRIX_INVALID';
+  end if;
   if nullif(upsert_sla_policy.attrs ->> 'calendarId', '') is not null and not exists (
     select 1 from "better_supabase"."sla_calendars" c where c."id" = (upsert_sla_policy.attrs ->> 'calendarId')::uuid and c."tenant_id" = upsert_sla_policy.tenant
   ) then
@@ -2520,8 +2806,8 @@ begin
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -2535,6 +2821,7 @@ begin
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
         "targets" = case when upsert_sla_policy.attrs ? 'targets' then nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb) else x."targets" end,
+        "priority_matrix" = case when upsert_sla_policy.attrs ? 'priorityMatrix' then nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb) else x."priority_matrix" end,
         "calendar_id" = case when upsert_sla_policy.attrs ? 'calendarId' then nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid else x."calendar_id" end,
         "archived_at" = case when coalesce((upsert_sla_policy.attrs ->> 'archived')::boolean, false) then coalesce(x."archived_at", now()) else x."archived_at" end,
         "updated_at" = now()
@@ -2674,7 +2961,8 @@ grant execute on function "better_supabase"."delete_sla_calendar"(uuid) to authe
 -- policies with criteria first, in name order, the first whose criteria the
 -- record meets). Starting again, as when the priority changes, recomputes
 -- the due times of the open clocks from when they started.
-create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false)
+
+create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2686,6 +2974,7 @@ declare
   v_candidate "better_supabase"."sla_policies";
   v_metric text;
   v_minutes integer;
+  v_matches integer := 0;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -2696,15 +2985,27 @@ begin
   if not (start_sla_clocks.trusted and pg_trigger_depth() > 0) and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to start clocks on this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
   end if;
+  if start_sla_clocks.policy is not null then
+    select * into v_policy from "better_supabase"."sla_policies" x
+    where x."id" = start_sla_clocks.policy
+      and x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null;
+    if v_policy."id" is null then
+      raise exception 'policy not found for this record type' using errcode = 'P0002', hint = 'SLA_POLICY_NOT_FOUND';
+    end if;
+  else
   for v_candidate in
     select * from "better_supabase"."sla_policies" x
     where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null
       and (x."priority" = start_sla_clocks.priority or x."priority" is null)
     order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
   loop
-    v_policy := v_candidate;
+    v_matches := v_matches + 1;
+    if v_matches = 1 then
+      v_policy := v_candidate;
+    end if;
     exit;
   end loop;
+  end if;
   if v_policy."id" is null then
     return '[]'::jsonb;
   end if;
@@ -2729,8 +3030,8 @@ begin
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
 
 -- Moves a record's clocks: responded meets the response clock and starts
 -- the next-response clock; resolved meets every open clock; reopened starts
@@ -2843,6 +3144,10 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
+    'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
+      x."warned_at" is not null
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
+    ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
     'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
@@ -2852,6 +3157,60 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_clocks_of"(text, text) from public, anon;
 grant execute on function "better_supabase"."sla_clocks_of"(text, text) to authenticated, service_role;
+
+-- The priority an impact and an urgency give in the priority matrix of the
+-- record type's policy. The matrix counts only when exactly one active policy
+-- of the type has one; otherwise, or for a pair the matrix doesn't list, null.
+create or replace function "better_supabase"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case when count(*) = 1 then (array_agg(x."priority_matrix" -> sla_priority_of.impact ->> sla_priority_of.urgency))[1] end
+  from "better_supabase"."sla_policies" x
+  where x."tenant_id" = sla_priority_of.tenant and x."subject_type" = sla_priority_of.subject_type and x."archived_at" is null
+    and x."priority_matrix" is not null
+$$;
+revoke execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+
+-- The active policies that fit a record at a priority, best first: the exact
+-- priority before the one without, policies with criteria first, by name.
+-- With options.autoLink "unique", start_sla_clocks links nothing while more
+-- than one is listed; pass the chosen one as its policy argument.
+create or replace function "better_supabase"."sla_matching_policies"(subject_type text, subject_id text, priority text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant text := null::text;
+  v_candidate "better_supabase"."sla_policies";
+  v_found jsonb := '[]'::jsonb;
+begin
+  if v_tenant is null then
+    raise exception 'unknown record' using errcode = 'P0002', hint = 'SLA_SUBJECT_INVALID';
+  end if;
+  if not ((auth.role() = 'service_role') or false) then
+    raise exception 'not allowed to read the policies of this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
+  end if;
+  for v_candidate in
+    select * from "better_supabase"."sla_policies" x
+    where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = sla_matching_policies.subject_type and x."archived_at" is null
+      and (x."priority" = sla_matching_policies.priority or x."priority" is null)
+    order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
+  loop
+    v_found := v_found || jsonb_build_array(jsonb_build_object('id', v_candidate."id", 'name', v_candidate."name", 'priority', v_candidate."priority"));
+  end loop;
+  return v_found;
+end;
+$$;
+revoke execute on function "better_supabase"."sla_matching_policies"(text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_matching_policies"(text, text, text) to authenticated, service_role;
 
 -- Records warnings and breaches of running clocks and notifies the record's
 -- watchers. Run it every minute or so from a job. Returns how many changed.
@@ -3056,14 +3415,14 @@ as $$ select "better_supabase"."delete_sla_calendar"($1) $$;
 revoke execute on function "api"."delete_sla_calendar"(uuid) from public, anon;
 grant execute on function "api"."delete_sla_calendar"(uuid) to authenticated, service_role;
 
-create or replace function "api"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false)
+create or replace function "api"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."start_sla_clocks"($1, $2, $3, $4) $$;
-revoke execute on function "api"."start_sla_clocks"(text, text, text, boolean) from public, anon;
-grant execute on function "api"."start_sla_clocks"(text, text, text, boolean) to authenticated, service_role;
+as $$ select "better_supabase"."start_sla_clocks"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
+grant execute on function "api"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
 
 create or replace function "api"."record_sla_event"(subject_type text, subject_id text, event text)
 returns jsonb
@@ -3083,6 +3442,26 @@ set search_path = ''
 as $$ select "better_supabase"."sla_clocks_of"($1, $2) $$;
 revoke execute on function "api"."sla_clocks_of"(text, text) from public, anon;
 grant execute on function "api"."sla_clocks_of"(text, text) to authenticated, service_role;
+
+create or replace function "api"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."sla_priority_of"($1, $2, $3, $4) $$;
+revoke execute on function "api"."sla_priority_of"(uuid, text, text, text) from public, anon;
+grant execute on function "api"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+
+create or replace function "api"."sla_matching_policies"(subject_type text, subject_id text, priority text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."sla_matching_policies"($1, $2, $3) $$;
+revoke execute on function "api"."sla_matching_policies"(text, text, text) from public, anon;
+grant execute on function "api"."sla_matching_policies"(text, text, text) to authenticated, service_role;
 
 create or replace function "api"."check_sla_clocks"()
 returns integer
@@ -3110,7 +3489,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:a72f2ec148ea4626ed5fb4fca672a96240d597b8e4a66c189db96daea9299018
+-- @bsb-hash sha256:c5841fe4e5c481f01d4e8b44939508039bfba034747b52c830fafdb9f3e088f9
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3149,10 +3528,12 @@ alter table "better_supabase"."sla_policies" add column if not exists "business_
 alter table "better_supabase"."sla_policies" add column if not exists "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array');
 alter table "better_supabase"."sla_policies" add column if not exists "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object');
 alter table "better_supabase"."sla_policies" add column if not exists "targets" jsonb constraint bsb_sla_policies_targets_check check ("targets" is null or jsonb_typeof("targets") = 'object');
+alter table "better_supabase"."sla_policies" add column if not exists "priority_matrix" jsonb constraint bsb_sla_policies_priority_matrix_check check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object');
 alter table "better_supabase"."sla_policies" add column if not exists "calendar_id" uuid references "better_supabase"."sla_calendars" ("id") on delete set null;
 alter table "better_supabase"."sla_policies" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."sla_policies" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."sla_policies" add column if not exists "updated_at" timestamptz not null default now();
+alter table "better_supabase"."sla_policies" add column if not exists "priority_matrix" jsonb constraint bsb_sla_policies_priority_matrix_check1 check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object');
 create unique index if not exists sla_policies_match_idx on "better_supabase"."sla_policies" ("tenant_id", "subject_type", coalesce("priority", '')) where "archived_at" is null and "criteria" is null;
 create index if not exists sla_policies_calendar_idx on "better_supabase"."sla_policies" ("calendar_id");
 alter table "better_supabase"."sla_policies" enable row level security;
@@ -3314,6 +3695,19 @@ begin
   ) then
     raise exception 'targets are minutes per priority: firstResponseMinutes, nextResponseMinutes and resolutionMinutes' using errcode = '22023', hint = 'SLA_TARGETS_INVALID';
   end if;
+  if upsert_sla_policy.attrs ? 'priorityMatrix' and upsert_sla_policy.attrs -> 'priorityMatrix' <> 'null'::jsonb and (
+    jsonb_typeof(upsert_sla_policy.attrs -> 'priorityMatrix') <> 'object'
+    or exists (
+      select 1 from jsonb_each(upsert_sla_policy.attrs -> 'priorityMatrix') i
+      where jsonb_typeof(i.value) <> 'object'
+        or exists (
+          select 1 from jsonb_each(i.value) u
+          where jsonb_typeof(u.value) <> 'string' or length(u.value #>> '{}') not between 1 and 64
+        )
+    )
+  ) then
+    raise exception 'priorityMatrix maps each impact to an object that maps each urgency to a priority name' using errcode = '22023', hint = 'SLA_MATRIX_INVALID';
+  end if;
   if nullif(upsert_sla_policy.attrs ->> 'calendarId', '') is not null and not exists (
     select 1 from "better_supabase"."sla_calendars" c where c."id" = (upsert_sla_policy.attrs ->> 'calendarId')::uuid and c."tenant_id" = upsert_sla_policy.tenant
   ) then
@@ -3333,8 +3727,8 @@ begin
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -3348,6 +3742,7 @@ begin
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
         "targets" = case when upsert_sla_policy.attrs ? 'targets' then nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb) else x."targets" end,
+        "priority_matrix" = case when upsert_sla_policy.attrs ? 'priorityMatrix' then nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb) else x."priority_matrix" end,
         "calendar_id" = case when upsert_sla_policy.attrs ? 'calendarId' then nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid else x."calendar_id" end,
         "archived_at" = case when coalesce((upsert_sla_policy.attrs ->> 'archived')::boolean, false) then coalesce(x."archived_at", now()) else x."archived_at" end,
         "updated_at" = now()
@@ -3487,7 +3882,8 @@ grant execute on function "better_supabase"."delete_sla_calendar"(uuid) to authe
 -- policies with criteria first, in name order, the first whose criteria the
 -- record meets). Starting again, as when the priority changes, recomputes
 -- the due times of the open clocks from when they started.
-create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false)
+
+create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3499,6 +3895,7 @@ declare
   v_candidate "better_supabase"."sla_policies";
   v_metric text;
   v_minutes integer;
+  v_matches integer := 0;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3509,15 +3906,27 @@ begin
   if not (start_sla_clocks.trusted and pg_trigger_depth() > 0) and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to start clocks on this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
   end if;
+  if start_sla_clocks.policy is not null then
+    select * into v_policy from "better_supabase"."sla_policies" x
+    where x."id" = start_sla_clocks.policy
+      and x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null;
+    if v_policy."id" is null then
+      raise exception 'policy not found for this record type' using errcode = 'P0002', hint = 'SLA_POLICY_NOT_FOUND';
+    end if;
+  else
   for v_candidate in
     select * from "better_supabase"."sla_policies" x
     where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null
       and (x."priority" = start_sla_clocks.priority or x."priority" is null)
     order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
   loop
-    v_policy := v_candidate;
+    v_matches := v_matches + 1;
+    if v_matches = 1 then
+      v_policy := v_candidate;
+    end if;
     exit;
   end loop;
+  end if;
   if v_policy."id" is null then
     return '[]'::jsonb;
   end if;
@@ -3542,8 +3951,8 @@ begin
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
 
 -- Moves a record's clocks: responded meets the response clock and starts
 -- the next-response clock; resolved meets every open clock; reopened starts
@@ -3656,6 +4065,10 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
+    'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
+      x."warned_at" is not null
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
+    ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
     'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
@@ -3665,6 +4078,60 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_clocks_of"(text, text) from public, anon;
 grant execute on function "better_supabase"."sla_clocks_of"(text, text) to authenticated, service_role;
+
+-- The priority an impact and an urgency give in the priority matrix of the
+-- record type's policy. The matrix counts only when exactly one active policy
+-- of the type has one; otherwise, or for a pair the matrix doesn't list, null.
+create or replace function "better_supabase"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case when count(*) = 1 then (array_agg(x."priority_matrix" -> sla_priority_of.impact ->> sla_priority_of.urgency))[1] end
+  from "better_supabase"."sla_policies" x
+  where x."tenant_id" = sla_priority_of.tenant and x."subject_type" = sla_priority_of.subject_type and x."archived_at" is null
+    and x."priority_matrix" is not null
+$$;
+revoke execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+
+-- The active policies that fit a record at a priority, best first: the exact
+-- priority before the one without, policies with criteria first, by name.
+-- With options.autoLink "unique", start_sla_clocks links nothing while more
+-- than one is listed; pass the chosen one as its policy argument.
+create or replace function "better_supabase"."sla_matching_policies"(subject_type text, subject_id text, priority text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant text := null::text;
+  v_candidate "better_supabase"."sla_policies";
+  v_found jsonb := '[]'::jsonb;
+begin
+  if v_tenant is null then
+    raise exception 'unknown record' using errcode = 'P0002', hint = 'SLA_SUBJECT_INVALID';
+  end if;
+  if not ((auth.role() = 'service_role') or false) then
+    raise exception 'not allowed to read the policies of this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
+  end if;
+  for v_candidate in
+    select * from "better_supabase"."sla_policies" x
+    where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = sla_matching_policies.subject_type and x."archived_at" is null
+      and (x."priority" = sla_matching_policies.priority or x."priority" is null)
+    order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
+  loop
+    v_found := v_found || jsonb_build_array(jsonb_build_object('id', v_candidate."id", 'name', v_candidate."name", 'priority', v_candidate."priority"));
+  end loop;
+  return v_found;
+end;
+$$;
+revoke execute on function "better_supabase"."sla_matching_policies"(text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_matching_policies"(text, text, text) to authenticated, service_role;
 
 -- Records warnings and breaches of running clocks and notifies the record's
 -- watchers. Run it every minute or so from a job. Returns how many changed.
@@ -3832,7 +4299,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:0b42c4f6ec9b9c730453bc8ef366d4bc34872823f592d93cb706b8dca883157c
+-- @bsb-hash sha256:96e0e3decfa7abe84db974d769920d28827e8b19849dd82d6844545e7f4dac76
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3875,6 +4342,7 @@ create table "better_supabase"."sla_policies" (
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
   "targets" jsonb constraint bsb_sla_policies_targets_check check ("targets" is null or jsonb_typeof("targets") = 'object'),
+  "priority_matrix" jsonb constraint bsb_sla_policies_priority_matrix_check check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object'),
   "calendar_id" uuid references "better_supabase"."sla_calendars" ("id") on delete set null,
   "archived_at" timestamptz,
   "created_at" timestamptz not null default now(),
@@ -4047,6 +4515,19 @@ begin
   ) then
     raise exception 'targets are minutes per priority: firstResponseMinutes, nextResponseMinutes and resolutionMinutes' using errcode = '22023', hint = 'SLA_TARGETS_INVALID';
   end if;
+  if upsert_sla_policy.attrs ? 'priorityMatrix' and upsert_sla_policy.attrs -> 'priorityMatrix' <> 'null'::jsonb and (
+    jsonb_typeof(upsert_sla_policy.attrs -> 'priorityMatrix') <> 'object'
+    or exists (
+      select 1 from jsonb_each(upsert_sla_policy.attrs -> 'priorityMatrix') i
+      where jsonb_typeof(i.value) <> 'object'
+        or exists (
+          select 1 from jsonb_each(i.value) u
+          where jsonb_typeof(u.value) <> 'string' or length(u.value #>> '{}') not between 1 and 64
+        )
+    )
+  ) then
+    raise exception 'priorityMatrix maps each impact to an object that maps each urgency to a priority name' using errcode = '22023', hint = 'SLA_MATRIX_INVALID';
+  end if;
   if nullif(upsert_sla_policy.attrs ->> 'calendarId', '') is not null and not exists (
     select 1 from "better_supabase"."sla_calendars" c where c."id" = (upsert_sla_policy.attrs ->> 'calendarId')::uuid and c."org_id" = upsert_sla_policy.tenant
   ) then
@@ -4066,8 +4547,8 @@ begin
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("org_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("org_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -4081,6 +4562,7 @@ begin
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
         "targets" = case when upsert_sla_policy.attrs ? 'targets' then nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb) else x."targets" end,
+        "priority_matrix" = case when upsert_sla_policy.attrs ? 'priorityMatrix' then nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb) else x."priority_matrix" end,
         "calendar_id" = case when upsert_sla_policy.attrs ? 'calendarId' then nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid else x."calendar_id" end,
         "archived_at" = case when coalesce((upsert_sla_policy.attrs ->> 'archived')::boolean, false) then coalesce(x."archived_at", now()) else x."archived_at" end,
         "updated_at" = now()
@@ -4220,7 +4702,8 @@ grant execute on function "better_supabase"."delete_sla_calendar"(uuid) to authe
 -- policies with criteria first, in name order, the first whose criteria the
 -- record meets). Starting again, as when the priority changes, recomputes
 -- the due times of the open clocks from when they started.
-create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false)
+
+create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4232,6 +4715,7 @@ declare
   v_candidate "better_supabase"."sla_policies";
   v_metric text;
   v_minutes integer;
+  v_matches integer := 0;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -4242,15 +4726,27 @@ begin
   if not (start_sla_clocks.trusted and pg_trigger_depth() > 0) and not ((auth.role() = 'service_role') or false) then
     raise exception 'not allowed to start clocks on this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
   end if;
+  if start_sla_clocks.policy is not null then
+    select * into v_policy from "better_supabase"."sla_policies" x
+    where x."id" = start_sla_clocks.policy
+      and x."org_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."org_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null;
+    if v_policy."id" is null then
+      raise exception 'policy not found for this record type' using errcode = 'P0002', hint = 'SLA_POLICY_NOT_FOUND';
+    end if;
+  else
   for v_candidate in
     select * from "better_supabase"."sla_policies" x
     where x."org_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."org_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null
       and (x."priority" = start_sla_clocks.priority or x."priority" is null)
     order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
   loop
-    v_policy := v_candidate;
+    v_matches := v_matches + 1;
+    if v_matches = 1 then
+      v_policy := v_candidate;
+    end if;
     exit;
   end loop;
+  end if;
   if v_policy."id" is null then
     return '[]'::jsonb;
   end if;
@@ -4275,8 +4771,8 @@ begin
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
 
 -- Moves a record's clocks: responded meets the response clock and starts
 -- the next-response clock; resolved meets every open clock; reopened starts
@@ -4389,6 +4885,10 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
+    'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
+      x."warned_at" is not null
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
+    ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
     'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
@@ -4398,6 +4898,60 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_clocks_of"(text, text) from public, anon;
 grant execute on function "better_supabase"."sla_clocks_of"(text, text) to authenticated, service_role;
+
+-- The priority an impact and an urgency give in the priority matrix of the
+-- record type's policy. The matrix counts only when exactly one active policy
+-- of the type has one; otherwise, or for a pair the matrix doesn't list, null.
+create or replace function "better_supabase"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case when count(*) = 1 then (array_agg(x."priority_matrix" -> sla_priority_of.impact ->> sla_priority_of.urgency))[1] end
+  from "better_supabase"."sla_policies" x
+  where x."org_id" = sla_priority_of.tenant and x."subject_type" = sla_priority_of.subject_type and x."archived_at" is null
+    and x."priority_matrix" is not null
+$$;
+revoke execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+
+-- The active policies that fit a record at a priority, best first: the exact
+-- priority before the one without, policies with criteria first, by name.
+-- With options.autoLink "unique", start_sla_clocks links nothing while more
+-- than one is listed; pass the chosen one as its policy argument.
+create or replace function "better_supabase"."sla_matching_policies"(subject_type text, subject_id text, priority text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant text := null::text;
+  v_candidate "better_supabase"."sla_policies";
+  v_found jsonb := '[]'::jsonb;
+begin
+  if v_tenant is null then
+    raise exception 'unknown record' using errcode = 'P0002', hint = 'SLA_SUBJECT_INVALID';
+  end if;
+  if not ((auth.role() = 'service_role') or false) then
+    raise exception 'not allowed to read the policies of this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
+  end if;
+  for v_candidate in
+    select * from "better_supabase"."sla_policies" x
+    where x."org_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."org_id") and x."subject_type" = sla_matching_policies.subject_type and x."archived_at" is null
+      and (x."priority" = sla_matching_policies.priority or x."priority" is null)
+    order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
+  loop
+    v_found := v_found || jsonb_build_array(jsonb_build_object('id', v_candidate."id", 'name', v_candidate."name", 'priority', v_candidate."priority"));
+  end loop;
+  return v_found;
+end;
+$$;
+revoke execute on function "better_supabase"."sla_matching_policies"(text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_matching_policies"(text, text, text) to authenticated, service_role;
 
 -- Records warnings and breaches of running clocks and notifies the record's
 -- watchers. Run it every minute or so from a job. Returns how many changed.
