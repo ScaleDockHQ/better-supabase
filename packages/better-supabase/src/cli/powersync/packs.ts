@@ -6,6 +6,8 @@ import type {
   PackWhere,
 } from "../../powersync/index.ts";
 
+import { byCodePoint } from "../compare.ts";
+
 /** A block table a pack names, as the app installs it. */
 export interface PackResolvedTable {
   /** `schema.table`. */
@@ -519,7 +521,7 @@ export function compilePack(
     name: pack.name,
     parameters,
     with: Object.fromEntries(
-      Object.entries(ctes).toSorted(([a], [b]) => a.localeCompare(b)),
+      Object.entries(ctes).toSorted(([a], [b]) => byCodePoint(a, b)),
     ),
     tables,
   };

@@ -31,6 +31,7 @@ import {
   resolveBlocks,
   SQL_MODULES,
 } from "../../sql/index.ts";
+import { byNaturalOrder } from "../compare.ts";
 import { isRecord } from "../guards.ts";
 import { nameConstantLines, permissionLines } from "./block-names.ts";
 import { GENERATED_HEADER } from "./emit.ts";
@@ -884,7 +885,7 @@ export function emitBlockConfig(
     ...(split ? [] : renamed.specifiers),
     ...constants.specifiers,
   ].toSorted((a, b) =>
-    a.replace("type ", "").localeCompare(b.replace("type ", "")),
+    byNaturalOrder(a.replace("type ", ""), b.replace("type ", "")),
   );
 
   const blocksImport =
@@ -1114,7 +1115,7 @@ export function emitBlockModules(
     contents: [
       GENERATED_HEADER,
       "",
-      `import { ${chunk.specifiers.toSorted((a, b) => a.replace("type ", "").localeCompare(b.replace("type ", ""))).join(", ")} } from ${q(runtimeSubpath(runtime, "blocks"))};`,
+      `import { ${chunk.specifiers.toSorted((a, b) => byNaturalOrder(a.replace("type ", ""), b.replace("type ", ""))).join(", ")} } from ${q(runtimeSubpath(runtime, "blocks"))};`,
       `import { blockConfig } from "../blocks.config.ts";`,
       usedImport(chunk),
       ...chunk.lines,

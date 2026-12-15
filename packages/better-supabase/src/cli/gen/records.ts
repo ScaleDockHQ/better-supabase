@@ -4,6 +4,7 @@ import type { GeneratedFile, ResolvedConfig } from "../../config/index.ts";
 
 import { blockSubjectTypes } from "../../config/index.ts";
 import { PRESET_CATALOG } from "../../preset/index.ts";
+import { byCodePoint } from "../compare.ts";
 import { importPath } from "../core/io.ts";
 import { hasPermissionConstants } from "./block-names.ts";
 import {
@@ -180,7 +181,7 @@ function recordFile(
 
   const fromGenerated = split
     ? []
-    : renamedBlocks.map((b) => b.local).toSorted((a, b) => a.localeCompare(b));
+    : renamedBlocks.map((b) => b.local).toSorted(byCodePoint);
 
   const imports = sortImports([
     'import { defineRecordType } from "better-supabase/records";',
@@ -212,7 +213,7 @@ function recordFile(
               : importStatement(
                   instances
                     .map((block) => blockSliceName(block.name))
-                    .toSorted((a, b) => a.localeCompare(b)),
+                    .toSorted(byCodePoint),
                   importPath(path, blockSlicesPath(config)),
                 )),
             ...(extras.permissions

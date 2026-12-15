@@ -293,16 +293,16 @@ export const permissions = {
     read: "calendar.read",
     write: "calendar.write",
   },
-  care_plan: {
-    read: "care_plans.read",
-    write: "care_plans.write",
-  },
   "care-plans": {
     read: "care_plans.read",
     write: "care_plans.write",
     evaluate: "care_plans.evaluate",
     publish: "care_plans.publish",
     manage: "care_plans.manage",
+  },
+  care_plan: {
+    read: "care_plans.read",
+    write: "care_plans.write",
   },
   case: {
     read: "cases.read",
