@@ -1,6 +1,6 @@
 -- better-supabase module: api-keys
--- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:4b46c31afcd4612bca8f0ff0133180143239b8f5ec8b69f01589897e10d451fe
+-- @bsb-block api-keys@6 managed
+-- @bsb-hash sha256:91c8769bdb36b0254846d622405dd4b0c9fdffa08b7d606621cbc73539337513
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -967,7 +967,8 @@ end;
 $$;
 
 -- Server-side: checks a presented key and counts the request. Returns
--- { status: 'ok', key } or { status: 'invalid' | 'rate_limited', retry_after }.
+-- { status: 'ok', key } or { status: 'invalid' }, or
+-- { status: 'rate_limited', retry_after, limit } with the key's requests per minute.
 -- It never raises for a bad key, so the counter update commits.
 create or replace function "better_supabase"."verify_api_key"(public_id text, secret_hash text)
 returns jsonb
@@ -1007,7 +1008,8 @@ begin
     if hits > found."rate_limit" then
       return jsonb_build_object(
         'status', 'rate_limited',
-        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer)
+        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer),
+        'limit', found."rate_limit"
       );
     end if;
   elsif (found."last_used_at" is null or found."last_used_at" + interval '60 seconds' <= now()) then
