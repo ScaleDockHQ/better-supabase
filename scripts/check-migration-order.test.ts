@@ -15,6 +15,12 @@ describe("outOfOrder", () => {
     ).toEqual(["20260201000000_c.sql"]);
   });
 
+  it("skips migrations that main already has, as during an uncommitted merge", () => {
+    expect(
+      outOfOrder(base, ["20260101000000_a.sql", "20260401000000_c.sql"]),
+    ).toEqual([]);
+  });
+
   it("accepts anything when main has no migration", () => {
     expect(outOfOrder([], ["20260101000000_a.sql"])).toEqual([]);
   });

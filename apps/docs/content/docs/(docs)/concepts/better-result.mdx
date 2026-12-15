@@ -110,6 +110,7 @@ import { type DbError, defineBetterResultErrors } from "better-supabase";
 type DbProps = { message: string; error: DbError };
 export class NotFound extends TaggedError("NotFound")<DbProps> {}
 export class Conflict extends TaggedError("Conflict")<DbProps> {}
+export class Invalid extends TaggedError("Invalid")<DbProps> {}
 export class DbFailure extends TaggedError("DbFailure")<DbProps> {}
 export type AppDbError = NotFound | Conflict | DbFailure;
 
@@ -134,6 +135,27 @@ const message = (await customer(id)).match({
 Each instance gets the error's `message` and the original `DbError` as
 `error`, so a class can declare either or both. `toResult.map(error)` maps
 one `DbError` and is typed by its kind: a `DbErrorOf<"not_found">` becomes a
-`NotFound`. An expected error type that leaves out one of the classes is a
+`NotFound`. Pass `{ rules }` as a fourth argument for errors the kind does not tell
+apart. Each rule has a `when` test and a `to` class, the rules run in order
+before the kind classes, and the error type of the converter includes every
+rule's class:
+
+```ts
+export const toResult = defineBetterResultErrors(
+  Result,
+  { not_found: NotFound },
+  DbFailure,
+  {
+    rules: [
+      // A state conflict raised by a function (SQLSTATE 55000 or PT409).
+      { when: (e) => e.code === "55000" || e.code === "PT409", to: Conflict },
+      // An upper-case hint names a business rule, such as OUT_OF_STOCK.
+      { when: (e) => /^[A-Z][A-Z0-9_]+$/.test(e.hint ?? ""), to: Invalid },
+    ],
+  },
+);
+```
+
+An expected error type that leaves out one of the classes is a
 type error, so adding a kind to the mapping shows every place that has to
 handle it.

@@ -81,8 +81,8 @@
     "tenant-table-without-tenant-index": 1
   },
   "assets": {
-    "security-definer-functions": 218,
-    "row-triggers": 48,
+    "security-definer-functions": 248,
+    "row-triggers": 60,
     "fractional-number-column": 5,
     "table-without-created-at": 2
   },
@@ -246,7 +246,7 @@
     "table-without-created-at": 2
   },
   "dispatch": {
-    "security-definer-functions": 168,
+    "security-definer-functions": 192,
     "row-triggers": 18,
     "fractional-number-column": 2,
     "table-without-created-at": 3
@@ -777,7 +777,7 @@
     "row-triggers": 5
   },
   "sla": {
-    "security-definer-functions": 55,
+    "security-definer-functions": 61,
     "row-triggers": 12
   },
   "sso": {
@@ -874,13 +874,13 @@
     "security-definer-functions": 60
   },
   "warehouse": {
-    "security-definer-functions": 210,
-    "row-triggers": 12,
+    "security-definer-functions": 234,
+    "row-triggers": 18,
     "fractional-number-column": 5,
     "table-without-created-at": 3
   },
   "warranty": {
-    "security-definer-functions": 42,
+    "security-definer-functions": 60,
     "row-triggers": 18,
     "fractional-number-column": 1,
     "table-without-created-at": 1

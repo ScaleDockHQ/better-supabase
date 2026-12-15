@@ -1,6 +1,7 @@
 import type { FindingInput, Rule } from "./rules.ts";
 import type { SourceModel } from "./source-scan.ts";
 
+import { clientViews, viewedText, projectViews } from "./client-views.ts";
 import { provablyNotClient } from "./receiver-types.ts";
 import { sourceModel, targetKeys } from "./source-scan.ts";
 
@@ -90,9 +91,11 @@ export function readSetFor(path: string, entries: readonly string[]): string {
 
 function parallelReads(context: Parameters<Rule["check"]>[0]): FindingInput[] {
   const findings: FindingInput[] = [];
+  const project = projectViews(context.sources);
 
   for (const file of context.sources) {
     const model = sourceModel(file.text);
+    const views = clientViews(model, project);
 
     const found: {
       start: number;
@@ -102,7 +105,13 @@ function parallelReads(context: Parameters<Rule["check"]>[0]): FindingInput[] {
     }[] = [];
 
     for (const wave of waves(model)) {
-      const reads = wave.entries.filter((entry, index) => {
+      // A read through a result view, such as `rdb.customers.list()`, is a
+      // read on the client the view wraps.
+      const entries = wave.entries.map((entry, index) =>
+        viewedText(views, entry, wave.entryStarts[index]!),
+      );
+
+      const reads = entries.filter((entry, index) => {
         const match = DATABASE_READ.exec(entry);
 
         if (!match) {
@@ -112,8 +121,10 @@ function parallelReads(context: Parameters<Rule["check"]>[0]): FindingInput[] {
         // The receiver is the first name before the call: `db`, or `db` in `ctx.db`.
         const at = match[0].search(/\bdb\b/);
 
+        // A view is a client by how it was bound, so its type needs no check.
         return (
           at === -1 ||
+          entry !== wave.entries[index] ||
           provablyNotClient(
             context.symbols,
             file.path,

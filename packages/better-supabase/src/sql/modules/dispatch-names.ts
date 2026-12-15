@@ -233,6 +233,25 @@ export const DISPATCH_NAMES: BlockSqlNames = {
         postedAt: "posted_at",
       },
     },
+    routeProposals: {
+      name: "dispatch_route_proposals",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "createdBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        routeDate: "route_date",
+        status: "status",
+        routes: "routes",
+        unassigned: "unassigned",
+        optimizer: "optimizer",
+        createdBy: "created_by",
+        createdAt: "created_at",
+        decidedBy: "decided_by",
+        decidedAt: "decided_at",
+        decisionNote: "decision_note",
+      },
+    },
     phases: {
       name: "work_order_phases",
       app: {},
@@ -386,6 +405,18 @@ export function dispatchContract(
     {
       name: "optimize_dispatch_route",
       args: ["{id}", "uuid", "date", "jsonb", "text", "boolean"],
+      returns: "jsonb",
+    },
+    {
+      name: "save_route_proposal",
+      args: ["{id}", "date", "jsonb", "jsonb", "text"],
+      returns: "jsonb",
+    },
+    { name: "get_route_proposal", args: ["uuid"], returns: "jsonb" },
+    { name: "list_route_proposals", args: ["{id}", "jsonb"], returns: "jsonb" },
+    {
+      name: "decide_route_proposal",
+      args: ["uuid", "boolean", "text", "jsonb"],
       returns: "jsonb",
     },
     {

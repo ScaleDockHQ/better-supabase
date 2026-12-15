@@ -107,10 +107,12 @@ loads it after `.env.development.local` and before `.env.development` and
 `.env`, and a variable from the first file that sets it wins. It skips
 `.env.local` under `NODE_ENV=test`.
 
-The Supabase CLI's native stack (`[experimental] stack = true` in
-`supabase/config.toml`, or `SUPABASE_EXPERIMENTAL_STACK=1`) runs without a
-Docker daemon and rejects `supabase status -o json`. `dev env` then reads
-`supabase status --env` instead. That output has no `JWT_SECRET`, so
+The Supabase CLI's native stack (`enabled = true` under `[experimental.stack]`
+in `supabase/config.toml`, or `SUPABASE_EXPERIMENTAL_STACK_ENABLED=1`) runs
+without a Docker daemon. Before CLI 3.6.0 the names are `[experimental] stack =
+true` and `SUPABASE_EXPERIMENTAL_STACK=1`, which 3.6.0 still reads with a
+deprecation warning. The native stack rejects `supabase status -o json`, so
+`dev env` reads `supabase status --env` instead. That output has no `JWT_SECRET`, so
 `SUPABASE_JWT_SECRET` is left out, and HS256 test tokens use the CLI's default
 secret.
 
@@ -169,7 +171,9 @@ Point `[auth] signing_keys_path` at it, and local tokens are then signed the way
 your hosted project signs them: asymmetrically, and verifiable through
 JWKS. `--rotate` puts a new signing key first and keeps the old ones so
 existing tokens still verify. `dev keys` refuses to overwrite an existing file
-unless you pass `--force`, and `--out <file>` (or `tooling.keys.file` in the
+unless you pass `--force`. `--if-missing` makes the command idempotent: it
+creates the file only when it is absent and exits 0 without a change when it
+exists, so a setup script can run it on every start. `--out <file>` (or `tooling.keys.file` in the
 config) writes somewhere else. `--dry-run` writes nothing.
 
 Side effects: Writes files.

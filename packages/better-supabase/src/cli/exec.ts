@@ -180,7 +180,8 @@ function localSupabase(cwd: string): string | undefined {
  * project still opts into the stack engine with `[experimental] stack = true`
  * or `$SUPABASE_EXPERIMENTAL_STACK` (supabase/cli#7847). Both forms keep
  * working until v4, and 3.5.0 rejects the new `[experimental.stack]` table, so
- * projects keep the old form for now. Remove this once the floor is 3.6.0.
+ * a project on 3.3.0 to 3.5.0 needs the old form. Remove this once the floor is
+ * 3.6.0.
  */
 const STACK_DEPRECATION =
   /^Warning:.*(?:experimental\.stack|SUPABASE_EXPERIMENTAL_STACK).*deprecated.*$/u;
@@ -229,7 +230,7 @@ export async function supabaseCli(
 export const SUPABASE_CLI_FLOOR = "3.3.0";
 
 /** The release the catalog pins and CI runs, which doctor suggests installing. */
-export const SUPABASE_CLI_TESTED = "3.5.0";
+export const SUPABASE_CLI_TESTED = "3.6.0";
 
 const SEMVER = /\d+\.\d+\.\d+/u;
 
