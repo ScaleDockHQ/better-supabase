@@ -1031,8 +1031,12 @@ migration so older files aren't reported. Tables a migration creates are
 skipped, since nothing reads them yet.
 
 `create index` blocks every write to the table until the index is built. Use
-`create index concurrently`, and put it in a migration of its own, because it
-can't run inside a transaction.
+`create index concurrently`, also in a migration that pg-delta wrote. The
+Supabase CLI 3.5 runs a migration in one transaction except for a concurrent
+build: it commits the statements before the build, runs the build on its own,
+then runs the rest in a new transaction. So the build works in any migration.
+A migration with its own `begin` and `commit` runs as written: put the build
+after the `commit`. BS229 says so when it finds the index inside one.
 
 ### BS230
 

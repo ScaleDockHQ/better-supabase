@@ -1,0 +1,13 @@
+create table "Audit"."Entries" (id bigint primary key, "Kind" text);
+create index on "Audit"."Entries" ("Kind");
+create unique index if not exists members_email_key on only public.members (email);
+create index on public.members using gin (tags);
+alter table only public.members add column if not exists nickname text, add column joined_at timestamptz default clock_timestamp();
+alter table if exists public.members alter column age type integer using age::integer;
+alter table public.members add constraint members_team_fkey foreign key (team_id) references public.teams (id) not valid, validate constraint members_age_check;
+alter table public.members drop column if exists legacy cascade;
+alter table public.members drop constraint if exists members_old_check;
+alter table "public"."Members" rename to people;
+alter table public.members alter column email drop not null;
+alter table public.members alter column email set default 'none';
+delete from pg_catalog.pg_enum where enumlabel = 'old';
