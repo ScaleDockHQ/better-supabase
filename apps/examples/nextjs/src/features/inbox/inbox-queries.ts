@@ -5,20 +5,20 @@ import "server-only";
 import { tags } from "@/lib/supabase/generated.tags";
 import { bsbShell } from "@/lib/supabase/server-shell";
 
-import type { ConversationRow } from "./inbox-types";
+import type { ConversationPage, ConversationRow } from "./inbox-types";
 
 import { inboxReads } from "./inbox-reads";
 import { toConversationRow } from "./inbox-types";
 
 /** The open conversations of the active organization, newest activity first. */
-export async function getConversations(): Promise<readonly ConversationRow[]> {
+export async function getConversations(): Promise<ConversationPage> {
   "use cache: private";
   const { session, db } = await bsbShell.cached();
   cacheTag(tags.inbox());
   const tenant = tenantOf(session);
 
   if (!tenant) {
-    return [];
+    return { items: [], nextCursor: null };
   }
 
   const page = await inboxReads(db).page({ tenant, limit: 40 });
@@ -27,7 +27,7 @@ export async function getConversations(): Promise<readonly ConversationRow[]> {
     throw new Error(page.error.message);
   }
 
-  return page.data.items;
+  return { items: page.data.items, nextCursor: page.data.nextCursor };
 }
 
 /** What sits beside a thread: the conversation and the contact's history. */

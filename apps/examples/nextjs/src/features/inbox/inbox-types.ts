@@ -101,6 +101,12 @@ export interface ConversationRow {
   readonly createdAt: string;
 }
 
+/** One page of the queue; `nextCursor` goes back unchanged as `after`. */
+export interface ConversationPage {
+  readonly items: readonly ConversationRow[];
+  readonly nextCursor: string | null;
+}
+
 export function toConversationRow(conversation: Conversation): ConversationRow {
   const contact = conversation.contact;
 
