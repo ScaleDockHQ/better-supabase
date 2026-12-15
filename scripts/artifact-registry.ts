@@ -58,9 +58,12 @@ const LIB = "packages/better-supabase";
  */
 const pnpm = (...run: string[]): Command => ({ run: ["pnpm", "run", ...run] });
 
-const lib = (...run: string[]): Command => ({
-  run: ["pnpm", "--filter", "better-supabase", ...run],
+/** A script of `workspace`, through `run` for the same reason. */
+const script = (workspace: string, ...run: string[]): Command => ({
+  run: ["pnpm", "--filter", workspace, "run", ...run],
 });
+
+const lib = (...run: string[]): Command => script("better-supabase", ...run);
 
 const libTests = (
   env: Record<string, string>,
@@ -507,7 +510,7 @@ export const ARTIFACTS: readonly Artifact[] = [
       "tests/bundle/baseline.json",
       "tests/bundle/baseline-shipped.json",
     ],
-    write: { run: ["pnpm", "--filter", "@better-supabase/bundle", "update"] },
+    write: script("@better-supabase/bundle", "update"),
     check: pnpm("size"),
     needs: ["build"],
   },
@@ -517,10 +520,8 @@ export const ARTIFACTS: readonly Artifact[] = [
     kind: "baseline",
     inputs: ["apps/examples/nextjs/**", `${LIB}/src/**`],
     outputs: ["tests/next-build/*baseline.json"],
-    write: {
-      run: ["pnpm", "--filter", "@better-supabase/next-build", "update"],
-    },
-    check: { run: ["pnpm", "--filter", "@better-supabase/next-build", "test"] },
+    write: script("@better-supabase/next-build", "update"),
+    check: script("@better-supabase/next-build", "test"),
     needs: ["ci"],
   },
   {
@@ -529,9 +530,7 @@ export const ARTIFACTS: readonly Artifact[] = [
     kind: "baseline",
     inputs: [`${LIB}/src/**`, "tests/types/perf/**"],
     outputs: ["tests/types/perf/baseline.json"],
-    write: {
-      run: ["pnpm", "--filter", "@better-supabase/types-perf", "update"],
-    },
+    write: script("@better-supabase/types-perf", "update"),
     check: pnpm("typecheck:perf"),
     needs: ["ci"],
   },
@@ -608,10 +607,15 @@ export const reachedBy = (files: readonly string[]): Artifact[] => {
 };
 
 /** The command as one line, for messages. */
-export const commandLine = (command: Command): string =>
-  [
+export const commandLine = (command: Command): string => {
+  const line = [
     ...Object.entries(command.env ?? {}).map(
       ([key, value]) => `${key}=${value}`,
     ),
     ...command.run,
   ].join(" ");
+
+  return command.cwd === undefined || command.cwd === "."
+    ? line
+    : `(cd ${command.cwd} && ${line})`;
+};

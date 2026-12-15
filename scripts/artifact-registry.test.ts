@@ -96,8 +96,12 @@ const brokenCommand = (command: Command): string | undefined => {
     return missing.length > 0 ? `no test ${missing.join(", ")}` : undefined;
   }
 
-  return scriptsOf(dir)[args[2] ?? ""] === undefined
-    ? `no script ${args[2] ?? ""} in ${dir}`
+  if (args[2] !== "run") {
+    return `pnpm --filter ${args[1] ?? ""} ${args[2] ?? ""}: name a script with \`run\`, since pnpm runs its own command of the same name first`;
+  }
+
+  return scriptsOf(dir)[args[3] ?? ""] === undefined
+    ? `no script ${args[3] ?? ""} in ${dir}`
     : undefined;
 };
 

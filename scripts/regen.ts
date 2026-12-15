@@ -1,11 +1,14 @@
 // `pnpm regen`: rewrites the committed generated files of
 // scripts/artifact-registry.ts in registry order.
 //
-//   pnpm regen            the entries your change can have made stale (files changed
-//                         against origin/main plus the working tree), without baselines
-//   pnpm regen <name>...  those entries
-//   pnpm regen --all      every entry
+//   pnpm regen            the generated entries your change can have made stale
+//                         (files changed against origin/main plus the working tree)
+//   pnpm regen <name>...  those entries, baselines included
+//   pnpm regen --all      every generated entry
 //   pnpm regen --list     the registry
+//
+// A baseline records a measurement or a ratchet, so only its name rewrites it:
+// the other forms name the baselines they leave.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createConnection } from "node:net";
@@ -114,9 +117,24 @@ export const listing = (): string => {
     .join("\n");
 };
 
+const leaveBaselines = (
+  artifacts: readonly Artifact[],
+  why: string,
+): Artifact[] => {
+  for (const artifact of artifacts.filter(
+    (entry) => entry.kind === "baseline",
+  )) {
+    console.log(
+      `regen: leave baseline ${artifact.name}: ${why}; run \`pnpm regen ${artifact.name}\` to rewrite it.`,
+    );
+  }
+
+  return artifacts.filter((artifact) => artifact.kind === "generated");
+};
+
 const select = (args: readonly string[]): Artifact[] => {
   if (args.includes("--all")) {
-    return [...ARTIFACTS];
+    return leaveBaselines(ARTIFACTS, "it records a measurement or a ratchet");
   }
 
   const names = args.filter((arg) => !arg.startsWith("--"));
@@ -134,15 +152,10 @@ const select = (args: readonly string[]): Artifact[] => {
     return ARTIFACTS.filter((artifact) => names.includes(artifact.name));
   }
 
-  const reached = reachedBy(changedFiles());
-
-  for (const artifact of reached.filter((entry) => entry.kind === "baseline")) {
-    console.log(
-      `regen: baseline ${artifact.name} may move with this change; review it, then run \`pnpm regen ${artifact.name}\`.`,
-    );
-  }
-
-  return reached.filter((artifact) => artifact.kind === "generated");
+  return leaveBaselines(
+    reachedBy(changedFiles()),
+    "it may move with this change, so review it first",
+  );
 };
 
 const main = async (): Promise<void> => {
