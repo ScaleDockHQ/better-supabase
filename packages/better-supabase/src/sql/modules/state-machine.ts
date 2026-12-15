@@ -1,8 +1,6 @@
-import type { StateMachineEvents } from "../../blocks/state-machine/events.ts";
 import type {
   BlockSqlContext,
   BlockSqlContractFunction,
-  BlockSqlEvents,
   BlockSqlNames,
 } from "../context.ts";
 import type { BlockContributes } from "../contributions.ts";
@@ -28,6 +26,7 @@ import {
   ACTOR_EMAIL_CHECK,
   actorEmailUpgrade,
 } from "./state-machine-actor-email.ts";
+import { EVENT_NAMES_UPGRADE, EVENTS } from "./state-machine-event-names.ts";
 import {
   guardCheck,
   guardGate,
@@ -47,24 +46,6 @@ import {
   workflowState,
 } from "./state-machine-lifecycle.ts";
 import { ACTOR_FIELDS, machines } from "./state-machine-options.ts";
-
-const SUBJECT = ["organizationId", "subjectType", "subjectId"] as const;
-
-const EVENTS: BlockSqlEvents<StateMachineEvents> = {
-  "status.changed": {
-    subject: "statuses",
-    payload: [...SUBJECT, "from", "to"],
-  },
-  "status.paused": {
-    subject: "statuses",
-    payload: [...SUBJECT, "until", "reason"],
-  },
-  "status.resumed": { subject: "statuses", payload: [...SUBJECT] },
-  "status.flagged": {
-    subject: "statuses",
-    payload: [...SUBJECT, "flag", "enabled"],
-  },
-};
 
 const NAMES: BlockSqlNames = {
   events: EVENTS,
@@ -326,17 +307,42 @@ function approvalGate(ctx: BlockSqlContext, item: Machine): string {
 
 /** The trigger's event payload start: tenant, machine and record. */
 function subjectPayload(item: Machine): string {
-  return `'organizationId', new.${sqlIdent(item.tenantColumn)}::text, 'subjectType', ${sqlString(item.name)}, 'subjectId', new.${sqlIdent(item.idColumn)}::text`;
+  return `'organizationId', new.${sqlIdent(item.tenantColumn)}::text, 'subjectType', ${sqlString(item.name)}, 'subjectId', new.${sqlIdent(item.idColumn)}::text, 'id', new.${sqlIdent(item.idColumn)}::text`;
+}
+
+/**
+ * The event of a transition, named after the machine's entity. Nothing when the
+ * block that owns the entity records it itself, which would send it twice.
+ */
+function changedRecord(
+  ctx: BlockSqlContext,
+  item: Machine,
+  tenant: string,
+  subjectId: string,
+): string {
+  const type = `${item.name}.status_changed`;
+
+  if (ctx.recordedEvents().has(type)) {
+    return "null;";
+  }
+
+  return ctx.record({
+    type,
+    payload: `jsonb_build_object('organizationId', ${tenant}, 'subjectType', ${sqlString(item.name)}, 'subjectId', ${subjectId}, 'id', ${subjectId}, 'from', old.${sqlIdent(item.column)}::text, 'to', new.${sqlIdent(item.column)}::text, 'reason', ${REASON})`,
+    tenant,
+    subject: `'statuses/${item.name}/' || ${subjectId}`,
+    audit: false,
+  });
 }
 
 function lifecycleRecord(
   ctx: BlockSqlContext,
   item: Machine,
-  type: "status.paused" | "status.resumed" | "status.flagged",
+  verb: "status_paused" | "status_resumed" | "status_flagged",
   extra: string,
 ): string {
   return ctx.record({
-    type,
+    type: `${item.name}.${verb}`,
     payload: `jsonb_build_object(${subjectPayload(item)}${extra})`,
     tenant: `new.${sqlIdent(item.tenantColumn)}::text`,
     subject: `'statuses/${item.name}/' || new.${sqlIdent(item.idColumn)}::text`,
@@ -379,13 +385,13 @@ function lifecycleOps(ctx: BlockSqlContext, item: Machine): string {
             ${l("pausedBy")} = excluded.${l("pausedBy")},
             ${l("updatedAt")} = now();
           ${changed}
-          ${lifecycleRecord(ctx, item, "status.paused", `, 'until', v_op ->> 'until', 'reason', nullif(v_op ->> 'reason', '')`)}
+          ${lifecycleRecord(ctx, item, "status_paused", `, 'until', v_op ->> 'until', 'reason', nullif(v_op ->> 'reason', '')`)}
         when 'resume' then
           update ${life} set ${l("pausedAt")} = null, ${l("pausedUntil")} = null, ${l("pauseReason")} = null, ${l("pausedBy")} = null, ${l("updatedAt")} = now()
           where ${key} and ${l("pausedAt")} is not null;
           if found then
             ${changed}
-            ${lifecycleRecord(ctx, item, "status.resumed", "")}
+            ${lifecycleRecord(ctx, item, "status_resumed", "")}
           end if;
         when 'flag' then
           v_flag := v_op ->> 'flag';
@@ -403,7 +409,7 @@ function lifecycleOps(ctx: BlockSqlContext, item: Machine): string {
               ${l("flags")} = excluded.${l("flags")},
               ${l("updatedAt")} = now();
             ${changed}
-            ${lifecycleRecord(ctx, item, "status.flagged", `, 'flag', v_flag, 'enabled', coalesce((v_op ->> 'enabled')::boolean, false)`)}
+            ${lifecycleRecord(ctx, item, "status_flagged", `, 'flag', v_flag, 'enabled', coalesce((v_op ->> 'enabled')::boolean, false)`)}
           end if;
         else
           ${fail("STATE_LIFECYCLE_INVALID", "unknown lifecycle change", "22023")}
@@ -429,7 +435,7 @@ function pauseGate(ctx: BlockSqlContext, item: Machine): string {
     end if;
     update ${life} set ${l("pausedAt")} = null, ${l("pausedUntil")} = null, ${l("pauseReason")} = null, ${l("pausedBy")} = null, ${l("updatedAt")} = now()
     where ${key};
-    ${lifecycleRecord(ctx, item, "status.resumed", "")}
+    ${lifecycleRecord(ctx, item, "status_resumed", "")}
   end if;`;
 }
 
@@ -532,13 +538,7 @@ ${declare}begin
   ${check}${guardGate(ctx, item)}${approvalGate(ctx, item)}${pauseGate(ctx, item)}${stampWrite(ctx, item, false)}
   ${write}
   ${stageWrite(ctx, item, "advance")}
-  ${ctx.record({
-    type: "status.changed",
-    payload: `jsonb_build_object('organizationId', ${tenant}, 'subjectType', ${sqlString(item.name)}, 'subjectId', ${subjectId}, 'from', old.${sqlIdent(item.column)}::text, 'to', new.${sqlIdent(item.column)}::text, 'reason', ${REASON})`,
-    tenant,
-    subject: `'statuses/${item.name}/' || ${subjectId}`,
-    audit: false,
-  })}
+  ${changedRecord(ctx, item, tenant, subjectId)}
   return new;
 end;
 $$;
@@ -1149,14 +1149,14 @@ export const STATE_MACHINE: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "State machine",
   description:
-    "Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.",
+    "Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.",
   requires: ["memberships", "permissions"],
   integrates: ["outbox", "audit", "approvals", "workflow-editor"],
   internal: [LIFECYCLE_INTERNAL],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 4,
-  upgrades: [actorEmailUpgrade],
+  version: 5,
+  upgrades: [actorEmailUpgrade, EVENT_NAMES_UPGRADE],
   names: NAMES,
   contract,
   build,

@@ -8,6 +8,7 @@ import type {
   TypeName,
 } from "./api-types.ts";
 
+import { matchesEventType } from "../../core/event-pattern.ts";
 import { isRecord, optionalText } from "../shared.ts";
 
 /** A subject-bound event's data, with its tenant. */
@@ -39,8 +40,9 @@ export interface WatcherRule<
 
 export interface WatcherSinkOptions<K extends NotificationTypes> {
   /**
-   * Event type (without `typePrefix`) to the notification type, or a rule. Only
-   * subject-bound events (`SubjectEventType`) reach watchers; others are
+   * Event type (without `typePrefix`) to the notification type, or a rule.
+   * `task.*` and `*.status_changed` match each such event without an own entry.
+   * Only subject-bound events (`SubjectEventType`) reach watchers; others are
    * skipped.
    */
   readonly types: Readonly<
@@ -86,12 +88,20 @@ export function watcherSink<K extends NotificationTypes>(
   notifications: Pick<Notifications<K>, "sink">,
   options: WatcherSinkOptions<K>,
 ): EventSink {
+  // The exact type wins, then the first pattern that matches.
+  const patterns = Object.entries(options.types).filter(([key]) =>
+    key.includes("*"),
+  );
+
+  const patterned = (type: string): TypeName<K> | WatcherRule<K> | undefined =>
+    patterns.find(([pattern]) => matchesEventType(pattern, type))?.[1];
+
   return notifications.sink({
     ...(options.typePrefix === undefined
       ? {}
       : { typePrefix: options.typePrefix }),
     map(event) {
-      const entry = options.types[event.type];
+      const entry = options.types[event.type] ?? patterned(event.type);
 
       if (entry === undefined) {
         return null;

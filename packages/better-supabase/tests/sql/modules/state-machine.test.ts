@@ -330,7 +330,11 @@ describe("state machine", () => {
     );
     expect(sql).toContain("round((v_step - 1)::numeric / 2, 4)");
 
-    for (const type of ["status.paused", "status.resumed", "status.flagged"]) {
+    for (const type of [
+      "quote.status_paused",
+      "quote.status_resumed",
+      "quote.status_flagged",
+    ]) {
       expect(sql).toContain(type);
     }
 

@@ -127,7 +127,9 @@ export function activityReads(ctx: BlockSqlContext): ActivityReads {
   const covered = [
     ...(transitions.covers === ""
       ? []
-      : [`(${type} = 'status.changed' and ${transitions.covers})`]),
+      : [
+          `(${type} in ('status.changed', list_activity.subject_type || '.status_changed') and ${transitions.covers})`,
+        ]),
     ...(messages.covers === ""
       ? []
       : [
@@ -325,7 +327,7 @@ function transitionBranch(ctx: BlockSqlContext, types: string): ReadBranch {
     id: `${h("id")}::text`,
     tenant: h("tenant"),
     event: "null::text",
-    type: "'status.changed'",
+    type: "list_activity.subject_type || '.status_changed'",
     actor: h("actor"),
     subjectType: "list_activity.subject_type",
     subjectId: "list_activity.subject_id",

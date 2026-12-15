@@ -212,10 +212,10 @@ describe.skipIf(!live)("state machine", () => {
 
       expect(types.map((row) => row.type)).toEqual(
         expect.arrayContaining([
-          "status.changed",
-          "status.paused",
-          "status.resumed",
-          "status.flagged",
+          "quote.status_changed",
+          "quote.status_paused",
+          "quote.status_resumed",
+          "quote.status_flagged",
         ]),
       );
 
