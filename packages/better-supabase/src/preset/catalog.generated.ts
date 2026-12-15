@@ -20091,6 +20091,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AssetMergedEventData"
         },
         {
+          "name": "AssetOwnerAccessOption"
+        },
+        {
           "name": "AssetOwnerOption"
         },
         {

@@ -20,9 +20,10 @@ import {
 import { lineLinks } from "./assets-links.ts";
 import {
   assetOwner,
-  ownerTransferSql,
-  ownershipReadsSql,
-} from "./assets-owner.ts";
+  assetOwnerAccess,
+  ownsAsset,
+} from "./assets-owner-option.ts";
+import { ownerTransferSql, ownershipReadsSql } from "./assets-owner.ts";
 import {
   assetStatus,
   hasLocations,
@@ -92,6 +93,7 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
   const placesAt = placesAssets(ctx);
   const kinded = ctx.has("assets", "kind");
   const owner = assetOwner(ctx);
+  const ownerUpdates = assetOwnerAccess(ctx)?.update === true;
   const archives = located && ctx.has("locations", "archivedAt");
 
   // Whether a logical column is there; coordinates count only as a pair.
@@ -863,7 +865,13 @@ begin
   if not found or not ${readsAsset("v_row")} then
     ${assetMissing}
   end if;
-  if not ${allowed(`v_row.${s("tenant")}`, manage)} then
+  if not ${allowed(`v_row.${s("tenant")}`, manage)}${
+    ownerUpdates
+      ? ` and not (${ownsAsset(ctx, "v_row")} and jsonb_typeof(update_asset.patch) = 'object' and not exists (
+    select 1 from jsonb_object_keys(update_asset.patch) k where k not in ('name', 'metadata')
+  ))`
+      : ""
+  } then
     ${forbidden("not allowed to manage assets")}
   end if;
   if jsonb_typeof(update_asset.patch) is distinct from 'object' then

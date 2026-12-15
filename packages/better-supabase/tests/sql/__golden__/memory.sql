@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@6 managed
--- @bsb-hash sha256:2996f8e44faf6b6719b14b130d46f15b8381521f8a5fbb2681fc5ceb225a03f6
+-- @bsb-hash sha256:f0e9638a2125ce44c199335927f6b8984a8464b715d70cc709e1b8d909381e8d
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -66,7 +66,7 @@ grant select on "better_supabase"."memories" to authenticated;
 grant all on "better_supabase"."memories" to service_role;
 create policy bsb_memories_read on "better_supabase"."memories"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
+  using ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
 
 -- One embedding per message, so an assistant can recall earlier chats.
 -- Temporary chats get none.
@@ -1525,7 +1525,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."memories" as restric
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("owner_id" = (select auth.uid()) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
+    or ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."memories" as restrictive
   for insert to public
@@ -1582,7 +1582,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@6 managed
--- @bsb-hash sha256:5c7d30005e0c08726c5909a67a185442290344d60f545d35ca251e9ece920f39
+-- @bsb-hash sha256:9e6fa32768966bb1020e495348e473ee5d9afe665adb91da9bef5c91ccde7349
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1647,7 +1647,7 @@ grant select on "better_supabase"."memories" to authenticated;
 grant all on "better_supabase"."memories" to service_role;
 create policy bsb_memories_read on "better_supabase"."memories"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
+  using ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
 
 -- One embedding per message, so an assistant can recall earlier chats.
 -- Temporary chats get none.
@@ -3109,7 +3109,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."memories" as restric
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("owner_id" = (select auth.uid()) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
+    or ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."memories" as restrictive
   for insert to public
@@ -3169,7 +3169,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@6 managed
--- @bsb-hash sha256:4c664ee314dff02a6f34c2c389a0c198e1aea2e269332b1e4c90831abbff7059
+-- @bsb-hash sha256:c1bf9712a24ccc4d380c9aa0826f0123fa189d72175dc559d037f624f64e6e21
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3239,7 +3239,7 @@ grant select on "app_private"."memories" to authenticated;
 grant all on "app_private"."memories" to service_role;
 create policy bsb_memories_read on "app_private"."memories"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
+  using ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
 
 -- One embedding per message, so an assistant can recall earlier chats.
 -- Temporary chats get none.
@@ -4698,7 +4698,7 @@ create policy bsb_tenant_scope_select on "app_private"."memories" as restrictive
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("owner_id" = (select auth.uid()) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
+    or ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
   );
 create policy bsb_tenant_scope_insert on "app_private"."memories" as restrictive
   for insert to public
@@ -4755,7 +4755,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@6 managed
--- @bsb-hash sha256:2b750047bee70bcea5d56e8fa3af183d08b2e6f6a3aafa66bd26ac5e43532722
+-- @bsb-hash sha256:e903dafef75c4512f0d2f5ef5fdada1ed74deecc1ff21cc0c3874bfcecee73ff
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4820,7 +4820,7 @@ grant select on "better_supabase"."memories" to authenticated;
 grant all on "better_supabase"."memories" to service_role;
 create policy bsb_memories_read on "better_supabase"."memories"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
+  using ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
 
 -- One embedding per message, so an assistant can recall earlier chats.
 -- Temporary chats get none.
@@ -6279,7 +6279,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."memories" as restric
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("owner_id" = (select auth.uid()) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
+    or ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."memories" as restrictive
   for insert to public
@@ -6544,7 +6544,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@6 managed
--- @bsb-hash sha256:139c1546c890e3b0b7a3293307a86f380fbfb2b692d579f937bdf971753dcfa4
+-- @bsb-hash sha256:08c3b74711f2b0f70eaeb9b763914c402395fbd591bd7c4856e2e1d91bd31a7c
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6603,7 +6603,7 @@ grant select on "better_supabase"."memories" to authenticated;
 grant all on "better_supabase"."memories" to service_role;
 create policy bsb_memories_select on "better_supabase"."memories"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
+  using ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
 
 -- One embedding per message, so an assistant can recall earlier chats.
 -- Temporary chats get none.
@@ -8058,7 +8058,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."memories" as restric
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("owner_id" = (select auth.uid()) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
+    or ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."memories" as restrictive
   for insert to public
@@ -8115,7 +8115,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@6 managed
--- @bsb-hash sha256:35fc377508e406f83b581c21306362188a3cf341badc4e6c2b4c3a03dda4c14e
+-- @bsb-hash sha256:e6f39d6d6146dcd0db3ad1a7fa2730546388a24b6812f22b1ca43338afb01313
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8180,7 +8180,7 @@ grant select on "better_supabase"."memories" to authenticated;
 grant all on "better_supabase"."memories" to service_role;
 create policy bsb_memories_read on "better_supabase"."memories"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or ("owner_id" is null and "org_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
+  using ((("owner_id" = (select auth.uid()) and "org_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "org_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
 
 -- One embedding per message, so an assistant can recall earlier chats.
 -- Temporary chats get none.
@@ -9639,7 +9639,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."memories" as restric
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("owner_id" = (select auth.uid()) or ("owner_id" is null and "org_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
+    or ((("owner_id" = (select auth.uid()) and "org_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "org_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."memories" as restrictive
   for insert to public

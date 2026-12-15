@@ -126,4 +126,32 @@ describe("warranty claim lines, partial approval and receipts", () => {
   end if;`),
     );
   });
+
+  it("files a claim without an asset and filters it by its asset", async () => {
+    await db.run(
+      WARRANTY,
+      check(`
+  v_claim := better_supabase.create_warranty_claim('${TENANT}', jsonb_build_object(
+    'title', 'Charger dead on arrival', 'manufacturer', 'Importer', 'currency', 'EUR', 'amount', 3500));
+  if v_claim ->> 'assetId' is not null or v_claim ->> 'amount' <> '3500' then
+    raise exception 'no asset: %', v_claim;
+  end if;
+  if jsonb_array_length(better_supabase.list_warranty_claims('${TENANT}', '{"assetId": "${ASSET}"}')) <> 1 then
+    raise exception 'list by asset';
+  end if;
+  if jsonb_array_length(better_supabase.list_warranty_claims('${TENANT}', '{}')) <> 2 then
+    raise exception 'list all';
+  end if;
+  begin
+    perform better_supabase.create_warranty_claim('${TENANT}', jsonb_build_object(
+      'title', 'Bad asset', 'assetId', 'not-a-uuid', 'manufacturer', 'Importer', 'currency', 'EUR', 'amount', 1));
+    raise exception 'expected WARRANTY_INVALID';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_hint = pg_exception_hint;
+    if v_hint is distinct from 'WARRANTY_INVALID' then
+      raise exception 'expected WARRANTY_INVALID, got % %: %', v_state, v_hint, sqlerrm;
+    end if;
+  end;`),
+    );
+  });
 });

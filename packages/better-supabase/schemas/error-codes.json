@@ -602,6 +602,10 @@
     "message": "asset not found"
   },
   {
+    "code": "ASSETS_OWNERSHIP_OVERLAP",
+    "message": "an ownership period can"
+  },
+  {
     "code": "ASSETS_OWNERSHIP_UNSUPPORTED",
     "message": "this assets table keeps no ownership history"
   },

@@ -4,7 +4,8 @@ import type { MoneyJson } from "better-supabase/commerce";
 export interface ClaimRow {
   readonly id: string;
   readonly title: string;
-  readonly asset: string;
+  /** The asset's name, or `null` for a claim without an asset. */
+  readonly asset: string | null;
   readonly status: "draft" | "submitted" | "approved" | "denied" | "closed";
   readonly amount: MoneyJson;
   readonly claimant: string | null;

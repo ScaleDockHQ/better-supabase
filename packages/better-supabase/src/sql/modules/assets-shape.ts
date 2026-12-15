@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { SERVICE_CALLER } from "../shared.ts";
+import { ownsAsset } from "./assets-owner-option.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -52,7 +53,9 @@ export function readsAsset(ctx: BlockSqlContext, row: string): string {
   const read = ctx.permission("read", moduleOperations("assets").read);
   const allowed = `(${SERVICE_CALLER} or ${ctx.can("tenant", `${row}.${ctx.col("assets", "tenant")}`, read)})`;
 
-  return `(${allowed} or (${holder(ctx, row, "assigneeType")} = 'member' and coalesce(${holder(ctx, row, "assigneeId")} = auth.uid()::text, false)))`;
+  const owns = ownsAsset(ctx, row);
+
+  return `(${allowed} or (${holder(ctx, row, "assigneeType")} = 'member' and coalesce(${holder(ctx, row, "assigneeId")} = auth.uid()::text, false))${owns === "false" ? "" : ` or ${owns}`})`;
 }
 
 /** A column of the asset row `row`, or `null` when the app maps it away. */
