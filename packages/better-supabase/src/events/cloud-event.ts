@@ -1,6 +1,8 @@
 import type { BlockEvent, BlockEventPattern } from "../core/block-events.ts";
 import type { EventHub } from "../core/events.ts";
 
+import { matchesEventType } from "../core/event-pattern.ts";
+
 /** A CloudEvents 1.0 event. Extension attributes are lowercase alphanumerics. */
 export interface CloudEvent<T = unknown> {
   readonly specversion: "1.0";
@@ -85,18 +87,20 @@ export interface EventSink {
 
 /**
  * A block event as a CloudEvent: `dev.better-supabase.support_session.started`
- * with the event data and the actor (`actorId`) as `data` and the tenant as
- * `partitionkey`.
+ * with the event data and the actor (`actorId`) as `data`, the tenant as
+ * `partitionkey`, the event that caused it as `causationid` and the chain it
+ * belongs to as `correlationid` (its own id when it starts one).
  */
 export function blockCloudEvent(
   event: BlockEvent,
   options: CloudEventOptions,
 ): CloudEvent {
   const type = `${options.typePrefix ?? DEFAULT_TYPE_PREFIX}.${event.type}`;
+  const id = options.id?.() ?? event.id;
 
   return {
     specversion: "1.0",
-    id: options.id?.() ?? crypto.randomUUID(),
+    id,
     source: options.source,
     type,
     ...(event.subject ? { subject: event.subject } : {}),
@@ -114,6 +118,8 @@ export function blockCloudEvent(
           }
         : event.data,
     ...(event.tenant ? { partitionkey: event.tenant } : {}),
+    ...(event.causationId ? { causationid: event.causationId } : {}),
+    correlationid: event.correlationId ?? id,
   };
 }
 
@@ -139,11 +145,7 @@ export function forwardBlockEvents(
   return betterSupabase.events.on("block", (event) => {
     if (
       types &&
-      !types.some((pattern) =>
-        pattern.endsWith(".*")
-          ? event.type.startsWith(pattern.slice(0, -1))
-          : pattern === event.type,
-      )
+      !types.some((pattern) => matchesEventType(pattern, event.type))
     ) {
       return;
     }

@@ -3133,6 +3133,7 @@
   },
   "./blocks": {
     "values": [
+      "appTableEventSchema",
       "BLOCK_CATEGORIES",
       "BLOCK_CONCERNS",
       "BLOCK_EVENT_SOURCE",
@@ -3201,11 +3202,13 @@
       "subjectKey",
       "webhookEventCatalog",
       "withBlockHooks",
+      "withCause",
       "wrapTransport"
     ],
     "types": [
       "AnyBlock",
       "AppTableEventData",
+      "AppTableEventSchema",
       "Block",
       "BlockCategory",
       "BlockClientOptions",
@@ -3301,6 +3304,7 @@
       "EntitySurface",
       "EntityWireSchema",
       "EnvBlockOptions",
+      "EventCause",
       "EventMap",
       "EventMapOf",
       "EventRenamesOf",
@@ -3454,14 +3458,17 @@
       "outboxBlock",
       "outboxCloudEvent",
       "rpcTransport",
-      "sqlTransport"
+      "sqlTransport",
+      "withCause"
     ],
     "types": [
       "BlockTransport",
       "EmitOptions",
+      "EventCause",
       "HistoryFilter",
       "Kick",
       "Outbox",
+      "OutboxDataschema",
       "OutboxDeadLetter",
       "OutboxEvent",
       "OutboxHandler",
@@ -4211,6 +4218,7 @@
       "defineEvents",
       "emitBlockEvent",
       "event",
+      "eventDataschema",
       "eventTypeOf",
       "forwardBlockEvents",
       "forwardMutations",
@@ -4256,6 +4264,7 @@
       "CredentialEventData",
       "DataExportEventData",
       "DataschemaContext",
+      "DataschemaEvent",
       "DealEventData",
       "EmployeeEventData",
       "EnrichmentEventData",
@@ -4318,6 +4327,16 @@
       "WebhookEventData",
       "WorkflowEventData",
       "WorkflowRunEventData"
+    ]
+  },
+  "./event-catalog": {
+    "values": [
+      "eventCatalog"
+    ],
+    "types": [
+      "EventCatalog",
+      "EventCatalogEntry",
+      "EventSchemasOptions"
     ]
   },
   "./blocks/webhooks": {
@@ -8053,6 +8072,7 @@
   "./blocks/state-machine": {
     "values": [
       "createStateMachine",
+      "defineMachineEvents",
       "stateMachineBlock",
       "stateMachineEvents"
     ],
@@ -8061,6 +8081,10 @@
       "StateMachineEvents",
       "StateMachineOptions",
       "StatusChange",
+      "StatusChangedEventData",
+      "StatusEventData",
+      "StatusFlaggedEventData",
+      "StatusPausedEventData",
       "StatusStage",
       "StatusState",
       "TransitionActor",
@@ -8321,6 +8345,7 @@
     "types": [
       "Action",
       "ActionCall",
+      "ActionClients",
       "ActionContext",
       "ActionDescriptor",
       "ActionHandler",
@@ -11710,6 +11735,7 @@
       "PRELUDE_FUNCTIONS",
       "PRELUDE_MODULE",
       "readPolicy",
+      "recordedMachines",
       "redundantNulls",
       "renderAutoEmbedding",
       "renderBlocks",
@@ -11832,6 +11858,7 @@
       "ReadPolicy",
       "ReadRolesModule",
       "ReadRulePolicy",
+      "RecordedMachines",
       "RenderedFeature",
       "RenderPolicyOptions",
       "Rule",
