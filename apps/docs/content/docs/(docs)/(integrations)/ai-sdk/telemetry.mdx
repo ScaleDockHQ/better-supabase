@@ -1,6 +1,6 @@
 ---
-title: Metering
-description: Meter every model call on the tenant's usage meters through registerTelemetry, and reconcile each tenant's AI Gateway spend nightly.
+title: Metering and tracing
+description: Meter every model call on the tenant's usage meters, trace it with the OpenTelemetry GenAI conventions, and reconcile each tenant's AI Gateway spend nightly.
 ---
 
 `meterTelemetry` from `better-supabase/ai-sdk` is an AI SDK telemetry
@@ -45,31 +45,8 @@ a call without either isn't metered. Pass `tenant(event)` to read it from
 somewhere else, and `meters` to rename the meters.
 
 `registerTelemetry` takes several integrations, and each gets every event.
-Register `meterTelemetry` next to an OpenTelemetry integration, such as
-`@ai-sdk/otel`, to meter usage and export traces from the same calls. Set
-`telemetry: { functionId }` on a call to tell its spans apart; metering
-doesn't need it:
-
-```ts title="instrumentation.ts"
-import { OpenTelemetry } from "@ai-sdk/otel";
-import { registerTelemetry } from "ai";
-import { meterTelemetry } from "better-supabase/ai-sdk";
-
-export function register() {
-  registerTelemetry(
-    meterTelemetry({ usage: serviceUsage }),
-    new OpenTelemetry(),
-  );
-}
-```
-
-The spans from `@ai-sdk/otel` carry the OpenTelemetry GenAI attributes, such
-as `gen_ai.usage.input_tokens`, so any backend that reads those conventions
-shows them without extra code. They use the same tracer provider as
-[`better-supabase/otel`](/docs/standards/otel), so a model call and the
-repository queries it triggers land in one trace. better-supabase doesn't add
-its own `gen_ai.*` attributes; the metering above stays the source for
-per-tenant usage.
+Register `meterTelemetry` next to [`genAiTelemetry`](#traces-and-metrics) to
+meter usage and export traces from the same calls.
 
 A call that passes `telemetry: { integrations }` uses those instead of the
 registered ones, so list `meterTelemetry` there too or the call isn't
@@ -81,6 +58,84 @@ flight and releases a call on `onEnd`, `onAbort` and `onError`, so an aborted
 stream leaves nothing behind. Don't also record the same tokens with `usageEntries`, or
 they count twice. A failed write goes to `onError`; it never fails the
 model call.
+
+## Traces and metrics
+
+`genAiTelemetry` from `better-supabase/otel` turns the same events into spans
+and metrics with the
+[OpenTelemetry GenAI conventions](https://github.com/open-telemetry/semantic-conventions-genai)
+at the version in `SPEC_PINS.otelGenAi`. A backend that reads those conventions
+can draw an agent run as a tree:
+
+```ts title="instrumentation.ts"
+import { registerTelemetry } from "ai";
+import { meterTelemetry } from "better-supabase/ai-sdk";
+import { genAiTelemetry } from "better-supabase/otel";
+
+export function register() {
+  registerTelemetry(meterTelemetry({ usage: serviceUsage }), genAiTelemetry());
+}
+```
+
+| Span                  | When                                 | Duration metric                     |
+| --------------------- | ------------------------------------ | ----------------------------------- |
+| `invoke_agent <name>` | an agent, or a call that has tools   | `gen_ai.invoke_agent.duration`      |
+| `chat <model>`        | each language model call             | `gen_ai.client.inference.duration`  |
+| `embeddings <model>`  | each embedding call                  | `gen_ai.client.embeddings.duration` |
+| `execute_tool <name>` | each tool call                       | `gen_ai.execute_tool.duration`      |
+| `retrieval`           | each search through `traceRetrieval` | `gen_ai.retrieval.duration`         |
+
+Tokens are counted on `gen_ai.client.inference.usage.*`, and their spread per
+call is on `gen_ai.client.inference.operation.*`. Spans carry the tenant on
+`better_supabase.tenant` and the chat on `gen_ai.conversation.id`, both read
+from the tags of `gatewayOptions`. Metrics carry neither, because every tenant
+would add a time series. Use the meters above for usage per tenant.
+
+Model calls and the repository queries inside their tools share one tracer
+provider with [`otel()`](/docs/standards/otel), so they land in one trace.
+
+### Prompts and answers stay out
+
+Spans hold no prompt, answer, tool argument or search query, and a failed call
+records the type of its error and not the message. `captureContent` changes
+that for every place your traces go:
+
+| `captureContent` | What a span keeps                                         |
+| ---------------- | --------------------------------------------------------- |
+| `"off"`          | nothing; the default                                      |
+| `"redacted"`     | the text, with the personal data `scanPii` finds replaced |
+| `"full"`         | the text as it is                                         |
+
+`scanPii` finds card numbers, IBANs, US social security numbers, email addresses
+and phone numbers. It does not find names or addresses, so treat redacted
+content as personal data too. File contents are never kept. A call with
+`telemetry: { recordInputs: false }` or `recordOutputs: false` keeps its content
+out whatever the setting is.
+
+### Agents and retrieval
+
+`createAgentRuntime` sets a `functionId` of `agent:<id>`, which becomes
+`gen_ai.agent.id`. Pass `agent: (event) => ({ id, name, version })` to add a
+name. The name is in the span name and on the metric, so leave it out for agents
+that your users create. Tool calls already get a span here, so don't also set
+`traceTool: traceToolCalls()` on the runtime.
+
+`traceRetrieval` wraps a client that has a `search` method:
+
+```ts title="lib/assistant.ts"
+import { searchTool } from "better-supabase/ai-sdk/embeddings";
+import { traceRetrieval } from "better-supabase/otel";
+
+const search = searchTool(traceRetrieval(knowledge), organizationId);
+```
+
+Its span has the number of results, so a search that finds nothing is visible.
+`traceAgentRun()({ id, name }, run)` puts an `invoke_agent` span around a run the
+AI SDK doesn't report as one operation, such as a durable workflow.
+
+`genAiTelemetry` and `@ai-sdk/otel` both emit `chat` and `invoke_agent` spans, so
+register one of them. `@ai-sdk/otel` records prompts and answers unless you turn
+that off, and it has no token counters, tenant or retrieval span.
 
 ## Source, idempotency key, actor and metadata
 

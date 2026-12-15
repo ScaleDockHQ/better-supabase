@@ -30,8 +30,31 @@ import { blockEventAttributes } from "../core/block-events.ts";
 import { definePlugin } from "../core/plugin.ts";
 import { SPEC_PINS } from "../core/spec-pins.ts";
 import { VERSION } from "../core/version.ts";
+import { INSTRUMENTATION_NAME } from "./instrumentation.ts";
 
-export const INSTRUMENTATION_NAME = "better-supabase";
+export type { ContentCapture } from "./gen-ai-content.ts";
+
+export type {
+  GenAiEmbedEnd,
+  GenAiEmbedStart,
+  GenAiModelCallEnd,
+  GenAiModelCallStart,
+  GenAiOptions,
+  GenAiTelemetry,
+  GenAiTelemetryOptions,
+  GenAiToolEvent,
+  RetrievalClient,
+  TracedAgent,
+} from "./gen-ai.ts";
+
+export {
+  genAiProviderName,
+  genAiTelemetry,
+  traceAgentRun,
+  traceRetrieval,
+} from "./gen-ai.ts";
+
+export { GEN_AI_SCHEMA_URL, INSTRUMENTATION_NAME } from "./instrumentation.ts";
 
 /**
  * OpenTelemetry semantic conventions version the database attributes follow.

@@ -1,6 +1,6 @@
 ---
 title: OpenTelemetry
-description: Database spans, metrics and trace propagation with the OpenTelemetry conventions.
+description: Database and GenAI spans, metrics and trace propagation with the OpenTelemetry conventions.
 ---
 
 `better-supabase/otel` uses `@opentelemetry/api`, an optional peer
@@ -65,6 +65,20 @@ an `onDecision` sink that adds a `better_supabase.decision` event to the active
 span, with `decisionAttributes(event)`: the outcome, the permission, the
 principal as `enduser.id` and the actor's kind, id and client id apart. It
 passes the event on to `next`, such as an audit writer.
+
+## GenAI spans
+
+`genAiTelemetry()` is an AI SDK telemetry integration that emits `chat`,
+`embeddings`, `invoke_agent` and `execute_tool` spans and their metrics.
+`traceRetrieval(knowledge)` adds a `retrieval` span to each search, and
+`traceAgentRun()` wraps a run of another runtime. Message content is off by
+default. [Metering and tracing](/docs/ai-sdk/telemetry#traces-and-metrics) has
+the attributes, the metrics and the content setting.
+
+The GenAI conventions are in development: a release can rename a metric. Release
+0.1.0 replaced `gen_ai.client.operation.duration` and
+`gen_ai.client.token.usage` with one name per operation, and the names here
+follow it. A dashboard built on the older names needs the new ones.
 
 ## Metrics
 

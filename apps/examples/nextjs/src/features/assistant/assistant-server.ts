@@ -19,6 +19,7 @@ import { createAiFiles } from "better-supabase/blocks/ai-files";
 import { createAiKeys } from "better-supabase/blocks/ai-keys";
 import { rpcTransport } from "better-supabase/blocks/organizations";
 import { vaultCredentials } from "better-supabase/credentials";
+import { traceRetrieval } from "better-supabase/otel";
 import { postgresStreamStore } from "better-supabase/streams";
 import { after } from "next/server";
 import * as v from "valibot";
@@ -296,7 +297,10 @@ export function assistantContext(
   requestScopes.set(context, {
     files: aiFiles(supabase),
     tools: {
-      searchKnowledge: searchTool(knowledge(supabase), organizationId),
+      searchKnowledge: searchTool(
+        traceRetrieval(knowledge(supabase)),
+        organizationId,
+      ),
       memory: memoryTool(memories, organizationId),
       ...pageTools(page, permissions),
     },

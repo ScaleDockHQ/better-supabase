@@ -11566,17 +11566,33 @@
   "./otel": {
     "values": [
       "decisionAttributes",
+      "GEN_AI_SCHEMA_URL",
+      "genAiProviderName",
+      "genAiTelemetry",
       "INSTRUMENTATION_NAME",
       "otel",
       "SEMCONV_VERSION",
+      "traceAgentRun",
       "traceAuth",
       "traceBlockEvents",
       "traceDecisions",
       "tracedFetch",
+      "traceRetrieval",
       "traceToolCalls"
     ],
     "types": [
-      "OtelOptions"
+      "ContentCapture",
+      "GenAiEmbedEnd",
+      "GenAiEmbedStart",
+      "GenAiModelCallEnd",
+      "GenAiModelCallStart",
+      "GenAiOptions",
+      "GenAiTelemetry",
+      "GenAiTelemetryOptions",
+      "GenAiToolEvent",
+      "OtelOptions",
+      "RetrievalClient",
+      "TracedAgent"
     ]
   },
   "./otel/vercel": {

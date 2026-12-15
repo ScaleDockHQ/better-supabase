@@ -4,6 +4,7 @@ import { meterTelemetry } from "better-supabase/ai-sdk";
 import { generatedOptions } from "better-supabase/blocks";
 import { rpcTransport } from "better-supabase/blocks/organizations";
 import { createUsage } from "better-supabase/blocks/usage";
+import { genAiTelemetry } from "better-supabase/otel";
 
 import { blockConfig } from "@/lib/supabase/blocks.config";
 import { bsbShell as bsb } from "@/lib/supabase/server-shell";
@@ -13,7 +14,9 @@ let registered = false;
 /**
  * Meters every model call's tokens on the tenant's usage meters
  * (`ai.input_tokens`, `ai.output_tokens`), keyed by the `org:` gateway tag the
- * assistant sets. Runs once per process, from `instrumentation.ts`.
+ * assistant sets, and traces it with the GenAI conventions. Prompts and answers
+ * stay out of the spans. Without an OpenTelemetry SDK nothing is recorded. Runs
+ * once per process, from `instrumentation.ts`.
  */
 export function registerAiTelemetry(): void {
   if (registered) {
@@ -33,5 +36,6 @@ export function registerAiTelemetry(): void {
         console.error(`AI usage was not recorded: ${error.message}`);
       },
     }),
+    genAiTelemetry(),
   );
 }
