@@ -1,4 +1,5 @@
 import { portOf } from "../../core/block-helpers.ts";
+import { temporal } from "../../core/temporal-required.ts";
 
 /** The registration of a vehicle as a vehicle registry reports it. */
 export interface VehicleRecord {
@@ -108,11 +109,12 @@ export function periodAt<Period extends OwnershipPeriodLike<unknown>>(
   periods: readonly Period[],
   at: Temporal.Instant,
 ): Period | undefined {
+  const { Instant } = temporal();
+
   return periods.find(
     (period) =>
-      Temporal.Instant.compare(period.startedAt, at) <= 0 &&
-      (period.endedAt === undefined ||
-        Temporal.Instant.compare(at, period.endedAt) < 0),
+      Instant.compare(period.startedAt, at) <= 0 &&
+      (period.endedAt === undefined || Instant.compare(at, period.endedAt) < 0),
   );
 }
 

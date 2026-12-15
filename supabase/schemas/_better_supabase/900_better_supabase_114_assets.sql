@@ -1,6 +1,6 @@
 -- better-supabase module: assets
 -- @bsb-block assets@3 managed
--- @bsb-hash sha256:fa9cd8901baf48127b789c93ecb160b57afc378e238318a9cc4fd4cb28456b07
+-- @bsb-hash sha256:0f2fca3c9035688e6fa13c8c437311fef02e324c46a7caf0f3e20ad8c79919c6
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1946,6 +1946,7 @@ create table "better_supabase".asset_vehicle_reports (
   unique ("tenant_id", "asset_id", "kind", "performed_on")
 );
 create index asset_vehicle_reports_status_idx on "better_supabase".asset_vehicle_reports ("tenant_id", "status", "performed_on");
+create index asset_vehicle_reports_asset_idx on "better_supabase".asset_vehicle_reports ("asset_id");
 alter table "better_supabase".asset_vehicle_reports enable row level security;
 revoke all on "better_supabase".asset_vehicle_reports from public, anon, authenticated;
 grant select on "better_supabase".asset_vehicle_reports to authenticated;

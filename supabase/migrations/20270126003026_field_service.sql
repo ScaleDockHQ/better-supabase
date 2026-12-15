@@ -4626,6 +4626,8 @@ ALTER TABLE "better_supabase"."warranty_claim_lines"
 ALTER TABLE "better_supabase"."warranty_claim_lines"
   ADD CONSTRAINT "bsb_warranty_claim_lines_labour_minutes_check" CHECK (((labour_minutes IS NULL) OR (labour_minutes >= 0)));
 
+CREATE INDEX asset_vehicle_reports_asset_idx ON better_supabase.asset_vehicle_reports USING btree (asset_id);
+
 CREATE INDEX asset_vehicle_reports_status_idx ON better_supabase.asset_vehicle_reports USING btree (tenant_id, status, performed_on);
 
 CREATE INDEX asset_vehicles_apk_idx ON better_supabase.asset_vehicles USING btree (tenant_id, apk_expires_on)

@@ -118,7 +118,8 @@ create table if not exists ${reports} (
   check ((${r("status")} = 'reported') = (${r("reportedAt")} is not null)),
   unique (${r("tenant")}, ${r("asset")}, ${r("kind")}, ${r("performedOn")})
 );
-create index if not exists ${index("vehicleReports", "status_idx")} on ${reports} (${r("tenant")}, ${r("status")}, ${r("performedOn")});${
+create index if not exists ${index("vehicleReports", "status_idx")} on ${reports} (${r("tenant")}, ${r("status")}, ${r("performedOn")});
+create index if not exists ${index("vehicleReports", "asset_idx")} on ${reports} (${r("asset")});${
     ctx.owns("vehicleReports")
       ? ""
       : `\ncreate unique index if not exists ${index("vehicleReports", "report_key")} on ${reports} (${r("tenant")}, ${r("asset")}, ${r("kind")}, ${r("performedOn")});`
