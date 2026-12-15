@@ -190,6 +190,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "AI_KEYS_INVALID": "Offset paging was removed; pass after, the nextCursor of the previous page.",
   "AI_MESSAGE_INVALID": "A user message needs an id, role user and parts.",
   "AI_MESSAGE_NOT_FOUND": "Nothing to share yet.",
+  "AI_NOTICE_INVALID": "A notice version has 1 to 100 characters.",
   "AI_PROJECT_NOT_FOUND": "Ai project not found.",
   "AI_PROVIDER_KEY_BASE_URL_UNSAFE": "Settings.baseURL must be an https URL.",
   "AI_PROVIDER_KEY_FORBIDDEN": "You may not manage provider keys here.",

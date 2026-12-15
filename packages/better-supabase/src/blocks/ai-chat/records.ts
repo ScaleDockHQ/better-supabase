@@ -1,4 +1,5 @@
 import type { FinalRunState } from "../../core/run-state.ts";
+import type { AiOriginInput } from "../ai-origin.ts";
 import type { AiRunState } from "./durable.ts";
 import type { AiMessage, AiMessageRole } from "./message.ts";
 
@@ -145,6 +146,19 @@ export interface AiStoredMessage extends AiMessage {
   readonly siblingIndex: number;
 }
 
+/**
+ * The AI-origin marker of an answer, for text the app copies out of a chat into
+ * a content entry or a post. `undefined` for a message a person wrote, or when
+ * the answer has no model.
+ */
+export function aiOriginOfMessage(
+  message: Pick<AiStoredMessage, "role" | "model" | "createdAt">,
+): AiOriginInput | undefined {
+  return message.role === "assistant" && message.model !== undefined
+    ? { model: message.model, generatedAt: message.createdAt }
+    : undefined;
+}
+
 export interface AiMessageSibling {
   readonly id: string;
   readonly role: AiMessageRole;
@@ -266,6 +280,18 @@ export interface AiFeedback {
   readonly rating: -1 | 0 | 1;
   readonly reason: string | undefined;
   readonly comment: string | undefined;
+}
+
+/** That a person was shown a version of the AI notice in a chat. */
+export interface AiNoticeReceipt {
+  readonly chatId: string;
+  readonly userId: string;
+  /** The version of the notice's text, as the app names it. */
+  readonly version: string;
+  /** The language the notice was shown in. */
+  readonly locale: string | undefined;
+  /** When it was shown first. */
+  readonly shownAt: Temporal.Instant;
 }
 
 export interface AiChatShare {

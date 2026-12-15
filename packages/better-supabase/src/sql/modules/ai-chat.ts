@@ -27,6 +27,7 @@ import {
   AI_CHAT_EXTRA_OPTIONS,
   aiChatTables,
   isAiChatTable,
+  NOTICES,
 } from "./ai-chat-tables.ts";
 import { aiChatUpgradeFrom7 } from "./ai-chat-upgrades.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -463,6 +464,13 @@ const NAMES: BlockSqlNames = {
       columns: FEEDBACK,
       lifecycle: { user: "user" },
     },
+    notices: {
+      app: {},
+      optional: ["locale"],
+      name: "ai_notice_receipts",
+      columns: NOTICES,
+      lifecycle: { user: "user" },
+    },
     shares: {
       app: {},
       name: "ai_chat_shares",
@@ -560,6 +568,7 @@ export interface AiChatColumns {
   readonly inputs: Columns<typeof INPUTS>;
   readonly sources: Columns<typeof SOURCES>;
   readonly feedback: Columns<typeof FEEDBACK>;
+  readonly notices: Columns<typeof NOTICES>;
   readonly shares: Columns<typeof SHARES>;
   readonly links: Columns<typeof LINKS>;
   readonly models: Columns<typeof MODELS>;
@@ -829,6 +838,7 @@ function namesOf(ctx: BlockSqlContext): AiChatNames {
       inputs: columnsOf(ctx, "inputs", INPUTS),
       sources: columnsOf(ctx, "sources", SOURCES),
       feedback: columnsOf(ctx, "feedback", FEEDBACK),
+      notices: columnsOf(ctx, "notices", NOTICES),
       shares: columnsOf(ctx, "shares", SHARES),
       links: columnsOf(ctx, "links", LINKS),
       models: columnsOf(ctx, "models", MODELS),
@@ -850,6 +860,7 @@ function namesOf(ctx: BlockSqlContext): AiChatNames {
       inputs: ctx.table("inputs"),
       sources: ctx.table("sources"),
       feedback: ctx.table("feedback"),
+      notices: ctx.table("notices"),
       shares: ctx.table("shares"),
       links: ctx.table("links"),
       models: ctx.table("models"),
@@ -1019,6 +1030,8 @@ function contract(): readonly BlockSqlContractFunction[] {
     fn("open_ai_pending_input", ["uuid", "jsonb"]),
     fn("answer_ai_pending_input", ["uuid", "jsonb"]),
     fn("rate_ai_message", ["uuid", "text", "integer", "text", "text"]),
+    fn("record_ai_notice", ["uuid", "text", "text"]),
+    fn("list_ai_notices", ["uuid"]),
     fn("share_ai_chat", ["uuid", "text"]),
     fn("revoke_ai_chat_share", ["uuid"], "boolean"),
     fn("list_ai_chat_shares", ["uuid"]),
@@ -1065,7 +1078,7 @@ export const AI_CHAT: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "AI chat",
   description:
-    "Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.",
+    "Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.",
   requires: ["memberships", "permissions", "streams"],
   integrates: [
     "share-links",

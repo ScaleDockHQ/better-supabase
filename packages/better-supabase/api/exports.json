@@ -6564,6 +6564,7 @@
       "aiChatListTopic",
       "aiChatTopic",
       "aiMessageSchema",
+      "aiOriginOfMessage",
       "createAiChat",
       "createAiChatsController",
       "createAiChatTreeController",
@@ -6631,6 +6632,9 @@
       "AiModerationEvent",
       "AiModerationInput",
       "AiModerationStage",
+      "AiNoticeReceipt",
+      "AiOrigin",
+      "AiOriginInput",
       "AiPendingApproval",
       "AiPendingInput",
       "AiPendingInputRequest",
@@ -12496,6 +12500,9 @@
       "wrapTransport"
     ],
     "types": [
+      "AiOrigin",
+      "AiOriginInput",
+      "AiOriginUpdate",
       "BlockHooks",
       "BlockTransport",
       "BlockTransportMiddleware",
@@ -12514,6 +12521,7 @@
       "PostsSqlOptions",
       "PostStateInput",
       "PostStatus",
+      "PostUpdate",
       "PostVotes",
       "RpcClient"
     ]
@@ -12553,6 +12561,9 @@
       "wrapTransport"
     ],
     "types": [
+      "AiOrigin",
+      "AiOriginInput",
+      "AiOriginUpdate",
       "ArticleJsonLdOptions",
       "BlockHooks",
       "BlockTransport",
@@ -12582,6 +12593,7 @@
       "MarkdownResponseOptions",
       "MetaProperty",
       "OpenGraphOptions",
+      "PublicAiOrigin",
       "PublishedContentEntry",
       "PublishedContentFilter",
       "RobotsGroup",

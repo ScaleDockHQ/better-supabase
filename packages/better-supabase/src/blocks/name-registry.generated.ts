@@ -176,6 +176,7 @@ export interface BlockNameRegistry {
       readonly "inputs": "id" | "chat" | "owner" | "run" | "toolCall" | "question" | "schema" | "answer" | "answeredAt" | "createdAt";
       readonly "sources": "chat" | "message" | "source" | "kind" | "url" | "title" | "metadata";
       readonly "feedback": "chat" | "message" | "user" | "rating" | "reason" | "comment" | "createdAt" | "updatedAt";
+      readonly "notices": "chat" | "user" | "version" | "locale" | "shownAt";
       readonly "shares": "id" | "chat" | "tokenHash" | "leaf" | "createdBy" | "createdAt" | "revokedAt";
       readonly "models": "id" | "provider" | "name" | "pricing" | "capabilities" | "plans" | "enabled" | "refreshedAt";
       readonly "moderation": "id" | "tenant" | "chat" | "message" | "user" | "stage" | "category" | "score" | "action" | "createdAt";
@@ -185,7 +186,7 @@ export interface BlockNameRegistry {
       readonly "sandboxes": "id" | "tenant" | "user" | "chat" | "harness" | "provider" | "sandbox" | "container" | "status" | "metadata" | "idleSeconds" | "error" | "lastUsedAt" | "expiresAt" | "stoppedAt" | "createdAt" | "updatedAt";
       readonly "harness": "chat" | "harness" | "owner" | "resume" | "continue" | "status" | "holder" | "lockedUntil" | "lastActiveAt" | "createdAt" | "updatedAt";
     };
-    readonly functions: "ai_chat_can_read" | "ai_chat_notify" | "ai_chat_share_summaries" | "ai_message_path" | "ai_message_path_of" | "ai_message_siblings" | "ai_sandbox_for" | "ai_tool_approval_approvable" | "ai_tool_policies_for" | "ai_usage_by_user" | "allowed_ai_models" | "answer_ai_pending_input" | "append_ai_user_message" | "apply_ai_tool_approval" | "attach_ai_run" | "claim_ai_chat_stream" | "consume_ai_tool_approval" | "create_ai_chat" | "create_ai_chat_link" | "create_ai_chat_participant" | "create_ai_chat_party" | "decide_ai_tool_approval" | "delete_ai_chat" | "delete_ai_chat_participant" | "delete_ai_chat_party" | "delete_ai_project" | "fill_ai_run_tenant" | "fill_ai_tool_approval_tenant" | "finish_ai_sandbox_stop" | "get_ai_chat" | "get_ai_chat_by_link" | "get_ai_harness_session" | "get_ai_project" | "get_ai_run" | "get_ai_tool_approvals" | "get_shared_ai_chat" | "idle_ai_sandboxes" | "list_ai_chat_participants" | "list_ai_chat_shares" | "list_ai_chats" | "list_ai_chats_for_subject" | "list_ai_moderation_events" | "list_ai_projects" | "list_ai_run_events" | "list_ai_run_handoffs" | "list_ai_run_steps" | "list_ai_run_steps_for" | "list_ai_runs" | "list_ai_sandboxes" | "list_pending_ai_tool_approvals" | "lock_ai_harness_session" | "open_ai_pending_input" | "page_ai_chats" | "page_ai_projects" | "purge_ai_chats" | "purge_ai_moderation_events" | "rate_ai_message" | "record_ai_moderation_event" | "record_ai_run_event" | "record_ai_run_handoff" | "record_ai_run_step" | "record_ai_tool_approval" | "register_ai_sandbox" | "release_ai_chat_stream" | "request_ai_chat_stop" | "revoke_ai_chat_link" | "revoke_ai_chat_share" | "rotate_ai_chat_link" | "set_ai_run_cost" | "set_ai_tool_policy" | "share_ai_chat" | "switch_ai_branch" | "touch_ai_sandbox" | "unlock_ai_harness_session" | "update_ai_chat" | "update_ai_run" | "upsert_ai_assistant_message" | "upsert_ai_harness_session" | "upsert_ai_models" | "upsert_ai_project";
+    readonly functions: "ai_chat_can_read" | "ai_chat_notify" | "ai_chat_share_summaries" | "ai_message_path" | "ai_message_path_of" | "ai_message_siblings" | "ai_sandbox_for" | "ai_tool_approval_approvable" | "ai_tool_policies_for" | "ai_usage_by_user" | "allowed_ai_models" | "answer_ai_pending_input" | "append_ai_user_message" | "apply_ai_tool_approval" | "attach_ai_run" | "claim_ai_chat_stream" | "consume_ai_tool_approval" | "create_ai_chat" | "create_ai_chat_link" | "create_ai_chat_participant" | "create_ai_chat_party" | "decide_ai_tool_approval" | "delete_ai_chat" | "delete_ai_chat_participant" | "delete_ai_chat_party" | "delete_ai_project" | "fill_ai_run_tenant" | "fill_ai_tool_approval_tenant" | "finish_ai_sandbox_stop" | "get_ai_chat" | "get_ai_chat_by_link" | "get_ai_harness_session" | "get_ai_project" | "get_ai_run" | "get_ai_tool_approvals" | "get_shared_ai_chat" | "idle_ai_sandboxes" | "list_ai_chat_participants" | "list_ai_chat_shares" | "list_ai_chats" | "list_ai_chats_for_subject" | "list_ai_moderation_events" | "list_ai_notices" | "list_ai_projects" | "list_ai_run_events" | "list_ai_run_handoffs" | "list_ai_run_steps" | "list_ai_run_steps_for" | "list_ai_runs" | "list_ai_sandboxes" | "list_pending_ai_tool_approvals" | "lock_ai_harness_session" | "open_ai_pending_input" | "page_ai_chats" | "page_ai_projects" | "purge_ai_chats" | "purge_ai_moderation_events" | "rate_ai_message" | "record_ai_moderation_event" | "record_ai_notice" | "record_ai_run_event" | "record_ai_run_handoff" | "record_ai_run_step" | "record_ai_tool_approval" | "register_ai_sandbox" | "release_ai_chat_stream" | "request_ai_chat_stop" | "revoke_ai_chat_link" | "revoke_ai_chat_share" | "rotate_ai_chat_link" | "set_ai_run_cost" | "set_ai_tool_policy" | "share_ai_chat" | "switch_ai_branch" | "touch_ai_sandbox" | "unlock_ai_harness_session" | "update_ai_chat" | "update_ai_run" | "upsert_ai_assistant_message" | "upsert_ai_harness_session" | "upsert_ai_models" | "upsert_ai_project";
     readonly actions: "read" | "create" | "share" | "moderate" | "manage";
     readonly hooks: never;
     readonly entities: {
@@ -793,13 +794,13 @@ export interface BlockNameRegistry {
   };
   readonly "content": {
     readonly tables: {
-      readonly "entries": "id" | "tenant" | "type" | "locale" | "slug" | "title" | "summary" | "body" | "status" | "publishAt" | "publishedAt" | "author" | "translationGroup" | "cover" | "approval" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "entries": "id" | "tenant" | "type" | "locale" | "slug" | "title" | "summary" | "body" | "status" | "publishAt" | "publishedAt" | "author" | "translationGroup" | "cover" | "approval" | "createdBy" | "createdAt" | "updatedAt" | "aiModel" | "aiGeneratedAt" | "aiReviewedBy" | "aiReviewedAt";
     };
     readonly functions: "archive_content_entry" | "content_entry_approved" | "content_entry_go_live" | "create_content_entry" | "get_content_entry" | "list_content_entries" | "public_content_entries" | "public_content_entry" | "publish_content_entry" | "publish_due_content_entries" | "restore_content_entry" | "schedule_content_entry" | "update_content_entry";
     readonly actions: "read" | "write" | "publish";
     readonly hooks: "before_content_entry_publish" | "after_content_entry_publish";
     readonly entities: {
-      readonly "content_entry": "id" | "tenant_id" | "type" | "locale" | "slug" | "title" | "summary" | "body" | "status" | "publish_at" | "published_at" | "author_id" | "translation_group_id" | "cover_attachment_id" | "approval_id" | "created_by" | "created_at" | "updated_at";
+      readonly "content_entry": "id" | "tenant_id" | "type" | "locale" | "slug" | "title" | "summary" | "body" | "status" | "publish_at" | "published_at" | "author_id" | "translation_group_id" | "cover_attachment_id" | "approval_id" | "created_by" | "created_at" | "updated_at" | "ai_model" | "ai_generated_at" | "ai_reviewed_by" | "ai_reviewed_at";
     };
     readonly primary: "content_entry";
   };
@@ -2055,14 +2056,14 @@ export interface BlockNameRegistry {
   readonly "posts": {
     readonly tables: {
       readonly "boards": "id" | "tenant" | "key" | "name" | "description" | "kind" | "archivedAt" | "createdBy" | "createdAt" | "updatedAt";
-      readonly "posts": "id" | "tenant" | "board" | "author" | "title" | "body" | "status" | "moderation" | "pinnedAt" | "lockedAt" | "archivedAt" | "mergedInto" | "replyCount" | "lastActivityAt" | "createdAt" | "updatedAt";
+      readonly "posts": "id" | "tenant" | "board" | "author" | "title" | "body" | "status" | "moderation" | "pinnedAt" | "lockedAt" | "archivedAt" | "mergedInto" | "replyCount" | "lastActivityAt" | "createdAt" | "updatedAt" | "aiModel" | "aiGeneratedAt" | "aiReviewedBy" | "aiReviewedAt";
     };
     readonly functions: "archive_post" | "create_post" | "get_post" | "list_post_boards" | "list_posts" | "merge_posts" | "page_post_boards" | "page_posts" | "posts_moderated" | "posts_removed" | "posts_replied" | "posts_reply_guard" | "purge_post" | "restore_post" | "set_post_state" | "update_post" | "upsert_post_board" | "vote_on_post";
     readonly actions: "read" | "write" | "moderate" | "manage" | "purge";
     readonly hooks: never;
     readonly entities: {
       readonly "post_board": "id" | "tenant_id" | "key" | "name" | "description" | "kind" | "archived_at" | "created_by" | "created_at" | "updated_at";
-      readonly "post": "id" | "tenant_id" | "board_id" | "author_id" | "title" | "body" | "status" | "moderation_status" | "pinned_at" | "locked_at" | "archived_at" | "merged_into_id" | "reply_count" | "last_activity_at" | "created_at" | "updated_at";
+      readonly "post": "id" | "tenant_id" | "board_id" | "author_id" | "title" | "body" | "status" | "moderation_status" | "pinned_at" | "locked_at" | "archived_at" | "merged_into_id" | "reply_count" | "last_activity_at" | "created_at" | "updated_at" | "ai_model" | "ai_generated_at" | "ai_reviewed_by" | "ai_reviewed_at";
     };
     readonly primary: "post";
   };

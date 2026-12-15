@@ -286,6 +286,10 @@
     "message": "no such ready file in this organization"
   },
   {
+    "code": "AI_NOTICE_INVALID",
+    "message": "a notice version has 1 to 100 characters"
+  },
+  {
     "code": "ANNOUNCEMENT_FORBIDDEN",
     "message": "Sign in first"
   },

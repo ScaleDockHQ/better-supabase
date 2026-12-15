@@ -40,6 +40,7 @@ import type {
   AiPendingInput,
   AiPendingInputRequest,
   AiFeedback,
+  AiNoticeReceipt,
   AiChatShare,
   AiShareLink,
   SharedAiChat,
@@ -95,6 +96,7 @@ import {
   policyOf,
   inputOf,
   feedbackOf,
+  noticeOf,
   shareOf,
   sharedOf,
   modelOf,
@@ -137,6 +139,7 @@ export type {
   AiPendingInput,
   AiPendingInputRequest,
   AiFeedback,
+  AiNoticeReceipt,
   AiChatShare,
   AiShareLink,
   SharedAiChat,
@@ -454,6 +457,21 @@ export interface AiChat<
         readonly comment?: string;
       },
     ): AsyncResult<AiFeedback>;
+  };
+  /** Receipts of the notice that a person talks to an AI system. */
+  readonly notices: {
+    /**
+     * Records that the signed-in user was shown `version` of the notice. Call
+     * it when the notice renders, before the first message. A second call for
+     * the same chat and version returns the first receipt.
+     */
+    record(input: {
+      chatId: string;
+      version: string;
+      locale?: string | undefined;
+    }): AsyncResult<AiNoticeReceipt>;
+    /** The caller's receipts in a chat; everyone's for the service role. */
+    list(chatId: string): AsyncResult<readonly AiNoticeReceipt[]>;
   };
   readonly shares: {
     create(input: {
@@ -996,6 +1014,14 @@ export function createAiChat<
                   comment: undefined,
                 }
               : feedbackOf(value),
+        ),
+    },
+    notices: {
+      record: ({ chatId, version, locale }) =>
+        call("record_ai_notice", { chat: chatId, version, locale }, noticeOf),
+      list: (chatId) =>
+        call("list_ai_notices", { chat: chatId }, (value) =>
+          Array.isArray(value) ? value.map(noticeOf) : [],
         ),
     },
     shares: {

@@ -211,7 +211,7 @@ declare
   v_board ${boards};
   v_row ${posts};
   v_title text := trim(create_post.post ->> 'title');
-  v_body text := coalesce(create_post.post ->> 'body', '');
+  v_body text := coalesce(create_post.post ->> 'body', '');${q.origin.declare}
 begin
   select * into v_board from ${boards} x where x.${b("id")} = create_post.board_id;
   if not found then
@@ -237,8 +237,9 @@ ${
   if length(v_body) > ${String(q.maxBody)} then
     ${invalid(`a post's body is at most ${String(q.maxBody)} characters`)}
   end if;
-  insert into ${posts} (${p("tenant")}, ${p("board")}, ${p("author")}, ${p("title")}, ${p("body")}, ${p("moderation")})
-  values (v_board.${b("tenant")}, v_board.${b("id")}, v_me, v_title, v_body, ${ctx.cast("posts", "moderation", initial)})
+${q.origin.assign({ attrs: "create_post.post", old: "v_row", changed: "false" }).slice(1)}
+  insert into ${posts} (${p("tenant")}, ${p("board")}, ${p("author")}, ${p("title")}, ${p("body")}, ${p("moderation")}${q.origin.writes.map(([column]) => `, ${column}`).join("")})
+  values (v_board.${b("tenant")}, v_board.${b("id")}, v_me, v_title, v_body, ${ctx.cast("posts", "moderation", initial)}${q.origin.writes.map(([, value]) => `, ${value}`).join("")})
   returning * into v_row;${writeExtraColumns(posts, q.extras, "(create_post.post -> 'fields')", `x.${p("id")} = v_row.${p("id")}`, "v_row")}
   perform ${track}(v_row.${p("tenant")}, ${subject}, v_row.${p("id")}::text, v_me, ${initial});
   ${q.record("post.created", "v_row", false)}
@@ -247,7 +248,7 @@ end;
 $$;
 ${userGrant(`${fn("create_post")}(uuid, jsonb)`)}
 
--- Changes a post's title, body or fields: its author while it isn't locked, or a
+-- Changes a post's title, body, fields or AI origin: its author while it isn't locked, or a
 -- moderator. Under pre-moderation the author's edit goes back to the queue.
 create or replace function ${fn("update_post")}(post_id uuid, attrs jsonb)
 returns jsonb
@@ -260,7 +261,7 @@ declare
   v_row ${posts};
   v_moderator boolean;
   v_title text;
-  v_body text;
+  v_body text;${q.origin.declare}
 begin
   ${load("update_post", "post_id")}
   v_moderator := ${moderator("v_row")};
@@ -285,7 +286,14 @@ begin
   if length(v_body) > ${String(q.maxBody)} then
     ${invalid(`a post's body is at most ${String(q.maxBody)} characters`)}
   end if;
-  update ${posts} x set ${p("title")} = v_title, ${p("body")} = v_body${touched}
+${q.origin
+  .assign({
+    attrs: "update_post.attrs",
+    old: "v_row",
+    changed: `v_title is distinct from v_row.${p("title")} or v_body is distinct from v_row.${p("body")}`,
+  })
+  .slice(1)}
+  update ${posts} x set ${p("title")} = v_title, ${p("body")} = v_body${q.origin.writes.map(([column, value]) => `, ${column} = ${value}`).join("")}${touched}
   where x.${p("id")} = v_row.${p("id")}
   returning * into v_row;${writeExtraColumns(posts, q.extras, "(update_post.attrs -> 'fields')", `x.${p("id")} = v_row.${p("id")}`, "v_row")}${
     q.mode === "pre"

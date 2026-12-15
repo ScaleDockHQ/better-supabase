@@ -72,6 +72,7 @@ export const ERROR_CODES = [
   {"code":"AI_CHAT_NOT_FOUND","message":"no chat"},
   {"code":"AI_FILE_INVALID","message":"chatId is a uuid"},
   {"code":"AI_FILE_NOT_FOUND","message":"no such ready file in this organization"},
+  {"code":"AI_NOTICE_INVALID","message":"a notice version has 1 to 100 characters"},
   {"code":"ANNOUNCEMENT_FORBIDDEN","message":"Sign in first"},
   {"code":"ANNOUNCEMENT_NOT_DISMISSIBLE","message":"This announcement can"},
   {"code":"API_KEY_EXPIRED","message":"expires_at is in the past"},
