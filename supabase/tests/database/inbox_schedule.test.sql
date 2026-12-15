@@ -8,7 +8,11 @@ create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, anon, service_role;
 
 insert into ids
-select 'conversation', id from better_supabase.conversations where kind = 'inbox';
+-- The library seed's Help conversation; the example seed adds others.
+select 'conversation', c.id from better_supabase.conversations c
+join better_supabase.inbox_conversations i on i.id = c.id
+where c.kind = 'inbox' and i.inbox_id = '00000000-0000-4000-8000-00000000e001'
+  and i.thread_id = 'inbox:seed-road-runner';
 
 -- Acme member.
 select set_config(

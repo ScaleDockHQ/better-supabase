@@ -64,6 +64,14 @@ describe("planSteps", () => {
     expect(names.some((name) => name.includes("related"))).toBe(false);
   });
 
+  it("leaves integration test files to the stack", () => {
+    const names = planSteps([
+      "packages/better-supabase/tests/integration/booking-engagements.integration.test.ts",
+    ]).map((step) => step.name);
+
+    expect(names.some((name) => name.startsWith("test "))).toBe(false);
+  });
+
   it("passes lint when every changed file is lint-ignored", () => {
     const lint = planSteps([
       "apps/examples/nextjs/public/sw.js",

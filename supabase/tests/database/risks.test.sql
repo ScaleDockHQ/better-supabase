@@ -3,6 +3,18 @@
 -- can't change it, and the Globex owner (…a3) sees none of it. Run with
 -- `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(16);
 
 select is(
@@ -20,23 +32,23 @@ select table_privs_are('better_supabase', 'risk_assessments', 'anon', '{}'::text
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 insert into ids values ('spill', (better_supabase.create_risk(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   '{"title":"Solvent spill","category":"environment","reviewIntervalMonths":6}') ->> 'id')::uuid);
 
 select is(
-  jsonb_array_length(better_supabase.list_risk_matrices('00000000-0000-4000-8000-000000000001') -> 0 -> 'bands'),
+  jsonb_array_length(better_supabase.list_risk_matrices('00000000-0000-4000-8000-000000f10001') -> 0 -> 'bands'),
   4,
   'the organization gets the default matrix with four bands'
 );
 select throws_ok(
-  $$select better_supabase.create_risk('00000000-0000-4000-8000-000000000001', '{"title":"Odd","category":"astrology"}')$$,
+  $$select better_supabase.create_risk('00000000-0000-4000-8000-000000f10001', '{"title":"Odd","category":"astrology"}')$$,
   '22023',
   null,
   'a category outside the list is refused'
@@ -74,7 +86,7 @@ select is(
 );
 select is(
   (select c ->> 'count' from jsonb_array_elements(
-     better_supabase.risk_heatmap('00000000-0000-4000-8000-000000000001') -> 'cells') c
+     better_supabase.risk_heatmap('00000000-0000-4000-8000-000000f10001') -> 'cells') c
    where (c ->> 'likelihood')::int = 2 and (c ->> 'impact')::int = 3),
   '1',
   'the heatmap counts the risk in its residual cell'
@@ -83,13 +95,13 @@ select is(
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 select is(
-  jsonb_array_length(better_supabase.list_risks('00000000-0000-4000-8000-000000000001')),
+  jsonb_array_length(better_supabase.list_risks('00000000-0000-4000-8000-000000f10001')),
   1,
   'a member reads the register'
 );

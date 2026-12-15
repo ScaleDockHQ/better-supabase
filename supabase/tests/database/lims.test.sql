@@ -4,6 +4,18 @@
 -- specification result opens a nonconformity case and blocks the release. The
 -- Globex owner (…a3) sees none of it. Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(18);
 
 select is(
@@ -21,30 +33,30 @@ select table_privs_are('better_supabase', 'lims_results', 'anon', '{}'::text[],
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 select set_config('test.asset', better_supabase.create_asset(
-  '00000000-0000-4000-8000-000000000001', 'laptop', 'Balance', tag => 'LAB-1') ->> 'id', true);
+  '00000000-0000-4000-8000-000000f10001', 'laptop', 'Balance', tag => 'LAB-1') ->> 'id', true);
 select set_config('test.cold', better_supabase.create_asset(
-  '00000000-0000-4000-8000-000000000001', 'laptop', 'Uncalibrated balance', tag => 'LAB-2') ->> 'id', true);
+  '00000000-0000-4000-8000-000000f10001', 'laptop', 'Uncalibrated balance', tag => 'LAB-2') ->> 'id', true);
 select better_supabase.upsert_qualification_type(
-  '00000000-0000-4000-8000-000000000001', 'calibration', 'Calibration', array['asset'], valid_for_months => 12);
+  '00000000-0000-4000-8000-000000f10001', 'calibration', 'Calibration', array['asset'], valid_for_months => 12);
 select better_supabase.grant_qualification(
-  '00000000-0000-4000-8000-000000000001', 'calibration', 'asset', current_setting('test.asset'),
+  '00000000-0000-4000-8000-000000f10001', 'calibration', 'asset', current_setting('test.asset'),
   granted_on => current_date - 30);
 
 select set_config(
   'test.method',
   better_supabase.upsert_lims_method(
-    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000f10001',
     '{"key": "ph", "name": "pH", "lowerLimit": 6.5, "upperLimit": 7.5}'::jsonb) ->> 'id',
   true
 );
 select throws_ok(
-  $$select better_supabase.upsert_lims_method('00000000-0000-4000-8000-000000000001', '{"key": "bad", "name": "Bad", "lowerLimit": 9, "upperLimit": 1}'::jsonb)$$,
+  $$select better_supabase.upsert_lims_method('00000000-0000-4000-8000-000000f10001', '{"key": "bad", "name": "Bad", "lowerLimit": 9, "upperLimit": 1}'::jsonb)$$,
   '22023',
   null,
   'the lower limit is at most the upper limit'
@@ -53,7 +65,7 @@ select throws_ok(
 select set_config(
   'test.sample',
   better_supabase.register_sample(
-    '00000000-0000-4000-8000-000000000001', '{"title": "Batch 12", "lot": "L-12"}'::jsonb) ->> 'id',
+    '00000000-0000-4000-8000-000000f10001', '{"title": "Batch 12", "lot": "L-12"}'::jsonb) ->> 'id',
   true
 );
 select is(
@@ -82,12 +94,12 @@ select throws_ok(
   'an instrument without a valid qualification is refused'
 );
 select is(
-  better_supabase.list_qualified_instruments('00000000-0000-4000-8000-000000000001'),
+  better_supabase.list_qualified_instruments('00000000-0000-4000-8000-000000f10001'),
   jsonb_build_array(current_setting('test.asset')),
   'the qualified instruments are the holders of the calibration'
 );
 select is(
-  better_supabase.list_qualified_instruments('00000000-0000-4000-8000-000000000001', current_date - 60),
+  better_supabase.list_qualified_instruments('00000000-0000-4000-8000-000000f10001', current_date - 60),
   '[]'::jsonb,
   'no instrument held the calibration before it was granted'
 );
@@ -129,7 +141,7 @@ select throws_ok(
 select set_config(
   'test.clean',
   better_supabase.register_sample(
-    '00000000-0000-4000-8000-000000000001', '{"title": "Batch 13"}'::jsonb) ->> 'id',
+    '00000000-0000-4000-8000-000000f10001', '{"title": "Batch 13"}'::jsonb) ->> 'id',
   true
 );
 select is(

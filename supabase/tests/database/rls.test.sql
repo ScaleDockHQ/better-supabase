@@ -1,5 +1,6 @@
 -- RLS for the fixture schema, against the rows in supabase/seed.sql: Acme
--- (…0001) has two customers, Globex (…0002) has one. Run with `supabase test db`.
+-- (…0001) and Globex (…0002) each have customers, and the example seed adds
+-- more. Run with `supabase test db`.
 begin;
 select plan(15);
 
@@ -22,6 +23,15 @@ select throws_ok('select * from public.customers', '42501', null, 'anon cannot r
 select throws_ok('select * from public.organizations', '42501', null, 'anon cannot read organizations');
 
 reset role;
+-- The example seed adds customers and notifications to Acme, so the counts
+-- below compare with what the table holds for the member before the reads.
+select set_config('test.customers', (
+  select count(*) from public.customers where organization_id = '00000000-0000-4000-8000-000000000001'
+)::text, true);
+select set_config('test.notifications', (
+  select count(*) from better_supabase.notification_recipients
+  where user_id = '00000000-0000-4000-8000-0000000000a2'
+)::text, true);
 select set_config(
   'request.jwt.claims',
   '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
@@ -34,7 +44,11 @@ select results_eq(
   $$values ('00000000-0000-4000-8000-000000000001'::uuid)$$,
   'a member sees only their own organization'
 );
-select is((select count(*) from public.customers), 2::bigint, 'a member sees only their tenant''s customers');
+select is(
+  (select count(*) from public.customers),
+  current_setting('test.customers')::bigint,
+  'a member sees only their tenant''s customers'
+);
 select is_empty(
   $$select id from public.customers where organization_id = '00000000-0000-4000-8000-000000000002'$$,
   'a member sees no customers of another tenant'
@@ -62,7 +76,7 @@ select isnt(
 );
 select is(
   (select count(*) from better_supabase.notification_recipients),
-  2::bigint,
+  current_setting('test.notifications')::bigint + 1,
   'a member sees their own notifications'
 );
 

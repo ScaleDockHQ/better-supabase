@@ -86,13 +86,18 @@ select is(
   2,
   'a user in two organizations sees both memberships'
 );
+-- The example seed adds open invitations to Acme, so the counts below are
+-- relative to the ones open before this invitation.
+select set_config('test.invitations', (
+  select count(*) from public.organization_invitations('00000000-0000-4000-8000-000000000001')
+)::text, true);
 select lives_ok(
   $$select better_supabase.invite_member('00000000-0000-4000-8000-000000000001', 'teammate@acme.test', 'admin')$$,
   'an owner invites an admin'
 );
 select is(
   (select count(*)::int from public.organization_invitations('00000000-0000-4000-8000-000000000001')),
-  2,
+  current_setting('test.invitations')::int + 1,
   'an owner lists the open invitations'
 );
 select is(
@@ -102,7 +107,7 @@ select is(
       jsonb_array_length(o -> 'invitations'),
       o #>> '{members,0,roles,0}' is not null)
    from (select better_supabase.organization_overview('00000000-0000-4000-8000-000000000001') o) x),
-  '[true, 2, 2, true]'::jsonb,
+  jsonb_build_array(true, 2, current_setting('test.invitations')::int + 1, true),
   'the overview holds the role, the members with roles and the open invitations in one call'
 );
 select is(

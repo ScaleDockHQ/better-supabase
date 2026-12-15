@@ -55,7 +55,7 @@ The seed creates two users in the Acme organization, both with the password `pas
 | `pnpm size`              | Bundle size baselines and the WinterTC import check                       |
 | `pnpm test:integration`  | Integration tests against a running `supabase start` stack                |
 | `pnpm supabase:reset`    | Rebuilds the local database from the migrations and the seed              |
-| `pnpm supabase:test`     | pgTAP tests, after `pnpm supabase:reset:library`                          |
+| `pnpm supabase:test`     | pgTAP tests, after either reset                                           |
 | `pnpm db:gen`            | Regenerates the typed client in every example and validation project      |
 | `pnpm run check:publish` | publint on the package manifest                                           |
 | `pnpm run format`        | Format with Oxfmt                                                         |

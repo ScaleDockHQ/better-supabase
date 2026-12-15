@@ -5,6 +5,18 @@
 -- anything, and the Globex owner (…a3) sees none of it and gets null for the
 -- default entity. Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(33);
 
 select is(
@@ -26,13 +38,13 @@ select has_column('better_supabase', 'number_sequences', 'legal_entity_id', 'num
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 select is(
-  better_supabase.legal_entity_of('00000000-0000-4000-8000-000000000001'),
+  better_supabase.legal_entity_of('00000000-0000-4000-8000-000000f10001'),
   null::uuid,
   'an organization without legal entities resolves to null'
 );
@@ -40,7 +52,7 @@ select is(
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated;
 
-insert into ids values ('nl', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000000001', 'NL01', 'Acme B.V.',
+insert into ids values ('nl', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000f10001', 'NL01', 'Acme B.V.',
   '{"city": "Utrecht"}', 'NL123456789B01', null, 'NL91 ABNA 0417 1643 00', null, null, 'eur',
   '{"taxPeriod": "monthly"}') ->> 'id')::uuid);
 select is(
@@ -50,39 +62,41 @@ select is(
   'the first legal entity is the default, with a clean IBAN, currency and fiscal calendar'
 );
 
-insert into ids values ('de', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000000001', 'DE01', 'Acme GmbH') ->> 'id')::uuid);
+insert into ids values ('de', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000f10001', 'DE01', 'Acme GmbH') ->> 'id')::uuid);
 select is(
-  (select array_agg(code order by code) from better_supabase.legal_entities where is_default),
+  (select array_agg(code order by code) from better_supabase.legal_entities
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and is_default),
   array['NL01'],
   'a second legal entity is not the default'
 );
 select throws_ok(
-  $$select better_supabase.create_legal_entity('00000000-0000-4000-8000-000000000001', 'DE01', 'Again')$$,
+  $$select better_supabase.create_legal_entity('00000000-0000-4000-8000-000000f10001', 'DE01', 'Again')$$,
   '23505', null, 'a code is unique per organization'
 );
 select throws_ok(
-  $$select better_supabase.create_legal_entity('00000000-0000-4000-8000-000000000001', 'X', 'Bad fiscal', null, null, null, null, null, null, null, '{"fiscalYearStartMonth": 13}')$$,
+  $$select better_supabase.create_legal_entity('00000000-0000-4000-8000-000000f10001', 'X', 'Bad fiscal', null, null, null, null, null, null, null, '{"fiscalYearStartMonth": 13}')$$,
   '22023', null, 'the fiscal year starts in a month from 1 to 12'
 );
 select throws_ok(
-  $$select better_supabase.create_legal_entity('00000000-0000-4000-8000-000000000001', 'X', 'Bad fiscal', null, null, null, null, null, null, null, '{"taxPeriod": "yearly"}')$$,
+  $$select better_supabase.create_legal_entity('00000000-0000-4000-8000-000000f10001', 'X', 'Bad fiscal', null, null, null, null, null, null, null, '{"taxPeriod": "yearly"}')$$,
   '22023', null, 'the tax period is monthly or quarterly'
 );
 
 select is(
-  better_supabase.legal_entity_of('00000000-0000-4000-8000-000000000001'),
+  better_supabase.legal_entity_of('00000000-0000-4000-8000-000000f10001'),
   (select id from ids where name = 'nl'),
   'a null legal entity resolves to the default'
 );
 select is(
-  better_supabase.legal_entity_of('00000000-0000-4000-8000-000000000001', (select id from ids where name = 'de')),
+  better_supabase.legal_entity_of('00000000-0000-4000-8000-000000f10001', (select id from ids where name = 'de')),
   (select id from ids where name = 'de'),
   'a given legal entity resolves to itself'
 );
 
 select better_supabase.set_default_legal_entity((select id from ids where name = 'de'));
 select is(
-  (select array_agg(code order by code) from better_supabase.legal_entities where is_default),
+  (select array_agg(code order by code) from better_supabase.legal_entities
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and is_default),
   array['DE01'],
   'making another entity the default moves the flag'
 );
@@ -96,12 +110,12 @@ select is(
   'another entity can be archived'
 );
 select is(
-  jsonb_array_length(better_supabase.list_legal_entities('00000000-0000-4000-8000-000000000001')),
+  jsonb_array_length(better_supabase.list_legal_entities('00000000-0000-4000-8000-000000f10001')),
   1,
   'the list hides archived entities'
 );
 select is(
-  jsonb_array_length(better_supabase.list_legal_entities('00000000-0000-4000-8000-000000000001', '{"includeArchived": true}'::jsonb)),
+  jsonb_array_length(better_supabase.list_legal_entities('00000000-0000-4000-8000-000000f10001', '{"includeArchived": true}'::jsonb)),
   2,
   'the list shows archived entities on request'
 );
@@ -113,24 +127,24 @@ select better_supabase.set_legal_entity_archived((select id from ids where name 
 
 -- The default entity is DE01 here, so a null legal entity reads its settings.
 select is(
-  better_supabase.resolve_setting('00000000-0000-4000-8000-000000000001', 'invoice.footer') ->> 'source',
+  better_supabase.resolve_setting('00000000-0000-4000-8000-000000f10001', 'invoice.footer') ->> 'source',
   'default',
   'a setting nobody set resolves to the code default'
 );
-select better_supabase.set_organization_setting('00000000-0000-4000-8000-000000000001', 'invoice.footer', '{"value": "Thanks"}');
+select better_supabase.set_organization_setting('00000000-0000-4000-8000-000000f10001', 'invoice.footer', '{"value": "Thanks"}');
 select is(
-  better_supabase.resolve_setting('00000000-0000-4000-8000-000000000001', 'invoice.footer', (select id from ids where name = 'nl')) ->> 'source',
+  better_supabase.resolve_setting('00000000-0000-4000-8000-000000f10001', 'invoice.footer', (select id from ids where name = 'nl')) ->> 'source',
   'organization',
   'an entity without its own value gets the organization''s'
 );
 select better_supabase.set_legal_entity_setting((select id from ids where name = 'nl'), 'invoice.footer', '{"value": "Bedankt"}');
 select is(
-  better_supabase.resolve_setting('00000000-0000-4000-8000-000000000001', 'invoice.footer', (select id from ids where name = 'nl')),
+  better_supabase.resolve_setting('00000000-0000-4000-8000-000000f10001', 'invoice.footer', (select id from ids where name = 'nl')),
   jsonb_build_object('value', 'Bedankt', 'source', 'legal_entity', 'legalEntityId', (select id from ids where name = 'nl')),
   'the legal entity''s own value wins'
 );
 select is(
-  better_supabase.resolve_setting('00000000-0000-4000-8000-000000000001', 'invoice.footer') ->> 'source',
+  better_supabase.resolve_setting('00000000-0000-4000-8000-000000f10001', 'invoice.footer') ->> 'source',
   'organization',
   'without an entity the default entity answers, and it falls back to the organization'
 );
@@ -140,7 +154,7 @@ select is(
   'resetting removes the entity''s value'
 );
 select is(
-  better_supabase.resolve_setting('00000000-0000-4000-8000-000000000001', 'invoice.footer', (select id from ids where name = 'nl')) ->> 'value',
+  better_supabase.resolve_setting('00000000-0000-4000-8000-000000f10001', 'invoice.footer', (select id from ids where name = 'nl')) ->> 'value',
   'Thanks',
   'after a reset the organization''s value applies again'
 );
@@ -148,24 +162,24 @@ select is(
 reset role;
 select throws_ok(
   $$insert into better_supabase.legal_entities (tenant_id, code, name, is_default)
-    values ('00000000-0000-4000-8000-000000000001', 'DE02', 'Second default', true)$$,
+    values ('00000000-0000-4000-8000-000000f10001', 'DE02', 'Second default', true)$$,
   '23505', null, 'the database allows one default entity per organization'
 );
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 select is(
-  jsonb_array_length(better_supabase.list_legal_entities('00000000-0000-4000-8000-000000000001')),
+  jsonb_array_length(better_supabase.list_legal_entities('00000000-0000-4000-8000-000000f10001')),
   2,
   'a member reads the legal entities'
 );
 select throws_ok(
-  $$select better_supabase.create_legal_entity('00000000-0000-4000-8000-000000000001', 'FR01', 'Acme SARL')$$,
+  $$select better_supabase.create_legal_entity('00000000-0000-4000-8000-000000f10001', 'FR01', 'Acme SARL')$$,
   '42501', null, 'a member cannot create a legal entity'
 );
 
