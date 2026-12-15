@@ -1,6 +1,6 @@
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:7847d12c3d758a25e62994cb28a8057dc5634a0afc505b6ac533ed0b70d5be32
+-- @bsb-hash sha256:cff7bcaa77b47535931bb6686fce9bb7aeecca462d98e833eb0b5d56b27eae97
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -42,6 +42,7 @@ create table "better_supabase"."assignment_queue_members" (
   primary key ("queue_id", "user_id")
 );
 create index assignment_queue_members_user_idx on "better_supabase"."assignment_queue_members" ("user_id");
+alter table "better_supabase"."assignment_queue_members" add column "capacity" integer constraint bsb_assignment_queue_members_capacity_check check ("capacity" is null or "capacity" >= 0);
 alter table "better_supabase"."assignment_queue_members" enable row level security;
 revoke all on "better_supabase"."assignment_queue_members" from public, anon, authenticated;
 grant select on "better_supabase"."assignment_queue_members" to authenticated;
@@ -121,6 +122,14 @@ begin
         and r."approved_at" is not null and r."cancelled_at" is null
         and r."starts_on" <= v_today and r."ends_on" >= v_today
     ) then
+    return false;
+  end if;
+  if exists (
+    select 1 from "better_supabase"."assignment_queue_members" z
+    where z."queue_id" = assignment_available.queue and z."user_id" = assignment_available.member
+      and z."capacity" is not null
+      and (z."capacity" = 0 or coalesce("better_supabase"."assignment_open_load"(assignment_available.tenant, v_queue."subject_type", assignment_available.member), 0) >= z."capacity")
+  ) then
     return false;
   end if;
   if v_hours is not null and not (
@@ -240,7 +249,7 @@ begin
     returning * into v_row;
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'subjectType', v_row."subject_type", 'strategy', v_row."strategy"::text, 'conditions', v_row."conditions", 'field', v_row."field", 'dailyCap', v_row."daily_cap", 'weeklyCap', v_row."weekly_cap", 'hours', v_row."hours", 'rank', v_row."rank", 'enabled', v_row."enabled", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'members', coalesce((
-      select jsonb_agg(jsonb_build_object('userId', z."user_id", 'weight', z."weight", 'active', z."active", 'assignedCount', z."assigned_count", 'lastAssignedAt', z."last_assigned_at") order by z."user_id")
+      select jsonb_agg(jsonb_build_object('userId', z."user_id", 'weight', z."weight", 'active', z."active", 'assignedCount', z."assigned_count", 'lastAssignedAt', z."last_assigned_at", 'capacity', z."capacity") order by z."user_id")
       from "better_supabase"."assignment_queue_members" z where z."queue_id" = v_row."id"
     ), '[]'::jsonb));
 exception
@@ -253,8 +262,9 @@ $$;
 revoke execute on function "better_supabase"."upsert_assignment_queue"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."upsert_assignment_queue"(uuid, jsonb) to authenticated, service_role;
 
--- Replaces a queue's members: members is [{ userId, weight?, active? }], each
--- a member of the queue's organization. Members who stay keep their place in
+-- Replaces a queue's members: members is [{ userId, weight?, active?,
+-- capacity? }], each a member of the queue's organization. capacity is the
+-- most open items the member holds; 0 only watches. Members who stay keep their place in
 -- the rotation.
 create or replace function "better_supabase"."set_assignment_members"(queue uuid, members jsonb)
 returns jsonb
@@ -284,19 +294,20 @@ begin
       raise exception 'Every member must be a member of the queue''s organization' using errcode = '22023', hint = 'ASSIGNMENT_MEMBER_INVALID';
     end if;
     v_users := v_users || v_user;
-    insert into "better_supabase"."assignment_queue_members" ("queue_id", "tenant_id", "user_id", "weight", "active")
-    values (v_queue."id", v_queue."tenant_id", v_user, coalesce((v_item ->> 'weight')::integer, 1), coalesce((v_item ->> 'active')::boolean, true))
+    insert into "better_supabase"."assignment_queue_members" ("queue_id", "tenant_id", "user_id", "weight", "active", "capacity")
+    values (v_queue."id", v_queue."tenant_id", v_user, coalesce((v_item ->> 'weight')::integer, 1), coalesce((v_item ->> 'active')::boolean, true), (v_item ->> 'capacity')::integer)
     on conflict ("queue_id", "user_id") do update set
       "weight" = excluded."weight",
-      "active" = excluded."active";
+      "active" = excluded."active",
+      "capacity" = excluded."capacity";
   end loop;
   delete from "better_supabase"."assignment_queue_members" z where z."queue_id" = v_queue."id" and not (z."user_id" = any (v_users));
   return jsonb_build_object('id', v_queue."id", 'organizationId', v_queue."tenant_id", 'name', v_queue."name", 'subjectType', v_queue."subject_type", 'strategy', v_queue."strategy"::text, 'conditions', v_queue."conditions", 'field', v_queue."field", 'dailyCap', v_queue."daily_cap", 'weeklyCap', v_queue."weekly_cap", 'hours', v_queue."hours", 'rank', v_queue."rank", 'enabled', v_queue."enabled", 'createdAt', v_queue."created_at", 'updatedAt', v_queue."updated_at", 'members', coalesce((
-      select jsonb_agg(jsonb_build_object('userId', z."user_id", 'weight', z."weight", 'active', z."active", 'assignedCount', z."assigned_count", 'lastAssignedAt', z."last_assigned_at") order by z."user_id")
+      select jsonb_agg(jsonb_build_object('userId', z."user_id", 'weight', z."weight", 'active', z."active", 'assignedCount', z."assigned_count", 'lastAssignedAt', z."last_assigned_at", 'capacity', z."capacity") order by z."user_id")
       from "better_supabase"."assignment_queue_members" z where z."queue_id" = v_queue."id"
     ), '[]'::jsonb));
 exception when check_violation then
-  raise exception 'A member''s weight is between 1 and 100' using errcode = '22023', hint = 'ASSIGNMENT_INVALID';
+  raise exception 'A member''s weight is between 1 and 100 and a capacity at least 0' using errcode = '22023', hint = 'ASSIGNMENT_INVALID';
 end;
 $$;
 revoke execute on function "better_supabase"."set_assignment_members"(uuid, jsonb) from public, anon;
@@ -343,7 +354,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'subjectType', x."subject_type", 'strategy', x."strategy"::text, 'conditions', x."conditions", 'field', x."field", 'dailyCap', x."daily_cap", 'weeklyCap', x."weekly_cap", 'hours', x."hours", 'rank', x."rank", 'enabled', x."enabled", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'members', coalesce((
-      select jsonb_agg(jsonb_build_object('userId', z."user_id", 'weight', z."weight", 'active', z."active", 'assignedCount', z."assigned_count", 'lastAssignedAt', z."last_assigned_at") order by z."user_id")
+      select jsonb_agg(jsonb_build_object('userId', z."user_id", 'weight', z."weight", 'active', z."active", 'assignedCount', z."assigned_count", 'lastAssignedAt', z."last_assigned_at", 'capacity', z."capacity") order by z."user_id")
       from "better_supabase"."assignment_queue_members" z where z."queue_id" = x."id"
     ), '[]'::jsonb)) order by x."subject_type", x."rank", x."name")
     from "better_supabase"."assignment_queues" x
@@ -409,7 +420,7 @@ begin
       select z."user_id" into v_user from "better_supabase"."assignment_queue_members" z
       where z."queue_id" = v_queue."id" and z."active" and exists (select 1 from "public"."memberships" ml where ml."organization_id" = v_queue."tenant_id" and ml."user_id" = z."user_id")
         and "better_supabase"."assignment_available"(v_queue."tenant_id", v_queue."id", z."user_id")
-      order by "better_supabase"."assignment_open_load"(v_queue."tenant_id", v_queue."subject_type", z."user_id"), z."last_assigned_at" nulls first, z."user_id"
+      order by case when z."capacity" > 0 then "better_supabase"."assignment_open_load"(v_queue."tenant_id", v_queue."subject_type", z."user_id")::numeric / z."capacity" end nulls last, "better_supabase"."assignment_open_load"(v_queue."tenant_id", v_queue."subject_type", z."user_id"), z."last_assigned_at" nulls first, z."user_id"
       limit 1;
       if v_user is null then
         continue;

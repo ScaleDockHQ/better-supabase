@@ -3047,6 +3047,10 @@
     "message": "the record does not exist in this organization"
   },
   {
+    "code": "HIRING_APPLICATION_CLOSED",
+    "message": "a closed application takes no answers"
+  },
+  {
     "code": "HIRING_APPLICATION_NOT_FOUND",
     "message": "no such application you can change"
   },
@@ -3056,7 +3060,7 @@
   },
   {
     "code": "HIRING_FORBIDDEN",
-    "message": "not allowed to manage jobs"
+    "message": "not allowed to do this with hiring"
   },
   {
     "code": "HIRING_HIRING_MANAGER_INVALID",
@@ -3069,6 +3073,10 @@
   {
     "code": "HIRING_INTERVIEW_INVALID",
     "message": "an interview needs a start before its end"
+  },
+  {
+    "code": "HIRING_JOB_NOT_FOUND",
+    "message": "no such job you can change"
   },
   {
     "code": "HIRING_OUTCOME_INVALID",
@@ -4038,6 +4046,14 @@
   {
     "code": "KNOWLEDGE_DOCUMENT_INVALID",
     "message": "collectionId and scopeId are uuids"
+  },
+  {
+    "code": "KNOWLEDGE_FORBIDDEN",
+    "message": "not allowed to review this knowledge document"
+  },
+  {
+    "code": "KNOWLEDGE_NOT_FOUND",
+    "message": "no such knowledge document"
   },
   {
     "code": "LEAD_SCORING_FORBIDDEN",

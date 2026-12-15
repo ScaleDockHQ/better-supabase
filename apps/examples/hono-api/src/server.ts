@@ -2,6 +2,7 @@ import { createHono } from "better-supabase/hono";
 import { defineListQuery } from "better-supabase/list";
 
 import { cacheHook } from "./cache";
+import { once } from "./idempotency";
 import { betterSupabase } from "./lib/supabase";
 import { customersTable } from "./lib/supabase/tables/customers";
 import { partnerApi } from "./marketplace";
@@ -66,16 +67,27 @@ const app = bsb
 
     return c.json({ items: notes });
   })
+  // A client that retries with the same `Idempotency-Key` archives once and
+  // gets the first response back.
   .post("/api/customers/:id/archive", admins, async (c) => {
-    const customer = await c.var.db.customers
-      .update(
-        c.req.param("id"),
-        { status: "archived" },
-        { select: ["id", "status"] },
-      )
-      .orThrow();
+    const id = c.req.param("id");
 
-    return c.json(customer);
+    const reply = await once(
+      {
+        key: c.req.header("idempotency-key"),
+        scope: c.var.auth.kind === "user" ? c.var.auth.user.id : "anonymous",
+      },
+      `archive:${id}`,
+      async () => {
+        const customer = await c.var.db.customers
+          .update(id, { status: "archived" }, { select: ["id", "status"] })
+          .orThrow();
+
+        return { status: 200, body: customer };
+      },
+    );
+
+    return Response.json(reply.body, { status: reply.status });
   });
 
 export default app;

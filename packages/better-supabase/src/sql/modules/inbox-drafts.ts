@@ -148,6 +148,10 @@ grant execute on function ${signature} to authenticated, service_role;`;
     ? `, ${dr("metadata")} = coalesce(v_metadata, x.${dr("metadata")})`
     : "";
 
+  const approval = metadata
+    ? `, ${dr("metadata")} = case when v_row.${dr("source")} = 'ai' then coalesce(v_row.${dr("metadata")}, '{}'::jsonb) || jsonb_build_object('approvedBy', (select auth.uid()), 'approvedAt', now(), 'edited', coalesce(send_inbox_draft.input, '{}'::jsonb) ${STRIPPED} <> '{}'::jsonb) else v_row.${dr("metadata")} end`
+    : "";
+
   return `-- Saves the caller's draft reply on a conversation: the one open draft is
 -- replaced, else a new one starts. The input is the one send_inbox_message
 -- takes, without the service's fields; an empty body is fine until it sends.
@@ -216,7 +220,9 @@ $$;
 ${authed(`${fn("list_inbox_drafts")}(uuid)`)}
 
 -- Sends a draft as the caller through send_inbox_message, with input's
--- fields over the draft's, and marks it sent. Returns the message.
+-- fields over the draft's, and marks it sent. Returns the message. An ai draft
+-- records who approved it, when, and whether they changed it, so a supervised
+-- reply goes out under the approver's name with its approval on record.
 create or replace function ${fn("send_inbox_draft")}(draft uuid, input jsonb default null)
 returns jsonb
 language plpgsql
@@ -229,7 +235,7 @@ declare
 begin
   ${getDraft("send_inbox_draft.draft")}
   v_message := ${fn("send_inbox_message")}(v_row.${dr("conversation")}, v_row.${dr("input")} || (coalesce(send_inbox_draft.input, '{}'::jsonb) ${STRIPPED}));
-  update ${T("drafts")} set ${dr("status")} = 'sent' where ${dr("id")} = v_row.${dr("id")};
+  update ${T("drafts")} set ${dr("status")} = 'sent'${approval} where ${dr("id")} = v_row.${dr("id")};
   return v_message;
 end;
 $$;

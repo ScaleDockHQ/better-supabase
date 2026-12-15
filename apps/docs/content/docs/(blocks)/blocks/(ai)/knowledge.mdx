@@ -425,6 +425,50 @@ and every organization reads and searches it, so product help or a shared
 handbook is written once. A system document can join a system collection
 only; an organization's documents join its own collections or a system one.
 
+## Freshness and feedback
+
+A document that nobody checks goes out of date, and an assistant answers
+from it anyway. Each document has a review date and an interval. One that
+was never reviewed counts from its last change, and one without its own
+interval uses `defaultDays` (180 by default).
+
+```ts title="lib/knowledge-review.ts"
+const stale = await db.knowledge
+  .stale({ organizationId, defaultDays: 180 })
+  .orThrow();
+
+await db.knowledge.review({ documentId, everyDays: 90 }).orThrow();
+```
+
+`stale` lists the caller's documents of the organization that are past
+their date, oldest first: put it in a weekly digest for the owners.
+`review` marks a document reviewed now and can set its interval. The owner,
+a member with the knowledge manage permission or the service role may
+review; anyone else gets `KNOWLEDGE_FORBIDDEN`.
+
+Readers vote with `rate`. A not helpful vote names a reason: `outdated`,
+`incorrect`, `unclear`, `incomplete`, `not_relevant` or `other`, and may
+carry a comment. A second vote by the same reader replaces the first. A
+not helpful vote without a reason fails with `KNOWLEDGE_FEEDBACK_INVALID`.
+
+```ts title="lib/knowledge-feedback.ts"
+await db.knowledge
+  .rate({ documentId, helpful: false, reason: "outdated" })
+  .orThrow();
+
+const quality = await db.knowledge.quality({ documentId }).orThrow();
+const { score, checks } = aiReadiness(quality);
+```
+
+`quality` returns the signals of one document the caller can read: status,
+chunks, review date, due date, votes and the not helpful reasons with their
+counts. `aiReadiness` scores them out of 100: embedded (30), reviewed in
+time (25), found helpful (20), has chunks (15) and a title of at least ten
+characters (10). Below three votes the feedback check passes;
+`minimumVotes`, `maxNotHelpful` and `minimumTitle` change the thresholds.
+Sort by the score to see which documents to fix before an assistant uses
+them.
+
 ## AI SDK
 
 [`better-supabase/ai-sdk/embeddings`](/docs/ai-sdk/embeddings) gives you

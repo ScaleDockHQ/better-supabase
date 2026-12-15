@@ -3,6 +3,7 @@ export {
   type PayrollExport,
   type PayrollExportOptions,
   type PayrollExportResult,
+  type PayrollOutputCheck,
   type PayrollLine,
   type PayrollLineKind,
   type PayrollLineUnit,
@@ -44,11 +45,23 @@ export {
 } from "./format.ts";
 
 export {
+  afasPayrollFormat,
   loketPayrollFormat,
   nmbrsPayrollFormat,
   PayrollFormatError,
   type DutchPayrollFormatOptions,
 } from "./format-dutch.ts";
+
+export {
+  comparePayrollRuns,
+  PAYROLL_OPEN_SOURCES,
+  previousExportedRun,
+  type PayrollComparisonOptions,
+  type PayrollDeviation,
+  type PayrollDeviationReason,
+  type PayrollOpenItem,
+  type PayrollOpenSource,
+} from "./checks.ts";
 
 export { payrollExportEvents } from "./events.ts";
 

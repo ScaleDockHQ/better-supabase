@@ -369,6 +369,12 @@ export const SPEC_PINS: {
    * writes. As for Nmbrs, the layout is assumed as of this date.
    */
   readonly loketImport: "variable-data-2026-12";
+  /**
+   * The AFAS Profit "Looncomponenten (variabel)" import file that
+   * `afasPayrollFormat` writes. As for Nmbrs, the layout is assumed as of this
+   * date.
+   */
+  readonly afasImport: "variable-components-2026-12";
   /** RFC 8785 JSON Canonicalization Scheme of `jcs()`. */
   readonly rfc8785: "2020-06";
   /** RFC 8058 one-click unsubscribe. */
@@ -526,6 +532,7 @@ export const SPEC_PINS: {
   oscal: "1.2.3",
   nmbrsImport: "variable-components-2026-12",
   loketImport: "variable-data-2026-12",
+  afasImport: "variable-components-2026-12",
   rfc8785: "2020-06",
   rfc8058: "2017-01",
   webPush: "RFC 8030, 8291, 8292",
