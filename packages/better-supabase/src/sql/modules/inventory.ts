@@ -62,6 +62,7 @@ import {
   purchaseOrderStatuses,
   receivedCheck,
   repeatVariants,
+  UNCHECKED_PURCHASE_FUNCTIONS,
 } from "./inventory-purchase-lines.ts";
 import {
   purchaseOrderFunctions,
@@ -966,7 +967,11 @@ export const INVENTORY: BlockSqlDefinition = {
   // An app's own security definer trigger calls clear_reorder_supplier, and
   // import_stock_serial calls stock_lot_for as service_role; the Data API
   // calls neither.
-  internal: ["clear_reorder_supplier", "stock_lot_for"],
+  internal: [
+    "clear_reorder_supplier",
+    "stock_lot_for",
+    ...UNCHECKED_PURCHASE_FUNCTIONS,
+  ],
 };
 
 /** The optional reorder maximum and supplier columns of a stock level. */

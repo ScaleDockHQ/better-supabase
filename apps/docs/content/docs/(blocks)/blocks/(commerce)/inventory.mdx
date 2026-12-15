@@ -673,7 +673,8 @@ await inventory
 The order keeps the rate, and the conversion also covers currencies with
 another number of decimals, such as JPY. Saving a draft without `exchangeRate`
 keeps the rate it has. Without a rate, a receipt in another currency fails with
-`INVENTORY_COST_CURRENCY_MISMATCH`.
+`INVENTORY_COST_CURRENCY_MISMATCH`. A rate column of your own that
+defaults to 1 counts as a rate, so let it be null or always send one.
 
 ### Your own columns
 

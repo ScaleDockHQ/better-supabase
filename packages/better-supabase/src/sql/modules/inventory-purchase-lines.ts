@@ -372,6 +372,16 @@ $$;`;
   return [...location, ...checks].join("\n");
 }
 
+/** The functions of `"unchecked"`, which only the app's own SQL calls. */
+export const UNCHECKED_PURCHASE_FUNCTIONS = [
+  "cancel_purchase_order_quantity_unchecked",
+  "cancel_purchase_order_unchecked",
+  "close_purchase_order_unchecked",
+  "place_purchase_order_unchecked",
+  "receive_purchase_order_unchecked",
+  "upsert_purchase_order_unchecked",
+] as const;
+
 /** The purchase order functions of the block's contract. */
 export function purchaseOrderContract(
   ctx: BlockSqlContext,

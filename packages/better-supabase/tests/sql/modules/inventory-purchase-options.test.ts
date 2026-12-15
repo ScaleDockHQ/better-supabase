@@ -244,6 +244,18 @@ describe("purchaseOrderFunctions unchecked, rendered", () => {
     }
   });
 
+  it("gives them no entry point in an api schema", () => {
+    const layout = appOrders();
+
+    const sql = sqlOf(stock, "inventory", {
+      ...layout,
+      modules: { inventory: { ...layout.modules?.["inventory"], api: "api" } },
+    });
+
+    expect(sql).toContain('function "api"."adjust_stock"(');
+    expect(sql).not.toMatch(/function "api"\."\w+_unchecked"/u);
+  });
+
   it("leaves out what writes orders for a user", () => {
     const layout = {
       modules: {
