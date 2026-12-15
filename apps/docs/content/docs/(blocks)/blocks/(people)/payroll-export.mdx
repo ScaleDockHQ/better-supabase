@@ -87,7 +87,7 @@ const myProvider: PayrollExportFormat = {
 
 A format with another `apiVersion` fails before it renders. `csvPayrollFormat` is the reference: a header and one row per line, with `;` as the delimiter and a `.` decimal by default. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading apostrophe so a spreadsheet doesn't run it (the OWASP CSV injection guidance); a plain number such as `-1.50` stays a number.
 
-### Nmbrs and Loket
+### Nmbrs, Loket and AFAS
 
 `nmbrsPayrollFormat` and `loketPayrollFormat` write the file import of the two payroll products most small Dutch companies use. Both use the file route, which needs no credentials: you download the CSV and import it in the provider's own screen (Nmbrs: Import/Export at company level, the variable wage components tab; Loket: Werkgever, Collectieve mutaties, Importeren, Variabele gegevens). Neither provider knows your employee ids or codes, so you map them:
 
@@ -116,9 +116,37 @@ const { file } = await db["payroll-export"]
 
 A line without an employee number, or a leave type without a code, fails `exportRun` with an `invalid_input` error that names the line, so nothing is left out silently. The Nmbrs file has the columns `EmployeeNumber;ComponentCode;Value;Description;Year;Period` and the Loket file `Werknemernummer;Code;Aantal;Begindatum;Einddatum;Omschrijving` (dates as `dd-mm-yyyy`, decimal comma). `delimiter` and `decimal` can be changed.
 
+`afasPayrollFormat` writes the AFAS Profit variable wage components import with the same mapping. Its columns are `Medewerker;Looncomponent;Waarde;Jaar;Periode;Begindatum;Einddatum;Toelichting`, with dates as `dd-mm-yyyy` and a decimal comma. AFAS reads the file through an import definition that each administration sets up, so set yours up for these columns.
+
 **Expenses are not exported.** A run does not collect [expenses](/docs/blocks/expenses), so reimbursements have no line kind yet and neither format writes them; import them in the provider as a variable wage component.
 
-**Assumptions.** Nmbrs publishes the import as an Excel template and Loket as a template you download from your own account; neither prints a column specification we could pin. The column names, their order and the period fields above are therefore assumptions, pinned as `SPEC_PINS.nmbrsImport` and `SPEC_PINS.loketImport` by the date they were written. Compare one run with your template in the provider's sandbox before the first real payroll, and change the columns by wrapping the format if your template differs.
+**Assumptions.** Nmbrs publishes the import as an Excel template, Loket as a template you download from your own account and AFAS as an import definition per administration; none prints a column specification we could pin. The column names, their order and the period fields above are therefore assumptions, pinned as `SPEC_PINS.nmbrsImport`, `SPEC_PINS.loketImport` and `SPEC_PINS.afasImport` by the date they were written. Compare one run with your template in the provider's sandbox before the first real payroll, and change the columns by wrapping the format if your template differs.
+
+## Checking a run
+
+Two checks run before an export, so a payroll officer sees what is missing or odd before the file reaches the provider.
+
+```ts
+const payroll = db["payroll-export"];
+
+// Time and leave of the period that the run leaves out, per person.
+const open = await payroll.checkInput(run.id).orThrow();
+
+// Lines that moved more than 25 percent against the last exported run.
+const { previous, deviations } = await payroll
+  .checkOutput({ runId: run.id, threshold: 0.25, minimumChange: 1 })
+  .orThrow();
+```
+
+`checkInput` calls `check_payroll_run_input` and returns one item per person and source:
+
+| `source`          | What the run leaves out                                       |
+| ----------------- | ------------------------------------------------------------- |
+| `running_time`    | time entries of the period that have no end yet               |
+| `unapproved_time` | time entries in weeks whose timesheet is not approved         |
+| `pending_leave`   | leave requests in the period that nobody approved or rejected |
+
+An empty list means the run holds all the time and leave of its period. `checkOutput` finds the exported run that ends last before this one starts and compares the lines by person, kind, code and unit. A line counts as a deviation when it changes by at least `minimumChange` units (default 1) and by more than `threshold` of its previous value (default 0.25), and when it is new or gone. `comparePayrollRuns(current, previous, options)` is the same comparison as a plain function, for two runs you already hold.
 
 ## Errors
 

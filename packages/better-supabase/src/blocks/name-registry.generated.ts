@@ -348,7 +348,7 @@ export interface BlockNameRegistry {
   readonly "assignment": {
     readonly tables: {
       readonly "queues": "id" | "tenant" | "name" | "subjectType" | "strategy" | "conditions" | "field" | "dailyCap" | "weeklyCap" | "hours" | "rank" | "enabled" | "createdAt" | "updatedAt";
-      readonly "members": "queue" | "tenant" | "user" | "weight" | "active" | "credit" | "assignedCount" | "lastAssignedAt";
+      readonly "members": "queue" | "tenant" | "user" | "weight" | "active" | "credit" | "assignedCount" | "lastAssignedAt" | "capacity";
       readonly "log": "id" | "tenant" | "queue" | "subjectType" | "subjectId" | "user" | "assignedAt";
     };
     readonly functions: "assign_subject" | "assignment_available" | "assignment_history" | "assignment_open_load" | "delete_assignment_queue" | "list_assignment_queues" | "set_assignment_members" | "upsert_assignment_queue";
@@ -1304,8 +1304,11 @@ export interface BlockNameRegistry {
       readonly "interviews": "id" | "tenant" | "application" | "kind" | "startsAt" | "endsAt" | "location" | "interviewers" | "createdBy" | "createdAt";
       readonly "interviewers": "tenant" | "interview" | "user";
       readonly "scorecardScores": "tenant" | "scorecard" | "criterion" | "score" | "notes";
+      readonly "knockoutQuestions": "id" | "tenant" | "job" | "position" | "question" | "accepted" | "createdAt";
+      readonly "knockoutAnswers": "tenant" | "application" | "question" | "answer" | "passed" | "answeredAt";
+      readonly "retention": "application" | "tenant" | "retainUntil" | "consentAt" | "askedAt" | "createdAt";
     };
-    readonly functions: "application_detail" | "apply_to_job" | "close_application" | "list_applications" | "list_applications_for_jobs" | "list_jobs" | "schedule_interview" | "submit_scorecard" | "upsert_job";
+    readonly functions: "answer_knockout_questions" | "application_detail" | "applications_due_for_retention" | "apply_to_job" | "close_application" | "erase_expired_applications" | "knockout_questions" | "list_applications" | "list_applications_for_jobs" | "list_jobs" | "overdue_applications" | "save_knockout_questions" | "schedule_interview" | "set_application_retention" | "submit_scorecard" | "upsert_job";
     readonly actions: "read" | "write" | "manage" | "create" | "jobsCreate" | "jobsUpdate" | "score";
     readonly hooks: "before_application_hire" | "after_application_hire";
     readonly entities: {
@@ -1535,11 +1538,13 @@ export interface BlockNameRegistry {
   readonly "knowledge": {
     readonly tables: {
       readonly "documents": "id" | "tenant" | "owner" | "scope" | "scopeId" | "file" | "title" | "source" | "metadata" | "status" | "error" | "chunkCount" | "model" | "collection" | "subjectType" | "subjectId" | "createdAt" | "updatedAt" | "driveNode";
+      readonly "reviews": "document" | "tenant" | "reviewedAt" | "reviewedBy" | "everyDays" | "createdAt";
+      readonly "feedback": "document" | "tenant" | "user" | "helpful" | "reason" | "comment" | "createdAt";
       readonly "collections": "id" | "tenant" | "name" | "description" | "visibility" | "priority" | "createdBy" | "createdAt" | "updatedAt";
       readonly "collectionGrants": "collection" | "tenant" | "user" | "team" | "createdAt";
       readonly "chunks": "id" | "document" | "index" | "content" | "tokens" | "embedding" | "hash" | "metadata" | "tsv";
     };
-    readonly functions: "create_knowledge_collection" | "create_knowledge_document" | "delete_knowledge_collection" | "delete_knowledge_document" | "fail_knowledge_document" | "get_knowledge_collection" | "get_knowledge_document" | "knowledge_collection_readable" | "knowledge_search" | "list_knowledge_collection_grants" | "list_knowledge_collections" | "list_knowledge_documents" | "page_knowledge_collections" | "page_knowledge_documents" | "pending_knowledge_chunks" | "pending_knowledge_documents" | "reembed_knowledge" | "set_knowledge_collection_grant" | "set_knowledge_embeddings" | "update_knowledge_collection" | "write_knowledge_chunks";
+    readonly functions: "create_knowledge_collection" | "create_knowledge_document" | "delete_knowledge_collection" | "delete_knowledge_document" | "fail_knowledge_document" | "get_knowledge_collection" | "get_knowledge_document" | "knowledge_collection_readable" | "knowledge_document_quality" | "knowledge_search" | "list_knowledge_collection_grants" | "list_knowledge_collections" | "list_knowledge_documents" | "page_knowledge_collections" | "page_knowledge_documents" | "pending_knowledge_chunks" | "pending_knowledge_documents" | "rate_knowledge_document" | "reembed_knowledge" | "review_knowledge_document" | "set_knowledge_collection_grant" | "set_knowledge_embeddings" | "stale_knowledge_documents" | "update_knowledge_collection" | "write_knowledge_chunks";
     readonly actions: "read" | "write" | "manage";
     readonly hooks: never;
     readonly entities: {
@@ -1999,7 +2004,7 @@ export interface BlockNameRegistry {
       readonly "runs": "id" | "tenant" | "periodFrom" | "periodTo" | "label" | "status" | "format" | "checksum" | "exportedAt" | "exportedBy" | "createdBy" | "createdAt" | "updatedAt";
       readonly "lines": "id" | "tenant" | "run" | "user" | "employee" | "employeeName" | "kind" | "code" | "paid" | "unit" | "quantity" | "sourceCount" | "createdAt";
     };
-    readonly functions: "collect_payroll_lines" | "create_payroll_run" | "delete_payroll_run" | "get_payroll_run" | "list_payroll_runs" | "mark_payroll_run_exported" | "page_payroll_runs" | "refresh_payroll_run";
+    readonly functions: "check_payroll_run_input" | "collect_payroll_lines" | "create_payroll_run" | "delete_payroll_run" | "get_payroll_run" | "list_payroll_runs" | "mark_payroll_run_exported" | "page_payroll_runs" | "refresh_payroll_run";
     readonly actions: "read" | "export";
     readonly hooks: never;
     readonly entities: {

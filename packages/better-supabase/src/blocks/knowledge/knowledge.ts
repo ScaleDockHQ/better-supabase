@@ -18,6 +18,7 @@ import type { AiFile, AiFiles } from "../ai-files/ai-files.ts";
 import type { JobHandler } from "../queue/types.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { KnowledgeCollections } from "./collections.ts";
+import type { KnowledgeQualityMethods } from "./quality.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { entityList, tenantOrOption } from "../../core/entity-list.ts";
@@ -41,6 +42,7 @@ import {
 } from "../shared.ts";
 import { knowledgeCollections } from "./collections.ts";
 import { documentListSurface } from "./lists.ts";
+import { qualityMethods } from "./quality.ts";
 
 /** What a version 2 embedder returns: the vectors and what they cost. */
 export interface EmbedResult {
@@ -314,7 +316,7 @@ export type KnowledgeHooks = BlockHooks<Knowledge> & {
   readonly ingest?: BlockHooks<Knowledge["ingest"]>;
 };
 
-export interface Knowledge {
+export interface Knowledge extends KnowledgeQualityMethods {
   /** Collections of documents with a visibility, a priority and grants. */
   readonly collections: KnowledgeCollections;
   readonly documents: {
@@ -952,6 +954,7 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
   });
 
   const client: Knowledge = {
+    ...qualityMethods(call),
     collections: knowledgeCollections(call),
     documents: {
       page: documentPages.page,
