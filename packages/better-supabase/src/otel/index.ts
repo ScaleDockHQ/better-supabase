@@ -33,7 +33,10 @@ import { VERSION } from "../core/version.ts";
 
 export const INSTRUMENTATION_NAME = "better-supabase";
 
-/** OpenTelemetry semantic conventions version the attributes follow. */
+/**
+ * OpenTelemetry semantic conventions version the database attributes follow.
+ * The `gen_ai.*` ones follow `SPEC_PINS.otelGenAi`.
+ */
 export const SEMCONV_VERSION: typeof SPEC_PINS.otelSemconv =
   SPEC_PINS.otelSemconv;
 
@@ -118,7 +121,8 @@ export function otel(options: OtelOptions = {}): Plugin<"otel"> {
       description: "Duration of database client operations.",
       advice: {
         explicitBucketBoundaries: [
-          0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10,
+          0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5,
+          10,
         ],
       },
     });
@@ -273,6 +277,13 @@ export function otel(options: OtelOptions = {}): Plugin<"otel"> {
        * operation shares it.
        */
       const describeBatch = (ops: readonly Operation[]) => {
+        const [single, ...rest] = ops;
+
+        // One operation is not a batch, whichever call carried it.
+        if (single && rest.length === 0) {
+          return describe(single);
+        }
+
         const [only, ...others] = new Set(ops.map(operationName));
 
         const operation =

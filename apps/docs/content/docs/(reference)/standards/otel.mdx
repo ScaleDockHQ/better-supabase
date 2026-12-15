@@ -49,7 +49,8 @@ When the executor runs them together (the direct Postgres executor does, in
 one transaction), the round trip gets one more span, `BATCH SELECT <table>`,
 with `db.operation.batch.size` set to the number of reads. A batch over
 several tables is named `BATCH SELECT`, and a batch of mixed operations is
-named `BATCH`. It is marked failed when any read in it fails.
+named `BATCH`. It is marked failed when any read in it fails. A batch of one
+read is described as that read, without `db.operation.batch.size`.
 
 Filter values, row data and query text are never recorded, so spans carry no
 personal data by default.
@@ -57,7 +58,9 @@ personal data by default.
 `traceToolCalls({ tracer })` is a `traceTool` for `createMcp` and
 `createAgentRuntime`: each tool call runs in an `execute_tool <name>` span with
 `gen_ai.operation.name`, `gen_ai.tool.name` and `gen_ai.tool.call.id`, and a
-failed call sets the error status and `error.type`. `traceDecisions(next?)` is
+failed call sets the error status and `error.type`. The `gen_ai.*` names follow
+the [GenAI conventions](https://github.com/open-telemetry/semantic-conventions-genai),
+which have releases of their own, at the version in `SPEC_PINS.otelGenAi`. `traceDecisions(next?)` is
 an `onDecision` sink that adds a `better_supabase.decision` event to the active
 span, with `decisionAttributes(event)`: the outcome, the permission, the
 principal as `enduser.id` and the actor's kind, id and client id apart. It
@@ -66,7 +69,8 @@ passes the event on to `next`, such as an audit writer.
 ## Metrics
 
 `db.client.operation.duration` is a histogram in seconds with the system,
-table, operation, `error.type` and the server attributes when they are set. Turn it off with `otel({ metrics: false })`.
+table, operation, `error.type` and the server attributes when they are set. Its
+buckets are the ones the conventions recommend, from 1 ms to 10 s. Turn it off with `otel({ metrics: false })`.
 
 ## Trace context
 
