@@ -25,6 +25,31 @@ export type AssetOwnerOption = {
   readonly tenant?: string;
   /** The type of the owner's id: `uuid` (default), `text` or `bigint`. */
   readonly idType?: "uuid" | "text" | "bigint";
+  /**
+   * The display name column of `references`, such as `name`. With it every
+   * ownership period stores the owner's name when it opens (`owner_name`), and
+   * deleting the owner keeps its periods with a null owner instead of deleting
+   * them.
+   */
+  readonly name?: string;
+};
+
+/**
+ * `blocks.assets.options.ownerAccess`: row-scoped access for the asset's owner,
+ * such as a customer in a portal, without an organization-wide key.
+ */
+export type AssetOwnerAccessOption = {
+  /**
+   * A SQL function, such as `portal.customer_ids`, that returns the owner ids
+   * the signed-in user acts for (`setof` the owner's id type). Its owners read
+   * their assets and their ownership history.
+   */
+  readonly owners: string;
+  /**
+   * Owners may also call `update_asset` on their own assets, for the `name` and
+   * `metadata` fields only. Default `false`.
+   */
+  readonly update?: boolean;
 };
 
 /** `blocks.assets.options`. */
@@ -43,6 +68,12 @@ export type AssetsSqlOptions = {
    */
   readonly owner?: AssetOwnerOption;
   /**
+   * Lets the owner read its own assets (and, with `update`, rename them)
+   * through a function the app supplies, so the module's `read`, `manage` and
+   * `assign` keys stay organization-wide. Needs `owner`.
+   */
+  readonly ownerAccess?: AssetOwnerAccessOption;
+  /**
    * Status values the module's own assets table accepts next to `active`,
    * `maintenance` and `retired`, such as `pending` and `declined` for a review
    * flow. Only `retired` ends an asset's service.
@@ -54,5 +85,6 @@ export const assetsSqlOptions: BlockOptionsSchema<AssetsSqlOptions> =
   blockOptions<AssetsSqlOptions>({
     postgis: option.boolean({ default: false }),
     owner: option.unknown<AssetOwnerOption>(),
+    ownerAccess: option.unknown<AssetOwnerAccessOption>(),
     statuses: option.strings(),
   });
