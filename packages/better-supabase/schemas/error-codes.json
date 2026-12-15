@@ -6559,6 +6559,10 @@
     "message": "the machine"
   },
   {
+    "code": "STATE_LOCKED",
+    "message": "the status changes only inside the functions that own it"
+  },
+  {
     "code": "STATE_MACHINE_UNKNOWN",
     "message": "unknown subject"
   },

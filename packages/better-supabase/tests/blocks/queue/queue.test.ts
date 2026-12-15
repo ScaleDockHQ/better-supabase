@@ -3623,6 +3623,55 @@ describe("createWebhookInbox", () => {
     ]);
   });
 
+  it("calls onDead once for a message fail_webhook marks dead, and survives it throwing", async () => {
+    const row = (id: number) => ({
+      id: String(id),
+      source: "stripe",
+      message_id: `msg_${id}`,
+      event_type: null,
+      payload: {},
+      headers: {},
+      attempts: 1,
+      received_at: "2026-09-24T10:00:00Z",
+    });
+
+    const fake = fakeSql([
+      ["claim_webhooks", sequence(rowsOf(row(1), row(2), row(3)))],
+      ["extend_webhook", [{ value: 300 }]],
+      [
+        "fail_webhook",
+        sequence(
+          [{ value: "pending" }],
+          [{ value: "dead" }],
+          [{ value: "dead" }],
+        ),
+      ],
+    ]);
+
+    const dead: [number, string][] = [];
+
+    const result = await createWebhookInbox({
+      transport: sqlTransport(fake.sql),
+      source: "stripe",
+      worker: "w1",
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+      onDead: (message, error) => {
+        dead.push([message.id, error]);
+        throw new Error("sink down");
+      },
+    }).process({
+      handler: (message) => {
+        throw new Error(`boom ${String(message.id)}`);
+      },
+    });
+
+    expect(result).toEqual({ succeeded: 0, failed: 3 });
+    expect(dead).toEqual([
+      [2, "boom 2"],
+      [3, "boom 3"],
+    ]);
+  });
+
   it("marks a message dead when its handler returns permanent", async () => {
     const fake = fakeSql([
       [

@@ -616,6 +616,7 @@ rollback;
 | `tests.act_as(role, user_id, claims)`                   | Switches to any role with the given `sub` and claims for the rest of the transaction                                |
 | `tests.visible_row_count(relation, filter)`             | Counts the rows the current role sees in a relation, with an optional `where` text; RLS applies                     |
 | `tests.authenticate_as_anon()`                          | Switches to `anon`                                                                                                  |
+| `tests.authenticate_as_service()`                       | Switches to `service_role` with its claims                                                                          |
 | `tests.clear_authentication()`                          | Switches back to the test runner's role                                                                             |
 | `tests.every_table_has_rls(schema)`                     | Fails and lists every table in the schema without row level security (`tests.rls_enabled` is the same check)        |
 | `tests.policies_use(schema, pattern)`                   | Fails and lists every policy whose `using` and `with check` expressions don't match the regular expression          |
