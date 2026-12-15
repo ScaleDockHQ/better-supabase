@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { sqlString } from "../../core/template.ts";
 import { recordGuard } from "../record-guard.ts";
 import { fail } from "../shared.ts";
 
@@ -82,4 +83,38 @@ export function partyPairs(
         `'${kind}', case when ${alias}.${column(`${kind}Id`)} is null then null else jsonb_build_object('type', ${alias}.${column(`${kind}Type`)}, 'id', ${alias}.${column(`${kind}Id`)}) end`,
     )
     .join(", ");
+}
+
+/**
+ * The `after_<entity>_clone` hook call. The hook gets the new record's id, the
+ * source's id and the overrides (`(new_id uuid, source uuid, overrides
+ * jsonb)`), so it can copy app columns from the source without a stack kept by
+ * the before hook. A hook with only the new id (`(new_id uuid)`) still runs
+ * when the app defines no three-argument one.
+ */
+export function afterCloneHook(
+  ctx: BlockSqlContext,
+  name: string,
+  args: {
+    readonly created: string;
+    readonly source: string;
+    readonly overrides: string;
+  },
+): string {
+  const target = ctx.hookTarget(name);
+
+  return `declare
+    v_hook regprocedure := to_regprocedure(${sqlString(`${target}(uuid, uuid, jsonb)`)});
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using ${args.created}, ${args.source}, ${args.overrides};
+    else
+      v_hook := to_regprocedure(${sqlString(`${target}(uuid)`)});
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using ${args.created};
+      end if;
+    end if;
+  end;`;
 }

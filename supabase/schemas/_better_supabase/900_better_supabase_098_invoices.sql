@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:e4167026a422f4984ce6cd70310cb679bff305d6d2f3b70272334fca1af079d6
+-- @bsb-hash sha256:1ef00a7a13c13945c5ed2255f4f67ebc7ea0e909b201b4c9fe03b000f4eb03b9
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5309,11 +5309,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."invoice_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "better_supabase"."invoice_lines" l where l."parent_id" = clone_invoice.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_invoice.source, clone_invoice.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'deposit_amount', x."deposit_amount"::text, 'discount_amount', x."discount_amount"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(

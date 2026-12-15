@@ -35,10 +35,10 @@ import {
 import { recurringContract, recurringParts } from "./templates-recurring.ts";
 import {
   forkUnpackSql,
+  templateRowsContract,
   templateRowsSql,
   templateTypeCheck,
 } from "./templates-rows.ts";
-import { templateTypes } from "./templates-types.ts";
 import { workflowParts } from "./templates-workflows.ts";
 
 function build(ctx: BlockSqlContext): string {
@@ -830,7 +830,8 @@ ${serviceGrant(`${fn("sync_templates")}(jsonb)`)}
 -- What applying template in tenant needs: the template, its newest
 -- published version with the body, and the enabled workflow attachments,
 -- each input checked against the published version's input_schema
--- (TEMPLATE_WORKFLOW_INPUT_INVALID). templates.apply in tenant.
+-- (TEMPLATE_WORKFLOW_INPUT_INVALID). templates.apply in tenant; a template
+-- the caller can't read there (templates.read) answers as missing.
 create or replace function ${fn("template_apply_target")}(template_id uuid, tenant ${id})
 returns jsonb
 language plpgsql
@@ -851,7 +852,8 @@ begin
     ${fail("TEMPLATE_FORBIDDEN", "You may not apply templates here")}
   end if;
   select * into v_tpl from ${t} x where x.${ct("id")} = template_apply_target.template_id;
-  if not found or not ${visibleIn("v_tpl.", "template_apply_target.tenant")} then
+  if not found or not ${visibleIn("v_tpl.", "template_apply_target.tenant")}
+    or not (${SERVICE_CALLER} or ${ctx.scope.can("template_apply_target.tenant", read)}) then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
   select * into v_version from ${ver} y
@@ -1015,29 +1017,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
         ]
       : []),
     ...recurringContract(ctx),
-    ...(templateTypes(ctx).some((item) => item.storage === "rows")
-      ? [
-          {
-            name: "instantiate_template",
-            args: ["uuid", "{id}", "jsonb"],
-            returns: "jsonb",
-          },
-          { name: "pack_template", args: ["uuid"], returns: "jsonb" },
-          {
-            name: "unpack_template",
-            args: ["uuid", "uuid", "{id}"],
-            returns: "uuid",
-          },
-        ]
-      : templateTypes(ctx).length === 0
-        ? []
-        : [
-            {
-              name: "instantiate_template",
-              args: ["uuid", "{id}", "jsonb"],
-              returns: "jsonb",
-            },
-          ]),
+    ...templateRowsContract(ctx),
     { name: "clone_row", args: ["regclass", "uuid", "jsonb"], returns: "uuid" },
     { name: "template_table", args: ["regclass"], returns: "void" },
   ];

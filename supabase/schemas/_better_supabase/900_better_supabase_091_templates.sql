@@ -1,6 +1,6 @@
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:379f0ccef3a5c8ee57d4b9d0e1ce032139631ccc2670865a0e19532159d68214
+-- @bsb-hash sha256:0e0386959a8afae3bb05bda83d13e7a7f219e5fcfe9f64ef00512ce7a97f42b2
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1179,7 +1179,8 @@ grant execute on function "better_supabase"."sync_templates"(jsonb) to service_r
 -- What applying template in tenant needs: the template, its newest
 -- published version with the body, and the enabled workflow attachments,
 -- each input checked against the published version's input_schema
--- (TEMPLATE_WORKFLOW_INPUT_INVALID). templates.apply in tenant.
+-- (TEMPLATE_WORKFLOW_INPUT_INVALID). templates.apply in tenant; a template
+-- the caller can't read there (templates.read) answers as missing.
 create or replace function "better_supabase"."template_apply_target"(template_id uuid, tenant uuid)
 returns jsonb
 language plpgsql
@@ -1200,7 +1201,8 @@ begin
     raise exception 'You may not apply templates here' using errcode = '42501', hint = 'TEMPLATE_FORBIDDEN';
   end if;
   select * into v_tpl from "better_supabase"."templates" x where x."id" = template_apply_target.template_id;
-  if not found or not (v_tpl."scope" = 'system' or v_tpl."tenant_id" = template_apply_target.tenant or (v_tpl."scope" = 'brand' and v_tpl."brand" = "better_supabase"."template_brand"(template_apply_target.tenant))) then
+  if not found or not (v_tpl."scope" = 'system' or v_tpl."tenant_id" = template_apply_target.tenant or (v_tpl."scope" = 'brand' and v_tpl."brand" = "better_supabase"."template_brand"(template_apply_target.tenant)))
+    or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', template_apply_target.tenant, 'templates.read'), false)) then
     raise exception 'No such template' using errcode = 'P0002', hint = 'TEMPLATE_NOT_FOUND';
   end if;
   select * into v_version from "better_supabase"."template_versions" y

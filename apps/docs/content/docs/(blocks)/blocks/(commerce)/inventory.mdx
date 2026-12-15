@@ -219,6 +219,25 @@ suggestion is the maximum less what is available and incoming, or the reorder
 quantity without a maximum; otherwise it is null. A levels table of your own
 can map the three columns to `null`, and the two functions are left out.
 
+### Stock per variant
+
+`inventory_variant_levels(tenant, variant_ids)` sums the levels of each
+requested variant over the locations that take stock, for a product list with
+one row per variant. Each entry has `variantId`, `onHand`, `allocated` (reserved
+and held), `available`, `backordered` (what open allocations still wait for),
+`incoming`, `reorderPoint` (the variant-wide point with `reorder: "variant"`,
+else the sum of the level points) and `status`: `backordered`, `out`, `low` or
+`in_stock`. Entries follow the order of the ids, and a variant without stock
+reads as zero. It runs as the caller, so row level security decides which
+levels count.
+
+```ts
+const { data } = await supabase.rpc("inventory_variant_levels", {
+  tenant: organizationId,
+  variant_ids: variantIds,
+});
+```
+
 ### One reorder point per variant
 
 Set `reorder: "variant"` to also keep one reorder setting per variant across
@@ -501,6 +520,29 @@ so `restoreAllocation` can still put a cancelled shipment back. An allocation
 that fulfilled nothing is kept with status `released`. A transfer moves only
 what is left to fulfill and leaves what was fulfilled with the old document.
 
+### Releases and transfers by line
+
+An app that tracks stock per document line, not per allocation, uses the
+line-level forms. They run as the caller and call `release_allocation` and
+`transfer_allocation` for each allocation of the line, so each step checks the
+reserve permission and an allocation the caller can't read is left alone.
+
+`release_line_allocations(tenant, document_type, line_id, quantity)` releases
+one line across its open allocations, newest first, and returns how much it
+released. Without a `quantity` every allocation of the line is released, as
+`release_allocations` does for a whole document. With one, the line needs that
+much less: each allocation gives up to what it has left to deliver, backorder
+first and then held stock, as a partial `release_allocation` does.
+
+`transfer_line_allocations(tenant, from_document_type, from_line_id,
+to_document_type, to_document_id, to_line_id, quantity)` moves up to `quantity`
+of a line's held stock to another line, oldest allocation first, and returns how
+much it moved. Each allocation gives at most what it holds, so backorders stay
+with the source. An allocation that gives all of its quantity moves whole; with
+`mergeTransfers: true` the stock joins the target line's open allocation of the
+same variant and location instead. `uncheckedAllocations: true` adds their
+`_unchecked` forms, which call the `_unchecked` single-allocation functions.
+
 ### Release and transfer options
 
 Four options change how releases and transfers treat allocations. They all
@@ -511,7 +553,7 @@ default to the behavior above.
 | `releasedAllocations`        | `"delete"` deletes the row of an allocation a release closes when it fulfilled nothing (`release_allocation` still returns it, as `released`). Default `"keep"`.                                       |
 | `transferBackorders: false`  | A transfer moves held stock only, at most `quantity`. The backorder stays with the old document, and an allocation that holds nothing fails with `INVENTORY_QUANTITY_INVALID`.                         |
 | `mergeTransfers: true`       | A transfer adds to the open allocation of the same variant and location on the target line, when there is one, instead of creating a second allocation. A whole allocation merged this way is deleted. |
-| `uncheckedAllocations: true` | Adds `release_allocation_unchecked` and `transfer_allocation_unchecked`, described below.                                                                                                              |
+| `uncheckedAllocations: true` | Adds `release_allocation_unchecked`, `transfer_allocation_unchecked` and the `_unchecked` line-level forms, described below.                                                                           |
 
 `release_allocation` and `transfer_allocation` check the reserve permission
 (`inventory.reserve`, or the key `permissions.reserve` names) for every caller

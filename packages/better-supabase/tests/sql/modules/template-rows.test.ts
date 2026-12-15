@@ -319,5 +319,67 @@ describe("template rows", () => {
         },
       }),
     ).toThrow("template.children[0].table");
+    expect(() => {
+      types({
+        order: {
+          storage: "rows",
+          table: "public.orders",
+          templateColumn: "template_id",
+          clone: "public.clone_order",
+          policies: "yes",
+        },
+      });
+    }).toThrow("policies must be a boolean");
+    expect(() => {
+      types({
+        order: {
+          storage: "rows",
+          table: "public.orders",
+          templateColumn: "template_id",
+          clone: "public.clone_order",
+          tenantColumn: "1bad",
+        },
+      });
+    }).toThrow("tenantColumn must be a column name");
+  });
+
+  it("unpacks a packed body, guards template rows and passes the source to the after-clone hook", () => {
+    const sql = body(["tasks", "templates"], withTemplates);
+
+    expect(sql).toContain("insert_packed_row");
+    expect(sql).toContain("jsonb_populate_record(null::%s, $1)");
+    expect(sql).toContain("tasks_template_read");
+    expect(sql).toContain("tasks_template_update");
+    expect(sql).toContain('"public"."after_task_clone"(uuid, uuid, jsonb)');
+    expect(sql).toContain('"public"."after_task_clone"(uuid)');
+    expect(sql).toMatch(
+      /v_target := [^;]*template_apply_target"\(instantiate_template\.template, instantiate_template\.tenant\);\s+select \* into v_tpl/,
+    );
+  });
+
+  it("renders template-row policies on an app type only with policies: true", () => {
+    const app = (policies: boolean): string =>
+      body(["templates"], {
+        modules: {
+          templates: {
+            options: {
+              types: {
+                order: {
+                  storage: "rows",
+                  table: "public.orders",
+                  templateColumn: "template_id",
+                  tenantColumn: "organization_id",
+                  clone: "public.clone_order",
+                  policies,
+                },
+              },
+            },
+          },
+        },
+      });
+
+    expect(app(true)).toContain("orders_template_insert on");
+    expect(app(true)).toContain('"organization_id"');
+    expect(app(false)).not.toContain("orders_template_insert");
   });
 });
