@@ -174,6 +174,8 @@ export const SPEC_PINS: {
    * (`E_INVOICE_ARTEFACTS.xrechnung`).
    */
   readonly xrechnungArtefacts: "2026-08-31";
+  /** Peppol BIS Invoice Response major, named in the response's identifiers. */
+  readonly peppolInvoiceResponse: "3";
   /**
    * OECD Standard Audit File for Tax (SAF-T) schema that
    * `better-supabase/audit-files` reads and writes.
@@ -481,6 +483,7 @@ export const SPEC_PINS: {
   nlciusArtefacts: "2026-05",
   xrechnung: "3.0",
   xrechnungArtefacts: "2026-08-31",
+  peppolInvoiceResponse: "3",
   saftOecd: "2.00",
   xaf: "3.2",
   xaf4: "4.0",

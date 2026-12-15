@@ -38554,7 +38554,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "invoice.e_invoice_delivered",
           "invoice.e_invoice_rejected",
           "invoice.e_invoice_received",
-          "invoice.e_invoice_approved"
+          "invoice.e_invoice_approved",
+          "invoice.e_invoice_responded"
         ]
       },
       "schedules": [

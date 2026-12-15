@@ -1,7 +1,7 @@
 -- Participant ids and the e-invoice delivery log. Ann (…a1) owns Acme (…0001);
 -- Carl (…a3) owns Globex (…0002).
 begin;
-select plan(22);
+select plan(33);
 
 select set_config(
   'request.jwt.claims',
@@ -128,7 +128,67 @@ select is(
   'a participant id finds its party'
 );
 
+-- Invoice responses: the queued delivery m-3 is answered, the approved m-1 paid.
+select is(
+  better_supabase.record_e_invoice_response(current_setting('test.ready')::uuid, 'UQ', 'REF: which order?') #>> '{delivery,state}',
+  'delivered',
+  'a query proves the document arrived and leaves it open'
+);
+select is(
+  (select response_code || ':' || reason from better_supabase.e_invoice_deliveries where id = current_setting('test.ready')::uuid),
+  'UQ:REF: which order?',
+  'the log keeps the code and the reason'
+);
+select is(
+  better_supabase.record_e_invoice_response(current_setting('test.ready')::uuid, 'AB') ->> 'changed',
+  'false',
+  'an older response changes nothing'
+);
+select is(
+  better_supabase.record_e_invoice_response(current_setting('test.ready')::uuid, 're', 'PRI') #>> '{delivery,state}',
+  'rejected',
+  'a rejection ends it'
+);
+select is(
+  better_supabase.record_e_invoice_response(current_setting('test.ready')::uuid, 'AP') ->> 'changed',
+  'false',
+  'an approval after a rejection changes nothing'
+);
+select is(
+  better_supabase.record_e_invoice_response(
+    (better_supabase.list_e_invoice_deliveries('00000000-0000-4000-8000-000000000001', 'outbound', 'approved') -> 0 ->> 'id')::uuid, 'PD'
+  ) #>> '{delivery,responseCode}',
+  'PD',
+  'an approved delivery is paid'
+);
+select throws_ok(
+  format($$select better_supabase.record_e_invoice_response(%L::uuid, 'XX')$$, current_setting('test.ready')),
+  '22023',
+  null,
+  'an unknown code is refused'
+);
+select set_config('test.unmatched', better_supabase.record_e_invoice_delivery('00000000-0000-4000-8000-000000000001', 'inbound', 'ap', 'in-1') -> 'delivery' ->> 'id', true);
+select throws_ok(
+  format($$select better_supabase.record_e_invoice_response(%L::uuid, 'RE')$$, current_setting('test.unmatched')),
+  '55000',
+  null,
+  'a document that matched no supplier has no response'
+);
+
 reset role;
+select is(
+  (select array_agg(payload ->> 'responseCode' order by position) from better_supabase.outbox_events
+    where payload ->> 'invoiceId' = current_setting('test.invoice') and type = 'invoice.e_invoice_responded'),
+  array['UQ', 'RE', 'PD'],
+  'each recorded response is an event with its code'
+);
+select is(
+  (select count(*)::integer from better_supabase.outbox_events
+    where payload ->> 'invoiceId' = current_setting('test.invoice') and type = 'invoice.e_invoice_rejected'),
+  1,
+  'the rejection records its own event'
+);
+
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 set local role service_role;
 select is(
@@ -155,6 +215,13 @@ select throws_ok(
   '42501',
   null,
   'another organization cannot log a delivery'
+);
+
+select throws_ok(
+  format($$select better_supabase.record_e_invoice_response(%L::uuid, 'AP')$$, current_setting('test.ready')),
+  'P0002',
+  null,
+  'another organization cannot answer for it'
 );
 
 select * from finish();

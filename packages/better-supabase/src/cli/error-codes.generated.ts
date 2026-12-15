@@ -694,6 +694,7 @@ export const ERROR_CODES = [
   {"code":"E_INVOICE_ENDPOINT_INVALID","message":"party_kind is organization, legal_entity or company, and party_id is a non-empty text of at most 150 characters"},
   {"code":"E_INVOICE_ENDPOINT_MISSING","message":"set the party"},
   {"code":"E_INVOICE_REGISTRATION_INVALID","message":"a registration names its channel and is not_registered, sender, smp_registration, receiver or rejected"},
+  {"code":"E_INVOICE_RESPONSE_INVALID","message":"a response code is AB, IP, UQ, CA, RE, AP or PD"},
   {"code":"E_PRESCRIBING_NOT_FOUND","message":"no such prescription"},
   {"code":"FAVORITE_FORBIDDEN","message":"not allowed to star records"},
   {"code":"FAVORITE_INVALID","message":"a star needs a signed-in user"},

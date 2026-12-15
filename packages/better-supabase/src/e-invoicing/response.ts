@@ -3,7 +3,11 @@ import type { EInvoiceNetworkState } from "./channel.ts";
 import type { EInvoiceEndpoint } from "./party.ts";
 
 import { temporal } from "../core/temporal-required.ts";
-import { getXmlParser } from "../core/xml.ts";
+import { el, getXmlParser } from "../core/xml.ts";
+import {
+  INVOICE_RESPONSE_CUSTOMIZATION,
+  INVOICE_RESPONSE_PROFILE,
+} from "./profiles.ts";
 import { attribute, child, children, text } from "./ubl-tree.ts";
 
 /**
@@ -25,7 +29,8 @@ export type InvoiceResponseCode = keyof typeof INVOICE_RESPONSE_CODES;
 
 const CODES: readonly string[] = Object.keys(INVOICE_RESPONSE_CODES);
 
-function isResponseCode(
+/** Whether a value is a code of `INVOICE_RESPONSE_CODES`. */
+export function isResponseCode(
   value: string | undefined,
 ): value is InvoiceResponseCode {
   return value !== undefined && CODES.includes(value);
@@ -55,6 +60,187 @@ export interface ApplicationResponse {
   readonly sender?: EInvoiceEndpoint;
   readonly receiver?: EInvoiceEndpoint;
   readonly reasons: readonly InvoiceResponseReason[];
+}
+
+/** The `OPStatusReason` codes: why an invoice is questioned or rejected. */
+export const INVOICE_RESPONSE_REASONS = {
+  NON: "No issue",
+  REF: "References incorrect",
+  LEG: "Legal information incorrect",
+  REC: "Receiver unknown",
+  QUA: "Item quality insufficient",
+  DEL: "Delivery issues",
+  PRI: "Prices incorrect",
+  QTY: "Quantity incorrect",
+  ITM: "Items incorrect",
+  PAY: "Payment terms incorrect",
+  UNR: "Not recognized",
+  FIN: "Finance incorrect",
+  PPD: "Partially paid",
+  OTH: "Other",
+} as const;
+
+/** A code of `INVOICE_RESPONSE_REASONS`. */
+export type InvoiceResponseReasonCode = keyof typeof INVOICE_RESPONSE_REASONS;
+
+/** The `OPStatusAction` codes: what the buyer asks the seller to do. */
+export const INVOICE_RESPONSE_ACTIONS = {
+  NOA: "No action required",
+  PIN: "Provide information",
+  NIN: "Issue new invoice",
+  CNF: "Credit fully",
+  CNP: "Credit partially",
+  CNA: "Credit the amount",
+  OTH: "Other",
+} as const;
+
+/** A code of `INVOICE_RESPONSE_ACTIONS`. */
+export type InvoiceResponseActionCode = keyof typeof INVOICE_RESPONSE_ACTIONS;
+
+/** What a buyer answers a seller about an invoice. */
+export interface InvoiceResponseAnswer {
+  readonly code: InvoiceResponseCode;
+  /** Why; `CA`, `UQ` and `RE` need at least one. */
+  readonly reasons?: readonly {
+    readonly code: InvoiceResponseReasonCode;
+    readonly text?: string;
+  }[];
+  /** What the seller should do, such as issue a new invoice (`NIN`). */
+  readonly actions?: readonly {
+    readonly code: InvoiceResponseActionCode;
+    readonly text?: string;
+  }[];
+  readonly note?: string;
+}
+
+/** A buyer or seller in an invoice response. */
+export interface InvoiceResponseParty {
+  readonly name: string;
+  readonly endpoint: EInvoiceEndpoint;
+}
+
+/** What `toInvoiceResponse` writes. */
+export interface InvoiceResponseOptions extends InvoiceResponseAnswer {
+  /** The response's own id, unique for the sender. */
+  readonly id: string;
+  readonly issuedAt: Temporal.Instant;
+  /** The invoice or credit note it answers, by the seller's number. */
+  readonly invoice: {
+    readonly id: string;
+    /** Defaults to `Invoice`. */
+    readonly type?: "Invoice" | "CreditNote";
+    readonly issuedOn?: Temporal.PlainDate;
+  };
+  /** The buyer, who sends the response. */
+  readonly sender: InvoiceResponseParty;
+  /** The seller, who receives it. */
+  readonly receiver: InvoiceResponseParty;
+  /** When the code took effect, such as the day it was paid. */
+  readonly effectiveOn?: Temporal.PlainDate;
+}
+
+/** A UBL ApplicationResponse as `toInvoiceResponse` writes it. */
+export interface InvoiceResponseDocument {
+  readonly type: "ApplicationResponse";
+  readonly id: string;
+  readonly xml: string;
+}
+
+/**
+ * Why an answer breaks the rules of BIS Invoice Response 3, or `undefined`:
+ * `CA`, `UQ` and `RE` need a reason (PEPPOL-T111-R001), and a partial payment
+ * (`PPD`) belongs to `PD` (R005) and says what was paid (R004).
+ */
+export function invoiceResponseProblem(
+  answer: InvoiceResponseAnswer,
+): string | undefined {
+  const reasons = answer.reasons ?? [];
+  const partial = reasons.filter((reason) => reason.code === "PPD");
+
+  if (reasons.length === 0 && ["CA", "UQ", "RE"].includes(answer.code)) {
+    return `${answer.code} needs a reason (PEPPOL-T111-R001)`;
+  }
+
+  if (partial.length > 0 && answer.code !== "PD") {
+    return "PPD is a reason of PD only (PEPPOL-T111-R005)";
+  }
+
+  return partial.some((reason) => (reason.text ?? "").trim() === "")
+    ? "PPD needs a text that says what was paid (PEPPOL-T111-R004)"
+    : undefined;
+}
+
+const responseParty = (name: string, party: InvoiceResponseParty): string =>
+  el(name, [
+    el("cbc:EndpointID", party.endpoint.id, {
+      schemeID: party.endpoint.scheme,
+    }),
+    el("cac:PartyLegalEntity", [el("cbc:RegistrationName", party.name)]),
+  ]);
+
+const clarifications = (
+  listID: string,
+  values: readonly { readonly code: string; readonly text?: string }[] = [],
+): string[] =>
+  values.map((value) =>
+    el("cac:Status", [
+      el("cbc:StatusReasonCode", value.code, { listID }),
+      el("cbc:StatusReason", value.text),
+    ]),
+  );
+
+/**
+ * Writes a Peppol BIS Invoice Response 3 as a UBL ApplicationResponse: the
+ * buyer's answer to a received invoice. An answer the profile refuses throws a
+ * `TypeError` (see `invoiceResponseProblem`).
+ */
+export function toInvoiceResponse(
+  options: InvoiceResponseOptions,
+): InvoiceResponseDocument {
+  const problem = invoiceResponseProblem(options);
+
+  if (problem !== undefined) {
+    throw new TypeError(`toInvoiceResponse: ${problem}`);
+  }
+
+  const issued = options.issuedAt.toZonedDateTimeISO("UTC");
+  const uri = "urn:oasis:names:specification:ubl:schema:xsd:";
+
+  const body = [
+    el("cbc:CustomizationID", INVOICE_RESPONSE_CUSTOMIZATION),
+    el("cbc:ProfileID", INVOICE_RESPONSE_PROFILE),
+    el("cbc:ID", options.id),
+    el("cbc:IssueDate", issued.toPlainDate().toString()),
+    el(
+      "cbc:IssueTime",
+      `${issued.toPlainTime().toString({ smallestUnit: "second" })}Z`,
+    ),
+    el("cbc:Note", options.note),
+    responseParty("cac:SenderParty", options.sender),
+    responseParty("cac:ReceiverParty", options.receiver),
+    el("cac:DocumentResponse", [
+      el("cac:Response", [
+        el("cbc:ResponseCode", options.code),
+        el("cbc:EffectiveDate", options.effectiveOn?.toString()),
+        ...clarifications("OPStatusReason", options.reasons),
+        ...clarifications("OPStatusAction", options.actions),
+      ]),
+      el("cac:DocumentReference", [
+        el("cbc:ID", options.invoice.id),
+        el("cbc:IssueDate", options.invoice.issuedOn?.toString()),
+        el(
+          "cbc:DocumentTypeCode",
+          options.invoice.type === "CreditNote" ? "381" : "380",
+        ),
+      ]),
+    ]),
+  ].join("");
+
+  return {
+    type: "ApplicationResponse",
+    id: options.id,
+    xml: `<?xml version="1.0" encoding="UTF-8"?><ApplicationResponse xmlns="${uri}ApplicationResponse-2" xmlns:cac="${uri}CommonAggregateComponents-2" xmlns:cbc="${uri}CommonBasicComponents-2">${body}</ApplicationResponse>`,
+  };
 }
 
 export interface ReadApplicationResponseOptions {
@@ -169,7 +355,7 @@ export async function parseApplicationResponse(
   };
 }
 
-const reasonText = (reasons: readonly InvoiceResponseReason[]): string =>
+export const reasonText = (reasons: readonly InvoiceResponseReason[]): string =>
   reasons
     .map((reason) =>
       reason.code !== undefined && reason.text !== undefined
@@ -182,11 +368,18 @@ const reasonText = (reasons: readonly InvoiceResponseReason[]): string =>
 /**
  * What an invoice response moves a delivery to, for `applyEInvoiceStatus`:
  * `AP`, `CA` and `PD` are `approved`, `RE` is `rejected` with the reasons
- * joined, and `AB`, `IP` and `UQ` leave it `delivered`.
+ * joined, and `AB`, `IP` and `UQ` leave it `delivered`. A
+ * `message_level_response` only says whether the access point could read the
+ * document, so everything but its `RE` is `delivered`.
  */
 export function invoiceResponseStatus(
-  response: Pick<ApplicationResponse, "code" | "reasons">,
+  response: Pick<ApplicationResponse, "code" | "reasons"> &
+    Partial<Pick<ApplicationResponse, "kind">>,
 ): { readonly state: EInvoiceNetworkState; readonly reason?: string } {
+  if (response.kind === "message_level_response" && response.code !== "RE") {
+    return { state: "delivered" };
+  }
+
   switch (response.code) {
     case "AP":
     case "CA":

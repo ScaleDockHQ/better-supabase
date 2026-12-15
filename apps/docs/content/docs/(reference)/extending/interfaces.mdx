@@ -355,19 +355,20 @@ carries it over a network such as Peppol, and a validator checks it. All have
 `apiVersion: 1` and a `key`. `EInvoiceFormat` has `render(invoice, context)`,
 and `peppolBis3Format` is the one better-supabase ships. `EInvoiceChannel` has
 `send(document, { recipient, invoice })`, which returns a `messageId` and
-optionally the `state` it reached, and seven optional methods:
+optionally the `state` it reached, and eight optional methods:
 `lookup(endpoint)` asks whether a participant is on the network,
 `status(messageId)` returns `queued`, `pending`, `delivered`, `approved` or
 `rejected` with a reason, `receive({ messageIds? })` returns the documents
-waiting for the organization, `validate(document)` runs the access point's
+waiting for the organization, `respond(answer, { messageId, document? })` sends
+the seller of a received document an invoice response, `validate(document)` runs the access point's
 validator, `register(endpoint, { role })` and `registration(endpoint)` handle
 the SMP registration, and `webhook({ headers, body })` verifies a webhook and
 returns its events. `econnectChannel` is the one better-supabase ships.
 `EInvoiceValidator` has `validate(document)`, which returns `valid` and the
 assertions with their rule ids; `coreRulesValidator` and `channelValidator`
 ship. The invoices block calls them through `sendEInvoice`,
-`syncEInvoices`, `applyEInvoiceStatus`, `receiveEInvoices` and
-`registerEInvoiceParticipant`. `testEInvoiceChannel` and
+`syncEInvoices`, `applyEInvoiceStatus`, `receiveEInvoices`,
+`respondToEInvoice` and `registerEInvoiceParticipant`. `testEInvoiceChannel` and
 `testEInvoiceValidator` are their conformance kits.
 
 ## AuthorizationProvider

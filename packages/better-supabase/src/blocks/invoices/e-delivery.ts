@@ -11,7 +11,12 @@ import type {
 } from "../../e-invoicing/channel.ts";
 import type { EInvoiceEndpoint } from "../../e-invoicing/party.ts";
 import type { UblBill } from "../../e-invoicing/read.ts";
-import type { ApplicationResponse } from "../../e-invoicing/response.ts";
+import type {
+  ApplicationResponse,
+  InvoiceResponseAnswer,
+  InvoiceResponseCode,
+  InvoiceResponseDocument,
+} from "../../e-invoicing/response.ts";
 import type {
   EInvoiceValidation,
   EInvoiceValidator,
@@ -27,7 +32,12 @@ import {
   eInvoiceFormatOf,
 } from "../../e-invoicing/channel.ts";
 import { participantIdProblem } from "../../e-invoicing/identifier.ts";
-import { invoiceResponseStatus } from "../../e-invoicing/response.ts";
+import {
+  invoiceResponseProblem,
+  invoiceResponseStatus,
+  isResponseCode,
+  reasonText,
+} from "../../e-invoicing/response.ts";
 import { eInvoiceValidatorOf } from "../../e-invoicing/validate.ts";
 import { compact } from "../sales-shared.ts";
 import {
@@ -39,6 +49,7 @@ import {
 } from "../shared.ts";
 import {
   canMoveEInvoiceDelivery,
+  canRecordEInvoiceResponse,
   E_INVOICE_DELIVERY_STATES,
   E_INVOICE_REGISTRATION_STATES,
 } from "./e-delivery-states.ts";
@@ -57,6 +68,11 @@ export interface EInvoiceDeliveryRecord {
   readonly state: EInvoiceDeliveryState;
   /** Why the network rejected it, or why a received one is unmatched. */
   readonly reason?: string;
+  /**
+   * The last invoice response on the document: the buyer's for an outbound one,
+   * the app's own for an inbound one.
+   */
+  readonly responseCode?: InvoiceResponseCode;
   /** SHA-256 of the document's XML. */
   readonly documentHash?: string;
   /**
@@ -185,19 +201,43 @@ export interface InvoiceEDelivery<I> {
     readonly messageId: string;
     readonly state: EInvoiceNetworkState;
     readonly reason?: string;
+    /**
+     * The invoice response code behind the report. The log keeps it and moves
+     * the delivery to the state it stands for.
+     */
+    readonly responseCode?: InvoiceResponseCode;
     readonly organizationId?: string;
   }): AsyncResult<EInvoiceStatusApplied>;
   /**
    * Applies a Peppol invoice response (read with `parseApplicationResponse`) to
    * the delivery it answers: `AP`, `CA` and `PD` approve it, `RE` rejects it
-   * with the reasons, and `AB`, `IP` and `UQ` change nothing. Works like
-   * `applyEInvoiceStatus`.
+   * with the reasons, and `AB`, `IP` and `UQ` leave it open. The log keeps the
+   * code as `responseCode`; a repeated or older one changes nothing.
    */
   applyInvoiceResponse(input: {
     readonly channel: string;
     readonly messageId: string;
-    readonly response: Pick<ApplicationResponse, "code" | "reasons">;
+    readonly response: Pick<ApplicationResponse, "code" | "reasons"> &
+      Partial<Pick<ApplicationResponse, "kind">>;
     readonly organizationId?: string;
+  }): AsyncResult<EInvoiceStatusApplied>;
+  /**
+   * Answers the seller of a received e-invoice with `channel.respond` and
+   * records the code on its delivery: `UQ` questions it, `AP` and `CA` approve
+   * it, `RE` rejects it and `PD` says it is paid. An answer already given, or
+   * one the log can't take any more, sends nothing (`changed: false`). It
+   * doesn't issue or void the purchase bill; see `acceptEInvoice`. Needs
+   * `invoices.send`.
+   */
+  respondToEInvoice(input: {
+    readonly organizationId: string;
+    /** The purchase bill the document became. */
+    readonly invoiceId: string;
+    readonly channel: EInvoiceChannel;
+    readonly answer: InvoiceResponseAnswer;
+    /** The answer as UBL, for an access point that takes the document. */
+    readonly document?: InvoiceResponseDocument;
+    readonly signal?: AbortSignal;
   }): AsyncResult<EInvoiceStatusApplied>;
   /**
    * Accepts a purchase bill that arrived over the network in one step: issues
@@ -325,6 +365,12 @@ export interface ReceiveEInvoicesOptions {
 const STATES = E_INVOICE_DELIVERY_STATES;
 const REGISTRATION_STATES = E_INVOICE_REGISTRATION_STATES;
 
+function responseCodeOf(value: unknown): InvoiceResponseCode | undefined {
+  const code = optionalText(value);
+
+  return isResponseCode(code) ? code : undefined;
+}
+
 function deliveryOf(value: unknown): EInvoiceDeliveryRecord {
   const row = recordOf(value, "e-invoice delivery");
   const state = STATES.find((s) => s === row["state"]);
@@ -345,6 +391,7 @@ function deliveryOf(value: unknown): EInvoiceDeliveryRecord {
     messageId: optionalText(row["messageId"]),
     state,
     reason: optionalText(row["reason"]),
+    responseCode: responseCodeOf(row["responseCode"]),
     documentHash: optionalText(row["documentHash"]),
     retentionRequired: row["retentionRequired"] === true,
     createdAt: optionalInstant(row["createdAt"]),
@@ -470,6 +517,24 @@ export function invoiceEDelivery<F extends object>(
     args: Readonly<Record<string, unknown>>,
   ): AsyncResult<EInvoiceDeliveryRecord> =>
     call("set_e_invoice_delivery_state", args, deliveryOf);
+
+  const respond = (
+    delivery: EInvoiceDeliveryRecord,
+    code: InvoiceResponseCode,
+    reason: string | undefined,
+  ): AsyncResult<EInvoiceStatusApplied> =>
+    call(
+      "record_e_invoice_response",
+      { delivery: delivery.id, response_code: code, reason: reason ?? null },
+      (value) => {
+        const row = recordOf(value, "record_e_invoice_response");
+
+        return {
+          delivery: deliveryOf(row["delivery"]),
+          changed: row["changed"] === true,
+        };
+      },
+    );
 
   const client: InvoiceEDelivery<Invoice<F>> = {
     sendEInvoice: ({ invoice, ...options }) =>
@@ -613,6 +678,7 @@ export function invoiceEDelivery<F extends object>(
       messageId,
       state,
       reason,
+      responseCode,
       organizationId,
     }) =>
       AsyncResult.from(async (): Promise<Result<EInvoiceStatusApplied>> => {
@@ -637,6 +703,12 @@ export function invoiceEDelivery<F extends object>(
           });
         }
 
+        if (responseCode !== undefined) {
+          return canRecordEInvoiceResponse(delivery, responseCode)
+            ? respond(delivery, responseCode, reason)
+            : ok({ delivery, changed: false });
+        }
+
         if (!canMoveEInvoiceDelivery(delivery.state, state)) {
           return ok({ delivery, changed: false });
         }
@@ -647,10 +719,92 @@ export function invoiceEDelivery<F extends object>(
           reason: reason ?? null,
         }).map((moved) => ({ delivery: moved, changed: true }));
       }),
-    applyInvoiceResponse: ({ response, ...input }) =>
-      client.applyEInvoiceStatus({
-        ...input,
-        ...invoiceResponseStatus(response),
+    applyInvoiceResponse: ({ response, ...input }) => {
+      const reason = reasonText(response.reasons);
+
+      return client.applyEInvoiceStatus(
+        response.kind === "message_level_response"
+          ? { ...input, ...invoiceResponseStatus(response) }
+          : {
+              ...input,
+              ...invoiceResponseStatus(response),
+              ...(reason === "" ? {} : { reason }),
+              responseCode: response.code,
+            },
+      );
+    },
+    respondToEInvoice: ({ organizationId, invoiceId, answer, ...options }) =>
+      AsyncResult.from(async () => {
+        const channel = eInvoiceChannelOf(options.channel);
+        const problem = invoiceResponseProblem(answer);
+
+        if (problem !== undefined) {
+          return invalid(
+            `the invoice response is not valid: ${problem}`,
+            "E_INVOICE_RESPONSE_INVALID",
+          );
+        }
+
+        if (channel.respond === undefined) {
+          return invalid(
+            `channel ${channel.key} can't send invoice responses`,
+            "E_INVOICE_CHANNEL_UNSUPPORTED",
+          );
+        }
+
+        const rows = await client.eInvoiceDeliveries({
+          organizationId,
+          direction: "inbound",
+          invoiceId,
+        });
+
+        if (!rows.ok) {
+          return rows;
+        }
+
+        const delivery = rows.data.find((row) => row.channel === channel.key);
+
+        if (delivery?.messageId === undefined) {
+          return err({
+            kind: "not_found",
+            message: `invoice ${invoiceId} was not received over ${channel.key}`,
+            status: 404,
+            hint: "E_INVOICE_DELIVERY_NOT_FOUND",
+          });
+        }
+
+        if (!canRecordEInvoiceResponse(delivery, answer.code)) {
+          return ok({ delivery, changed: false });
+        }
+
+        const endpoints = await client.eInvoiceEndpoints(invoiceId);
+
+        if (!endpoints.ok) {
+          return endpoints;
+        }
+
+        await channel.respond(answer, {
+          organizationId,
+          messageId: delivery.messageId,
+          endpoints: endpoints.data,
+          ...(options.document === undefined
+            ? {}
+            : { document: options.document }),
+          ...(options.signal ? { signal: options.signal } : {}),
+        });
+
+        const recorded = await respond(
+          delivery,
+          answer.code,
+          reasonText(answer.reasons ?? []),
+        );
+
+        return recorded.ok
+          ? recorded
+          : err({
+              ...recorded.error,
+              message: `${channel.key} sent the ${answer.code} response, but logging it failed: ${recorded.error.message}. Call applyEInvoiceStatus with the message id and responseCode instead of answering again.`,
+            });
       }),
     acceptEInvoice: ({ organizationId, invoiceId, issuedOn }) =>
       AsyncResult.from(async () => {

@@ -187,6 +187,46 @@ describe("econnectChannel", () => {
     await expect(ap.status?.("x", CONTEXT)).rejects.toThrow("options.partyId");
   });
 
+  it("answers a received document with a code, reasons and actions", async () => {
+    const { channel: ap, calls } = channel(() => ({ body: "ok" }));
+
+    await ap.respond?.(
+      {
+        code: "RE",
+        reasons: [{ code: "REF", text: "Wrong order" }, { code: "PRI" }],
+        actions: [{ code: "NIN" }],
+        note: "Call us",
+      },
+      { ...CONTEXT, messageId: "doc 1" },
+    );
+    await ap.respond?.({ code: "AP" }, { ...CONTEXT, messageId: "doc-2" });
+
+    expect(calls[1]?.url).toBe(
+      `${HOSTS.psb}/api/v1/0106%3A1/purchaseInvoice/doc%201/response`,
+    );
+    expect(calls[1]?.method).toBe("POST");
+    expect(JSON.parse(calls[1]?.body ?? "")).toEqual({
+      status: "RE",
+      reasons: { REF: "Wrong order", PRI: "" },
+      actions: { NIN: "" },
+      note: "Call us",
+    });
+    expect(JSON.parse(calls[2]?.body ?? "")).toEqual({
+      status: "AP",
+      reasons: {},
+      actions: {},
+    });
+
+    const refused = channel(() => ({ status: 404, body: "no document" }));
+
+    await expect(
+      refused.channel.respond?.(
+        { code: "AP" },
+        { ...CONTEXT, messageId: "gone" },
+      ),
+    ).rejects.toThrow("responding to gone failed with HTTP 404");
+  });
+
   it("names the HTTP status when the PSB refuses", async () => {
     const { channel: ap } = channel(() => ({ status: 400, text: "bad xml" }));
 
@@ -481,6 +521,25 @@ describe("econnectWebhookEvents", () => {
           messageId: "m",
           state: "rejected",
           reason: "wrong PO",
+          responseCode: "RE",
+        },
+      ],
+    ],
+    [
+      {
+        topic: "InvoiceResponseReceived",
+        documentId: "r",
+        refToDocumentId: "m",
+        details: { status: "UQ" },
+        message: "which project?",
+      },
+      [
+        {
+          kind: "status",
+          messageId: "m",
+          state: "delivered",
+          reason: "which project?",
+          responseCode: "UQ",
         },
       ],
     ],

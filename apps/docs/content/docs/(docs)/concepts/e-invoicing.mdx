@@ -397,9 +397,13 @@ reason code and text). The codes are `AB` (acknowledged), `IP` (in process),
 
 `applyInvoiceResponse({ channel, messageId, response })` applies a response to
 its delivery: `AP`, `CA` and `PD` approve it, `RE` rejects it with the reasons
-joined, and `AB`, `IP` and `UQ` change nothing. The delivery log keeps only
-`approved` or `rejected`, so keep the responses you read, with their time, to
-show the whole story.
+joined, and `AB`, `IP` and `UQ` leave it open. An MLR only says whether the
+access point could read the document, so its `AP` is `delivered`. The log keeps
+the last code as `responseCode` and records `invoice.e_invoice_responded`, so an
+app can tell a colleague that the buyer has a question. A repeated or older
+code, or one that contradicts an approval or a rejection, changes nothing. A
+channel with webhooks does this for you. The log has one code per delivery, so
+keep the responses you read, with their time, to show the whole story.
 
 `peppolTimeline(events)` turns the delivery states and the responses you kept
 into the steps an invoice screen shows: `received`, `in_process`,
@@ -427,9 +431,66 @@ const { steps, current } = peppolTimeline([
 ]);
 ```
 
-The library follows Peppol BIS Invoice Response 3 and the MLR profile of
-the Peppol Post-Award specifications (docs.peppol.eu/poacc/billing/3.0/). It
-doesn't store the responses and doesn't send responses to a seller yet.
+### Answer a received invoice
+
+`respondToEInvoice({ organizationId, invoiceId, channel, answer })` answers the
+seller of a purchase bill that arrived over the network. It sends the answer
+with `channel.respond` and records the code on the received delivery. An answer
+already given sends nothing. Accept or reject the bill in your books first:
+`acceptEInvoice` issues it, and the response tells the seller.
+
+```ts
+await invoices.acceptEInvoice({ organizationId, invoiceId }).orThrow();
+
+await invoices
+  .respondToEInvoice({
+    organizationId,
+    invoiceId,
+    channel,
+    answer: { code: "AP" },
+  })
+  .orThrow();
+
+// Or ask for a new invoice:
+await invoices.respondToEInvoice({
+  organizationId,
+  invoiceId,
+  channel,
+  answer: {
+    code: "RE",
+    reasons: [{ code: "PRI", text: "We agreed on 100 euros an hour" }],
+    actions: [{ code: "NIN" }],
+  },
+});
+```
+
+`CA`, `UQ` and `RE` need a reason from `INVOICE_RESPONSE_REASONS`, and
+`INVOICE_RESPONSE_ACTIONS` lists what you can ask the seller to do. An answer
+the profile refuses is `E_INVOICE_RESPONSE_INVALID`, and a channel without
+`respond` `E_INVOICE_CHANNEL_UNSUPPORTED`.
+
+Some access points take the UBL document. `toInvoiceResponse` writes it, and
+`respondToEInvoice` hands it to the channel as `context.document`:
+
+```ts
+import { toInvoiceResponse } from "better-supabase/e-invoicing";
+
+const document = toInvoiceResponse({
+  id: crypto.randomUUID(),
+  issuedAt: Temporal.Now.instant(),
+  code: "AP",
+  invoice: { id: "S-2027-18" },
+  sender: { name: "Buyer B.V.", endpoint: { scheme: "0106", id: "12345678" } },
+  receiver: {
+    name: "Seller B.V.",
+    endpoint: { scheme: "0106", id: "87654321" },
+  },
+});
+```
+
+The library follows Peppol BIS Invoice Response 3 and the MLR profile of the
+Peppol Post-Award specifications (docs.peppol.eu/poacc/upgrade-3/). It doesn't
+write message level responses, which are the access point's job.
 
 ## Webhooks
 

@@ -15,6 +15,12 @@ export const XRECHNUNG_CUSTOMIZATION: `urn:cen.eu:en16931:2017#compliant#urn:xei
 /** The identifier of the XRechnung extension, which `xrechnungValidator` reads. */
 export const XRECHNUNG_EXTENSION: string = `${XRECHNUNG_CUSTOMIZATION}#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_${SPEC_PINS.xrechnung}`;
 
+/** The specification identifier of Peppol BIS Invoice Response 3. */
+export const INVOICE_RESPONSE_CUSTOMIZATION: string = `urn:fdc:peppol.eu:poacc:trns:invoice_response:${SPEC_PINS.peppolInvoiceResponse}`;
+
+/** The process identifier of Peppol BIS Invoice Response 3. */
+export const INVOICE_RESPONSE_PROFILE: string = `urn:fdc:peppol.eu:poacc:bis:invoice_response:${SPEC_PINS.peppolInvoiceResponse}`;
+
 /**
  * The specification a UBL document follows: Peppol BIS Billing 3.0, or the
  * German XRechnung 3.0.

@@ -915,6 +915,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "E_INVOICE_ENDPOINT_INVALID": "Party_kind is organization, legal_entity or company, and party_id is a non-empty text of at most 150 characters.",
   "E_INVOICE_ENDPOINT_MISSING": "Set the party's participant id with set_invoice_e_endpoint first.",
   "E_INVOICE_REGISTRATION_INVALID": "A registration names its channel and is not_registered, sender, smp_registration, receiver or rejected.",
+  "E_INVOICE_RESPONSE_INVALID": "A response code is AB, IP, UQ, CA, RE, AP or PD.",
   "E_PRESCRIBING_FORBIDDEN": "Not allowed to draft prescriptions.",
   "E_PRESCRIBING_INVALID": "PrescriberId is a uuid.",
   "E_PRESCRIBING_NOT_FOUND": "No such prescription.",

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:ac5629bf6a02b4ebac84602d459191f9605bc3e7760d3fa4fe02a6293f5cf391
+-- @bsb-hash sha256:068cbddeef6001eca0ea77a45da092f67fc8bbad91c2f2568480ba3b2a91a1fc
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -288,6 +288,8 @@ create table "better_supabase"."e_invoice_deliveries" (
   "message_id" text constraint bsb_e_invoice_deliveries_message_id_check check ("message_id" is null or length("message_id") >= 1 and length("message_id") <= 300),
   "state" text not null constraint bsb_e_invoice_deliveries_state_check check ("state" in ('ready', 'queued', 'pending', 'delivered', 'approved', 'rejected', 'received', 'unmatched')),
   "reason" text constraint bsb_e_invoice_deliveries_reason_check check ("reason" is null or length("reason") <= 2000),
+  -- The last invoice response (UNCL4343): the buyer's, or ours on an inbound one.
+  "response_code" text constraint bsb_e_invoice_deliveries_response_code_check check ("response_code" is null or "response_code" in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD')),
   "document_hash" text constraint bsb_e_invoice_deliveries_document_hash_check check ("document_hash" is null or "document_hash" ~ '^[0-9a-f]{64}$'),
   -- Kept for the fiscal retention period: set once the document has a message id.
   "retention_required" boolean not null default false,
@@ -3221,7 +3223,7 @@ begin
       null;
     end if;
   end if;
-  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
 end;
 $$;
 revoke execute on function "better_supabase"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text) from public, anon;
@@ -3307,11 +3309,80 @@ begin
       null;
     end if;
   end if;
-  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
+  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) from public, anon;
 grant execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) to authenticated, service_role;
+
+-- Records an invoice response on a delivery: the buyer's on a sent document,
+-- ours on a received one. CA, AP and PD approve it, RE rejects it, and AB, IP
+-- and UQ leave it open (a sent one is then delivered). A repeated or older
+-- code, and one that contradicts an approval or a rejection, changes nothing.
+-- Needs invoices.send. Returns { changed, delivery }.
+create or replace function "better_supabase"."record_e_invoice_response"(delivery uuid, response_code text, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_delivery "better_supabase"."e_invoice_deliveries";
+  v_row "better_supabase"."invoices";
+  v_from text;
+  v_code text := upper(trim(record_e_invoice_response.response_code));
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_code is null or v_code not in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD') then
+    raise exception 'a response code is AB, IP, UQ, CA, RE, AP or PD' using errcode = '22023', hint = 'E_INVOICE_RESPONSE_INVALID';
+  end if;
+  select * into v_delivery from "better_supabase"."e_invoice_deliveries" x
+  where x."id" = record_e_invoice_response.delivery and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.send'), false)) for update;
+  if v_delivery."id" is null then
+    raise exception 'no such delivery you can update' using errcode = 'P0002', hint = 'E_INVOICE_DELIVERY_NOT_FOUND';
+  end if;
+  v_from := v_delivery."state";
+  if v_from in ('ready', 'unmatched') then
+    raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
+  end if;
+  v_to := case
+    when v_code = 'RE' then 'rejected'
+    when v_code in ('CA', 'AP', 'PD') then 'approved'
+    when v_from in ('queued', 'pending') then 'delivered'
+    else v_from end;
+  if v_code = v_delivery."response_code"
+    or (case v_code when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end) < (case v_delivery."response_code" when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end)
+    or (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from)) then
+    return jsonb_build_object('changed', false, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  end if;
+  update "better_supabase"."e_invoice_deliveries" x set
+    "state" = v_to,
+    "response_code" = v_code,
+    "reason" = left(nullif(trim(record_e_invoice_response.reason), ''), 2000),
+    "updated_at" = now()
+  where x."id" = v_delivery."id"
+  returning * into v_delivery;
+  select * into v_row from "better_supabase"."invoices" x
+  where x."id" = v_delivery."invoice_id" and x."tenant_id" = v_delivery."tenant_id";
+  if v_row."id" is not null then
+    null;
+    if v_from is distinct from v_to and v_to = 'delivered' then
+      null;
+    elsif v_from is distinct from v_to and v_to = 'rejected' then
+      null;
+    elsif v_from is distinct from v_to then
+      null;
+    end if;
+  end if;
+  return jsonb_build_object('changed', true, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+end;
+$$;
+revoke execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
 
 -- The delivery a channel knows by a message id, or null. A null tenant searches
 -- every organization and needs the service role: a status webhook names the
@@ -3328,7 +3399,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return (
-    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
+    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
     from "better_supabase"."e_invoice_deliveries" x
     where x."channel" = find_e_invoice_delivery.channel
       and x."message_id" = find_e_invoice_delivery.message_id
@@ -3423,7 +3494,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
+    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
     from (
       select * from "better_supabase"."e_invoice_deliveries" y
       where y."tenant_id" = list_e_invoice_deliveries.tenant
@@ -5087,7 +5158,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:2d9959944b6fabb67c54114811efcf8897c85733b254b2087d3c5887f533a609
+-- @bsb-hash sha256:83fcaf0a6075aae995c7b6362b57e54532023b447d2bb3debecf923232620276
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5401,6 +5472,8 @@ create table "better_supabase"."e_invoice_deliveries" (
   "message_id" text constraint bsb_e_invoice_deliveries_message_id_check check ("message_id" is null or length("message_id") >= 1 and length("message_id") <= 300),
   "state" text not null constraint bsb_e_invoice_deliveries_state_check check ("state" in ('ready', 'queued', 'pending', 'delivered', 'approved', 'rejected', 'received', 'unmatched')),
   "reason" text constraint bsb_e_invoice_deliveries_reason_check check ("reason" is null or length("reason") <= 2000),
+  -- The last invoice response (UNCL4343): the buyer's, or ours on an inbound one.
+  "response_code" text constraint bsb_e_invoice_deliveries_response_code_check check ("response_code" is null or "response_code" in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD')),
   "document_hash" text constraint bsb_e_invoice_deliveries_document_hash_check check ("document_hash" is null or "document_hash" ~ '^[0-9a-f]{64}$'),
   -- Kept for the fiscal retention period: set once the document has a message id.
   "retention_required" boolean not null default false,
@@ -8665,7 +8738,7 @@ begin
   );
     end if;
   end if;
-  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
 end;
 $$;
 revoke execute on function "better_supabase"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text) from public, anon;
@@ -8801,11 +8874,120 @@ begin
   );
     end if;
   end if;
-  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
+  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) from public, anon;
 grant execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) to authenticated, service_role;
+
+-- Records an invoice response on a delivery: the buyer's on a sent document,
+-- ours on a received one. CA, AP and PD approve it, RE rejects it, and AB, IP
+-- and UQ leave it open (a sent one is then delivered). A repeated or older
+-- code, and one that contradicts an approval or a rejection, changes nothing.
+-- Needs invoices.send. Returns { changed, delivery }.
+create or replace function "better_supabase"."record_e_invoice_response"(delivery uuid, response_code text, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_delivery "better_supabase"."e_invoice_deliveries";
+  v_row "better_supabase"."invoices";
+  v_from text;
+  v_code text := upper(trim(record_e_invoice_response.response_code));
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_code is null or v_code not in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD') then
+    raise exception 'a response code is AB, IP, UQ, CA, RE, AP or PD' using errcode = '22023', hint = 'E_INVOICE_RESPONSE_INVALID';
+  end if;
+  select * into v_delivery from "better_supabase"."e_invoice_deliveries" x
+  where x."id" = record_e_invoice_response.delivery and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.send'), false)) for update;
+  if v_delivery."id" is null then
+    raise exception 'no such delivery you can update' using errcode = 'P0002', hint = 'E_INVOICE_DELIVERY_NOT_FOUND';
+  end if;
+  v_from := v_delivery."state";
+  if v_from in ('ready', 'unmatched') then
+    raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
+  end if;
+  v_to := case
+    when v_code = 'RE' then 'rejected'
+    when v_code in ('CA', 'AP', 'PD') then 'approved'
+    when v_from in ('queued', 'pending') then 'delivered'
+    else v_from end;
+  if v_code = v_delivery."response_code"
+    or (case v_code when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end) < (case v_delivery."response_code" when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end)
+    or (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from)) then
+    return jsonb_build_object('changed', false, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  end if;
+  update "better_supabase"."e_invoice_deliveries" x set
+    "state" = v_to,
+    "response_code" = v_code,
+    "reason" = left(nullif(trim(record_e_invoice_response.reason), ''), 2000),
+    "updated_at" = now()
+  where x."id" = v_delivery."id"
+  returning * into v_delivery;
+  select * into v_row from "better_supabase"."invoices" x
+  where x."id" = v_delivery."invoice_id" and x."tenant_id" = v_delivery."tenant_id";
+  if v_row."id" is not null then
+    perform "better_supabase".emit_event('invoice.e_invoice_responded', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_code, 'direction', v_delivery."direction"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
+  perform better_supabase.audit_event(
+    event_type => 'invoice.e_invoice_responded',
+    category => 'billing',
+    target_type => 'invoice',
+    record_id => v_row."id"::text,
+    target_label => v_row."identifier",
+    summary => 'invoice e_invoice_responded',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_code, 'direction', v_delivery."direction")
+  );
+    if v_from is distinct from v_to and v_to = 'delivered' then
+      perform "better_supabase".emit_event('invoice.e_invoice_delivered', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
+  perform better_supabase.audit_event(
+    event_type => 'invoice.e_invoice_delivered',
+    category => 'billing',
+    target_type => 'invoice',
+    record_id => v_row."id"::text,
+    target_label => v_row."identifier",
+    summary => 'invoice e_invoice_delivered',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason")
+  );
+    elsif v_from is distinct from v_to and v_to = 'rejected' then
+      perform "better_supabase".emit_event('invoice.e_invoice_rejected', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
+  perform better_supabase.audit_event(
+    event_type => 'invoice.e_invoice_rejected',
+    category => 'billing',
+    target_type => 'invoice',
+    record_id => v_row."id"::text,
+    target_label => v_row."identifier",
+    summary => 'invoice e_invoice_rejected',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason")
+  );
+    elsif v_from is distinct from v_to then
+      perform "better_supabase".emit_event('invoice.e_invoice_approved', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
+  perform better_supabase.audit_event(
+    event_type => 'invoice.e_invoice_approved',
+    category => 'billing',
+    target_type => 'invoice',
+    record_id => v_row."id"::text,
+    target_label => v_row."identifier",
+    summary => 'invoice e_invoice_approved',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason")
+  );
+    end if;
+  end if;
+  return jsonb_build_object('changed', true, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+end;
+$$;
+revoke execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
 
 -- The delivery a channel knows by a message id, or null. A null tenant searches
 -- every organization and needs the service role: a status webhook names the
@@ -8822,7 +9004,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return (
-    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
+    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
     from "better_supabase"."e_invoice_deliveries" x
     where x."channel" = find_e_invoice_delivery.channel
       and x."message_id" = find_e_invoice_delivery.message_id
@@ -8917,7 +9099,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
+    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
     from (
       select * from "better_supabase"."e_invoice_deliveries" y
       where y."tenant_id" = list_e_invoice_deliveries.tenant
@@ -11350,7 +11532,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:ff18bf3af4ca0fbc26ca5bf5e215a429cf394ecf19f0b074c5daee6cc92e144e
+-- @bsb-hash sha256:ea45df4264e41acb15b23614015a976fc021a6e3635f3444b0378439844710a5
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11642,6 +11824,8 @@ create table "app_private"."e_invoice_deliveries" (
   "message_id" text constraint bsb_e_invoice_deliveries_message_id_check check ("message_id" is null or length("message_id") >= 1 and length("message_id") <= 300),
   "state" text not null constraint bsb_e_invoice_deliveries_state_check check ("state" in ('ready', 'queued', 'pending', 'delivered', 'approved', 'rejected', 'received', 'unmatched')),
   "reason" text constraint bsb_e_invoice_deliveries_reason_check check ("reason" is null or length("reason") <= 2000),
+  -- The last invoice response (UNCL4343): the buyer's, or ours on an inbound one.
+  "response_code" text constraint bsb_e_invoice_deliveries_response_code_check check ("response_code" is null or "response_code" in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD')),
   "document_hash" text constraint bsb_e_invoice_deliveries_document_hash_check check ("document_hash" is null or "document_hash" ~ '^[0-9a-f]{64}$'),
   -- Kept for the fiscal retention period: set once the document has a message id.
   "retention_required" boolean not null default false,
@@ -14575,7 +14759,7 @@ begin
       null;
     end if;
   end if;
-  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
 end;
 $$;
 revoke execute on function "app_private"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text) from public, anon;
@@ -14661,11 +14845,80 @@ begin
       null;
     end if;
   end if;
-  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
+  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
 end;
 $$;
 revoke execute on function "app_private"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) from public, anon;
 grant execute on function "app_private"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) to authenticated, service_role;
+
+-- Records an invoice response on a delivery: the buyer's on a sent document,
+-- ours on a received one. CA, AP and PD approve it, RE rejects it, and AB, IP
+-- and UQ leave it open (a sent one is then delivered). A repeated or older
+-- code, and one that contradicts an approval or a rejection, changes nothing.
+-- Needs invoices.send. Returns { changed, delivery }.
+create or replace function "app_private"."record_e_invoice_response"(delivery uuid, response_code text, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_delivery "app_private"."e_invoice_deliveries";
+  v_row "app_private"."invoices";
+  v_from text;
+  v_code text := upper(trim(record_e_invoice_response.response_code));
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_code is null or v_code not in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD') then
+    raise exception 'a response code is AB, IP, UQ, CA, RE, AP or PD' using errcode = '22023', hint = 'E_INVOICE_RESPONSE_INVALID';
+  end if;
+  select * into v_delivery from "app_private"."e_invoice_deliveries" x
+  where x."id" = record_e_invoice_response.delivery and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.send'), false)) for update;
+  if v_delivery."id" is null then
+    raise exception 'no such delivery you can update' using errcode = 'P0002', hint = 'E_INVOICE_DELIVERY_NOT_FOUND';
+  end if;
+  v_from := v_delivery."state";
+  if v_from in ('ready', 'unmatched') then
+    raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
+  end if;
+  v_to := case
+    when v_code = 'RE' then 'rejected'
+    when v_code in ('CA', 'AP', 'PD') then 'approved'
+    when v_from in ('queued', 'pending') then 'delivered'
+    else v_from end;
+  if v_code = v_delivery."response_code"
+    or (case v_code when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end) < (case v_delivery."response_code" when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end)
+    or (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from)) then
+    return jsonb_build_object('changed', false, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  end if;
+  update "app_private"."e_invoice_deliveries" x set
+    "state" = v_to,
+    "response_code" = v_code,
+    "reason" = left(nullif(trim(record_e_invoice_response.reason), ''), 2000),
+    "updated_at" = now()
+  where x."id" = v_delivery."id"
+  returning * into v_delivery;
+  select * into v_row from "app_private"."invoices" x
+  where x."id" = v_delivery."invoice_id" and x."tenant_id" = v_delivery."tenant_id";
+  if v_row."id" is not null then
+    null;
+    if v_from is distinct from v_to and v_to = 'delivered' then
+      null;
+    elsif v_from is distinct from v_to and v_to = 'rejected' then
+      null;
+    elsif v_from is distinct from v_to then
+      null;
+    end if;
+  end if;
+  return jsonb_build_object('changed', true, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+end;
+$$;
+revoke execute on function "app_private"."record_e_invoice_response"(uuid, text, text) from public, anon;
+grant execute on function "app_private"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
 
 -- The delivery a channel knows by a message id, or null. A null tenant searches
 -- every organization and needs the service role: a status webhook names the
@@ -14682,7 +14935,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return (
-    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
+    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
     from "app_private"."e_invoice_deliveries" x
     where x."channel" = find_e_invoice_delivery.channel
       and x."message_id" = find_e_invoice_delivery.message_id
@@ -14777,7 +15030,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
+    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
     from (
       select * from "app_private"."e_invoice_deliveries" y
       where y."tenant_id" = list_e_invoice_deliveries.tenant
@@ -16441,7 +16694,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:415c3296a26a90d5e22360883bb9adaad6630962f3b8e8580587d9231d6b828a
+-- @bsb-hash sha256:00dbafbbf6ff147acd08ff59374b20137b98a86e1e3421e8b73b3ef05b141628
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16728,6 +16981,8 @@ create table "better_supabase"."e_invoice_deliveries" (
   "message_id" text constraint bsb_e_invoice_deliveries_message_id_check check ("message_id" is null or length("message_id") >= 1 and length("message_id") <= 300),
   "state" text not null constraint bsb_e_invoice_deliveries_state_check check ("state" in ('ready', 'queued', 'pending', 'delivered', 'approved', 'rejected', 'received', 'unmatched')),
   "reason" text constraint bsb_e_invoice_deliveries_reason_check check ("reason" is null or length("reason") <= 2000),
+  -- The last invoice response (UNCL4343): the buyer's, or ours on an inbound one.
+  "response_code" text constraint bsb_e_invoice_deliveries_response_code_check check ("response_code" is null or "response_code" in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD')),
   "document_hash" text constraint bsb_e_invoice_deliveries_document_hash_check check ("document_hash" is null or "document_hash" ~ '^[0-9a-f]{64}$'),
   -- Kept for the fiscal retention period: set once the document has a message id.
   "retention_required" boolean not null default false,
@@ -19661,7 +19916,7 @@ begin
       null;
     end if;
   end if;
-  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
 end;
 $$;
 revoke execute on function "better_supabase"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text) from public, anon;
@@ -19747,11 +20002,80 @@ begin
       null;
     end if;
   end if;
-  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
+  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) from public, anon;
 grant execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) to authenticated, service_role;
+
+-- Records an invoice response on a delivery: the buyer's on a sent document,
+-- ours on a received one. CA, AP and PD approve it, RE rejects it, and AB, IP
+-- and UQ leave it open (a sent one is then delivered). A repeated or older
+-- code, and one that contradicts an approval or a rejection, changes nothing.
+-- Needs invoices.send. Returns { changed, delivery }.
+create or replace function "better_supabase"."record_e_invoice_response"(delivery uuid, response_code text, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_delivery "better_supabase"."e_invoice_deliveries";
+  v_row "better_supabase"."invoices";
+  v_from text;
+  v_code text := upper(trim(record_e_invoice_response.response_code));
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_code is null or v_code not in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD') then
+    raise exception 'a response code is AB, IP, UQ, CA, RE, AP or PD' using errcode = '22023', hint = 'E_INVOICE_RESPONSE_INVALID';
+  end if;
+  select * into v_delivery from "better_supabase"."e_invoice_deliveries" x
+  where x."id" = record_e_invoice_response.delivery and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.send'), false)) for update;
+  if v_delivery."id" is null then
+    raise exception 'no such delivery you can update' using errcode = 'P0002', hint = 'E_INVOICE_DELIVERY_NOT_FOUND';
+  end if;
+  v_from := v_delivery."state";
+  if v_from in ('ready', 'unmatched') then
+    raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
+  end if;
+  v_to := case
+    when v_code = 'RE' then 'rejected'
+    when v_code in ('CA', 'AP', 'PD') then 'approved'
+    when v_from in ('queued', 'pending') then 'delivered'
+    else v_from end;
+  if v_code = v_delivery."response_code"
+    or (case v_code when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end) < (case v_delivery."response_code" when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end)
+    or (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from)) then
+    return jsonb_build_object('changed', false, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  end if;
+  update "better_supabase"."e_invoice_deliveries" x set
+    "state" = v_to,
+    "response_code" = v_code,
+    "reason" = left(nullif(trim(record_e_invoice_response.reason), ''), 2000),
+    "updated_at" = now()
+  where x."id" = v_delivery."id"
+  returning * into v_delivery;
+  select * into v_row from "better_supabase"."invoices" x
+  where x."id" = v_delivery."invoice_id" and x."tenant_id" = v_delivery."tenant_id";
+  if v_row."id" is not null then
+    null;
+    if v_from is distinct from v_to and v_to = 'delivered' then
+      null;
+    elsif v_from is distinct from v_to and v_to = 'rejected' then
+      null;
+    elsif v_from is distinct from v_to then
+      null;
+    end if;
+  end if;
+  return jsonb_build_object('changed', true, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+end;
+$$;
+revoke execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
 
 -- The delivery a channel knows by a message id, or null. A null tenant searches
 -- every organization and needs the service role: a status webhook names the
@@ -19768,7 +20092,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return (
-    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
+    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
     from "better_supabase"."e_invoice_deliveries" x
     where x."channel" = find_e_invoice_delivery.channel
       and x."message_id" = find_e_invoice_delivery.message_id
@@ -19863,7 +20187,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
+    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
     from (
       select * from "better_supabase"."e_invoice_deliveries" y
       where y."tenant_id" = list_e_invoice_deliveries.tenant
@@ -21910,6 +22234,15 @@ as $$ select "better_supabase"."set_e_invoice_delivery_state"($1, $2, $3, $4, $5
 revoke execute on function "api"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) from public, anon;
 grant execute on function "api"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) to authenticated, service_role;
 
+create or replace function "api"."record_e_invoice_response"(delivery uuid, response_code text, reason text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_e_invoice_response"($1, $2, $3) $$;
+revoke execute on function "api"."record_e_invoice_response"(uuid, text, text) from public, anon;
+grant execute on function "api"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
+
 create or replace function "api"."find_e_invoice_delivery"(channel text, message_id text, tenant uuid default null)
 returns jsonb
 language sql
@@ -22133,7 +22466,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:d62f5f965b8b97927205f85c048962058ef8f2c9d874b1ac4b8334ead3e0c97d
+-- @bsb-hash sha256:cc6d0833f207e1dc338ac466eed55cbe0c645a134b05424326537d2d522869f2
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22388,10 +22721,12 @@ alter table "better_supabase"."e_invoice_deliveries" add column if not exists "c
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "message_id" text constraint bsb_e_invoice_deliveries_message_id_check check ("message_id" is null or length("message_id") >= 1 and length("message_id") <= 300);
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "state" text constraint bsb_e_invoice_deliveries_state_check check ("state" in ('ready', 'queued', 'pending', 'delivered', 'approved', 'rejected', 'received', 'unmatched'));
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "reason" text constraint bsb_e_invoice_deliveries_reason_check check ("reason" is null or length("reason") <= 2000);
+alter table "better_supabase"."e_invoice_deliveries" add column if not exists "response_code" text constraint bsb_e_invoice_deliveries_response_code_check check ("response_code" is null or "response_code" in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD'));
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "document_hash" text constraint bsb_e_invoice_deliveries_document_hash_check check ("document_hash" is null or "document_hash" ~ '^[0-9a-f]{64}$');
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "retention_required" boolean not null default false;
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "updated_at" timestamptz not null default now();
+alter table "better_supabase"."e_invoice_deliveries" add column if not exists "response_code" text constraint bsb_e_invoice_deliveries_response_code_check1 check ("response_code" is null or "response_code" in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD'));
 create unique index if not exists e_invoice_deliveries_message_key on "better_supabase"."e_invoice_deliveries" ("tenant_id", "channel", "message_id");
 create index if not exists e_invoice_deliveries_invoice_idx on "better_supabase"."e_invoice_deliveries" ("invoice_id", "tenant_id");
 create index if not exists e_invoice_deliveries_state_idx on "better_supabase"."e_invoice_deliveries" ("tenant_id", "direction", "state");
@@ -25316,7 +25651,7 @@ begin
       null;
     end if;
   end if;
-  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
 end;
 $$;
 revoke execute on function "better_supabase"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text) from public, anon;
@@ -25402,11 +25737,80 @@ begin
       null;
     end if;
   end if;
-  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
+  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) from public, anon;
 grant execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) to authenticated, service_role;
+
+-- Records an invoice response on a delivery: the buyer's on a sent document,
+-- ours on a received one. CA, AP and PD approve it, RE rejects it, and AB, IP
+-- and UQ leave it open (a sent one is then delivered). A repeated or older
+-- code, and one that contradicts an approval or a rejection, changes nothing.
+-- Needs invoices.send. Returns { changed, delivery }.
+create or replace function "better_supabase"."record_e_invoice_response"(delivery uuid, response_code text, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_delivery "better_supabase"."e_invoice_deliveries";
+  v_row "better_supabase"."invoices";
+  v_from text;
+  v_code text := upper(trim(record_e_invoice_response.response_code));
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_code is null or v_code not in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD') then
+    raise exception 'a response code is AB, IP, UQ, CA, RE, AP or PD' using errcode = '22023', hint = 'E_INVOICE_RESPONSE_INVALID';
+  end if;
+  select * into v_delivery from "better_supabase"."e_invoice_deliveries" x
+  where x."id" = record_e_invoice_response.delivery and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.send'), false)) for update;
+  if v_delivery."id" is null then
+    raise exception 'no such delivery you can update' using errcode = 'P0002', hint = 'E_INVOICE_DELIVERY_NOT_FOUND';
+  end if;
+  v_from := v_delivery."state";
+  if v_from in ('ready', 'unmatched') then
+    raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
+  end if;
+  v_to := case
+    when v_code = 'RE' then 'rejected'
+    when v_code in ('CA', 'AP', 'PD') then 'approved'
+    when v_from in ('queued', 'pending') then 'delivered'
+    else v_from end;
+  if v_code = v_delivery."response_code"
+    or (case v_code when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end) < (case v_delivery."response_code" when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end)
+    or (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from)) then
+    return jsonb_build_object('changed', false, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  end if;
+  update "better_supabase"."e_invoice_deliveries" x set
+    "state" = v_to,
+    "response_code" = v_code,
+    "reason" = left(nullif(trim(record_e_invoice_response.reason), ''), 2000),
+    "updated_at" = now()
+  where x."id" = v_delivery."id"
+  returning * into v_delivery;
+  select * into v_row from "better_supabase"."invoices" x
+  where x."id" = v_delivery."invoice_id" and x."tenant_id" = v_delivery."tenant_id";
+  if v_row."id" is not null then
+    null;
+    if v_from is distinct from v_to and v_to = 'delivered' then
+      null;
+    elsif v_from is distinct from v_to and v_to = 'rejected' then
+      null;
+    elsif v_from is distinct from v_to then
+      null;
+    end if;
+  end if;
+  return jsonb_build_object('changed', true, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+end;
+$$;
+revoke execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
 
 -- The delivery a channel knows by a message id, or null. A null tenant searches
 -- every organization and needs the service role: a status webhook names the
@@ -25423,7 +25827,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return (
-    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
+    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
     from "better_supabase"."e_invoice_deliveries" x
     where x."channel" = find_e_invoice_delivery.channel
       and x."message_id" = find_e_invoice_delivery.message_id
@@ -25518,7 +25922,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
+    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
     from (
       select * from "better_supabase"."e_invoice_deliveries" y
       where y."tenant_id" = list_e_invoice_deliveries.tenant
@@ -27179,7 +27583,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:cd878a009c04770b3b0669618d119c969c18dc59a593ecbb0e4a72900251604c
+-- @bsb-hash sha256:aca813d3618e997cf8f13bdfc98146f4a277b46f3dcfd266c78d33cd2c9a5900
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27466,6 +27870,8 @@ create table "better_supabase"."e_invoice_deliveries" (
   "message_id" text constraint bsb_e_invoice_deliveries_message_id_check check ("message_id" is null or length("message_id") >= 1 and length("message_id") <= 300),
   "state" text not null constraint bsb_e_invoice_deliveries_state_check check ("state" in ('ready', 'queued', 'pending', 'delivered', 'approved', 'rejected', 'received', 'unmatched')),
   "reason" text constraint bsb_e_invoice_deliveries_reason_check check ("reason" is null or length("reason") <= 2000),
+  -- The last invoice response (UNCL4343): the buyer's, or ours on an inbound one.
+  "response_code" text constraint bsb_e_invoice_deliveries_response_code_check check ("response_code" is null or "response_code" in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD')),
   "document_hash" text constraint bsb_e_invoice_deliveries_document_hash_check check ("document_hash" is null or "document_hash" ~ '^[0-9a-f]{64}$'),
   -- Kept for the fiscal retention period: set once the document has a message id.
   "retention_required" boolean not null default false,
@@ -30399,7 +30805,7 @@ begin
       null;
     end if;
   end if;
-  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."org_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."org_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
 end;
 $$;
 revoke execute on function "better_supabase"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text) from public, anon;
@@ -30485,11 +30891,80 @@ begin
       null;
     end if;
   end if;
-  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."org_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
+  return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."org_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) from public, anon;
 grant execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) to authenticated, service_role;
+
+-- Records an invoice response on a delivery: the buyer's on a sent document,
+-- ours on a received one. CA, AP and PD approve it, RE rejects it, and AB, IP
+-- and UQ leave it open (a sent one is then delivered). A repeated or older
+-- code, and one that contradicts an approval or a rejection, changes nothing.
+-- Needs invoices.send. Returns { changed, delivery }.
+create or replace function "better_supabase"."record_e_invoice_response"(delivery uuid, response_code text, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_delivery "better_supabase"."e_invoice_deliveries";
+  v_row "better_supabase"."invoices";
+  v_from text;
+  v_code text := upper(trim(record_e_invoice_response.response_code));
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_code is null or v_code not in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD') then
+    raise exception 'a response code is AB, IP, UQ, CA, RE, AP or PD' using errcode = '22023', hint = 'E_INVOICE_RESPONSE_INVALID';
+  end if;
+  select * into v_delivery from "better_supabase"."e_invoice_deliveries" x
+  where x."id" = record_e_invoice_response.delivery and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."org_id", 'invoices.send'), false)) for update;
+  if v_delivery."id" is null then
+    raise exception 'no such delivery you can update' using errcode = 'P0002', hint = 'E_INVOICE_DELIVERY_NOT_FOUND';
+  end if;
+  v_from := v_delivery."state";
+  if v_from in ('ready', 'unmatched') then
+    raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
+  end if;
+  v_to := case
+    when v_code = 'RE' then 'rejected'
+    when v_code in ('CA', 'AP', 'PD') then 'approved'
+    when v_from in ('queued', 'pending') then 'delivered'
+    else v_from end;
+  if v_code = v_delivery."response_code"
+    or (case v_code when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end) < (case v_delivery."response_code" when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end)
+    or (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from)) then
+    return jsonb_build_object('changed', false, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."org_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  end if;
+  update "better_supabase"."e_invoice_deliveries" x set
+    "state" = v_to,
+    "response_code" = v_code,
+    "reason" = left(nullif(trim(record_e_invoice_response.reason), ''), 2000),
+    "updated_at" = now()
+  where x."id" = v_delivery."id"
+  returning * into v_delivery;
+  select * into v_row from "better_supabase"."invoices" x
+  where x."id" = v_delivery."invoice_id" and x."org_id" = v_delivery."org_id";
+  if v_row."id" is not null then
+    null;
+    if v_from is distinct from v_to and v_to = 'delivered' then
+      null;
+    elsif v_from is distinct from v_to and v_to = 'rejected' then
+      null;
+    elsif v_from is distinct from v_to then
+      null;
+    end if;
+  end if;
+  return jsonb_build_object('changed', true, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."org_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+end;
+$$;
+revoke execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
 
 -- The delivery a channel knows by a message id, or null. A null tenant searches
 -- every organization and needs the service role: a status webhook names the
@@ -30506,7 +30981,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return (
-    select jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
+    select jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
     from "better_supabase"."e_invoice_deliveries" x
     where x."channel" = find_e_invoice_delivery.channel
       and x."message_id" = find_e_invoice_delivery.message_id
@@ -30601,7 +31076,7 @@ begin
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
+    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'invoiceId', x."invoice_id", 'direction', x."direction", 'format', x."format", 'channel', x."channel", 'messageId', x."message_id", 'state', x."state", 'reason', x."reason", 'responseCode', x."response_code", 'documentHash', x."document_hash", 'retentionRequired', x."retention_required", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc)
     from (
       select * from "better_supabase"."e_invoice_deliveries" y
       where y."org_id" = list_e_invoice_deliveries.tenant

@@ -2756,6 +2756,10 @@
     "message": "a registration names its channel and is not_registered, sender, smp_registration, receiver or rejected"
   },
   {
+    "code": "E_INVOICE_RESPONSE_INVALID",
+    "message": "a response code is AB, IP, UQ, CA, RE, AP or PD"
+  },
+  {
     "code": "E_PRESCRIBING_NOT_FOUND",
     "message": "no such prescription"
   },
