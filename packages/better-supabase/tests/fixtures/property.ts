@@ -6,13 +6,13 @@ import * as fc from "fast-check";
  * (and a larger `numRuns`) to `assertProperty` while you work; commit the fixed
  * seed.
  */
-export const PROPERTY_SEED = 20_261_214;
+const PROPERTY_SEED = 20_261_214;
 
 /**
  * Runs per property: enough to reach the edge cases, fast enough for the unit
  * suite.
  */
-export const PROPERTY_RUNS = 300;
+const PROPERTY_RUNS = 300;
 
 /**
  * `fc.assert` with the fixed seed and run count. A failure throws with the
