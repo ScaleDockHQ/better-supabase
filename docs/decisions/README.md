@@ -754,6 +754,11 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1392](1392-record-attendance-sick-leave-and-holidays-as-three-blocks.md) | Attendance, sick leave and public holidays are three blocks, and the older blocks keep their own holiday handling | accepted | 2026-12-11 |
 | [1393](1393-turn-logged-hours-into-hour-types-without-changing-entries.md) | Time rules turn logged hours into hour types in reversible runs and never change the time entries | accepted | 2026-12-11 |
 | [1394](1394-provider-adapters-are-separate-packages.md) | Provider adapters are separate private packages `@better-supabase/<provider>` that depend on better-supabase as a peer | accepted | 2026-12-13 |
+| [1405](1405-pin-ubl-per-profile-and-keep-invoices-on-2-1.md) | `SPEC_PINS.ublEn16931` stays 2.1 for invoices; `SPEC_PINS.ubl` is the newest release the reader takes | accepted | 2026-12-15 |
+| [1406](1406-write-xaf-4-by-default.md) | `xafAdapter()` writes XAF 4.0, the only audit file the Dutch tax authority takes from 2027 | accepted | 2026-12-15 |
+| [1407](1407-score-cvss-4-from-first-lookup-rows.md) | The advisories block carries 60 of the 270 MacroVector scores of CVSS 4.0, under their BSD-2 licence | accepted | 2026-12-15 |
+| [1408](1408-render-openapi-3-2-by-default.md) | OpenAPI documents are 3.2 when no version is given; `version: "3.1"` keeps the old output | accepted | 2026-12-15 |
+| [1409](1409-one-berlin-group-feed-with-a-version.md) | `berlinGroupFeed` takes `version: "2"` for the PSD2 Compliance V2 Suite and keeps 1.3.x as the default | accepted | 2026-12-15 |
 
 ## Archive
 
