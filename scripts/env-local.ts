@@ -53,7 +53,7 @@ const parse = <S extends v.GenericSchema>(
   v.parse(schema, JSON.parse(stdout.slice(Math.max(stdout.indexOf("{"), 0))));
 
 // The stack engine prints the keys with `--env`; the legacy engine
-// (SUPABASE_EXPERIMENTAL_STACK=0) only knows `-o json`.
+// (SUPABASE_EXPERIMENTAL_STACK_ENABLED=0) only knows `-o json`.
 const engine = supabase("status", "--env", "--output-format", "json");
 const status = engine ?? supabase("status", "-o", "json");
 

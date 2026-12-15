@@ -234,7 +234,7 @@ catalog:
   supports-color: 11.0.0
   # CI runs this copy (`pnpm exec supabase`). 3.3.0 is the Supabase CLI floor
   # (docs/decisions/1177 and the ADR that raised the floor to 3.3.0).
-  supabase: 3.5.0
+  supabase: 3.6.0
   svelte: 5.60.2
   tailwind-merge: 3.7.3
   tailwindcss: 4.3.5

@@ -61,5 +61,12 @@ A reset that matches a template takes seconds. The swap ends every session on
 in the first seconds. Storage files live outside the database, so objects
 other than bucket seed files can come back without a file; `--full` restores
 them. A real `supabase db reset` removes the templates, and the command saves a
-new one after it. Revisit when the Supabase CLI ships snapshots or
-`test db --jobs`.
+new one after it. Revisit when the Supabase CLI ships snapshots.
+
+Revisited on 2026-12-15 for `supabase test db --jobs` in CLI 3.6.0, on this
+repository's 360 files on a shared Apple Silicon machine: one job took 84
+seconds and passed; four jobs took 23 to 30 seconds and deadlocked in two of
+three runs, because every file runs in `postgres`; `db test` with four shards
+took 44 seconds, copies included, and passed. The runner stays. CLI 3.6.0 also
+fixes the six-minute limit (supabase/cli#8001): a file silent for seven minutes
+passes, so the nightly scale files no longer need `pg_prove` called directly.

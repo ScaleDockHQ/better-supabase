@@ -309,10 +309,11 @@ async function missingAdoptedColumns(
   });
 }
 
-// Workaround for supabase/cli#7903: a scoped declarative sync drops event
-// triggers; remove this finding once the CLI keeps them.
+// supabase/cli#7903: before CLI 3.6.0 a scoped declarative sync drops every event
+// trigger. From 3.6.0 it keeps one whose function is in a listed schema and
+// prints a notice for the others, so the finding stays.
 const EVENT_TRIGGER_FIX =
-  "Event triggers belong to no schema, so a schema diff limited to some schemas (`supabase db schema declarative sync -s ...`) leaves them out of the migration. Run `better-supabase upgrade`, then `better-supabase add --adopt`: the module's data migration creates it.";
+  "Event triggers belong to no schema. A schema diff limited to some schemas (`supabase db schema declarative sync -s ...`) leaves them out of the migration before Supabase CLI 3.6.0, and from 3.6.0 when the schema of their function is not listed. Run `better-supabase upgrade`, then `better-supabase add --adopt`: the module's data migration creates it.";
 
 /**
  * Event triggers the `blocks` create that the database, or every migration,
@@ -971,7 +972,7 @@ export const MODULE_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Module event trigger missing",
     description:
-      "A module in `blocks` creates an event trigger (`bsb_audit_forget_dropped` for `audit`, `bsb_ensure_rls` for `rls-guard`) that the live database lacks, or, without a database, that no migration creates. Event triggers belong to no schema, so a schema diff limited to some schemas leaves them out; the module's data migration creates them.",
+      "A module in `blocks` creates an event trigger (`bsb_audit_forget_dropped` for `audit`, `bsb_ensure_rls` for `rls-guard`) that the live database lacks, or, without a database, that no migration creates. Event triggers belong to no schema, so a schema diff limited to some schemas leaves them out (from Supabase CLI 3.6.0 only when the schema of their function is not listed); the module's data migration creates them.",
     check: missingEventTriggers,
   },
   {
