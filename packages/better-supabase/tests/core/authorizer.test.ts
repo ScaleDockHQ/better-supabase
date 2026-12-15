@@ -142,7 +142,12 @@ describe("requestOf claims", () => {
     expect(
       requestOf({ actor: { id: USER, kind: "user" }, claims: agent }).context
         .actor,
-    ).toMatchObject({ kind: "agent", id: "agent-7" });
+    ).toMatchObject({
+      kind: "agent",
+      id: "agent-7",
+      tools: ["a"],
+      readOnly: true,
+    });
     expect(
       requestOf({ actor: { id: USER, kind: "user" }, claims }).context.actor,
     ).toBeUndefined();
@@ -153,6 +158,36 @@ describe("requestOf claims", () => {
         { actor: { kind: "agent", id: "run-agent" } },
       ).context.actor,
     ).toEqual({ kind: "agent", id: "run-agent" });
+  });
+
+  it.each([
+    [
+      { kind: "agent", sub: "a1" },
+      { tools: [], readOnly: true },
+    ],
+    [
+      { kind: "agent", sub: "a1", tools: ["x", "y"], read_only: false },
+      { tools: ["x", "y"], readOnly: false },
+    ],
+  ])("sends what the agent of %j is limited to", (act, limits) => {
+    const { actor } = requestOf({
+      actor: { id: USER, kind: "user" },
+      claims: { ...claims, act },
+    }).context;
+
+    expect(actor).toMatchObject(limits);
+    expect(Object.isFrozen(actor?.tools)).toBe(true);
+  });
+
+  it("sends no agent limits for another kind of actor", () => {
+    const { actor } = requestOf({
+      actor: { id: USER, kind: "user" },
+      claims: { ...claims, act: { sub: "client-1" } },
+    }).context;
+
+    expect(actor).toMatchObject({ kind: "oauth-client" });
+    expect(actor).not.toHaveProperty("tools");
+    expect(actor).not.toHaveProperty("readOnly");
   });
 
   it("gives an anonymous caller no claims", () => {

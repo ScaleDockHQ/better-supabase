@@ -12,6 +12,7 @@ import type {
   AuthorizationOutcome,
   AuthorizationPurpose,
 } from "../../core/authorizer.ts";
+import type { AuthorizationActor } from "../../core/decision.ts";
 import type { OperationTable } from "../../core/operations.ts";
 import type { RequestContext } from "../../core/plugin.ts";
 
@@ -89,6 +90,21 @@ export function agentRunContext(
       readOnly,
     }),
   });
+}
+
+/**
+ * The agent of a run as `context.actor` of an authorization request, with what
+ * the run is limited to: its tools and whether it may only read.
+ */
+export function runAuthorizationActor(
+  run: Pick<AgentRunContext, "actor" | "act">,
+): AuthorizationActor {
+  return {
+    kind: "agent",
+    id: run.actor.id,
+    tools: run.act.tools ?? [],
+    readOnly: run.act.readOnly ?? true,
+  };
 }
 
 /**
@@ -358,7 +374,7 @@ export async function authorizedToolOutcome(
     ...toolPurpose(operation),
     ...(runtime ? { runtime } : {}),
     ...(untrustedFlag ? { untrusted: true } : {}),
-    actor: { kind: "agent", id: context.actor.id },
+    actor: runAuthorizationActor(context),
   });
 
   if (result.ok) {
@@ -436,6 +452,7 @@ export async function agentPermittedTools(
 
   const untrustedFlag = await isUntrusted(options.untrusted, options.run);
   const requestContext = withRunTenant(options.context, options.run);
+  const actor = runAuthorizationActor(options.run);
 
   const outcomes = await outcomesOfMany(
     authorizer,
@@ -444,7 +461,7 @@ export async function agentPermittedTools(
       resource: { type: "ai_tool", id: name },
       purpose: toolPurpose(operation),
       ...(untrustedFlag ? { untrusted: true } : {}),
-      actor: { kind: "agent", id: options.run.actor.id },
+      actor,
     })),
     requestContext,
     runtimeOfContext(requestContext),

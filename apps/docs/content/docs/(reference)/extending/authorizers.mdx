@@ -109,17 +109,27 @@ a subject, an action, a resource and a context.
 
 Every `context` field is optional:
 
-| Field         | What it holds                                                                              |
-| ------------- | ------------------------------------------------------------------------------------------ |
-| `tenant`      | The request's tenant                                                                       |
-| `aal`         | The token's assurance level (`aal1`, `aal2`)                                               |
-| `scopes`      | The token's `scope` claim, split on spaces                                                 |
-| `intent`      | `read` or `write`                                                                          |
-| `operation`   | The kind of call: `get`, `list`, `create`, `update`, `delete`, `action`, `route` or `tool` |
-| `enforcement` | How the guarded write is enforced: `rls` or `definer` (see [Enforcement](#enforcement))    |
-| `requestId`   | The server's request id, the same for every check in one request scope                     |
-| `approval`    | The approval id the client resumes with (see [Approvals](#approvals))                      |
-| `untrusted`   | `true` when an AI agent run has read content from outside the app; unset everywhere else   |
+| Field         | What it holds                                                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tenant`      | The request's tenant                                                                                                                         |
+| `aal`         | The token's assurance level (`aal1`, `aal2`)                                                                                                 |
+| `scopes`      | The token's `scope` claim, split on spaces                                                                                                   |
+| `intent`      | `read` or `write`                                                                                                                            |
+| `operation`   | The kind of call: `get`, `list`, `create`, `update`, `delete`, `action`, `route` or `tool`                                                   |
+| `enforcement` | How the guarded write is enforced: `rls` or `definer` (see [Enforcement](#enforcement))                                                      |
+| `requestId`   | The server's request id, the same for every check in one request scope                                                                       |
+| `approval`    | The approval id the client resumes with (see [Approvals](#approvals))                                                                        |
+| `untrusted`   | `true` when an AI agent run has read content from outside the app; unset everywhere else                                                     |
+| `actor`       | Who acts for the subject: an agent, an OAuth client, a support session or an impersonating admin (see below); unset when the user acts alone |
+
+`actor` holds the `kind` and `id`, the token's `clientId` and the `act` level as
+`chain`. An `agent` also carries what it is limited to: `tools`, the names it may
+call, and `readOnly`. For a delegated token they come from `act.tools` and
+`act.read_only`, where no `tools` means none and no `read_only` means read-only.
+For an in-app run of `createAgentRuntime` they are the run's own tools and
+`true`, or `false` with `write: true`. better-supabase refuses a tool outside the
+list itself, and leaves `readOnly` to the database (`actor_may_write()`) and to
+your authorizer, which can refuse a request whose `intent` is `write`.
 
 A route is a read for `GET` and `HEAD` and a write for every other method. An
 action is a write. An MCP tool is a read when its `readOnlyHint` annotation is
