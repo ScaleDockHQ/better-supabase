@@ -7,12 +7,20 @@ import type {
 } from "./errors.ts";
 
 import { dbError, dbErrorOfStatus, statusOf } from "./errors.ts";
+import { jsonPointer } from "./json-pointer.ts";
 import {
   isRateLimitPolicyName,
   rateLimitHeader,
   rateLimitPolicyHeader,
 } from "./ratelimit-headers.ts";
 import { isStaleWrite } from "./stale-write.ts";
+
+/** One finding of a validation problem. */
+export interface ProblemError {
+  readonly detail: string;
+  /** Missing when the finding is about the whole input. */
+  readonly pointer?: string;
+}
 
 /** RFC 9457 Problem Details, with the `DbError` fields as extension members. */
 export interface ProblemDetails {
@@ -43,7 +51,13 @@ export interface ProblemDetails {
   readonly columns?: readonly string[];
   /** The column of a `not_null` or `invalid_value` error. Only with `expose`. */
   readonly column?: string;
+  /** What a `validation` answer rejected, as Standard Schema reports it. */
   readonly issues?: readonly ValidationIssue[];
+  /**
+   * The same findings in the shape of RFC 9457 section 3: a `detail` and the
+   * JSON Pointer of the value at fault, as a URI fragment (`#/lines/0/price`).
+   */
+  readonly errors?: readonly ProblemError[];
   /** The inputs an `invalid_input` answer rejected, each with a path and a code. */
   readonly fields?: readonly InputField[];
   /** The assurance level a `forbidden` answer needs (`aal2`). */
@@ -370,6 +384,18 @@ function policyOf(error: DbError): string | undefined {
   return undefined;
 }
 
+/** A validation issue as an entry of the problem's `errors`. */
+function problemErrorOf({ message, path }: ValidationIssue): ProblemError {
+  return {
+    detail: message,
+    ...(path === undefined || path.length === 0
+      ? {}
+      : {
+          pointer: `#${encodeURI(jsonPointer(...path.map((key) => (typeof key === "number" ? key : String(key)))))}`,
+        }),
+  };
+}
+
 /** Converts a `DbError` to Problem Details. */
 export function toProblem(
   error: DbError,
@@ -421,6 +447,7 @@ export function toProblem(
 
   if ("issues" in error) {
     problem["issues"] = error.issues;
+    problem["errors"] = error.issues.map(problemErrorOf);
   }
 
   if ("fields" in error) {

@@ -43,10 +43,11 @@ export { contentEvents } from "./events.ts";
 
 export type { ContentEntryEventData, ContentEvents } from "./events.ts";
 
+export { jsonLdGraph, jsonLdScript, type JsonLd } from "./json-ld.ts";
+
 export {
   articleJsonLd,
   breadcrumbJsonLd,
-  jsonLdScript,
   SITEMAP_MAX_BYTES,
   SITEMAP_MAX_URL_LENGTH,
   SITEMAP_MAX_URLS,
@@ -54,7 +55,7 @@ export {
   sitemapIndexXml,
   sitemapXml,
   type ArticleJsonLdOptions,
-  type JsonLd,
+  type BreadcrumbJsonLdOptions,
   type SitemapOptions,
 } from "./seo.ts";
 
@@ -84,5 +85,12 @@ export {
   type LlmsTxtOptions,
   type LlmsTxtSection,
 } from "./llms-txt.ts";
+
+export {
+  markdownAlternateHeaders,
+  markdownResponse,
+  prefersMarkdown,
+  type MarkdownResponseOptions,
+} from "./markdown.ts";
 
 export { canonicalLocale } from "./locale.ts";

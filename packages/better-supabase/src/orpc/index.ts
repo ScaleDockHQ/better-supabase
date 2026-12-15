@@ -239,7 +239,7 @@ export interface BetterOrpc<
    * Resolves the caller, enforces `allow` and adds `context.db`, `context.auth`
    * and `context.bsb`. Thrown `DbException`s, and errors caused by a `DbError`,
    * become `ORPCError`s. Serve the router with `fetchHandler` so refreshed
-   * session cookies and `bsb-primary-until` reach the response.
+   * session cookies and `__Host-bsb-primary-until` reach the response.
    */
   middleware(
     options?: OrpcGuardOptions<

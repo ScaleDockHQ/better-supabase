@@ -459,6 +459,18 @@ export interface EntityPageOutput {
 const tenantProperty = (option: string): string =>
   option === "tenant" ? "tenant" : `${option}: tenant`;
 
+/** The answer to a list query that does not parse, as Problem Details. */
+const INVALID_QUERY: readonly string[] = [
+  "    return problemResponse(",
+  '      dbError("validation", "Invalid list query", {',
+  '        code: "LIST_QUERY_INVALID",',
+  "        issues: query.issues,",
+  "        status: 400,",
+  "      }),",
+  "      { instance: request.nextUrl.pathname },",
+  "    );",
+];
+
 /** The statements that read a page: the route's tenant option and the reads. */
 function readsOf(entry: ResolvedEntityPage): {
   readonly imports: readonly string[];
@@ -480,7 +492,12 @@ function readsOf(entry: ResolvedEntityPage): {
       ? []
       : [
           "  if (tenant === undefined) {",
-          '    return Response.json({ error: "no_organization" }, { status: 403 });',
+          "    return problemResponse(",
+          '      dbError("forbidden", "The caller has no active organization", {',
+          '        code: "TENANT_REQUIRED",',
+          "      }),",
+          "      { instance: request.nextUrl.pathname },",
+          "    );",
           "  }",
           "",
         ];
@@ -599,6 +616,7 @@ const LIST_ROUTE: EntityPageOutput = {
         path,
         contents: [
           GENERATED_HEADER,
+          `import { dbError, problemResponse } from ${q(context.runtime)};`,
           `import { ${list} } from ${q(module)};`,
           server.export === "bsb"
             ? `import { bsb } from ${q(server.module)};`
@@ -611,7 +629,7 @@ const LIST_ROUTE: EntityPageOutput = {
           `  const query = ${list}.parse(request.nextUrl.searchParams);`,
           "",
           "  if (!query.ok) {",
-          "    return Response.json({ issues: query.issues }, { status: 400 });",
+          ...INVALID_QUERY,
           "  }",
           "",
           ...reads.prelude,
@@ -690,6 +708,7 @@ const EXPORT_ROUTE: EntityPageOutput = {
           path,
           contents: [
             GENERATED_HEADER,
+            `import { dbError, problemResponse } from ${q(context.runtime)};`,
             `import { exportResponse } from ${q(runtimeSubpath(context.runtime, "blocks"))};`,
             `import { ${list} } from ${q(module)};`,
             server.export === "bsb"
@@ -703,7 +722,7 @@ const EXPORT_ROUTE: EntityPageOutput = {
             `  const query = ${list}.parse(request.nextUrl.searchParams);`,
             "",
             "  if (!query.ok) {",
-            "    return Response.json({ issues: query.issues }, { status: 400 });",
+            ...INVALID_QUERY,
             "  }",
             "",
             ...reads.prelude,

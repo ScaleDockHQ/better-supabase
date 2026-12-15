@@ -1,6 +1,7 @@
 import type { CodeStatement, CodeToken } from "../schema-reader/index.ts";
 import type { DoctorContext, FindingInput, Rule, TextFile } from "./rules.ts";
 
+import { byCodePoint } from "../compare.ts";
 import {
   codeStatementsOf,
   nameAt,
@@ -82,7 +83,7 @@ async function armsByFunctionOnce(
 const migrationFiles = (files: readonly TextFile[]): readonly TextFile[] =>
   files
     .filter((file) => file.path.includes("/migrations/"))
-    .toSorted((left, right) => left.path.localeCompare(right.path));
+    .toSorted((left, right) => byCodePoint(left.path, right.path));
 
 const schemaFiles = (files: readonly TextFile[]): readonly TextFile[] =>
   files.filter((file) => !file.path.includes("/migrations/"));

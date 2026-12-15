@@ -191,7 +191,7 @@ For each rule, run the tasks five times with the rule and five times without, in
 
 The doctor is a good first lane. It is bounded (one folder), deterministic (SQL in, findings out), the largest fix hotspot outside the SQL emitters (153 commits), and its failures arrive as data: a finding in an adopter's CI or a code scanning comment that gets the same reply every time.
 
-1. **Intake.** A doctor finding that an adopter records as accepted, or a code scanning comment dismissed with a repeated reason, becomes an issue with the SQL that triggered it. CentraKit is the first source: its most common failed CI job between 11 and 14 December was the doctor (14 of 81 failed jobs in the 40 most recent failed runs).
+1. **Intake.** A doctor finding that an adopter records as accepted, or a code scanning comment dismissed with a repeated reason, becomes an issue with the SQL that triggered it. A consuming app is the first source, because the doctor is the job that fails most often in its CI.
 2. **Reproduce.** The agent adds the SQL as a fixture pair, one that must fire and one that must not, and shows the wrong result.
 3. **Fix with evidence.** The pull request carries the rule's findings on the fixture corpus and on the adopter's schema, before and after, plus the metamorphic tests from section 3.
 4. **Release and check.** The changeset ships the fix. The next adopter bump must remove the accepted finding, and the issue closes on that removal, not on the merge.

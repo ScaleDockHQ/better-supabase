@@ -1,4 +1,7 @@
 import type { PublishedContentEntry } from "./content.ts";
+import type { JsonLd } from "./json-ld.ts";
+
+import { nodeId, SCHEMA_ORG } from "./json-ld.ts";
 
 /** The most URLs a sitemap file may list (sitemaps.org protocol 0.9). */
 export const SITEMAP_MAX_URLS = 50_000;
@@ -219,14 +222,18 @@ export function sitemapIndexXml(
   );
 }
 
-/** A JSON-LD object (schema.org vocabulary). */
-export type JsonLd = Readonly<Record<string, unknown>>;
-
 export interface ArticleJsonLdOptions {
   readonly url: string;
+  /** The node's `@id`. Default `url` with `#article`. */
+  readonly id?: string;
   /** The author's name, or a person or organization object. */
   readonly author?: string;
-  readonly publisher?: { readonly name: string; readonly logoUrl?: string };
+  readonly publisher?: {
+    readonly name: string;
+    readonly logoUrl?: string;
+    /** The `@id` of the site's `Organization` node in the same graph. */
+    readonly id?: string;
+  };
   readonly imageUrl?: string;
   /** `Article`, `BlogPosting` or `NewsArticle`. Default `Article`. */
   readonly type?: "Article" | "BlogPosting" | "NewsArticle";
@@ -238,8 +245,9 @@ export function articleJsonLd(
   options: ArticleJsonLdOptions,
 ): JsonLd {
   return {
-    "@context": "https://schema.org",
+    "@context": SCHEMA_ORG,
     "@type": options.type ?? "Article",
+    ...nodeId(options.id, options.url, "article"),
     headline: entry.title,
     ...(entry.summary === undefined ? {} : { description: entry.summary }),
     inLanguage: entry.locale,
@@ -257,6 +265,7 @@ export function articleJsonLd(
       : {
           publisher: {
             "@type": "Organization",
+            ...nodeId(options.publisher.id, undefined, "organization"),
             name: options.publisher.name,
             ...(options.publisher.logoUrl === undefined
               ? {}
@@ -271,13 +280,23 @@ export function articleJsonLd(
   };
 }
 
-/** Schema.org `BreadcrumbList`, positions counted from 1. */
+export interface BreadcrumbJsonLdOptions {
+  /** The node's `@id`. Default the last item's URL with `#breadcrumb`. */
+  readonly id?: string;
+}
+
+/**
+ * Schema.org `BreadcrumbList`, positions counted from 1. The last item is the
+ * page itself.
+ */
 export function breadcrumbJsonLd(
   trail: readonly { readonly name: string; readonly url: string }[],
+  options: BreadcrumbJsonLdOptions = {},
 ): JsonLd {
   return {
-    "@context": "https://schema.org",
+    "@context": SCHEMA_ORG,
     "@type": "BreadcrumbList",
+    ...nodeId(options.id, trail.at(-1)?.url, "breadcrumb"),
     itemListElement: trail.map((item, index) => ({
       "@type": "ListItem",
       position: index + 1,
@@ -285,18 +304,4 @@ export function breadcrumbJsonLd(
       item: absolute(item.url),
     })),
   };
-}
-
-/**
- * The JSON text for a `<script type="application/ld+json">` element. `<`, `>`
- * and `&` and the line separators are escaped as `\uXXXX`, so a title with
- * `</script>` cannot close the element.
- */
-export function jsonLdScript(data: JsonLd | readonly JsonLd[]): string {
-  return JSON.stringify(data)
-    .replaceAll("<", String.raw`\u003c`)
-    .replaceAll(">", String.raw`\u003e`)
-    .replaceAll("&", String.raw`\u0026`)
-    .replaceAll("\u2028", String.raw`\u2028`)
-    .replaceAll("\u2029", String.raw`\u2029`);
 }

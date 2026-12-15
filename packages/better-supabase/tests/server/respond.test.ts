@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { AuthState } from "../../src/auth/resolve.ts";
 
 import { toSession } from "../../src/auth/view.ts";
+import { dbError } from "../../src/core/errors.ts";
+import { err } from "../../src/core/result.ts";
 import { guard, respond } from "../../src/server/respond.ts";
 import { supabaseClaimFixtures } from "../../src/testing/index.ts";
 
@@ -16,6 +18,39 @@ function user(claims: Record<string, unknown>): AuthState {
     expiresAt: null,
   } as unknown as AuthState;
 }
+
+describe("respond headers and timestamps", () => {
+  it("keeps per-user answers out of every cache", async () => {
+    const policy = async (value: unknown) =>
+      (await respond(() => value)).headers.get("cache-control");
+
+    expect(await policy({ id: 1 })).toBe("private, no-store");
+    expect(await policy(err(dbError("not_found", "No row")))).toBe(
+      "private, no-store",
+    );
+    expect(
+      await policy(
+        new Response("ok", { headers: { "cache-control": "max-age=60" } }),
+      ),
+    ).toBe("max-age=60");
+  });
+
+  it("writes the UTC timestamps of Postgres with Z", async () => {
+    const response = await respond(() => ({
+      at: "2026-01-05T09:00:00.123456+00:00",
+      nested: [{ at: "2026-01-05T09:00:00+00:00" }],
+      offset: "2026-01-05T09:00:00+02:00",
+      note: "from 2026-01-05T09:00:00+00:00",
+    }));
+
+    expect(await response.json()).toEqual({
+      at: "2026-01-05T09:00:00.123456Z",
+      nested: [{ at: "2026-01-05T09:00:00Z" }],
+      offset: "2026-01-05T09:00:00+02:00",
+      note: "from 2026-01-05T09:00:00+00:00",
+    });
+  });
+});
 
 describe("guard and anonymous users", () => {
   const anonymous = user({ is_anonymous: true });

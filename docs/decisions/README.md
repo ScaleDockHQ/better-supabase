@@ -759,6 +759,9 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1397](1397-map-scim-groups-to-roles-per-organization.md) | Map SCIM groups to roles per organization | accepted | 2026-12-15 |
 | [1398](1398-store-block-percentages-in-basis-points.md) | Store block percentages in basis points | accepted | 2026-12-15 |
 | [1399](1399-hold-practice-counts-to-the-exact-baseline.md) | Hold practice counts to the exact baseline | accepted | 2026-12-15 |
+| [1400](1400-hold-mcp-calls-with-url-elicitation.md) | Hold MCP calls for an approval with URL elicitation and a bound state | accepted | 2026-12-15 |
+| [1401](1401-answer-caller-dependent-requests-the-same-way.md) | Answer every request that depends on the caller the same way | accepted | 2026-12-15 |
+| [1402](1402-describe-published-pages-and-apis-for-agents.md) | Describe published pages and APIs for agents | accepted | 2026-12-15 |
 
 ## Archive
 

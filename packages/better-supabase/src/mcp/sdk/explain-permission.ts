@@ -90,6 +90,12 @@ export type ExplainPermissionRegistration = ExplainPermissionToolOptions & {
   readonly caller?: (ctx: ServerContext) => string | undefined;
   /** Puts the error's detail in a failed call's Problem Details. Default false. */
   readonly exposeErrors?: boolean;
+  /**
+   * The tool's permission on a server from `withBetterSupabaseMcp` or an
+   * authorization library's wrapper; a plain `McpServer` ignores it. Defaults
+   * to `null`: the permissions block's SQL, or `explain`, decides who may ask.
+   */
+  readonly permission?: unknown;
 };
 
 /** The user `createMcpAuth(...).serve` verified for this call, if any. */
@@ -179,14 +185,17 @@ export function registerExplainPermission(
   server: Pick<McpServer, "registerTool">,
   options: ExplainPermissionRegistration,
 ): RegisteredTool {
+  const config = {
+    title: EXPLAIN_PERMISSION_TOOL.title,
+    description: EXPLAIN_PERMISSION_TOOL.description,
+    inputSchema: explainPermissionInputSchema,
+    annotations: { ...EXPLAIN_PERMISSION_TOOL.annotations },
+    permission: options.permission ?? null,
+  };
+
   return server.registerTool(
     options.name ?? EXPLAIN_PERMISSION_TOOL.name,
-    {
-      title: EXPLAIN_PERMISSION_TOOL.title,
-      description: EXPLAIN_PERMISSION_TOOL.description,
-      inputSchema: explainPermissionInputSchema,
-      annotations: { ...EXPLAIN_PERMISSION_TOOL.annotations },
-    },
+    config,
     explainPermissionHandler(options),
   );
 }

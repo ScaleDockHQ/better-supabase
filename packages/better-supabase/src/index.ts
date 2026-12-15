@@ -289,6 +289,7 @@ export {
 export type {
   BlockProblemOptions,
   ProblemDetails,
+  ProblemError,
   ProblemFormat,
   ProblemOptions,
   ProblemResponseOptions,

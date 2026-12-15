@@ -14,6 +14,7 @@ import type { PresetSpec } from "./spec.ts";
 
 import { appTablesOf } from "../config/app-tables.ts";
 import { asBlocksConfig } from "../config/blocks.ts";
+import { jsonPointer } from "../core/json-pointer.ts";
 import { presetConfig, presetOf } from "./config.ts";
 import { defaultPreset } from "./presets.ts";
 import { configSource } from "./render.ts";
@@ -235,17 +236,6 @@ export class DesignParseError extends TypeError implements DesignParseIssue {
     return { code: this.code, path: this.path, message: this.message };
   }
 }
-
-/** The JSON Pointer to `segments`, escaping `~` and `/`. */
-export const jsonPointer = (
-  ...segments: readonly (string | number)[]
-): string =>
-  segments
-    .map(
-      (segment) =>
-        `/${String(segment).replaceAll("~", "~0").replaceAll("/", "~1")}`,
-    )
-    .join("");
 
 /**
  * What `encodeDesign` throws when a valid design is too long for a URL, so a

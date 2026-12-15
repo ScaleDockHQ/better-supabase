@@ -1,6 +1,7 @@
 import type { FindingInput, Rule } from "./rules.ts";
 
 import { moduleFileVersion } from "../../sql/index.ts";
+import { byCodePoint } from "../compare.ts";
 import { catalogOf, exposedSchemas } from "./shared.ts";
 
 /** A literal above this many characters is parsed again on every call. */
@@ -36,7 +37,7 @@ export function blockSqlSizes(
   return [...sizes]
     .map(([block, characters]) => ({ block, characters }))
     .toSorted(
-      (a, b) => b.characters - a.characters || a.block.localeCompare(b.block),
+      (a, b) => b.characters - a.characters || byCodePoint(a.block, b.block),
     );
 }
 

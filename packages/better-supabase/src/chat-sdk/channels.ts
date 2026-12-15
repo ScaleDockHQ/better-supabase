@@ -37,6 +37,7 @@ import type {
 } from "./store.ts";
 
 import { errorText, isRecord } from "../core/block-helpers.ts";
+import { statusProblem } from "../core/problem.ts";
 import { nowInstant } from "../core/temporal.ts";
 import { DELIVERY_PARSERS } from "./delivery.ts";
 import { chatActionOf } from "./identity.ts";
@@ -194,6 +195,8 @@ async function storeInSink(
 const defaultPassthrough = (request: Request, body: string): boolean =>
   request.method === "GET" || body.includes('"type":"url_verification"');
 
+const UNVERIFIED = "The request's signature or token is not accepted.";
+
 /**
  * A route handler that verifies a channel webhook, stores the raw event in the
  * inbox's `inbound_events` and answers 200 at once. `inboundHandler` replays it
@@ -214,26 +217,25 @@ export function webhook(
     if (passthrough(request, body)) {
       return options.passthroughHandler
         ? options.passthroughHandler(request)
-        : new Response("not found", { status: 404 });
+        : statusProblem(404);
     }
 
     if (options.ref) {
       const provider = options.credentials;
 
       if (!provider?.verifyInbound) {
-        return new Response(
-          "the credential provider cannot verify inbound requests",
-          { status: 500 },
-        );
+        return statusProblem(500, {
+          detail: "The credential provider can't verify inbound requests.",
+        });
       }
 
       const verified = await provider.verifyInbound(request, options.ref);
 
       if (!verified.ok || !verified.data) {
-        return new Response("unauthorized", { status: 401 });
+        return statusProblem(401, { detail: UNVERIFIED });
       }
     } else if (options.verify && !(await options.verify(request, body))) {
-      return new Response("unauthorized", { status: 401 });
+      return statusProblem(401, { detail: UNVERIFIED });
     }
 
     const headers: Record<string, string> = {};
@@ -272,7 +274,7 @@ export function webhook(
         });
 
     if (stored === null) {
-      return new Response("could not store the event", { status: 503 });
+      return statusProblem(503, { detail: "The event was not stored." });
     }
 
     options.after?.(stored);

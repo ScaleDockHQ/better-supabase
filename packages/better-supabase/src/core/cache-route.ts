@@ -7,7 +7,7 @@ import { invalidationTargets } from "../ir/tables.ts";
 import { toApp } from "../schema/casing.ts";
 import { rowKey } from "./cache.ts";
 import { dbError } from "./errors.ts";
-import { methodNotAllowed, problemResponse } from "./problem.ts";
+import { methodNotAllowed, problemResponse, statusProblem } from "./problem.ts";
 import { verifySharedSecret, verifyWebhook } from "./signatures.ts";
 
 export interface CacheRouteOptions {
@@ -271,10 +271,11 @@ export function cacheRoute(
         );
       }
     } catch {
-      return Response.json(
-        { error: "cache invalidation failed" },
-        { status: 502 },
-      );
+      return statusProblem(502, {
+        detail: "A cache did not accept the invalidation.",
+        instance: new URL(request.url).pathname,
+        format: options.problem,
+      });
     }
 
     return Response.json({ invalidated: targets.length });

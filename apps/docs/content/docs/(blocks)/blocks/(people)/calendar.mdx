@@ -370,7 +370,8 @@ all-day event (with `endDate` on the last day), `eventStatus`, and
 address makes it in person, both make it mixed. A `postponed` or
 `rescheduled` event takes `previousStartsAt`. `reservationJsonLd` is an
 `EventReservation` when `reservationFor` is an event, and a plain
-`Reservation` for a JSON-LD object such as a service or a room.
+`Reservation` for a JSON-LD object such as a service or a room. With a `url`,
+the node's `@id` is that URL with `#event` or `#reservation`; `id` sets another.
 
 ## Alarms
 

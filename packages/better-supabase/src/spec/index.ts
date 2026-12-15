@@ -62,6 +62,21 @@ export type { SerializeOptions, SpecResponseOptions } from "./serialize.ts";
 
 export { serializeDocument, specResponse } from "./serialize.ts";
 
+export {
+  API_CATALOG_CONTENT_TYPE,
+  API_CATALOG_PATH,
+  apiCatalog,
+  apiCatalogResponse,
+} from "./api-catalog.ts";
+
+export type {
+  ApiCatalog,
+  ApiCatalogEntry,
+  ApiCatalogOptions,
+  LinksetContext,
+  LinksetTarget,
+} from "./api-catalog.ts";
+
 export type {
   ScalarPresetOptions,
   SpecReferenceOptions,

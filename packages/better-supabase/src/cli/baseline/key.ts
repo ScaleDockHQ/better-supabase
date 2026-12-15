@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
+import { byCodePoint } from "../compare.ts";
+
 /** Bumped when the artifact layout changes, so an older artifact never loads. */
 export const BASELINE_FORMAT = 1;
 
@@ -65,7 +67,7 @@ export async function hashFiles(
     })),
   );
 
-  return hashed.toSorted((a, b) => a.file.localeCompare(b.file));
+  return hashed.toSorted((a, b) => byCodePoint(a.file, b.file));
 }
 
 /**

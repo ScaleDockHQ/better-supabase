@@ -52,3 +52,7 @@ export function propertyName(property: Node): string | undefined {
 
   return undefined;
 }
+
+/** Where the line holding the offset `at` starts. */
+export const lineStartOf = (text: string, at: number): number =>
+  text.lastIndexOf("\n", at - 1) + 1;

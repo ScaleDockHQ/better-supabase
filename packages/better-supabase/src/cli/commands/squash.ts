@@ -8,6 +8,7 @@ import type { CommandResult } from "../core/io.ts";
 import type { CliEnv } from "../env.ts";
 import type { ExecResult } from "../exec.ts";
 
+import { byNaturalOrder } from "../compare.ts";
 import { defineCliCommand } from "../core/command.ts";
 import { CliError, errorText } from "../core/errors.ts";
 import { commandMeta } from "../core/manifest.ts";
@@ -162,7 +163,7 @@ export async function runSquash(
   for (const wanted of [EXTENSIONS, ...keep]) {
     const parts = files
       .filter((file) => isMigrationNamed(file, wanted))
-      .toSorted((a, b) => a.localeCompare(b, "en", { numeric: true }))
+      .toSorted(byNaturalOrder)
       .map((file) => texts.get(file) ?? "");
 
     if (parts.length === 0) {
