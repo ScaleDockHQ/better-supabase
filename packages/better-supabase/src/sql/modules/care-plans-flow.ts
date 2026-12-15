@@ -260,6 +260,7 @@ ${userGrant(`${fn("end_care_plan_action")}(uuid, text)`)}
 
 -- Records that an active action was reviewed, which restarts its
 -- reviewEvery clock.
+-- @bsb-human-only
 create or replace function ${fn("review_care_plan_action")}(action_id uuid, note text default null)
 returns jsonb
 language plpgsql

@@ -22,6 +22,7 @@ import {
 } from "../shared.ts";
 import { manyRoles, membershipRolesTable } from "./membership-roles.ts";
 import { roleNameOf } from "./memberships.ts";
+import { signInMatch } from "./mfa-sign-in-policy.ts";
 import { catalogRoles } from "./permissions-catalog-roles.ts";
 import { catalogAudit, membershipRoleKey } from "./permissions-catalog.ts";
 import { capFor, delegationSql } from "./permissions-delegation.ts";
@@ -381,7 +382,7 @@ as $$
   where m.${n.user} = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m.${n.tenant})${active}
-    and ${supportTenantMatch(`m.${n.tenant}`)}
+    and ${supportTenantMatch(`m.${n.tenant}`)}${signInMatch(ctx, `m.${n.tenant}`)}
     and better_supabase.cap_allows(tenant_ids_with.permission)
     and ${supportPermissionOpen("tenant_ids_with.permission")}
     and ${grants(ctx, n, "tenant_ids_with.permission")}
@@ -774,7 +775,7 @@ as $$
     and ${supportPermissionOpen("tenant_ids_with.permission")}
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(t.id::${id})
-    and ${supportTenantMatch("t.id")}
+    and ${supportTenantMatch("t.id")}${signInMatch(ctx, `t.id::${id}`)}
     ${notSuspended(ctx, `t.id::${id}`, "auth.uid()")}
 $$;
 
@@ -871,7 +872,7 @@ as $$
     and ${supportPermissionOpen("tenant_ids_with.permission")}
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(t.id::${id})
-    and ${supportTenantMatch("t.id")}
+    and ${supportTenantMatch("t.id")}${signInMatch(ctx, `t.id::${id}`)}
     ${notSuspended(ctx, `t.id::${id}`, "auth.uid()")}
 $$;
 
@@ -968,7 +969,7 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in (${scope}, 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
-      and ${supportTenantMatch("can.scope_id")}
+      and ${supportTenantMatch("can.scope_id")}${signInMatch(ctx, "can.scope_id")}
     else false
   end
 $$;
@@ -1071,7 +1072,7 @@ export const ACCESS: BlockSqlDefinition = {
   description:
     "can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).",
   requires: ["memberships"],
-  integrates: ["invitations", "organizations", "memberships"],
+  integrates: ["invitations", "organizations", "memberships", "mfa"],
   dependencies: (layout) => {
     const model = layout.modules?.permissions?.model ?? "roles";
 

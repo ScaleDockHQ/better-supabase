@@ -230,6 +230,7 @@ ${userGrant(`${fn("compare_rfq")}(uuid)`)}
 -- supplier and prices is created and its id kept on the request; every line
 -- then needs a variantId. Needs rfqs.manage and, for the purchase order, the
 -- inventory purchase permission.
+-- @bsb-human-only
 create or replace function ${fn("award_rfq")}(rfq_id uuid, quote_id uuid, location uuid default null)
 returns jsonb
 language plpgsql

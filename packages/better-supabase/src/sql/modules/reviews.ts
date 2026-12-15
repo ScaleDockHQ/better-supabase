@@ -557,6 +557,7 @@ create trigger ${ctx.trigger("reviews_changed")}
 -- waits for publish_review; under "post" it is published at once. verified
 -- is true when the orders module shows a paid order for the product.
 ${extra.drop(fn("submit_review"), `${idType}, text, text, integer, text, text, text`)}
+-- @bsb-human-only
 create or replace function ${fn("submit_review")}(tenant ${idType}, subject_type text, subject_id text, rating integer, body text default null, title text default null, author_name text default null${extra.param})
 returns jsonb
 language plpgsql
@@ -691,6 +692,7 @@ $$;
 revoke execute on function ${fn("review_moderation_item")}(uuid) from public, anon, authenticated;
 
 -- Publishes a pending or rejected review: approves its moderation item.
+-- @bsb-human-only
 create or replace function ${fn("publish_review")}(review_id uuid)
 returns jsonb
 language plpgsql

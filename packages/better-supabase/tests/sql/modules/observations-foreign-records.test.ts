@@ -17,7 +17,7 @@ describe("observation records of another organization", BOOT, () => {
   returning id into v_definition;
   insert into public.foreign_ids values ('definition', v_definition);
   insert into public.foreign_ids
-  select 'observation', id from better_supabase.observation_insert('${OTHER}', v_definition, 'client', 'c-1', '12'::jsonb, now(), '{}'::jsonb, 'manual', null, null, null, null, '{}'::jsonb);`,
+  select 'observation', id from better_supabase.observation_insert('${OTHER}', v_definition, 'client', 'c-1', '12'::jsonb, now(), '{}'::jsonb, 'manual', null, null, null, null, '{}'::jsonb, 'final');`,
     read: "observations.read",
     calls: {
       definition: [

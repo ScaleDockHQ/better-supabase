@@ -533,6 +533,7 @@ ${userGrant(`${fn("list_accounting_interentity_accounts")}(${idType})`)}
 -- and a link row ties them together. The amount is in minor units of
 -- currency, which an entity outside the functional currency must use. Needs
 -- accounting.post and accounting.write.
+-- @bsb-human-only
 create or replace function ${fn("post_interentity")}(tenant ${idType}, journal_id uuid, entry_date date, from_entity text, to_entity text, amount bigint, currency text, from_account_id uuid, to_account_id uuid, memo text default null, reference text default null)
 returns jsonb
 language plpgsql

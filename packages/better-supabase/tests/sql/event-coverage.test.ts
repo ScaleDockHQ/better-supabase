@@ -10,6 +10,8 @@ import { renderBlocks, SQL_MODULES } from "../../src/sql/index.ts";
  */
 const NOT_LITERAL = [
   "audit: audit.revealed",
+  // Recorded only with blocks.mfa.options.signInPolicies.
+  "mfa: sign_in_policy.updated",
   "organizations: organization.role_added",
   "organizations: organization.role_removed",
   "attachments: object.uploaded",

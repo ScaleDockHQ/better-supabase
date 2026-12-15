@@ -215,12 +215,12 @@ export interface ChargeRule {
   readonly trigger: ChargeTrigger;
   /** The record billed. */
   readonly subject?: RecordRef;
-  /** The record whose completion or percent complete fires the rule. */
+  /** The record whose completion or progress fires the rule. */
   readonly ref?: RecordRef;
   readonly dueOn?: Temporal.PlainDate;
   readonly recurrence?: "monthly" | "quarterly" | "yearly";
-  /** Percent complete that fires a `percent` rule. */
-  readonly percent?: string;
+  /** Basis points complete that fire a `percent` rule: 5000 is 50 percent. */
+  readonly thresholdBps?: number;
   /** A fixed fee. */
   readonly amount?: Money;
   /** Basis points added to a passed-through cost. */
@@ -238,7 +238,8 @@ export interface ChargeRuleInput {
   readonly ref?: RecordRef;
   readonly dueOn?: Temporal.PlainDate;
   readonly recurrence?: "monthly" | "quarterly" | "yearly";
-  readonly percent?: number;
+  /** Basis points complete that fire a `percent` rule, from 1 to 10000. */
+  readonly thresholdBps?: number;
   /** A fixed fee; required for `fixed_fee`. */
   readonly amount?: Money;
   /** Default 0 for `expense` and `purchase`. */
@@ -272,8 +273,8 @@ export type FireChargesInput =
   | {
       readonly trigger: "percent";
       readonly ref: RecordRef;
-      /** Above 0 and at most 100. */
-      readonly percent: number;
+      /** How far the record is, in basis points from 1 to 10000. */
+      readonly thresholdBps: number;
     }
   | {
       readonly trigger: "date";
@@ -508,6 +509,7 @@ function ruleRowOf(value: unknown, fn: string): ChargeRule {
   const currency = optionalText(row["currency"]);
   const amount = optionalText(row["amount"]);
   const markup = row["markupBps"];
+  const threshold = row["thresholdBps"];
 
   return {
     id: textOf(row["id"]),
@@ -527,7 +529,10 @@ function ruleRowOf(value: unknown, fn: string): ChargeRule {
     ),
     // SAFETY: the table's check constraint limits the column to the union.
     ...optional("recurrence", recurrence as ChargeRule["recurrence"]),
-    ...optional("percent", optionalText(row["percent"])),
+    ...optional(
+      "thresholdBps",
+      typeof threshold === "number" ? threshold : undefined,
+    ),
     ...optional(
       "amount",
       amount === undefined || currency === undefined
@@ -579,7 +584,7 @@ function ruleArg(input: Partial<ChargeRuleInput>): Record<string, unknown> {
     ...optional("refId", input.ref?.id),
     ...optional("dueOn", input.dueOn?.toString()),
     ...optional("recurrence", input.recurrence),
-    ...optional("percent", input.percent),
+    ...optional("thresholdBps", input.thresholdBps),
     ...optional(
       "amount",
       input.amount === undefined ? undefined : amountText(input.amount),
@@ -606,7 +611,7 @@ function fireArg(input: FireChargesInput): Record<string, unknown> {
         trigger: input.trigger,
         refType: input.ref.type,
         refId: input.ref.id,
-        percent: input.percent,
+        thresholdBps: input.thresholdBps,
       };
     }
 

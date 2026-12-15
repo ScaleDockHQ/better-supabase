@@ -337,6 +337,7 @@ ${userGrant(`${fn("open_emergency_access")}(text, text, text)`)}
 
 -- Records whether an emergency access was justified. Needs
 -- access_requests.review; nobody reviews their own.
+-- @bsb-human-only
 create or replace function ${fn("review_emergency_access")}(request_id uuid, verdict text, note text default null)
 returns jsonb
 language plpgsql

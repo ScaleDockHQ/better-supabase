@@ -1,6 +1,6 @@
 import type { BlockSqlContext } from "./context.ts";
 
-import { sqlString } from "../core/template.ts";
+import { sqlIdent, sqlString } from "../core/template.ts";
 import { guarded, qualified } from "./rename-sql.ts";
 import { ensureCheck } from "./shared.ts";
 
@@ -256,4 +256,67 @@ export function checkOnce(
   return `if not exists (select 1 from pg_catalog.pg_constraint k where k.conrelid = ${sqlString(table)}::regclass and k.conname = ${sqlString(name)}) then
 ${ensureCheck(table, name, expression, options)}
 end if;`;
+}
+
+/**
+ * Ends an upgrade step that changes rows of an audited table. The row audit
+ * trigger is deferred, and Postgres refuses `alter table` and `create index` on
+ * a table with pending triggers, which the same migration may run next.
+ */
+export const RUN_DEFERRED_TRIGGERS = "set constraints all immediate;";
+
+/**
+ * Upgrade SQL that turns the percentage column `was` of `table` into the
+ * logical `column` in basis points (10000 is 100 percent). It changes the type
+ * in place, so no row trigger fires, and drops the checks that read the old
+ * column first; `checks` are added back over the new one. A table the app owns
+ * is left to the app.
+ */
+export function percentToBpsStep(
+  ctx: BlockSqlContext,
+  options: {
+    readonly table: string;
+    readonly was: string;
+    readonly column: string;
+    readonly checks: (column: string) => readonly string[];
+    readonly defaultBps?: number;
+  },
+): string {
+  const to = ownedColumn(ctx, options.table, options.column);
+
+  if (to === undefined) {
+    return "";
+  }
+
+  const table = ctx.table(options.table);
+  const name = qualified(table, ctx.schemaName);
+  const was = ctx.naming.rename(options.was);
+  const from = sqlIdent(was);
+
+  return `do $$
+declare
+  v_check record;
+begin
+  if not exists (select 1 from information_schema.columns where table_schema = ${sqlString(name.schema)} and table_name = ${sqlString(name.name)} and column_name = ${sqlString(was)}) then
+    return;
+  end if;
+  for v_check in
+    select k.conname from pg_constraint k
+    join pg_attribute a on a.attrelid = k.conrelid and a.attnum = any (k.conkey)
+    where k.conrelid = ${sqlString(table)}::regclass and k.contype = 'c' and a.attname = ${sqlString(was)}
+  loop
+    execute format('alter table ${table} drop constraint %I', v_check.conname);
+  end loop;
+  alter table ${table} alter column ${from} drop default;
+  alter table ${table} alter column ${from} type integer using round(${from} * 100)::integer;
+  alter table ${table} rename column ${from} to ${to};${
+    options.defaultBps === undefined
+      ? ""
+      : `\n  alter table ${table} alter column ${to} set default ${String(options.defaultBps)};`
+  }
+${options
+  .checks(to)
+  .map((check) => `  alter table ${table} add check (${check});`)
+  .join("\n")}
+end $$;`;
 }

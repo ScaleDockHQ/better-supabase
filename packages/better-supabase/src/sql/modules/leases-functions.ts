@@ -253,6 +253,7 @@ ${userGrant(`${fn("create_lease")}(${idType}, uuid, text, text, date, bigint, te
 -- Starts a draft lease. Fails while another active lease of the unit
 -- overlaps it. A deposit is received on the lease's deposit account and
 -- held there until the lease ends.
+-- @bsb-human-only
 create or replace function ${fn("activate_lease")}(lease_id uuid)
 returns jsonb
 language plpgsql
@@ -341,6 +342,7 @@ ${userGrant(`${fn("renew_lease")}(uuid, date, bigint)`)}
 -- terminated before. No rent posts for periods from that day. The deposit
 -- hold is captured for deposit_deduction (into rent income) and the rest
 -- goes back to the party. A draft is terminated without touching the ledger.
+-- @bsb-human-only
 create or replace function ${fn("terminate_lease")}(lease_id uuid, terminates_on date default null, reason text default null, deposit_deduction bigint default 0)
 returns jsonb
 language plpgsql
@@ -439,6 +441,7 @@ ${userGrant(`${fn("list_leases")}(${idType}, jsonb)`)}
 -- transaction carries the key lease:<id>:rent:<period start>. Without a
 -- tenant it runs for every organization and needs the service role, so a
 -- scheduled job can call it.
+-- @bsb-human-only
 create or replace function ${fn("post_due_rent")}(tenant ${idType} default null, through date default null, max_rows integer default 500)
 returns integer
 language plpgsql

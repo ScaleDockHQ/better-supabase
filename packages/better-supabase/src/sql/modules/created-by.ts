@@ -1,5 +1,7 @@
 import type { BlockSqlDefinition } from "../module-types.ts";
 
+import { IMPERSONATING } from "./audit-row.ts";
+
 export const ACTOR: BlockSqlDefinition = {
   name: "created-by",
   title: "Actor stamping",
@@ -35,13 +37,14 @@ begin
   elsif tg_argv[1] <> '' then
     new := jsonb_populate_record(new, jsonb_build_object(tg_argv[1], actor));
   end if;
-  -- The admin behind an impersonated write (the act claim). A user's own
-  -- update keeps the stamp, so it cannot clear the record of an earlier one.
+  -- The admin behind a support or impersonation session (the act claim). An
+  -- agent or OAuth client in act is an actor, never an impersonator. A user's
+  -- own update keeps the stamp, so it cannot clear the record of an earlier one.
   if tg_nargs > 2 and tg_argv[2] <> '' then
     new := jsonb_populate_record(new, jsonb_build_object(
       tg_argv[2],
       case
-        when auth.jwt() -> 'act' ->> 'sub' is not null then to_jsonb(auth.jwt() -> 'act' ->> 'sub')
+        when ${IMPERSONATING} and auth.jwt() -> 'act' ->> 'sub' is not null then to_jsonb(auth.jwt() -> 'act' ->> 'sub')
         when tg_op = 'INSERT' then 'null'::jsonb
         else to_jsonb(old) -> tg_argv[2]
       end

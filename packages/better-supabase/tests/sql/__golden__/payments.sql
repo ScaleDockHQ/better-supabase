@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:4814b32aeb0083907c37c38ecd07665d14301b334acd176fdf163272d7c55b9f
+-- @bsb-hash sha256:a3bd74c8b9a358f003f166d8514994b094a6fe1607c6707748ba3d5a2f187c55
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -808,6 +808,7 @@ grant execute on function "better_supabase"."list_payments"(uuid, jsonb) to auth
 -- after the refunds so far and those still pending. The same
 -- idempotency_key returns the refund it opened first. The TypeScript client
 -- then asks the provider and calls sync_payment_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."open_payment_refund"(payment_id uuid, amount bigint default null, reason text default null,
   idempotency_key text default null)
 returns jsonb
@@ -822,6 +823,9 @@ declare
   v_left bigint;
   v_amount bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1278,6 +1282,7 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
 -- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
 -- reference again for the same payer and account returns the mandate saved first.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -1296,6 +1301,9 @@ declare
   v_max integer;
   v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1813,7 +1821,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:1d3f370126f85de0dd7e94feff1329d8ba6a24db9644f0ab3e76791bc26455f6
+-- @bsb-hash sha256:80b12267c27ff4cadb3a7472b7b39f01de7cb06c28174aaee21ad1fd44ff0f82
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2669,6 +2677,7 @@ grant execute on function "better_supabase"."list_payments"(uuid, jsonb) to auth
 -- after the refunds so far and those still pending. The same
 -- idempotency_key returns the refund it opened first. The TypeScript client
 -- then asks the provider and calls sync_payment_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."open_payment_refund"(payment_id uuid, amount bigint default null, reason text default null,
   idempotency_key text default null)
 returns jsonb
@@ -2683,6 +2692,9 @@ declare
   v_left bigint;
   v_amount bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3195,6 +3207,7 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
 -- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
 -- reference again for the same payer and account returns the mandate saved first.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -3213,6 +3226,9 @@ declare
   v_max integer;
   v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3778,7 +3794,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:8c995554c5c94063230fa54aced9e9e48bb0ddf2312a07f5123b9fb46b88d6e6
+-- @bsb-hash sha256:f3261c1c301ac5033dac4a1ca5adb0e53ae1e5d16fea71d654f32208aa9917ef
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4590,6 +4606,7 @@ grant execute on function "app_private"."list_payments"(uuid, jsonb) to authenti
 -- after the refunds so far and those still pending. The same
 -- idempotency_key returns the refund it opened first. The TypeScript client
 -- then asks the provider and calls sync_payment_refund.
+-- @bsb-human-only
 create or replace function "app_private"."open_payment_refund"(payment_id uuid, amount bigint default null, reason text default null,
   idempotency_key text default null)
 returns jsonb
@@ -4604,6 +4621,9 @@ declare
   v_left bigint;
   v_amount bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5060,6 +5080,7 @@ grant execute on function "app_private"."apply_payment_event"(text, jsonb) to se
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
 -- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
 -- reference again for the same payer and account returns the mandate saved first.
+-- @bsb-human-only
 create or replace function "app_private"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -5078,6 +5099,9 @@ declare
   v_max integer;
   v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5595,7 +5619,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:35b530524a95db54d7017217c81f3b4dfc4c674760ef2c4c310ec632b5862e48
+-- @bsb-hash sha256:fc6aecfb5d2693414da7a31cf92703c99fc1e331082b28c3177b74f6a86beeeb
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6402,6 +6426,7 @@ grant execute on function "better_supabase"."list_payments"(uuid, jsonb) to auth
 -- after the refunds so far and those still pending. The same
 -- idempotency_key returns the refund it opened first. The TypeScript client
 -- then asks the provider and calls sync_payment_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."open_payment_refund"(payment_id uuid, amount bigint default null, reason text default null,
   idempotency_key text default null)
 returns jsonb
@@ -6416,6 +6441,9 @@ declare
   v_left bigint;
   v_amount bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6872,6 +6900,7 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
 -- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
 -- reference again for the same payer and account returns the mandate saved first.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -6890,6 +6919,9 @@ declare
   v_max integer;
   v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7608,7 +7640,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:3ef63ea93ada0ec50870f6ce84e31c2978aa5495a122d99852fbf194820c762c
+-- @bsb-hash sha256:bff9d8e6bd916f20203e678b1c3649ac7ec0a8ca981eca5d88451be02f378a9b
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8389,6 +8421,7 @@ grant execute on function "better_supabase"."list_payments"(uuid, jsonb) to auth
 -- after the refunds so far and those still pending. The same
 -- idempotency_key returns the refund it opened first. The TypeScript client
 -- then asks the provider and calls sync_payment_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."open_payment_refund"(payment_id uuid, amount bigint default null, reason text default null,
   idempotency_key text default null)
 returns jsonb
@@ -8403,6 +8436,9 @@ declare
   v_left bigint;
   v_amount bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8859,6 +8895,7 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
 -- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
 -- reference again for the same payer and account returns the mandate saved first.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -8877,6 +8914,9 @@ declare
   v_max integer;
   v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -9394,7 +9434,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:5dc38cabd3f0a9c563ca4bb779522bb88cea1a0691d4c4b5f9305dc9b2458d81
+-- @bsb-hash sha256:ac8f810d5ff75c06e97443edf390e7df3d8f8769edb6270597fdfa7537b7e802
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10201,6 +10241,7 @@ grant execute on function "better_supabase"."list_payments"(uuid, jsonb) to auth
 -- after the refunds so far and those still pending. The same
 -- idempotency_key returns the refund it opened first. The TypeScript client
 -- then asks the provider and calls sync_payment_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."open_payment_refund"(payment_id uuid, amount bigint default null, reason text default null,
   idempotency_key text default null)
 returns jsonb
@@ -10215,6 +10256,9 @@ declare
   v_left bigint;
   v_amount bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -10671,6 +10715,7 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
 -- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
 -- reference again for the same payer and account returns the mandate saved first.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql
@@ -10689,6 +10734,9 @@ declare
   v_max integer;
   v_active boolean := coalesce((v_mandate ->> 'activated')::boolean, false);
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

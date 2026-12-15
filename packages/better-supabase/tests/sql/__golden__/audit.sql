@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_003_audit.sql
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:fff2dcb4085000b914a603402705bfbfd96750b072c7e08588a9c0a9547c5e26
+-- @bsb-hash sha256:caad7cd714e8791a205960230c1e3e0fb6b9f9ae3576d42d9dce41dd5a9d9e7b
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -236,7 +236,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case tg_op when 'INSERT' then 'created' when 'UPDATE' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -248,8 +248,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -365,7 +366,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -377,8 +378,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -439,7 +441,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -451,8 +453,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -515,7 +518,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -527,8 +530,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -947,15 +951,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key,
     coalesce(actor_kind, case
       when v_integration then 'integration'
@@ -963,8 +972,9 @@ begin
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end),
@@ -1134,15 +1144,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event_trusted.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event_trusted.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event_trusted.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event_trusted.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event_trusted.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event_trusted.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key,
     coalesce(actor_kind, case
       when v_integration then 'integration'
@@ -1150,8 +1165,9 @@ begin
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end),
@@ -1945,7 +1961,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_003_audit.sql
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:0d5601bc13289579f2cdfbadcca4353c255582b413da822ab98d5425df342b30
+-- @bsb-hash sha256:8737d88d9e3f10b34343fb2bf85c1dd7900c8ba5c95990c9e647e38d89009b07
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2187,7 +2203,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case tg_op when 'INSERT' then 'created' when 'UPDATE' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -2199,8 +2215,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -2319,7 +2336,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -2331,8 +2348,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -2397,7 +2415,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -2409,8 +2427,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -2477,7 +2496,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -2489,8 +2508,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -2910,15 +2930,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key,
     coalesce(actor_kind, case
       when v_integration then 'integration'
@@ -2926,8 +2951,9 @@ begin
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end),
@@ -3097,15 +3123,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event_trusted.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event_trusted.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event_trusted.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event_trusted.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event_trusted.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event_trusted.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key,
     coalesce(actor_kind, case
       when v_integration then 'integration'
@@ -3113,8 +3144,9 @@ begin
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end),
@@ -4073,7 +4105,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_003_audit.sql
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:418ace73b81d3386e713bf1f3a11783e84430edc298cfc513928e6ec8af20cd6
+-- @bsb-hash sha256:4ed6f75847aeb02423c185d095c509bcab088ddf4e0cd599d6cd0fa5fc6f1293
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4308,7 +4340,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case tg_op when 'INSERT' then 'created' when 'UPDATE' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -4320,8 +4352,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -4437,7 +4470,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -4449,8 +4482,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -4511,7 +4545,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -4523,8 +4557,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -4587,7 +4622,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -4599,8 +4634,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -5019,15 +5055,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key,
     coalesce(actor_kind, case
       when v_integration then 'integration'
@@ -5035,8 +5076,9 @@ begin
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end),
@@ -5206,15 +5248,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event_trusted.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event_trusted.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event_trusted.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event_trusted.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event_trusted.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event_trusted.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key,
     coalesce(actor_kind, case
       when v_integration then 'integration'
@@ -5222,8 +5269,9 @@ begin
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end),
@@ -6017,7 +6065,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_003_audit.sql
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:7b4b9e38b4331a71bc9e1355ccd926796338722e16dc8bcaab7b7fb54684ea70
+-- @bsb-hash sha256:fec316dfb8f9e2975f127db00c21dc1277bf852a058ea356eb2ba149b3e857cc
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6252,7 +6300,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case tg_op when 'INSERT' then 'created' when 'UPDATE' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -6264,8 +6312,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -6381,7 +6430,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -6393,8 +6442,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -6455,7 +6505,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -6467,8 +6517,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -6531,7 +6582,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -6543,8 +6594,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -6963,15 +7015,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key,
     coalesce(actor_kind, case
       when v_integration then 'integration'
@@ -6979,8 +7036,9 @@ begin
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end),
@@ -7150,15 +7208,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event_trusted.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event_trusted.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event_trusted.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event_trusted.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event_trusted.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event_trusted.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key,
     coalesce(actor_kind, case
       when v_integration then 'integration'
@@ -7166,8 +7229,9 @@ begin
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end),
@@ -8100,7 +8164,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_003_audit.sql
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:e78b3015489bc29cbf36b64687b363218dc30ad7c0d463e75e195b5bc8802b58
+-- @bsb-hash sha256:7a088721cfe117af093cd0ec71670c23595caf70efd87cdadde9e60b7889911f
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8328,7 +8392,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case tg_op when 'INSERT' then 'created' when 'UPDATE' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -8435,7 +8499,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -8487,7 +8551,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -8541,7 +8605,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -8951,15 +9015,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key
   )
   returning "id" into entry_id;
@@ -9116,15 +9185,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event_trusted.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event_trusted.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event_trusted.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event_trusted.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event_trusted.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event_trusted.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key
   )
   returning "id" into entry_id;
@@ -9860,7 +9934,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_003_audit.sql
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:5bb2c3c9ccc997696ec45b3a13bf1648a47e2c58748d79ebc3a7e3d7af5d20ec
+-- @bsb-hash sha256:389a1a330533c4cf95ab3ebc110d30d1d29b393ea451f15dbf3b1d22ac5ce1b5
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10095,7 +10169,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case tg_op when 'INSERT' then 'created' when 'UPDATE' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -10107,8 +10181,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -10224,7 +10299,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -10236,8 +10311,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -10298,7 +10374,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -10310,8 +10386,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -10374,7 +10451,7 @@ begin
         'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
         'clientId', nullif(v_jwt ->> 'client_id', ''))))
       else '{}'::jsonb end,
-    case when v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
+    case when coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') and v_jwt -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (v_jwt -> 'act' ->> 'session_id')::uuid end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     coalesce(entry.category, 'data'),
     'success',
@@ -10386,8 +10463,9 @@ begin
       when coalesce(v_jwt ->> 'role', '') = 'service_role' then 'service'
       when v_jwt -> 'act' ->> 'kind' = 'support' then 'support'
       when v_jwt -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when v_jwt -> 'act' is not null then 'impersonation'
-      when v_jwt ->> 'client_id' is not null then 'oauth-client'
+      when v_jwt -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when v_jwt -> 'act' is not null
+        or v_jwt ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end,
@@ -10806,15 +10884,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key,
     coalesce(actor_kind, case
       when v_integration then 'integration'
@@ -10822,8 +10905,9 @@ begin
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end),
@@ -10993,15 +11077,20 @@ begin
     actor_id,
     coalesce(auth.jwt() ->> 'role', current_user),
     tenant,
-    coalesce(audit_event_trusted.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
-    coalesce(audit_event_trusted.impersonation_reason, auth.jwt() -> 'act' ->> 'reason'),
-    coalesce(audit_event_trusted.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
+    coalesce(audit_event_trusted.impersonated_by, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end),
+    coalesce(audit_event_trusted.impersonation_reason, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') then auth.jwt() -> 'act' ->> 'reason' end),
+    coalesce(audit_event_trusted.support_session, case when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end),
     event_type,
     coalesce(category, 'system'),
     coalesce(outcome, 'success'),
     coalesce(source, 'app'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key,
     coalesce(actor_kind, case
       when v_integration then 'integration'
@@ -11009,8 +11098,9 @@ begin
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'
       when auth.uid() is not null then 'user'
       else 'system'
     end),

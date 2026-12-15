@@ -162,6 +162,7 @@ ${userGrant(`${fn("set_risk_treatment")}(uuid, text, text)`)}
 
 -- Records that a risk was reviewed and moves its next review ahead by its
 -- review interval (12 months when unset).
+-- @bsb-human-only
 create or replace function ${fn("review_risk")}(risk_id uuid, note text default null)
 returns jsonb
 language plpgsql

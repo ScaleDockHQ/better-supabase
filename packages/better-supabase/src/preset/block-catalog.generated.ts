@@ -286,9 +286,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "mfa",
       "title": "MFA enforcement",
       "category": "Identity & access",
-      "description": "mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). options.policies writes the policy on every table.",
+      "description": "mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). options.policies writes the policy on every table, and options.signInPolicies lets each organization require MFA, a passkey or single sign-on.",
       "requires": [],
-      "integrates": [],
+      "integrates": [
+        "memberships",
+        "permissions",
+        "sso"
+      ],
       "modes": [
         "managed"
       ],
@@ -368,7 +372,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "invitations",
         "organizations",
-        "memberships"
+        "memberships",
+        "mfa"
       ],
       "modes": [
         "managed",

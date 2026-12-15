@@ -10,7 +10,7 @@ export const RECORD_KEY =
  * True when an admin acts as the user: a support session or an impersonation.
  * An agent or OAuth client in `act` is an actor, never an impersonator.
  */
-const IMPERSONATING =
+export const IMPERSONATING =
   "coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation')";
 
 /**
@@ -19,7 +19,7 @@ const IMPERSONATING =
  * `client_id`, and `{}` when the user acts alone. An `act` without `kind` is an
  * OAuth delegation chain, as `actorOf` reads it.
  */
-const ACTOR_METADATA = `case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+export const ACTOR_METADATA = `case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
       then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
         'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
         'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
@@ -62,7 +62,7 @@ export function rowPairs(
     ["metadata", ACTOR_METADATA],
     [
       "supportSession",
-      "case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end",
+      `case when ${IMPERSONATING} and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end`,
     ],
     [
       "eventType",

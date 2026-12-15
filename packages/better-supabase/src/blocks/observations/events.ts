@@ -26,16 +26,23 @@ export interface ObservationRecordedEventData extends ObservationEventData {
   readonly observedAt: string;
   /** `normal`, `low`, `high`, `critical_low` or `critical_high`, or null. */
   readonly flag: string | null;
+  /** `registered`, `preliminary`, `final`, `corrected` or `cancelled`. */
+  readonly status: string;
   /** `manual`, `form`, `device` or `import`. */
   readonly source: string;
 }
 
-/** `observation.critical_recorded`: a value at or past a critical bound. */
+/**
+ * `observation.critical_recorded`: a reported value at or past a critical
+ * bound. A registered, cancelled or erroneous observation records none.
+ */
 export interface ObservationCriticalEventData extends ObservationEventData {
   /** ISO 8601. */
   readonly observedAt: string;
   /** `critical_low` or `critical_high`. */
   readonly flag: string;
+  /** `preliminary`, `final`, `amended` or `corrected`. */
+  readonly status: string;
 }
 
 /** `observation.amended`: a corrected value replaced an observation. */

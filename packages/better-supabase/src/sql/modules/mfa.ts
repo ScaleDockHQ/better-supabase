@@ -1,9 +1,18 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
+import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { tableGlobs } from "../text-edit.ts";
 import { qualifiedTable } from "./grants.ts";
+import {
+  SIGN_IN_POLICY_EVENTS,
+  SIGN_IN_POLICY_TABLES,
+  signInPolicyContract,
+  signInPolicyPermission,
+  signInPolicySql,
+  signInTenantCheck,
+} from "./mfa-sign-in-policy.ts";
 
 /** The `schema.table` names `blocks['mfa'].options.policies` covers. */
 export function mfaPolicyTables(
@@ -22,6 +31,25 @@ export function mfaPolicyTables(
 }
 
 /**
+ * The tenant column of a declared table, quoted, when `signInPolicies` is on:
+ * the policy then also keeps out rows of a tenant whose sign-in policy the
+ * session doesn't meet.
+ */
+function tenantColumn(
+  ctx: BlockSqlContext,
+  layout: BlockSqlLayout,
+  table: string,
+): string | undefined {
+  const column = layout.tenantColumn;
+
+  return ctx.flag("signInPolicies", false) &&
+    column !== undefined &&
+    layout.declaredColumns?.[table]?.includes(column) === true
+    ? sqlIdent(column)
+    : undefined;
+}
+
+/**
  * `blocks['mfa'].options.policies`: a restrictive MFA policy on every table the
  * schema files create in `schemas`, except `exclude`.
  */
@@ -34,6 +62,11 @@ function mfaPolicies(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 
   const statements = tables.map((table) => {
     const target = qualifiedTable(table);
+    const tenant = tenantColumn(ctx, layout, table);
+
+    const condition = `(select better_supabase.mfa_satisfied())${
+      tenant === undefined ? "" : ` and ${signInTenantCheck(tenant)}`
+    }`;
 
     return renderPolicy(
       makePolicy({
@@ -41,8 +74,8 @@ function mfaPolicies(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
         name: "bsb_mfa_satisfied",
         roles: ["authenticated"],
         permissive: false,
-        using: "(select better_supabase.mfa_satisfied())",
-        check: "(select better_supabase.mfa_satisfied())",
+        using: condition,
+        check: condition,
       }),
       { target },
     );
@@ -58,12 +91,29 @@ ${statements.join("\n")}`;
 export const MFA: BlockSqlDefinition = {
   internal: ["mfa_satisfied"],
   name: "mfa",
-  names: { tables: {}, options: ["exclude", "policies"] },
+  names: {
+    events: SIGN_IN_POLICY_EVENTS,
+    tables: SIGN_IN_POLICY_TABLES,
+    options: ["exclude", "policies", "signInPolicies"],
+  },
   title: "MFA enforcement",
   description:
-    "mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2).",
+    "mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). With signInPolicies, each tenant can also require MFA, a passkey or single sign-on.",
   requires: [],
+  integrates: ["memberships", "permissions", "sso"],
   target: "schema",
+  contract: signInPolicyContract,
+  permissionKeys: (ctx) =>
+    ctx.flag("signInPolicies", false)
+      ? [
+          {
+            action: "manageSignInPolicy",
+            key: signInPolicyPermission(ctx),
+            scope: "tenant",
+            setting: "blocks.mfa.permissions.manageSignInPolicy",
+          },
+        ]
+      : [],
   build: (ctx, layout) => `
 -- authenticated can't read auth.mfa_factors, so the check runs as the owner.
 create or replace function better_supabase.mfa_satisfied()
@@ -130,5 +180,5 @@ grant execute on function better_supabase.mfa_satisfied(boolean, interval) to au
 -- create policy mfa_required on public.invoices as restrictive
 --   for all to authenticated
 --   using ((select better_supabase.mfa_satisfied()))
---   with check ((select better_supabase.mfa_satisfied()));${mfaPolicies(ctx, layout)}`,
+--   with check ((select better_supabase.mfa_satisfied()));${signInPolicySql(ctx)}${mfaPolicies(ctx, layout)}`,
 };

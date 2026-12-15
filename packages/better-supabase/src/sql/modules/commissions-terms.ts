@@ -375,6 +375,7 @@ ${serviceGrant(`${fn("commission_payout_hold")}(${idType}, uuid, date)`)}
 -- a finalized or paid statement is reversed. One that is on one is reversed on
 -- the ledger and its amount comes off the seller's next statement. Calling it
 -- again changes nothing. Returns the clawbacks. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function ${fn("clawback_commissions")}(tenant ${idType}, source_type text, source_id text, cancelled_on date default null, reason text default null)
 returns jsonb
 language plpgsql
