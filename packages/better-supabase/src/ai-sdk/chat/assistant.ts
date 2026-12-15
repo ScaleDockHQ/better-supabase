@@ -30,6 +30,10 @@ import type { AiStoredMessage } from "../../blocks/ai-chat/records.ts";
 import type { DbError } from "../../core/errors.ts";
 import type { StreamStore } from "../../streams/store.ts";
 import type {
+  GatewayBudget,
+  GatewayModelDowngrade,
+} from "../gateway-budget.ts";
+import type {
   AiUsage,
   CostBackfillPayload,
   GatewayOptions,
@@ -45,6 +49,7 @@ import { isRecord } from "../../core/guards.ts";
 import { problemResponse } from "../../core/problem.ts";
 import { resumeFromStore, teeToStore } from "../../streams/tee.ts";
 import { aiErrorMessage, aiErrorToDbError } from "../errors.ts";
+import { downgradedGatewayOptions } from "../gateway-budget.ts";
 import { gatewayOptions, problem429, runRelease, usageOf } from "../gateway.ts";
 import { badRequest, getJson, sse } from "../http.ts";
 import {
@@ -78,8 +83,10 @@ export interface AssistantContext {
 /** What `run` gets to generate one answer. */
 export interface AssistantRunOptions<UI_MESSAGE extends UIMessage = UIMessage> {
   readonly chat: AiChatRecord;
-  /** The model the request may use, after the catalog check. */
+  /** The model to call, after the catalog check and the budget's tiers. */
   readonly model: string;
+  /** Set when the budget moved this answer to a cheaper model. */
+  readonly downgrade?: GatewayModelDowngrade;
   readonly messages: ModelMessage[];
   /** The history the model sees, as UI messages. */
   readonly uiMessages: UI_MESSAGE[];
@@ -143,6 +150,7 @@ export interface AssistantFinish<UI_MESSAGE extends UIMessage = UIMessage> {
   readonly message: UI_MESSAGE;
   readonly status: AiRunStatus;
   readonly model: string;
+  readonly downgrade?: GatewayModelDowngrade;
   readonly usage: AiUsage | undefined;
   readonly context: AssistantContext;
 }
@@ -175,6 +183,8 @@ export type AssistantValidation<UI_MESSAGE extends UIMessage = UIMessage> =
 /** What `assistantMetadata` attaches to an answer. */
 export interface AssistantMessageMetadata {
   readonly model?: string;
+  /** The model the user asked for, when the budget chose a cheaper one. */
+  readonly downgradedFrom?: string;
   /** When the answer started, as an ISO string. */
   readonly createdAt?: string;
   readonly finishReason?: FinishReason;
@@ -182,11 +192,12 @@ export interface AssistantMessageMetadata {
 }
 
 /**
- * A `stream` option that sends the model and start time with the first chunk
- * and the finish reason and usage with the last, as message metadata.
+ * A `stream` option that sends the model, the model the budget replaced and the
+ * start time with the first chunk and the finish reason and usage with the
+ * last, as message metadata.
  */
 export function assistantMetadata<UI_MESSAGE extends UIMessage = UIMessage>(
-  args: Pick<AssistantRunOptions<UI_MESSAGE>, "model">,
+  args: Pick<AssistantRunOptions<UI_MESSAGE>, "model" | "downgrade">,
 ): AssistantStreamOptions<UI_MESSAGE> {
   const messageMetadata = ({
     part,
@@ -194,7 +205,13 @@ export function assistantMetadata<UI_MESSAGE extends UIMessage = UIMessage>(
     part: TextStreamPart<ToolSet>;
   }): AssistantMessageMetadata | undefined => {
     if (part.type === "start") {
-      return { model: args.model, createdAt: new Date().toISOString() };
+      return {
+        model: args.model,
+        ...(args.downgrade === undefined
+          ? {}
+          : { downgradedFrom: args.downgrade.from }),
+        createdAt: new Date().toISOString(),
+      };
     }
 
     if (part.type === "finish") {
@@ -222,6 +239,13 @@ export interface AssistantOptions<UI_MESSAGE extends UIMessage = UIMessage> {
    * answers 429.
    */
   readonly quota?: (organizationId: string) => Promise<DbError | undefined>;
+  /**
+   * The organization's AI budget (`createGatewayBudget`). An error answers 429.
+   * With `tiers` an answer can run on a cheaper model the organization may use:
+   * `run` and `onFinish` get it as `model` with a `downgrade`, the run row
+   * keeps the model that answered, and `assistantMetadata` tells the client.
+   */
+  readonly budget?: Pick<GatewayBudget, "check">;
   /** Checks the user's message; `block` answers 403, others are recorded. */
   readonly moderate?: (input: {
     readonly message: AiMessage;
@@ -300,8 +324,10 @@ export interface AssistantRequestBody<
 /** A checked and stored user turn, ready for a model: what `prepare` returns. */
 export interface AssistantTurn<UI_MESSAGE extends UIMessage = UIMessage> {
   readonly chat: AiChatRecord;
-  /** The model the request may use, after the catalog check. */
+  /** The model to call, after the catalog check and the budget's tiers. */
   readonly model: string;
+  /** Set when the budget moved this answer to a cheaper model. */
+  readonly downgrade?: GatewayModelDowngrade;
   /** The stored user message, which the answer is saved under. */
   readonly parentId: string;
   /**
@@ -478,6 +504,12 @@ function decide(
     : { ...stored, parts };
 }
 
+/** The model of one answer, with what the budget changed about it. */
+interface ChosenModel {
+  readonly model: string;
+  readonly downgrade?: GatewayModelDowngrade;
+}
+
 const settle = async <T>(
   value: PromiseLike<T> | undefined,
 ): Promise<T | undefined> => {
@@ -541,7 +573,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     context: AssistantContext,
     chat: AiChatRecord,
     requested: string | undefined,
-  ): Promise<string | Response> {
+  ): Promise<{ id: string; allowed: ReadonlySet<string> } | Response> {
     const allowed = await context.chats.models.allowed(chat.organizationId);
 
     if (!allowed.ok) {
@@ -552,7 +584,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     const fits = (id: string) => ids.size === 0 || ids.has(id);
 
     if (requested !== undefined && fits(requested)) {
-      return requested;
+      return { id: requested, allowed: ids };
     }
 
     if (requested !== undefined) {
@@ -564,16 +596,59 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     }
 
     if (chat.model !== undefined && fits(chat.model)) {
-      return chat.model;
+      return { id: chat.model, allowed: ids };
     }
 
     if (fits(options.defaultModel)) {
-      return options.defaultModel;
+      return { id: options.defaultModel, allowed: ids };
     }
 
     const first = allowed.data[0];
 
-    return first === undefined ? options.defaultModel : first.id;
+    return {
+      id: first === undefined ? options.defaultModel : first.id,
+      allowed: ids,
+    };
+  }
+
+  /** The model the organization can still pay for, or the 429 answer. */
+  async function affordable(
+    chat: AiChatRecord,
+    model: { readonly id: string; readonly allowed: ReadonlySet<string> },
+  ): Promise<ChosenModel | Response> {
+    const { organizationId } = chat;
+
+    if (organizationId === undefined) {
+      return { model: model.id };
+    }
+
+    const exceeded = await options.quota?.(organizationId);
+
+    if (exceeded) {
+      return problem429(exceeded);
+    }
+
+    if (options.budget === undefined) {
+      return { model: model.id };
+    }
+
+    const decision = await options.budget.check({
+      organizationId,
+      model: model.id,
+      ...(model.allowed.size === 0 ? {} : { allowed: [...model.allowed] }),
+    });
+
+    if (!decision.ok) {
+      return decision.error.kind === "quota_exceeded"
+        ? problem429(decision.error)
+        : problemResponse(decision.error);
+    }
+
+    const { downgrade } = decision.data;
+
+    return downgrade === undefined
+      ? { model: model.id }
+      : { model: downgrade.to, downgrade };
   }
 
   async function moderated(
@@ -629,26 +704,31 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
   async function turnOf(
     context: AssistantContext,
     chat: AiChatRecord,
-    model: string,
+    { model, downgrade }: ChosenModel,
     parentId: string,
     uiMessages: UI_MESSAGE[],
     continuationOf?: string,
   ): Promise<AssistantTurn<UI_MESSAGE>> {
+    const { gateway } = gatewayOptions({
+      userId: context.userId,
+      ...tenantOf(chat),
+      chatId: chat.id,
+      feature: options.feature ?? "chat",
+    });
+
     return {
       chat,
       model,
+      ...(downgrade === undefined ? {} : { downgrade }),
       parentId,
       ...(continuationOf === undefined ? {} : { continuationOf }),
       uiMessages,
       messages: await convertToModelMessages(uiMessages, {
         ignoreIncompleteToolCalls: true,
       }),
-      providerOptions: gatewayOptions({
-        userId: context.userId,
-        ...tenantOf(chat),
-        chatId: chat.id,
-        feature: options.feature ?? "chat",
-      }),
+      providerOptions: {
+        gateway: downgradedGatewayOptions(gateway, downgrade),
+      },
     };
   }
 
@@ -673,12 +753,10 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       return model;
     }
 
-    if (options.quota && chat.organizationId !== undefined) {
-      const exceeded = await options.quota(chat.organizationId);
+    const chosen = await affordable(chat, model);
 
-      if (exceeded) {
-        return problem429(exceeded);
-      }
+    if (chosen instanceof Response) {
+      return chosen;
     }
 
     const path = await context.chats.messages.path({
@@ -714,7 +792,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     return turnOf(
       context,
       chat,
-      model,
+      chosen,
       stored.parentId,
       // SAFETY: a stored message is the app's UI_MESSAGE; decide only changed approval states.
       [...historyOf(path.data.slice(0, -1)), decided as UI_MESSAGE],
@@ -771,12 +849,10 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       return blocked;
     }
 
-    if (options.quota && chat.organizationId !== undefined) {
-      const exceeded = await options.quota(chat.organizationId);
+    const chosen = await affordable(chat, model);
 
-      if (exceeded) {
-        return problem429(exceeded);
-      }
+    if (chosen instanceof Response) {
+      return chosen;
     }
 
     const appended = await context.chats.messages.appendUser({
@@ -803,7 +879,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       return problemResponse(path.error);
     }
 
-    return turnOf(context, chat, model, parentId, historyOf(path.data));
+    return turnOf(context, chat, chosen, parentId, historyOf(path.data));
   }
 
   async function respond(
@@ -853,6 +929,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     const runArgs: AssistantRunOptions<UI_MESSAGE> = {
       chat,
       model,
+      ...(turn.downgrade === undefined ? {} : { downgrade: turn.downgrade }),
       messages: turn.messages,
       uiMessages,
       abortSignal: abort.signal,
@@ -955,6 +1032,9 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
           message: responseMessage,
           status,
           model,
+          ...(turn.downgrade === undefined
+            ? {}
+            : { downgrade: turn.downgrade }),
           usage,
           context,
         });

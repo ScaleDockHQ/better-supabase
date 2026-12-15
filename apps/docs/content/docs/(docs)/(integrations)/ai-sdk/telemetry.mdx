@@ -88,7 +88,8 @@ export function register() {
 Tokens are counted on `gen_ai.client.inference.usage.*`, and their spread per
 call is on `gen_ai.client.inference.operation.*`. Spans carry the tenant on
 `better_supabase.tenant` and the chat on `gen_ai.conversation.id`, both read
-from the tags of `gatewayOptions`. Metrics carry neither, because every tenant
+from the tags of `gatewayOptions`. A call the budget moved to a cheaper model has
+the requested model on `better_supabase.ai.downgraded_from`. Metrics carry neither, because every tenant
 would add a time series. Use the meters above for usage per tenant.
 
 Model calls and the repository queries inside their tools share one tracer

@@ -21,12 +21,16 @@ export {
 
 export {
   createGatewayBudget,
+  downgradedGatewayOptions,
   type GatewayBudget,
   type GatewayBudgetCheck,
+  type GatewayBudgetDecision,
   type GatewayBudgetOptions,
   type GatewayBudgetSettle,
   type GatewayBudgetSettled,
   type GatewayBudgetStatus,
+  type GatewayBudgetTier,
+  type GatewayModelDowngrade,
 } from "./gateway-budget.ts";
 
 export {

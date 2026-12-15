@@ -168,6 +168,29 @@ describe("genAiTelemetry", () => {
     });
   });
 
+  it("says which model the budget replaced", async () => {
+    const recorder = telemetryRecorder();
+
+    await generateText({
+      model: agentModel(),
+      prompt: SECRET,
+      providerOptions: gatewayOptions({
+        organizationId: "o1",
+        tags: ["downgraded-from:openai/gpt-5"],
+      }),
+      telemetry: {
+        integrations: [
+          genAiTelemetry({ tracer: recorder.tracer, meter: recorder.meter }),
+        ],
+      },
+    });
+
+    expect(recorder.spans[0]!.attributes).toMatchObject({
+      "better_supabase.ai.downgraded_from": "openai/gpt-5",
+      "gen_ai.request.model": "gpt-test",
+    });
+  });
+
   it("keeps every prompt, answer and tool argument out by default", async () => {
     const { spans, metrics } = await runAgent();
 

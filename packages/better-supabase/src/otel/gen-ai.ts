@@ -552,6 +552,11 @@ export function genAiTelemetry(
       const shared = defined({
         [BLOCK_ATTRIBUTES.tenant]: tenant,
         "gen_ai.conversation.id": conversationOf(event),
+        // `gen_ai.request.model` is the cheaper model the budget chose.
+        "better_supabase.ai.downgraded_from": gatewayTagOf(
+          event,
+          "downgraded-from:",
+        ),
       });
 
       const agent = agentOf(event);
