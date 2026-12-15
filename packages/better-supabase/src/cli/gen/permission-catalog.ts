@@ -10,6 +10,7 @@ import {
   modulePermissionKeys,
   resolveBlock,
 } from "../../sql/index.ts";
+import { byCodePoint } from "../compare.ts";
 import { CliError } from "../core/errors.ts";
 import { GENERATED_HEADER } from "./emit.ts";
 import { q } from "./shared.ts";
@@ -126,7 +127,7 @@ export function permissionCatalogKeys(config: CatalogConfig): CatalogKey[] {
     }
   }
 
-  return [...keys.values()].toSorted((a, b) => a.key.localeCompare(b.key));
+  return [...keys.values()].toSorted((a, b) => byCodePoint(a.key, b.key));
 }
 
 function assertManagedTables(config: CatalogConfig): void {

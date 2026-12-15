@@ -135,6 +135,7 @@ export {
   aggregateRatingJsonLd,
   type AggregateRatingJsonLdInput,
   type JsonLd,
+  jsonLdGraph,
   jsonLdScript,
   type OfferAvailability,
   type OfferCondition,

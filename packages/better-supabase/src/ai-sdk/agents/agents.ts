@@ -49,6 +49,7 @@ import type {
   AgentUntrustedCheck,
 } from "./authorization.ts";
 
+import { toolDelegated } from "../../auth/actor.ts";
 import { effectsNeedApproval } from "../../config/authorization.ts";
 import { DbException } from "../../core/db-exception.ts";
 import { emitDecision } from "../../core/decision.ts";
@@ -61,7 +62,7 @@ import {
   assertModelAllowed,
   assertToolDelegated,
   authorizedToolOutcome,
-  toolDelegated,
+  runAuthorizationActor,
   toolPermitted,
 } from "./authorization.ts";
 
@@ -154,14 +155,16 @@ interface ApprovalChecks {
 }
 
 /** The agent of a run as the decision's actor, with the session's chain. */
-function runActor(run: AgentRunContext, actor: SessionActor | undefined) {
+function runActor(
+  run: AgentRunContext,
+  actor: SessionActor | undefined,
+): AuthorizationActor {
   const chain = actor?.kind === "agent" ? actor.chain : undefined;
 
   return {
-    kind: "agent",
-    id: run.actor.id,
+    ...runAuthorizationActor(run),
     ...(chain === undefined ? {} : { chain }),
-  } as const satisfies AuthorizationActor;
+  };
 }
 
 /**

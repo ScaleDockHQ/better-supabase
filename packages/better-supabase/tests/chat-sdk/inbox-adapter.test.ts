@@ -20,6 +20,7 @@ import {
   inboxIdentityOf,
 } from "../../src/chat-sdk/index.ts";
 import { dbError } from "../../src/core/errors.ts";
+import { isProblem } from "../../src/core/problem.ts";
 import { postgresStreamStore } from "../../src/streams/index.ts";
 import {
   AT,
@@ -202,7 +203,9 @@ describe("inboxAdapter", () => {
         new Request("https://app.test", { method: "POST", body }),
       );
 
-    expect((await bad("nope")).status).toBe(400);
+    const unreadable = await bad("nope");
+    expect(unreadable.status).toBe(400);
+    expect(isProblem(await unreadable.json())).toBe(true);
     expect((await bad("{}")).status).toBe(400);
   });
 

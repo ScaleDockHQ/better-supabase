@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { byCodePoint } from "./compare.ts";
 import { ERROR_CODES } from "./error-codes.generated.ts";
 
 /** One stable code a module raises or an import warning reports. */
@@ -57,7 +58,7 @@ export async function scanErrorCodes(
   await walk(root);
 
   return [...found.entries()]
-    .toSorted(([left], [right]) => left.localeCompare(right))
+    .toSorted(([left], [right]) => byCodePoint(left, right))
     .map(([code, message]) =>
       message === undefined ? { code } : { code, message },
     );

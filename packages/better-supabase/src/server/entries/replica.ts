@@ -12,7 +12,8 @@ import { withPrimaryPin } from "../replicas.ts";
 /**
  * Entry contributing `ctx.replica`, where `ctx.db` reads go when a read URL is
  * configured (`undefined` without one). On the way out it sets the
- * `bsb-primary-until` cookie after a write, so the caller's next reads see it.
+ * `__Host-bsb-primary-until` cookie after a write, so the caller's next reads
+ * see it.
  */
 export function withReplica<
   M extends AnyModels,

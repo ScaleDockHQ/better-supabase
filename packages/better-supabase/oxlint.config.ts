@@ -62,6 +62,20 @@ export default defineConfig({
       rules: { "block-policies/no-raw-policy": "error" },
     },
     {
+      // Generated files and `--check` reports are the same in every locale.
+      files: ["src/cli/**"],
+      rules: {
+        "no-restricted-properties": [
+          "error",
+          {
+            property: "localeCompare",
+            message:
+              "Its order depends on the machine's locale. Use byCodePoint or byNaturalOrder from src/cli/compare.ts.",
+          },
+        ],
+      },
+    },
+    {
       // These suites replace React, Next.js, Workflow and SDK modules with
       // partial, loosely typed fakes. `vi.mock(import(...))` checks each fake
       // against the real module's generic signatures; 51 type errors in 28

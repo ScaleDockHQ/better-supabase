@@ -8,6 +8,7 @@ import type {
   HashedFile,
 } from "./key.ts";
 
+import { byCodePoint } from "../compare.ts";
 import { matchBaseline } from "./key.ts";
 
 /**
@@ -85,7 +86,7 @@ export async function findArtifact(
   let best: FoundArtifact | undefined;
   let reason = `no baseline in ${base}`;
 
-  for (const name of names.toSorted((a, b) => a.localeCompare(b))) {
+  for (const name of names.toSorted(byCodePoint)) {
     const files = artifactFiles(base, name);
     const manifest = await getManifest(files.manifest);
 

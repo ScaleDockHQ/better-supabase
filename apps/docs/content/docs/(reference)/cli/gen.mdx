@@ -274,20 +274,20 @@ With `gen.entityPages`, `gen` writes the list of each page you declare with
 the entity supplies its sorts, facets, filters and search, so the descriptor
 stays small. For a page named `risks`, the run writes:
 
-| File                                              | Holds                                                                                                               |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `pages/risks.list.ts` next to `output`            | `risksList`, a `defineEntityListQuery` over the declared surface                                                    |
-| `<appDir>/api/risks/list/route.ts`                | The `GET` handler that parses the URL, runs the list and answers 400 with the issues                                |
-| `<stamp>_better_supabase_entity_page_indexes.sql` | A migration with one `create index if not exists` per sort, facet and searched column that is a column of the table |
-| `<scaleDir>/scale_list_risks.test.sql`            | A pgTAP file that plans each sort and facet with sequential, bitmap and sort plans off                              |
-| `pages/risks.columns.ts`                          | `risksColumns` with the label, kind, sort and filter of each `columns` entry (only with `columns`)                  |
-| `pages/risks.detail.ts`                           | `risksDetail`: the route, the `sections` and `href(id)` (only with `sections`)                                      |
-| `pages/risks.form.ts`                             | `risksCreateForm` and `risksEditForm` over the block's input and change schemas (only when the block exports them)  |
-| `pages/risks.seed.ts`                             | `risksSeed`: the table, tenant column, tiers and `seed.demo` rows (only with `seed`)                                |
-| `pages/risks.navigation.ts`                       | `risksNav`: area, label, href, `recordHref` and `titleKey` (only with `area`)                                       |
-| `<appDir>/api/risks/export/route.ts`              | `GET /api/risks/export`: `exportResponse` over `page` under the list's filters (only with `export`)                 |
-| `pages/routes.manifest.ts`                        | `entityRoutes`: list, API, detail and export routes and the message keys of every page                              |
-| `pages/coverage.ts`                               | `pageCoverage`: the routes of each block's pages, keyed by block, for the app's coverage map                        |
+| File                                              | Holds                                                                                                                       |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `pages/risks.list.ts` next to `output`            | `risksList`, a `defineEntityListQuery` over the declared surface                                                            |
+| `<appDir>/api/risks/list/route.ts`                | The `GET` handler that parses the URL, runs the list and answers 400 Problem Details (`LIST_QUERY_INVALID`) with the issues |
+| `<stamp>_better_supabase_entity_page_indexes.sql` | A migration with one `create index if not exists` per sort, facet and searched column that is a column of the table         |
+| `<scaleDir>/scale_list_risks.test.sql`            | A pgTAP file that plans each sort and facet with sequential, bitmap and sort plans off                                      |
+| `pages/risks.columns.ts`                          | `risksColumns` with the label, kind, sort and filter of each `columns` entry (only with `columns`)                          |
+| `pages/risks.detail.ts`                           | `risksDetail`: the route, the `sections` and `href(id)` (only with `sections`)                                              |
+| `pages/risks.form.ts`                             | `risksCreateForm` and `risksEditForm` over the block's input and change schemas (only when the block exports them)          |
+| `pages/risks.seed.ts`                             | `risksSeed`: the table, tenant column, tiers and `seed.demo` rows (only with `seed`)                                        |
+| `pages/risks.navigation.ts`                       | `risksNav`: area, label, href, `recordHref` and `titleKey` (only with `area`)                                               |
+| `<appDir>/api/risks/export/route.ts`              | `GET /api/risks/export`: `exportResponse` over `page` under the list's filters (only with `export`)                         |
+| `pages/routes.manifest.ts`                        | `entityRoutes`: list, API, detail and export routes and the message keys of every page                                      |
+| `pages/coverage.ts`                               | `pageCoverage`: the routes of each block's pages, keyed by block, for the app's coverage map                                |
 
 An index is a btree on `(tenant, column, id)` for a sort and `(tenant, column)`
 for a facet, or a trigram index for a searched column. A name that is not a

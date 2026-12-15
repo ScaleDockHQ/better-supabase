@@ -11,6 +11,7 @@ import type {
 import type { EveSessionAuth } from "./types.ts";
 
 import { isRecord } from "../core/guards.ts";
+import { statusProblem } from "../core/problem.ts";
 import { verifySharedSecret } from "../core/signatures.ts";
 
 const CONSUMER = "eve-subscriptions";
@@ -368,7 +369,9 @@ export function supabaseSubscriptions(
           options.secret !== undefined &&
           !verifySharedSecret(request, options.secret)
         ) {
-          return new Response("unauthorized", { status: 401 });
+          return statusProblem(401, {
+            detail: "The shared secret is not accepted.",
+          });
         }
 
         await deliver(args.experimental.subscriptions.emit);

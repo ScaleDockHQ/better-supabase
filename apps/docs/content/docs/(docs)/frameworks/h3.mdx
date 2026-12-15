@@ -30,7 +30,7 @@ export default { fetch: app.fetch };
 
 The handler's value comes back to the bridge as a `Response` (a plain value as
 JSON, `undefined` as 204), so the entries can add refreshed cookies and
-`bsb-primary-until` to it. A guard refusal answers 401 or 403 Problem Details
+`__Host-bsb-primary-until` to it. A guard refusal answers 401 or 403 Problem Details
 before the handler runs.
 
 `guard(options)` from `better-supabase/h3` refuses callers per route, with

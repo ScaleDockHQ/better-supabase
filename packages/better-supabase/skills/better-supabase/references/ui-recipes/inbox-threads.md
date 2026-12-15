@@ -54,7 +54,11 @@ import { useInbox } from "@/hooks/use-inbox";
 import { Link, toAppHref } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
-import type { ConversationRow, InboxSummary } from "../inbox-types";
+import type {
+  ConversationPage,
+  ConversationRow,
+  InboxSummary,
+} from "../inbox-types";
 
 import { loadConversations, loadInboxes } from "../inbox-actions";
 import { unwrap } from "../inbox-load";
@@ -90,7 +94,7 @@ export function ConversationQueue({
   initial,
 }: {
   organizationId: string;
-  initial: readonly ConversationRow[];
+  initial: ConversationPage;
 }) {
   const t = useExtracted("inbox");
 
@@ -322,8 +326,6 @@ export function ConversationQueue({
   );
 }
 
-const PAGE_SIZE = 40;
-
 function QueueRows({
   organizationId,
   status,
@@ -342,21 +344,24 @@ function QueueRows({
   priority: (typeof QUEUE_PRIORITIES)[number];
   slaFilter: (typeof QUEUE_SLAS)[number];
   q: string;
-  initial: readonly ConversationRow[] | null;
+  initial: ConversationPage | null;
   onClear: () => void;
 }) {
   const t = useExtracted("inbox");
   const format = useFormatter();
   const selected = useParams<{ conversation?: string }>().conversation;
   const [search] = useQueryStates(queueParsers);
-  const [more, setMore] = useState<readonly ConversationRow[]>([]);
+  const [more, setMore] = useState<ConversationPage | null>(null);
+
+  const [firstCursor, setFirstCursor] = useState(initial?.nextCursor ?? null);
+
   const nowDate = useNow({ updateInterval: 60_000 });
   const now = nowDate.getTime();
 
   const inbox = useInbox({
     organizationId,
-    load: async () =>
-      unwrap(
+    load: async () => {
+      const page = unwrap(
         await loadConversations({
           status,
           assignee,
@@ -365,12 +370,17 @@ function QueueRows({
           sla: slaFilter,
           q,
         }),
-      ),
+      );
+
+      setFirstCursor(page.nextCursor);
+
+      return page.items;
+    },
   });
 
   const next = useAction(loadConversations);
 
-  const first = inbox.items ?? initial;
+  const first = inbox.items ?? initial?.items ?? null;
 
   if (first === null) {
     return inbox.error === undefined || inbox.error === null ? (
@@ -400,9 +410,8 @@ function QueueRows({
     );
   }
 
-  const rows = [...first, ...more];
-  const last = rows.at(-1);
-  const hasMore = first.length >= PAGE_SIZE && more.length % PAGE_SIZE === 0;
+  const rows = [...first, ...(more?.items ?? [])];
+  const nextCursor = more === null ? firstCursor : more.nextCursor;
 
   const query = new URLSearchParams();
 
@@ -512,7 +521,7 @@ function QueueRows({
           </li>
         );
       })}
-      {hasMore && last ? (
+      {nextCursor === null ? null : (
         <li className="p-3">
           <Button
             variant="outline"
@@ -528,11 +537,14 @@ function QueueRows({
                   priority,
                   sla: slaFilter,
                   q,
-                  cursor: { id: last.id, lastMessageAt: last.lastMessageAt },
+                  after: nextCursor,
                 })
                 .then((result) => {
                   if (result.ok) {
-                    setMore((current) => [...current, ...result.data]);
+                    setMore((current) => ({
+                      items: [...(current?.items ?? []), ...result.data.items],
+                      nextCursor: result.data.nextCursor,
+                    }));
                   }
                 });
             }}
@@ -540,7 +552,7 @@ function QueueRows({
             {t("Load more")}
           </Button>
         </li>
-      ) : null}
+      )}
     </ul>
   );
 }

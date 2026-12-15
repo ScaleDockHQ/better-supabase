@@ -40,7 +40,7 @@ RateLimit fields on a 429), and adds the request's cookies to the response.
 An `RPCHandler` whose `RPCLink` clients read typed errors passes
 `{ errors: "orpc" }` to keep oRPC's own error body. The handler adds the
 cookies: refreshed session cookies with
-`middleware({ refresh: true })`, and `bsb-primary-until` after a write when
+`middleware({ refresh: true })`, and `__Host-bsb-primary-until` after a write when
 [read replicas](/docs/guides/read-replicas) are configured.
 
 ```ts

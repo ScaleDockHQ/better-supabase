@@ -1,3 +1,4 @@
+import { byNaturalOrder } from "../compare.ts";
 import { q } from "./shared.ts";
 
 /** The repo formatter's print width; generated files must print the same. */
@@ -11,7 +12,7 @@ function specifier(line: string): string {
 
 /** Import statements in the formatter's order: by module specifier. */
 export function sortImports(lines: readonly string[]): string[] {
-  return lines.toSorted((a, b) => specifier(a).localeCompare(specifier(b)));
+  return lines.toSorted((a, b) => byNaturalOrder(specifier(a), specifier(b)));
 }
 
 /**

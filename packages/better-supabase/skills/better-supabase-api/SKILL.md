@@ -106,7 +106,8 @@ for lists that clients read page by page: the list takes `after` instead of
 - `authorize(ctx, tool, args)` refuses a call (`{ allowed: false, reason, scopes }`; with `scopes` it is a 403 `insufficient_scope`). `visible(ctx, tool)` hides tools from `tools/list`. Put a permission or a label in a tool's `meta`; clients never see it.
 - `scopes` on `createMcp` only advertises scopes. Refuse calls in `authorize`, reading `toSession(ctx.auth).delegation?.scopes`.
 - Set `allowedOrigins` and `allowedHosts` (every host the server answers on, previews and local included) against DNS rebinding, and `resourceDocumentation` to a page that explains how to connect.
-- On the official MCP SDK, keep its `McpServer`: `createMcpAuth(betterSupabase, { resource })` from `better-supabase/mcp/sdk` verifies the token and serves the metadata (`auth.serve(createMcpHandler(factory))`), and `withBetterSupabaseMcp(server, auth)` gives every `registerTool` callback `db`, `auth` and `bsb`. With a permission library that wraps `McpServer`, wrap with it first, then `withBetterSupabaseMcp`.
+- On the official MCP SDK, keep its `McpServer`: `createMcpAuth(betterSupabase, { resource })` from `better-supabase/mcp/sdk` verifies the token and serves the metadata (`auth.serve(createMcpHandler(factory))`), and `withBetterSupabaseMcp(server, auth)` decides each call through the `authorizer` of `createMcpAuth` and gives every `registerTool` callback `db`, `auth` and `bsb`. Each tool names a `permission`, or `null` when it is public. With a permission library that wraps `McpServer`, wrap with it first, then `withBetterSupabaseMcp(server, auth, { permissions: "server" })`.
+- A destructive tool waits for a person: let the authorizer answer `approval-required` and set `approval: { elicitation: { url, secret } }`, which sends the user to your approval page and resumes the call with a signed `requestState`.
 
 ## AI chat
 

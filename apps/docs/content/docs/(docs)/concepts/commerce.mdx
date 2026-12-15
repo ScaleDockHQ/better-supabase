@@ -307,7 +307,9 @@ build schema.org JSON-LD from money and Temporal values, and `jsonLdScript`
 serializes it for a `<script type="application/ld+json">` tag with `<`
 escaped. A product's `gtin` is checked and written as `gtin14`, URLs must be
 absolute, and a rating must sit on its scale with at least one review or
-rating.
+rating. A product or order with a `url` gets the `@id` `<url>#product` or
+`<url>#order`, and `id` sets another one. Pass `jsonLdScript` a list to put
+every node of the page in one `@graph`.
 
 ```tsx
 const product = productJsonLd({

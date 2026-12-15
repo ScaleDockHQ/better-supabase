@@ -18,7 +18,11 @@ import {
 } from "@modelcontextprotocol/server";
 
 import type { AuthState } from "../../auth/resolve.ts";
+import type { AuthorizationEnforcement } from "../../core/authorizer.ts";
+import type { DecisionEvent, DecisionSink } from "../../core/decision.ts";
 import type { BetterSupabase } from "../../core/define.ts";
+import type { DbError } from "../../core/errors.ts";
+import type { OperationTable } from "../../core/operations.ts";
 import type { AnyFunctions, AnyModels } from "../../schema/types.ts";
 import type { GuardOptions } from "../../server/respond.ts";
 import type {
@@ -26,20 +30,41 @@ import type {
   ServerContext,
   ServerOptions,
 } from "../../server/server-types.ts";
+import type {
+  ApprovalCall,
+  ApprovalRequest,
+  McpApprovalOptions,
+} from "../approval.ts";
+import type { ToolResult } from "../protocol.ts";
 
 import { delegationOf } from "../../auth/actor.ts";
+import {
+  authorizationActorOf,
+  decisionKey,
+  emitDecision,
+} from "../../core/decision.ts";
 import { flushEvents, resolveToken } from "../../server/adapter.ts";
 import { withExtra } from "../../server/extra.ts";
 import { guard } from "../../server/respond.ts";
 import { createServer, extendServer } from "../../server/server.ts";
+import { approvalElicitor, pendingApproval, resumeError } from "../approval.ts";
 import {
   discovery,
   endpointPreflight,
   isMetadataRequest,
   metadataPreflight,
-  originAllowed,
+  refuseForeign,
   withCors,
 } from "../http.ts";
+import { isObject, META_CAPABILITIES } from "../json-rpc.ts";
+import {
+  checkTool,
+  contextOf as requestContextOf,
+  permittedTools,
+  toolPermission,
+  undelegatedTool,
+} from "../permissions.ts";
+import { problemResult } from "../protocol.ts";
 import { resourceMetadata } from "../resource-metadata.ts";
 
 /** Where `serve` keeps the verified `AuthState` in `AuthInfo.extra`. */
@@ -70,6 +95,31 @@ export interface McpAuthOptions
    * without `Origin` passes.
    */
   readonly allowedOrigins?: readonly string[];
+  /**
+   * Hostnames the `Host` header may name in `serve`, without the port (DNS
+   * rebinding protection). List the production, preview and local hosts.
+   * Defaults to any.
+   */
+  readonly allowedHosts?: readonly string[];
+  /**
+   * How a client resumes a call that needs an approval: the header that carries
+   * the approval id, and `elicitation` to answer MCP 2026-07-28 clients with a
+   * URL elicitation and a signed `requestState`. Leave the SDK's own
+   * `requestState.verify` hook unset with `elicitation`.
+   */
+  readonly approval?: McpApprovalOptions;
+  /**
+   * The authorization provider's operations. A tool's `mcp.tool.<name>` entry
+   * replaces its `permission`, as in `createMcp`.
+   */
+  readonly operations?: OperationTable;
+  /**
+   * Receives a decision event for every call of a tool registered through
+   * `withBetterSupabaseMcp`. It only observes; a throw is dropped.
+   */
+  readonly onDecision?: DecisionSink;
+  /** Include internal error messages in refusals. Defaults to false. */
+  readonly exposeErrors?: boolean;
   /** Scopes published as `scopes_supported`; `offline_access` is never listed. */
   readonly advertisedScopes?: readonly string[];
   /**
@@ -133,6 +183,53 @@ export interface BetterMcpAuth<
   contextOf(
     source: McpContext | Request | Headers,
   ): Promise<ServerContext<M, F, E, C, P, B>>;
+  /**
+   * Decides one tool call as `createMcp` does and reports it to `onDecision`:
+   * the agent's delegation (`act.tools`), then the permission through
+   * `authorizer`. Returns the caller's context, or the result to answer with.
+   */
+  decide(
+    tool: GatedTool,
+    args: unknown,
+    ctx: McpContext,
+  ): Promise<ToolVerdict<ServerContext<M, F, E, C, P, B>>>;
+  /** Which of `tools` the caller may see in `tools/list`, in order. */
+  visible(
+    tools: readonly GatedTool[],
+    ctx: McpContext,
+  ): Promise<readonly boolean[]>;
+  /** `McpAuthOptions.operations`. */
+  readonly operations?: OperationTable;
+}
+
+/** A tool as `decide` and `visible` check it. */
+export interface GatedTool {
+  readonly info: {
+    readonly name: string;
+    readonly annotations?: ToolAnnotations;
+  };
+  /** The permission to check; `undefined` for a public tool. */
+  readonly permission?: unknown;
+  readonly enforcement?: AuthorizationEnforcement;
+  /**
+   * `true` when the wrapped server already checks permissions, so only the
+   * agent's delegation is decided here.
+   */
+  readonly delegationOnly?: boolean;
+}
+
+export type ToolVerdict<Ctx> =
+  | { readonly allowed: true; readonly context: Ctx }
+  | { readonly allowed: false; readonly result: ToolResult | ApprovalRequest };
+
+export interface BetterMcpServerOptions {
+  /**
+   * Who decides a tool's `permission`: `authorizer` (the default) for the
+   * `authorizer` of `createMcpAuth`, or `server` when the wrapped server is an
+   * authorization library's wrapper that reads `permission` from the config and
+   * decides itself.
+   */
+  readonly permissions?: "authorizer" | "server";
 }
 
 /** What `withBetterSupabaseMcp` adds to the SDK's tool context. */
@@ -173,9 +270,21 @@ export interface BetterToolConfig<
   readonly scopeChallenge?: ScopeChallengeHandler;
   readonly _meta?: Record<string, unknown>;
   /**
-   * Extra keys for wrappers registered in between, such as an authorization
-   * library's `permission`.
+   * Checked by the authorizer on every call, with the tool as the resource
+   * (`mcp_tool`); callers it denies don't see the tool. Required: `null` is an
+   * explicit decision that every caller may run it, and a tool without the key
+   * throws when it is registered.
    */
+  readonly permission: unknown;
+  /**
+   * What the authorizer sees as `context.enforcement`: `rls` when the callback
+   * writes only through `ctx.db`, `definer` when it calls a `security definer`
+   * function or the admin client.
+   */
+  readonly enforcement?: AuthorizationEnforcement;
+  /** The provider operation the tool checks, in place of `mcp.tool.<name>`. */
+  readonly operation?: string;
+  /** Extra keys for wrappers registered in between. */
   readonly [key: string]: unknown;
 }
 
@@ -377,6 +486,148 @@ export function createMcpAuth<
     return tokenContext(info?.token);
   };
 
+  const elicitor =
+    options.approval?.elicitation === undefined
+      ? undefined
+      : approvalElicitor(options.approval.elicitation);
+
+  const refusal = (error: DbError): ToolResult =>
+    problemResult(error, { expose: options.exposeErrors === true });
+
+  const approvalHeader = options.approval?.header;
+
+  /** The endpoint a `requestState` is minted for. */
+  const audienceOf = (ctx: McpContext): string => {
+    if (ctx.http?.req) {
+      return urls.resource(ctx.http.req);
+    }
+
+    return typeof options.resource === "string" ? options.resource : "";
+  };
+
+  const decide: BetterMcpAuth<M, F, E, C, P, B>["decide"] = async (
+    tool,
+    args,
+    ctx,
+  ) => {
+    const { name } = tool.info;
+    const base = await contextOf(ctx);
+    const caller = requestContextOf(base.db);
+
+    const report = (
+      outcome: DecisionEvent["outcome"],
+      reason?: string,
+    ): void => {
+      emitDecision(options.onDecision, {
+        principal: caller?.actor?.id,
+        actor: authorizationActorOf(caller?.claims),
+        permission: decisionKey(server.authorizer, tool.permission),
+        outcome,
+        ...(reason === undefined ? {} : { reason }),
+        tool: name,
+        ...(typeof caller?.requestId === "string"
+          ? { requestId: caller.requestId }
+          : {}),
+      });
+    };
+
+    const undelegated = undelegatedTool(caller, name);
+
+    if (undelegated) {
+      report("denied", undelegated.message);
+
+      return { allowed: false, result: refusal(undelegated) };
+    }
+
+    if (tool.delegationOnly === true) {
+      return { allowed: true, context: base };
+    }
+
+    const held: ApprovalCall = {
+      tool: name,
+      args,
+      resource: audienceOf(ctx),
+      context: caller,
+    };
+
+    const resumed = await elicitor?.resume(
+      held,
+      ctx.mcpReq.requestState(),
+      ctx.mcpReq.inputResponses,
+    );
+
+    if (resumed?.kind === "refused" || resumed?.kind === "declined") {
+      const error = resumeError(resumed.kind, name);
+      report("denied", error.message);
+
+      return { allowed: false, result: refusal(error) };
+    }
+
+    const approval =
+      resumed?.kind === "resume"
+        ? resumed.approval
+        : approvalHeader && ctx.http?.req?.headers.get(approvalHeader);
+
+    const context = approval
+      ? server.contextFor(base.auth, { approval })
+      : base;
+
+    const checked = await checkTool(server.authorizer, tool, args, context.db);
+
+    if (checked.ok) {
+      report("granted");
+
+      return { allowed: true, context };
+    }
+
+    const result = refusal(checked.error);
+    const pending = pendingApproval(name, result);
+
+    report(
+      checked.error.code === "APPROVAL_REQUIRED"
+        ? "approval-required"
+        : "denied",
+      checked.error.message,
+    );
+
+    const envelope: unknown = ctx.mcpReq.envelope;
+
+    const asked = pending
+      ? await elicitor?.request(
+          held,
+          pending,
+          isObject(envelope) ? envelope[META_CAPABILITIES] : undefined,
+        )
+      : undefined;
+
+    return { allowed: false, result: asked ?? result };
+  };
+
+  const visible: BetterMcpAuth<M, F, E, C, P, B>["visible"] = async (
+    tools,
+    ctx,
+  ) => {
+    const caller = requestContextOf((await contextOf(ctx)).db);
+
+    const permitted = await permittedTools(
+      server.authorizer,
+      tools.map((tool) => ({
+        name: tool.info.name,
+        info: tool.info,
+        ...(tool.delegationOnly === true || tool.permission === undefined
+          ? {}
+          : { permission: tool.permission }),
+      })),
+      caller,
+    );
+
+    return tools.map(
+      (tool, index) =>
+        permitted[index] === true &&
+        undelegatedTool(caller, tool.info.name) === undefined,
+    );
+  };
+
   const serve =
     (handler: McpFetchHandler) =>
     async (request: Request): Promise<Response> => {
@@ -386,8 +637,13 @@ export function createMcpAuth<
           : metadata(request);
       }
 
-      if (!originAllowed(request, urls.resource(request), allowedOrigins)) {
-        return new Response("Origin not allowed", { status: 403 });
+      const foreign = refuseForeign(request, urls, {
+        allowedOrigins,
+        allowedHosts: options.allowedHosts,
+      });
+
+      if (foreign) {
+        return foreign;
       }
 
       if (cors && request.method === "OPTIONS") {
@@ -439,13 +695,83 @@ export function createMcpAuth<
     metadataUrl,
     serve,
     contextOf,
+    decide,
+    visible,
+    ...(options.operations === undefined
+      ? {}
+      : { operations: options.operations }),
   });
 }
 
+/** The part of an SDK server whose request handlers take middleware. */
+interface MiddlewareHost {
+  use(
+    method: string,
+    middleware: (
+      request: unknown,
+      ctx: McpContext,
+      next: (request: unknown, ctx: McpContext) => Promise<unknown>,
+    ) => Promise<unknown>,
+  ): unknown;
+}
+
 /**
- * Wraps `server.registerTool` so every tool callback gets `db`, `auth` and
- * `bsb` for the caller on its context. Wrap after an authorization wrapper so
- * permissions are checked before the context is built.
+ * The server's middleware hook, from SDK 2.5 on. An earlier SDK has none, so
+ * its `tools/list` is not filtered; every call is still decided.
+ */
+function middlewareHost(server: object): MiddlewareHost | undefined {
+  const inner: unknown = "server" in server ? server.server : undefined;
+
+  if (
+    typeof inner !== "object" ||
+    inner === null ||
+    !("use" in inner) ||
+    typeof inner.use !== "function"
+  ) {
+    return undefined;
+  }
+
+  // SAFETY: `use` is a function on the SDK's `Server`, whose signature this states.
+  return inner as MiddlewareHost;
+}
+
+/** Drops the tools the caller may not use from a `tools/list` result. */
+async function visibleResult(
+  result: unknown,
+  gates: ReadonlyMap<string, GatedTool>,
+  visible: (tools: readonly GatedTool[]) => Promise<readonly boolean[]>,
+): Promise<unknown> {
+  if (!isObject(result) || !Array.isArray(result["tools"])) {
+    return result;
+  }
+
+  const tools: readonly unknown[] = result["tools"];
+
+  const known = tools.flatMap((tool) => {
+    const name = isObject(tool) ? tool["name"] : undefined;
+    const gate = typeof name === "string" ? gates.get(name) : undefined;
+
+    // A tool registered around the wrapper has no permission to check.
+    return gate ? [{ tool, gate }] : [];
+  });
+
+  const shown = await visible(known.map(({ gate }) => gate));
+
+  return {
+    ...result,
+    tools: known.filter((_, index) => shown[index]).map(({ tool }) => tool),
+  };
+}
+
+/**
+ * Wraps `server.registerTool` so every tool declares a `permission`, each call
+ * is decided by the authorizer and the agent's delegation before the callback
+ * runs, and the callback gets `db`, `auth` and `bsb` for the caller on its
+ * context. `tools/list` shows a caller only the tools they may call; a tool
+ * registered on the unwrapped server is not listed.
+ *
+ * When an authorization library already wraps the server, wrap it first and
+ * pass `permissions: "server"`, so the library decides the permission.
  */
 export function withBetterSupabaseMcp<
   S extends ToolRegistrar,
@@ -457,34 +783,76 @@ export function withBetterSupabaseMcp<
   B,
 >(
   server: S,
-  auth: Pick<BetterMcpAuth<M, F, E, C, P, B>, "contextOf">,
+  auth: Pick<BetterMcpAuth<M, F, E, C, P, B>, "decide" | "visible"> & {
+    readonly operations?: OperationTable;
+  },
+  options: BetterMcpServerOptions = {},
 ): BetterMcpServer<S, M, F, E, C, P> {
   const register = server.registerTool.bind(server);
+  const delegationOnly = options.permissions === "server";
+  const gates = new Map<string, GatedTool>();
 
   const registerTool = (
     name: string,
     config: BetterToolConfig<StandardSchemaWithJSON | undefined, undefined>,
     cb: (...params: unknown[]) => ToolReturn,
-  ): unknown =>
-    // SAFETY: the SDK calls tool callbacks as (args, ctx) or (ctx); the context is always last.
-    (register as (name: string, config: unknown, cb: unknown) => unknown)(
-      name,
-      config,
-      async (...params: unknown[]) => {
-        // SAFETY: the SDK passes its ServerContext as the last argument.
-        const ctx = params.at(-1) as McpContext;
-        const bsb = await auth.contextOf(ctx);
-        const extended = withExtra(ctx, { db: bsb.db, auth: bsb.auth, bsb });
+  ): unknown => {
+    const { permission: declared, enforcement, operation, ...rest } = config;
 
-        return cb(...params.slice(0, -1), extended);
+    const resolved = toolPermission(auth.operations, name, declared, operation);
+
+    if (resolved === undefined) {
+      throw new TypeError(
+        `withBetterSupabaseMcp: tool "${name}" has no permission. Set permission, or permission: null for a tool every caller may run.`,
+      );
+    }
+
+    const gate: GatedTool = {
+      info: {
+        name,
+        ...(config.annotations ? { annotations: config.annotations } : {}),
       },
-    );
+      // `null` is the explicit decision that the tool is public.
+      ...(resolved === null ? {} : { permission: resolved }),
+      ...(enforcement === undefined ? {} : { enforcement }),
+      delegationOnly,
+    };
+
+    // SAFETY: the SDK calls tool callbacks as (args, ctx) or (ctx); the context is always last.
+    const registered = (
+      register as (name: string, config: unknown, cb: unknown) => unknown
+    )(name, delegationOnly ? config : rest, async (...params: unknown[]) => {
+      // SAFETY: the SDK passes its ServerContext as the last argument.
+      const ctx = params.at(-1) as McpContext;
+      const args = params.length > 1 ? params[0] : undefined;
+      const verdict = await auth.decide(gate, args, ctx);
+
+      if (!verdict.allowed) {
+        return verdict.result;
+      }
+
+      const bsb = verdict.context;
+      const extended = withExtra(ctx, { db: bsb.db, auth: bsb.auth, bsb });
+
+      return cb(...params.slice(0, -1), extended);
+    });
+
+    gates.set(name, gate);
+
+    return registered;
+  };
 
   Object.defineProperty(server, "registerTool", {
     value: registerTool,
     configurable: true,
     writable: true,
   });
+
+  middlewareHost(server)?.use("tools/list", async (request, ctx, next) =>
+    visibleResult(await next(request, ctx), gates, (tools) =>
+      auth.visible(tools, ctx),
+    ),
+  );
 
   // SAFETY: registerTool is replaced above with the wrapper BetterMcpServer describes.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- S's own registerTool type does not overlap the wrapper's; the property was replaced above.

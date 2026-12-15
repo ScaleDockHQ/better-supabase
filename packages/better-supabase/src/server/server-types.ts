@@ -327,13 +327,13 @@ export interface ServerContext<
   readonly replica: ReplicaState | undefined;
   /**
    * `response` with this request's cookies: refreshed session cookies
-   * (`resolution.apply`) and, after a write, `bsb-primary-until`.
+   * (`resolution.apply`) and, after a write, `__Host-bsb-primary-until`.
    */
   apply(response: Response): Response;
   /**
    * The cookies `apply` would set, for frameworks that write cookies through a
    * cookie store instead of a response (`cookies().set`, `setResponseHeaders`).
-   * Read it after the handler ran: a write adds `bsb-primary-until`.
+   * Read it after the handler ran: a write adds `__Host-bsb-primary-until`.
    */
   cookies(): readonly CookieWrite[];
   /**
@@ -373,8 +373,8 @@ export interface ContextOptions {
    */
   readonly cookies?: boolean;
   /**
-   * Epoch ms until which `db` reads from the primary (the `bsb-primary-until`
-   * cookie).
+   * Epoch ms until which `db` reads from the primary (the
+   * `__Host-bsb-primary-until` cookie).
    */
   readonly pinnedUntil?: number;
   /** Also records this context's calls into a request-wide recorder. */

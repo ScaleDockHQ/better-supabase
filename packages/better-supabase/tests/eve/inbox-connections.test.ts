@@ -9,6 +9,7 @@ import type { EveDispatchOptions } from "../../src/eve/schedules.ts";
 import type { EveSessionReply } from "../../src/eve/sync.ts";
 
 import { dbError } from "../../src/core/errors.ts";
+import { isProblem } from "../../src/core/problem.ts";
 import { AsyncResult } from "../../src/core/result.ts";
 import {
   inboxConnectionWebhook,
@@ -117,7 +118,9 @@ describe("inboxConnectionWebhook", () => {
     const { inbox } = fakeInbox();
     const handle = inboxConnectionWebhook({ inbox, connection: () => {} });
 
-    expect((await handle(post("/hooks/nope"))).status).toBe(404);
+    const missing = await handle(post("/hooks/nope"));
+    expect(missing.status).toBe(404);
+    expect(isProblem(await missing.json())).toBe(true);
   });
 
   it("refuses a connection that has nothing to verify with", async () => {
@@ -154,6 +157,7 @@ describe("inboxConnectionWebhook", () => {
     const bad = await handle(post("/hooks/c1"));
 
     expect(bad.status).toBe(401);
+    expect(isProblem(await bad.json())).toBe(true);
     expect(calls).toEqual([]);
 
     const good = await handle(

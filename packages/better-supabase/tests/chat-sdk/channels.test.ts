@@ -18,6 +18,7 @@ import {
   webhook,
   whatsappWindowOpen,
 } from "../../src/chat-sdk/index.ts";
+import { isProblem } from "../../src/core/problem.ts";
 import { AsyncResult } from "../../src/core/result.ts";
 import {
   AT,
@@ -233,7 +234,9 @@ describe("webhook", () => {
       adapter: "slack",
     });
 
-    expect((await handle(post("{}"))).status).toBe(503);
+    const response = await handle(post("{}"));
+    expect(response.status).toBe(503);
+    expect(isProblem(await response.json())).toBe(true);
   });
 });
 

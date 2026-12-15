@@ -54,7 +54,7 @@ import {
   getJson,
   splitPath,
 } from "./resource-http.ts";
-import { respond } from "./respond.ts";
+import { PRIVATE_NO_STORE, respond } from "./respond.ts";
 
 type AnyRepository = RepositoryOf<AnyModels, string, unknown>;
 
@@ -1025,7 +1025,12 @@ export function defineResource<
         ifNoneMatch !== null &&
         etagMatches(ifNoneMatch, etag, "weak")
       ) {
-        return [new Response(null, { status: 304, headers: { etag } })];
+        return [
+          new Response(null, {
+            status: 304,
+            headers: { etag, "cache-control": PRIVATE_NO_STORE },
+          }),
+        ];
       }
 
       return [row, undefined, headers];

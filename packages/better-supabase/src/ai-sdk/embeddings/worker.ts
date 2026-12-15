@@ -1,5 +1,7 @@
 import type { Embedder } from "../../blocks/knowledge/knowledge.ts";
 
+import { statusProblem } from "../../core/problem.ts";
+
 /** One queued row, as `process_embeddings` sends it. */
 export interface EmbeddingJob {
   readonly msgId: number;
@@ -152,13 +154,17 @@ export function embeddingWorker(
     const header = request.headers.get("authorization") ?? "";
 
     if (!equal(header, `Bearer ${options.token}`)) {
-      return Response.json({ error: "unauthorized" }, { status: 401 });
+      return statusProblem(401, {
+        detail: "The bearer token is not accepted.",
+      });
     }
 
     const batch = parseBatch(await request.json().catch(() => undefined));
 
     if (batch === undefined) {
-      return Response.json({ error: "invalid_batch" }, { status: 400 });
+      return statusProblem(400, {
+        detail: "The body is not a batch of `process_embeddings`.",
+      });
     }
 
     try {
@@ -166,7 +172,7 @@ export function embeddingWorker(
         await drainEmbeddings(batch, options, request.signal),
       );
     } catch {
-      return Response.json({ error: "embedding_failed" }, { status: 500 });
+      return statusProblem(500, { detail: "The batch was not embedded." });
     }
   };
 }

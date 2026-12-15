@@ -35,6 +35,7 @@ import {
   tenantOrOption,
 } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
+import { statusProblem } from "../../core/problem.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { temporal } from "../../core/temporal-required.ts";
 import {
@@ -913,7 +914,7 @@ export function createMailSync(options: MailSyncOptions): MailSync {
         const hit = trackingHitOf(request.url);
 
         if (hit === undefined) {
-          return ok(new Response(null, { status: 404 }));
+          return ok(statusProblem(404));
         }
 
         const tracked = await call(
@@ -941,7 +942,7 @@ export function createMailSync(options: MailSyncOptions): MailSync {
 
         return ok(
           tracked.data === undefined
-            ? new Response(null, { status: 404 })
+            ? statusProblem(404)
             : Response.redirect(tracked.data, 302),
         );
       }),
