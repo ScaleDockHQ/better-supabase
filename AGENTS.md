@@ -123,10 +123,9 @@ The rows for each area are in `.agents/rules/also-update-library.mdc`,
 
 ## Decisions
 
-One ADR per decision in `docs/decisions` (copy `0000-template.md`, then add a row
-to `docs/decisions/README.md`, the index). Baseline raises, dependency moves,
-list, archive and import rollouts edit their living record (1290 to 1294), not
-a new ADR. `scripts/check-adrs.ts` checks the index and `archive/`.
+One ADR per decision in `docs/decisions` (copy `0000-template.md`, then run `pnpm adrs` to
+write the index). Baseline raises, dependency moves, list, archive and import
+rollouts edit their living record (1290 to 1294), not a new ADR. `scripts/check-adrs.ts` checks the index and `archive/`.
 
 ## Pre-release pins
 

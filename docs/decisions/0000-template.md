@@ -2,6 +2,7 @@
 
 - Status: proposed | accepted | deferred | rejected | superseded by NNNN
 - Date: YYYY-MM-DD
+- Summary: optional; the index shows this text instead of the title
 
 ## Context
 

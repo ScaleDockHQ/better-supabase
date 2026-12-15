@@ -52,6 +52,8 @@ const config: OxfmtConfig = defineConfig({
     "packages/better-supabase/src/blocks/hint-codes.generated.ts",
     // `client-functions:check` compares it with the writer's output byte for byte.
     "packages/better-supabase/src/sql/client-functions.generated.ts",
+    // `pnpm adrs` writes the index rows unpadded, and `check:adrs` compares the file byte for byte.
+    "docs/decisions/README.md",
     // `error-codes:check` compares it with the writer's output byte for byte.
     "packages/better-supabase/src/cli/error-codes.generated.ts",
     "packages/better-supabase/src/blocks/messages/hint-messages.generated.ts",

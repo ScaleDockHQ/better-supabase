@@ -4,6 +4,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "adrs": "node scripts/build-adr-index.ts",
     "analyze": "turbo run analyze",
     "audit:high": "pnpm audit --audit-level high",
     "bench:eve-world": "pnpm --filter @better-supabase/eve-world bench",

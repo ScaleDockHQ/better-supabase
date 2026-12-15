@@ -413,5 +413,5 @@ for that module, and the example's `better-supabase upgrade` rewrites the
 - Never merge generated files by hand (`api/exports.json`,
   `tests/bundle/baseline.json`, fixtures, the examples' `src/lib/supabase/*`);
   regenerate them after each rebase.
-- On a rebase conflict in `docs/decisions/README.md` or the changelogs, keep
-  both sides.
+- On a rebase conflict in `docs/decisions/README.md`, run `pnpm adrs`; in the
+  changelogs, keep both sides.

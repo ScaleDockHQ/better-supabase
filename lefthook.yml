@@ -33,6 +33,7 @@ pre-commit:
         - "packages/better-supabase/src/blocks/messages/hint-messages.generated.ts"
         - "packages/better-supabase/src/blocks/name-registry.generated.ts"
         - "packages/better-supabase/src/cli/error-codes.generated.ts"
+        - "docs/decisions/README.md"
       timeout: 120s
       run: node_modules/.bin/ultracite fix {staged_files}
       stage_fixed: true

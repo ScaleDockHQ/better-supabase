@@ -240,7 +240,13 @@
       ]
     },
     "//#check:adrs": {
-      "inputs": ["scripts/check-adrs.ts", "AGENTS.md", "docs/decisions/**"]
+      "inputs": [
+        "scripts/check-adrs.ts",
+        "scripts/adr-index.ts",
+        "scripts/build-adr-index.ts",
+        "AGENTS.md",
+        "docs/decisions/**"
+      ]
     },
     "//#check:app-architecture": {
       "inputs": [
