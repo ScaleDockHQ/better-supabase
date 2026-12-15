@@ -486,6 +486,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "disabledAt": "disabled_at",
               "disabledReason": "disabled_reason",
               "createdBy": "created_by",
+              "ownerChangedAt": "owner_changed_at",
               "createdAt": "created_at",
               "updatedAt": "updated_at",
               "recordTables": "record_tables"

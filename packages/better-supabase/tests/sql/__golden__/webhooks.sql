@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
--- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:ae95a184def2243b935f11e59729edfed29c12ea329efbf5ac18714bcecff8cf
+-- @bsb-block webhooks@9 managed
+-- @bsb-hash sha256:344c710cbbfb2e5f30cc5c25bb3a48f01f0b1b56cf67d7505e9a7f6dcc6729a7
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22,6 +22,7 @@ create table "better_supabase"."webhook_endpoints" (
   "disabled_at" timestamptz,
   "disabled_reason" text,
   "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
+  "owner_changed_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
@@ -58,6 +59,7 @@ create table "better_supabase"."webhook_deliveries" (
   "event_type" text not null,
   "subject" text,
   "payload" jsonb not null default '{}',
+  "read_permission" text,
   "status" text not null default 'pending' constraint bsb_webhook_deliveries_status_check check ("status" in ('pending', 'delivering', 'succeeded', 'retrying', 'dead', 'canceled')),
   "attempt" integer not null default 0 constraint bsb_webhook_deliveries_attempt_check check ("attempt" >= 0),
   "available_at" timestamptz not null default now(),
@@ -97,6 +99,38 @@ $$;
 revoke execute on function "better_supabase"."reset_webhook_endpoint"() from public, anon, authenticated;
 create trigger "bsb_webhook_endpoint_reenable" before update of "enabled" on "better_supabase"."webhook_endpoints"
   for each row execute function "better_supabase"."reset_webhook_endpoint"();
+
+create or replace function "better_supabase"."own_webhook_endpoint"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new."created_by" := auth.uid();
+    return new;
+  end if;
+  if new."url" is distinct from old."url"
+    or new."event_types" is distinct from old."event_types"
+    or new."created_by" is distinct from old."created_by"
+    or (new."enabled" and not old."enabled") then
+    new."created_by" := auth.uid();
+    new."owner_changed_at" := clock_timestamp();
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."own_webhook_endpoint"() from public, anon, authenticated;
+create trigger "bsb_webhook_endpoint_owner" before insert or update on "better_supabase"."webhook_endpoints"
+  for each row execute function "better_supabase"."own_webhook_endpoint"();
 
 create or replace function "better_supabase"."drop_webhook_vault_secret"()
 returns trigger
@@ -148,8 +182,8 @@ begin
     from (select string_to_array(v_permission, '.') as p) parts,
       generate_series(1, cardinality(parts.p) - 1) i
   );
-  insert into "better_supabase"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "tenant_id", "event_id", "subject")
-  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
+  insert into "better_supabase"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "tenant_id", "event_id", "subject", "read_permission")
+  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject, v_permission
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
     and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
@@ -448,13 +482,14 @@ as $$
 declare
   v_endpoint uuid;
   v_status text;
+  v_created timestamptz;
   v_tenant uuid;
   v_enabled boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select v."endpoint_id", v."status" into v_endpoint, v_status
+  select v."endpoint_id", v."status", v."created_at" into v_endpoint, v_status, v_created
   from "better_supabase"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
   if not found then
     raise exception 'Webhook delivery not found' using errcode = 'P0002', hint = 'WEBHOOK_DELIVERY_NOT_FOUND';
@@ -473,6 +508,12 @@ begin
   if not v_enabled then
     raise exception 'Webhook endpoint is disabled' using errcode = '55000', hint = 'WEBHOOK_ENDPOINT_DISABLED';
   end if;
+  if exists (
+    select 1 from "better_supabase"."webhook_endpoints" d
+    where d."id" = v_endpoint and d."owner_changed_at" > v_created
+  ) then
+    raise exception 'The endpoint changed owner after this delivery was queued' using errcode = 'PT409', hint = 'WEBHOOK_DELIVERY_OWNER_CHANGED';
+  end if;
   update "better_supabase"."webhook_deliveries" v
   set "status" = 'pending', "attempt" = 0, "available_at" = now(), "lease_expires_at" = null, "processed_at" = null, "last_error" = null, "updated_at" = now()
   where v."id" = redeliver_webhook.delivery;
@@ -484,6 +525,8 @@ grant execute on function "better_supabase"."redeliver_webhook"(uuid) to authent
 
 -- One delivery as the caller may read it (a member with the read permission, or
 -- the service), or null; the job source of dispatch_webhook and redeliver_webhook.
+-- The payload is in it only for a caller who may read what the event carries:
+-- the permission the event was published with.
 create or replace function "better_supabase"."get_webhook_delivery"(delivery uuid)
 returns jsonb
 language plpgsql
@@ -509,6 +552,7 @@ begin
   end if;
   return (
     select jsonb_build_object('id', v."id", 'endpointId', v."endpoint_id", 'type', v."event_type", 'status', v."status", 'attempt', v."attempt", 'responseStatus', v."response_status", 'durationMs', v."duration_ms", 'lastError', v."last_error", 'processedAt', v."processed_at", 'createdAt', v."created_at")
+      || case when (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or false then jsonb_build_object('payload', v."payload") else '{}'::jsonb end
     from "better_supabase"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery
   );
 end;
@@ -780,21 +824,21 @@ create trigger bsb_updated_at before update on "better_supabase"."webhook_delive
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
--- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
+-- @bsb-hash sha256:366904348a105d6196b2a37959b8bbdb7d8135fd25274ddac6d98eb3101d8b55
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('webhooks', 8, 'managed')
+values ('webhooks', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
--- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:8d27cc10c1a57c53ba9258c728547705062003d53f822da85df47928b12b61d2
+-- @bsb-block webhooks@9 managed
+-- @bsb-hash sha256:5c11433a850ae7ff50eb001b1b5c7758392d5d09a21501fd6e942bf445a811c4
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -815,6 +859,7 @@ create table "better_supabase"."webhook_endpoints" (
   "disabled_at" timestamptz,
   "disabled_reason" text,
   "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
+  "owner_changed_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
@@ -865,6 +910,7 @@ create table "better_supabase"."webhook_deliveries" (
   "event_type" text not null,
   "subject" text,
   "payload" jsonb not null default '{}',
+  "read_permission" text,
   "status" text not null default 'pending' constraint bsb_webhook_deliveries_status_check check ("status" in ('pending', 'delivering', 'succeeded', 'retrying', 'dead', 'canceled')),
   "attempt" integer not null default 0 constraint bsb_webhook_deliveries_attempt_check check ("attempt" >= 0),
   "available_at" timestamptz not null default now(),
@@ -886,7 +932,7 @@ create unique index webhook_deliveries_endpoint_event_idx on "better_supabase"."
 alter table "better_supabase"."webhook_deliveries" enable row level security;
 revoke all on "better_supabase"."webhook_deliveries" from public, anon, authenticated;
 grant all on "better_supabase"."webhook_deliveries" to service_role;
-grant select on "better_supabase"."webhook_deliveries" to authenticated;
+grant select ("id", "tenant_id", "endpoint_id", "event_id", "run_id", "event_type", "subject", "read_permission", "status", "attempt", "available_at", "lease_expires_at", "response_status", "response_body", "duration_ms", "last_error", "processed_at", "created_at", "updated_at") on "better_supabase"."webhook_deliveries" to authenticated;
 create policy bsb_webhook_deliveries_read on "better_supabase"."webhook_deliveries"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.read'))));
@@ -908,6 +954,38 @@ $$;
 revoke execute on function "better_supabase"."reset_webhook_endpoint"() from public, anon, authenticated;
 create trigger "bsb_webhook_endpoint_reenable" before update of "enabled" on "better_supabase"."webhook_endpoints"
   for each row execute function "better_supabase"."reset_webhook_endpoint"();
+
+create or replace function "better_supabase"."own_webhook_endpoint"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new."created_by" := auth.uid();
+    return new;
+  end if;
+  if new."url" is distinct from old."url"
+    or new."event_types" is distinct from old."event_types"
+    or new."created_by" is distinct from old."created_by"
+    or (new."enabled" and not old."enabled") then
+    new."created_by" := auth.uid();
+    new."owner_changed_at" := clock_timestamp();
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."own_webhook_endpoint"() from public, anon, authenticated;
+create trigger "bsb_webhook_endpoint_owner" before insert or update on "better_supabase"."webhook_endpoints"
+  for each row execute function "better_supabase"."own_webhook_endpoint"();
 
 create or replace function "better_supabase"."drop_webhook_vault_secret"()
 returns trigger
@@ -959,8 +1037,8 @@ begin
     from (select string_to_array(v_permission, '.') as p) parts,
       generate_series(1, cardinality(parts.p) - 1) i
   );
-  insert into "better_supabase"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "tenant_id", "event_id", "subject")
-  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
+  insert into "better_supabase"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "tenant_id", "event_id", "subject", "read_permission")
+  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject, v_permission
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
     and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
@@ -1277,13 +1355,14 @@ as $$
 declare
   v_endpoint uuid;
   v_status text;
+  v_created timestamptz;
   v_tenant uuid;
   v_enabled boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select v."endpoint_id", v."status" into v_endpoint, v_status
+  select v."endpoint_id", v."status", v."created_at" into v_endpoint, v_status, v_created
   from "better_supabase"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
   if not found then
     raise exception 'Webhook delivery not found' using errcode = 'P0002', hint = 'WEBHOOK_DELIVERY_NOT_FOUND';
@@ -1302,6 +1381,12 @@ begin
   if not v_enabled then
     raise exception 'Webhook endpoint is disabled' using errcode = '55000', hint = 'WEBHOOK_ENDPOINT_DISABLED';
   end if;
+  if exists (
+    select 1 from "better_supabase"."webhook_endpoints" d
+    where d."id" = v_endpoint and d."owner_changed_at" > v_created
+  ) then
+    raise exception 'The endpoint changed owner after this delivery was queued' using errcode = 'PT409', hint = 'WEBHOOK_DELIVERY_OWNER_CHANGED';
+  end if;
   update "better_supabase"."webhook_deliveries" v
   set "status" = 'pending', "attempt" = 0, "available_at" = now(), "lease_expires_at" = null, "processed_at" = null, "last_error" = null, "updated_at" = now()
   where v."id" = redeliver_webhook.delivery;
@@ -1313,6 +1398,8 @@ grant execute on function "better_supabase"."redeliver_webhook"(uuid) to authent
 
 -- One delivery as the caller may read it (a member with the read permission, or
 -- the service), or null; the job source of dispatch_webhook and redeliver_webhook.
+-- The payload is in it only for a caller who may read what the event carries:
+-- the permission the event was published with.
 create or replace function "better_supabase"."get_webhook_delivery"(delivery uuid)
 returns jsonb
 language plpgsql
@@ -1338,6 +1425,7 @@ begin
   end if;
   return (
     select jsonb_build_object('id', v."id", 'endpointId', v."endpoint_id", 'type', v."event_type", 'status', v."status", 'attempt', v."attempt", 'responseStatus', v."response_status", 'durationMs', v."duration_ms", 'lastError', v."last_error", 'processedAt', v."processed_at", 'createdAt', v."created_at")
+      || case when (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or coalesce(better_supabase.can('tenant', v_tenant, coalesce(v."read_permission", 'webhooks.read')), false) then jsonb_build_object('payload', v."payload") else '{}'::jsonb end
     from "better_supabase"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery
   );
 end;
@@ -1670,21 +1758,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
--- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
+-- @bsb-hash sha256:366904348a105d6196b2a37959b8bbdb7d8135fd25274ddac6d98eb3101d8b55
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('webhooks', 8, 'managed')
+values ('webhooks', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
--- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:0f964a0560313a0939e55c2f7cdda39de4cf4f7f9569315654dc836f028cc851
+-- @bsb-block webhooks@9 managed
+-- @bsb-hash sha256:3640833cf1a844badfea2ac9efaea6a7544eda065a97d4a121717d10041c5fd2
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1710,6 +1798,7 @@ create table "app_private"."webhook_endpoints" (
   "disabled_at" timestamptz,
   "disabled_reason" text,
   "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
+  "owner_changed_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
@@ -1746,6 +1835,7 @@ create table "app_private"."webhook_deliveries" (
   "event_type" text not null,
   "subject" text,
   "payload" jsonb not null default '{}',
+  "read_permission" text,
   "status" text not null default 'pending' constraint bsb_webhook_deliveries_status_check check ("status" in ('pending', 'delivering', 'succeeded', 'retrying', 'dead', 'canceled')),
   "attempt" integer not null default 0 constraint bsb_webhook_deliveries_attempt_check check ("attempt" >= 0),
   "available_at" timestamptz not null default now(),
@@ -1785,6 +1875,38 @@ $$;
 revoke execute on function "app_private"."reset_webhook_endpoint"() from public, anon, authenticated;
 create trigger "bsb_webhook_endpoint_reenable" before update of "enabled" on "app_private"."webhook_endpoints"
   for each row execute function "app_private"."reset_webhook_endpoint"();
+
+create or replace function "app_private"."own_webhook_endpoint"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new."created_by" := auth.uid();
+    return new;
+  end if;
+  if new."url" is distinct from old."url"
+    or new."event_types" is distinct from old."event_types"
+    or new."created_by" is distinct from old."created_by"
+    or (new."enabled" and not old."enabled") then
+    new."created_by" := auth.uid();
+    new."owner_changed_at" := clock_timestamp();
+    update "app_private"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "app_private"."own_webhook_endpoint"() from public, anon, authenticated;
+create trigger "bsb_webhook_endpoint_owner" before insert or update on "app_private"."webhook_endpoints"
+  for each row execute function "app_private"."own_webhook_endpoint"();
 
 create or replace function "app_private"."drop_webhook_vault_secret"()
 returns trigger
@@ -1836,8 +1958,8 @@ begin
     from (select string_to_array(v_permission, '.') as p) parts,
       generate_series(1, cardinality(parts.p) - 1) i
   );
-  insert into "app_private"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "tenant_id", "event_id", "subject")
-  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
+  insert into "app_private"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "tenant_id", "event_id", "subject", "read_permission")
+  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject, v_permission
   from "app_private"."webhook_endpoints" d
   where d."enabled"
     and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
@@ -2136,13 +2258,14 @@ as $$
 declare
   v_endpoint uuid;
   v_status text;
+  v_created timestamptz;
   v_tenant uuid;
   v_enabled boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select v."endpoint_id", v."status" into v_endpoint, v_status
+  select v."endpoint_id", v."status", v."created_at" into v_endpoint, v_status, v_created
   from "app_private"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
   if not found then
     raise exception 'Webhook delivery not found' using errcode = 'P0002', hint = 'WEBHOOK_DELIVERY_NOT_FOUND';
@@ -2161,6 +2284,12 @@ begin
   if not v_enabled then
     raise exception 'Webhook endpoint is disabled' using errcode = '55000', hint = 'WEBHOOK_ENDPOINT_DISABLED';
   end if;
+  if exists (
+    select 1 from "app_private"."webhook_endpoints" d
+    where d."id" = v_endpoint and d."owner_changed_at" > v_created
+  ) then
+    raise exception 'The endpoint changed owner after this delivery was queued' using errcode = 'PT409', hint = 'WEBHOOK_DELIVERY_OWNER_CHANGED';
+  end if;
   update "app_private"."webhook_deliveries" v
   set "status" = 'pending', "attempt" = 0, "available_at" = now(), "lease_expires_at" = null, "processed_at" = null, "last_error" = null, "updated_at" = now()
   where v."id" = redeliver_webhook.delivery;
@@ -2172,6 +2301,8 @@ grant execute on function "app_private"."redeliver_webhook"(uuid) to authenticat
 
 -- One delivery as the caller may read it (a member with the read permission, or
 -- the service), or null; the job source of dispatch_webhook and redeliver_webhook.
+-- The payload is in it only for a caller who may read what the event carries:
+-- the permission the event was published with.
 create or replace function "app_private"."get_webhook_delivery"(delivery uuid)
 returns jsonb
 language plpgsql
@@ -2197,6 +2328,7 @@ begin
   end if;
   return (
     select jsonb_build_object('id', v."id", 'endpointId', v."endpoint_id", 'type', v."event_type", 'status', v."status", 'attempt', v."attempt", 'responseStatus', v."response_status", 'durationMs', v."duration_ms", 'lastError', v."last_error", 'processedAt', v."processed_at", 'createdAt', v."created_at")
+      || case when (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or false then jsonb_build_object('payload', v."payload") else '{}'::jsonb end
     from "app_private"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery
   );
 end;
@@ -2468,21 +2600,21 @@ create trigger bsb_updated_at before update on "app_private"."webhook_deliveries
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
--- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
+-- @bsb-hash sha256:366904348a105d6196b2a37959b8bbdb7d8135fd25274ddac6d98eb3101d8b55
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('webhooks', 8, 'managed')
+values ('webhooks', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
--- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:f3eebade5946ae4a4511a5eb657cde8026577c83b80d85e46417c0ff995aa232
+-- @bsb-block webhooks@9 managed
+-- @bsb-hash sha256:c1fcf72761393ab834baaa178deb65feb469874bc58d4ffe9bf283737362b2d7
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2503,6 +2635,7 @@ create table "better_supabase"."webhook_endpoints" (
   "disabled_at" timestamptz,
   "disabled_reason" text,
   "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
+  "owner_changed_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
@@ -2539,6 +2672,7 @@ create table "better_supabase"."webhook_deliveries" (
   "event_type" text not null,
   "subject" text,
   "payload" jsonb not null default '{}',
+  "read_permission" text,
   "status" text not null default 'pending' constraint bsb_webhook_deliveries_status_check check ("status" in ('pending', 'delivering', 'succeeded', 'retrying', 'dead', 'canceled')),
   "attempt" integer not null default 0 constraint bsb_webhook_deliveries_attempt_check check ("attempt" >= 0),
   "available_at" timestamptz not null default now(),
@@ -2578,6 +2712,38 @@ $$;
 revoke execute on function "better_supabase"."reset_webhook_endpoint"() from public, anon, authenticated;
 create trigger "bsb_webhook_endpoint_reenable" before update of "enabled" on "better_supabase"."webhook_endpoints"
   for each row execute function "better_supabase"."reset_webhook_endpoint"();
+
+create or replace function "better_supabase"."own_webhook_endpoint"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new."created_by" := auth.uid();
+    return new;
+  end if;
+  if new."url" is distinct from old."url"
+    or new."event_types" is distinct from old."event_types"
+    or new."created_by" is distinct from old."created_by"
+    or (new."enabled" and not old."enabled") then
+    new."created_by" := auth.uid();
+    new."owner_changed_at" := clock_timestamp();
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."own_webhook_endpoint"() from public, anon, authenticated;
+create trigger "bsb_webhook_endpoint_owner" before insert or update on "better_supabase"."webhook_endpoints"
+  for each row execute function "better_supabase"."own_webhook_endpoint"();
 
 create or replace function "better_supabase"."drop_webhook_vault_secret"()
 returns trigger
@@ -2629,8 +2795,8 @@ begin
     from (select string_to_array(v_permission, '.') as p) parts,
       generate_series(1, cardinality(parts.p) - 1) i
   );
-  insert into "better_supabase"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "tenant_id", "event_id", "subject")
-  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
+  insert into "better_supabase"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "tenant_id", "event_id", "subject", "read_permission")
+  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject, v_permission
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
     and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
@@ -2929,13 +3095,14 @@ as $$
 declare
   v_endpoint uuid;
   v_status text;
+  v_created timestamptz;
   v_tenant uuid;
   v_enabled boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select v."endpoint_id", v."status" into v_endpoint, v_status
+  select v."endpoint_id", v."status", v."created_at" into v_endpoint, v_status, v_created
   from "better_supabase"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
   if not found then
     raise exception 'Webhook delivery not found' using errcode = 'P0002', hint = 'WEBHOOK_DELIVERY_NOT_FOUND';
@@ -2954,6 +3121,12 @@ begin
   if not v_enabled then
     raise exception 'Webhook endpoint is disabled' using errcode = '55000', hint = 'WEBHOOK_ENDPOINT_DISABLED';
   end if;
+  if exists (
+    select 1 from "better_supabase"."webhook_endpoints" d
+    where d."id" = v_endpoint and d."owner_changed_at" > v_created
+  ) then
+    raise exception 'The endpoint changed owner after this delivery was queued' using errcode = 'PT409', hint = 'WEBHOOK_DELIVERY_OWNER_CHANGED';
+  end if;
   update "better_supabase"."webhook_deliveries" v
   set "status" = 'pending', "attempt" = 0, "available_at" = now(), "lease_expires_at" = null, "processed_at" = null, "last_error" = null, "updated_at" = now()
   where v."id" = redeliver_webhook.delivery;
@@ -2965,6 +3138,8 @@ grant execute on function "better_supabase"."redeliver_webhook"(uuid) to authent
 
 -- One delivery as the caller may read it (a member with the read permission, or
 -- the service), or null; the job source of dispatch_webhook and redeliver_webhook.
+-- The payload is in it only for a caller who may read what the event carries:
+-- the permission the event was published with.
 create or replace function "better_supabase"."get_webhook_delivery"(delivery uuid)
 returns jsonb
 language plpgsql
@@ -2990,6 +3165,7 @@ begin
   end if;
   return (
     select jsonb_build_object('id', v."id", 'endpointId', v."endpoint_id", 'type', v."event_type", 'status', v."status", 'attempt', v."attempt", 'responseStatus', v."response_status", 'durationMs', v."duration_ms", 'lastError', v."last_error", 'processedAt', v."processed_at", 'createdAt', v."created_at")
+      || case when (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or false then jsonb_build_object('payload', v."payload") else '{}'::jsonb end
     from "better_supabase"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery
   );
 end;
@@ -3404,21 +3580,21 @@ grant execute on function "api"."delete_webhook_endpoint"(uuid) to authenticated
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
--- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
+-- @bsb-hash sha256:366904348a105d6196b2a37959b8bbdb7d8135fd25274ddac6d98eb3101d8b55
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('webhooks', 8, 'managed')
+values ('webhooks', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
--- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:424b2e98945edd4fac83f06ef9465510b31169968a9e66ab0762e701e6ec1425
+-- @bsb-block webhooks@9 managed
+-- @bsb-hash sha256:1bcb1d1df97ec38dc7f2dc4d0296474c20095f0e144a578ffa6526a66980af48
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3434,6 +3610,7 @@ alter table "better_supabase"."webhook_endpoints" add column if not exists "firs
 alter table "better_supabase"."webhook_endpoints" add column if not exists "disabled_at" timestamptz;
 alter table "better_supabase"."webhook_endpoints" add column if not exists "disabled_reason" text;
 alter table "better_supabase"."webhook_endpoints" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
+alter table "better_supabase"."webhook_endpoints" add column if not exists "owner_changed_at" timestamptz;
 alter table "better_supabase"."webhook_endpoints" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."webhook_endpoints" add column if not exists "updated_at" timestamptz not null default now();
 create index if not exists webhook_endpoints_types_idx on "better_supabase"."webhook_endpoints" using gin ("event_types");
@@ -3465,6 +3642,7 @@ alter table "better_supabase"."webhook_deliveries" add column if not exists "eve
 alter table "better_supabase"."webhook_deliveries" add column if not exists "run_id" text;
 alter table "better_supabase"."webhook_deliveries" add column if not exists "event_type" text;
 alter table "better_supabase"."webhook_deliveries" add column if not exists "payload" jsonb not null default '{}';
+alter table "better_supabase"."webhook_deliveries" add column if not exists "read_permission" text;
 alter table "better_supabase"."webhook_deliveries" add column if not exists "status" text not null default 'pending' constraint bsb_webhook_deliveries_status_check check ("status" in ('pending', 'delivering', 'succeeded', 'retrying', 'dead', 'canceled'));
 alter table "better_supabase"."webhook_deliveries" add column if not exists "attempt" integer not null default 0 constraint bsb_webhook_deliveries_attempt_check check ("attempt" >= 0);
 alter table "better_supabase"."webhook_deliveries" add column if not exists "available_at" timestamptz not null default now();
@@ -3502,6 +3680,38 @@ $$;
 revoke execute on function "better_supabase"."reset_webhook_endpoint"() from public, anon, authenticated;
 create trigger "bsb_webhook_endpoint_reenable" before update of "enabled" on "better_supabase"."webhook_endpoints"
   for each row execute function "better_supabase"."reset_webhook_endpoint"();
+
+create or replace function "better_supabase"."own_webhook_endpoint"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new."created_by" := auth.uid();
+    return new;
+  end if;
+  if new."url" is distinct from old."url"
+    or new."event_types" is distinct from old."event_types"
+    or new."created_by" is distinct from old."created_by"
+    or (new."enabled" and not old."enabled") then
+    new."created_by" := auth.uid();
+    new."owner_changed_at" := clock_timestamp();
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."own_webhook_endpoint"() from public, anon, authenticated;
+create trigger "bsb_webhook_endpoint_owner" before insert or update on "better_supabase"."webhook_endpoints"
+  for each row execute function "better_supabase"."own_webhook_endpoint"();
 
 create or replace function "better_supabase"."drop_webhook_vault_secret"()
 returns trigger
@@ -3553,8 +3763,8 @@ begin
     from (select string_to_array(v_permission, '.') as p) parts,
       generate_series(1, cardinality(parts.p) - 1) i
   );
-  insert into "better_supabase"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "tenant_id", "event_id")
-  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text
+  insert into "better_supabase"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "tenant_id", "event_id", "read_permission")
+  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, v_permission
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
     and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
@@ -3853,13 +4063,14 @@ as $$
 declare
   v_endpoint uuid;
   v_status text;
+  v_created timestamptz;
   v_tenant uuid;
   v_enabled boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select v."endpoint_id", v."status" into v_endpoint, v_status
+  select v."endpoint_id", v."status", v."created_at" into v_endpoint, v_status, v_created
   from "better_supabase"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
   if not found then
     raise exception 'Webhook delivery not found' using errcode = 'P0002', hint = 'WEBHOOK_DELIVERY_NOT_FOUND';
@@ -3878,6 +4089,12 @@ begin
   if not v_enabled then
     raise exception 'Webhook endpoint is disabled' using errcode = '55000', hint = 'WEBHOOK_ENDPOINT_DISABLED';
   end if;
+  if exists (
+    select 1 from "better_supabase"."webhook_endpoints" d
+    where d."id" = v_endpoint and d."owner_changed_at" > v_created
+  ) then
+    raise exception 'The endpoint changed owner after this delivery was queued' using errcode = 'PT409', hint = 'WEBHOOK_DELIVERY_OWNER_CHANGED';
+  end if;
   update "better_supabase"."webhook_deliveries" v
   set "status" = 'pending', "attempt" = 0, "available_at" = now(), "lease_expires_at" = null, "processed_at" = null, "last_error" = null, "updated_at" = now()
   where v."id" = redeliver_webhook.delivery;
@@ -3889,6 +4106,8 @@ grant execute on function "better_supabase"."redeliver_webhook"(uuid) to authent
 
 -- One delivery as the caller may read it (a member with the read permission, or
 -- the service), or null; the job source of dispatch_webhook and redeliver_webhook.
+-- The payload is in it only for a caller who may read what the event carries:
+-- the permission the event was published with.
 create or replace function "better_supabase"."get_webhook_delivery"(delivery uuid)
 returns jsonb
 language plpgsql
@@ -3914,6 +4133,7 @@ begin
   end if;
   return (
     select jsonb_build_object('id', v."id", 'endpointId', v."endpoint_id", 'type', v."event_type", 'status', v."status", 'attempt', v."attempt", 'responseStatus', v."response_status", 'durationMs', v."duration_ms", 'lastError', v."last_error", 'processedAt', v."processed_at", 'createdAt', v."created_at")
+      || case when (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or false then jsonb_build_object('payload', v."payload") else '{}'::jsonb end
     from "better_supabase"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery
   );
 end;
@@ -4181,21 +4401,21 @@ create trigger bsb_updated_at before update on "better_supabase"."webhook_delive
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
--- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
+-- @bsb-hash sha256:366904348a105d6196b2a37959b8bbdb7d8135fd25274ddac6d98eb3101d8b55
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('webhooks', 8, 'managed')
+values ('webhooks', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
--- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:ac21a7c13dffac552fb0db6183d91b9a6706f18c7482d52ac8bcbeb5cd4b51df
+-- @bsb-block webhooks@9 managed
+-- @bsb-hash sha256:fa7fa511e91cef011d9923071e7039251f14081a754334e79b694e338d525f4c
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4216,6 +4436,7 @@ create table "better_supabase"."webhook_endpoints" (
   "disabled_at" timestamptz,
   "disabled_reason" text,
   "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
+  "owner_changed_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
@@ -4252,6 +4473,7 @@ create table "better_supabase"."webhook_deliveries" (
   "event_type" text not null,
   "subject" text,
   "payload" jsonb not null default '{}',
+  "read_permission" text,
   "status" text not null default 'pending' constraint bsb_webhook_deliveries_status_check check ("status" in ('pending', 'delivering', 'succeeded', 'retrying', 'dead', 'canceled')),
   "attempt" integer not null default 0 constraint bsb_webhook_deliveries_attempt_check check ("attempt" >= 0),
   "available_at" timestamptz not null default now(),
@@ -4291,6 +4513,38 @@ $$;
 revoke execute on function "better_supabase"."reset_webhook_endpoint"() from public, anon, authenticated;
 create trigger "bsb_webhook_endpoint_reenable" before update of "enabled" on "better_supabase"."webhook_endpoints"
   for each row execute function "better_supabase"."reset_webhook_endpoint"();
+
+create or replace function "better_supabase"."own_webhook_endpoint"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new."created_by" := auth.uid();
+    return new;
+  end if;
+  if new."url" is distinct from old."url"
+    or new."event_types" is distinct from old."event_types"
+    or new."created_by" is distinct from old."created_by"
+    or (new."enabled" and not old."enabled") then
+    new."created_by" := auth.uid();
+    new."owner_changed_at" := clock_timestamp();
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."own_webhook_endpoint"() from public, anon, authenticated;
+create trigger "bsb_webhook_endpoint_owner" before insert or update on "better_supabase"."webhook_endpoints"
+  for each row execute function "better_supabase"."own_webhook_endpoint"();
 
 create or replace function "better_supabase"."drop_webhook_vault_secret"()
 returns trigger
@@ -4342,8 +4596,8 @@ begin
     from (select string_to_array(v_permission, '.') as p) parts,
       generate_series(1, cardinality(parts.p) - 1) i
   );
-  insert into "better_supabase"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "org_id", "event_id", "subject")
-  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."org_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
+  insert into "better_supabase"."webhook_deliveries" ("endpoint_id", "event_type", "payload", "org_id", "event_id", "subject", "read_permission")
+  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."org_id", publish_webhook_event.event_id::text, publish_webhook_event.subject, v_permission
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
     and (d."org_id" = publish_webhook_event.tenant or (d."org_id" is null and publish_webhook_event.tenant is null))
@@ -4642,13 +4896,14 @@ as $$
 declare
   v_endpoint uuid;
   v_status text;
+  v_created timestamptz;
   v_tenant uuid;
   v_enabled boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select v."endpoint_id", v."status" into v_endpoint, v_status
+  select v."endpoint_id", v."status", v."created_at" into v_endpoint, v_status, v_created
   from "better_supabase"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
   if not found then
     raise exception 'Webhook delivery not found' using errcode = 'P0002', hint = 'WEBHOOK_DELIVERY_NOT_FOUND';
@@ -4667,6 +4922,12 @@ begin
   if not v_enabled then
     raise exception 'Webhook endpoint is disabled' using errcode = '55000', hint = 'WEBHOOK_ENDPOINT_DISABLED';
   end if;
+  if exists (
+    select 1 from "better_supabase"."webhook_endpoints" d
+    where d."id" = v_endpoint and d."owner_changed_at" > v_created
+  ) then
+    raise exception 'The endpoint changed owner after this delivery was queued' using errcode = 'PT409', hint = 'WEBHOOK_DELIVERY_OWNER_CHANGED';
+  end if;
   update "better_supabase"."webhook_deliveries" v
   set "status" = 'pending', "attempt" = 0, "available_at" = now(), "lease_expires_at" = null, "processed_at" = null, "last_error" = null, "updated_at" = now()
   where v."id" = redeliver_webhook.delivery;
@@ -4678,6 +4939,8 @@ grant execute on function "better_supabase"."redeliver_webhook"(uuid) to authent
 
 -- One delivery as the caller may read it (a member with the read permission, or
 -- the service), or null; the job source of dispatch_webhook and redeliver_webhook.
+-- The payload is in it only for a caller who may read what the event carries:
+-- the permission the event was published with.
 create or replace function "better_supabase"."get_webhook_delivery"(delivery uuid)
 returns jsonb
 language plpgsql
@@ -4703,6 +4966,7 @@ begin
   end if;
   return (
     select jsonb_build_object('id', v."id", 'endpointId', v."endpoint_id", 'type', v."event_type", 'status', v."status", 'attempt', v."attempt", 'responseStatus', v."response_status", 'durationMs', v."duration_ms", 'lastError', v."last_error", 'processedAt', v."processed_at", 'createdAt', v."created_at")
+      || case when (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or false then jsonb_build_object('payload', v."payload") else '{}'::jsonb end
     from "better_supabase"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery
   );
 end;
@@ -4974,13 +5238,13 @@ create trigger bsb_updated_at before update on "better_supabase"."webhook_delive
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
--- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
+-- @bsb-hash sha256:366904348a105d6196b2a37959b8bbdb7d8135fd25274ddac6d98eb3101d8b55
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('webhooks', 8, 'managed')
+values ('webhooks', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

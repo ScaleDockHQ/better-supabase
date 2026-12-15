@@ -249,7 +249,7 @@ describe("webhooks module", () => {
       expect(fn).toContain(
         `(publish_webhook_event.read_permission is null or coalesce(d."permissions" && v_held, false))`,
       );
-      expect(fn).toContain('"subject")\n  select');
+      expect(fn).toContain('"subject", "read_permission")\n  select');
       expect(sql).toContain(
         `'subject', c."subject", 'owner', d."created_by", 'permissions', d."permissions", 'batch', d."batch"`,
       );

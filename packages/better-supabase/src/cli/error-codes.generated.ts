@@ -1855,6 +1855,7 @@ export const ERROR_CODES = [
   {"code":"WEBHOOK_ATTEMPT_REQUIRED","message":"outcome.attempt must be the attempt the claim returned"},
   {"code":"WEBHOOK_DELIVERY_IN_PROGRESS","message":"The delivery is still in progress"},
   {"code":"WEBHOOK_DELIVERY_NOT_FOUND","message":"Webhook delivery not found"},
+  {"code":"WEBHOOK_DELIVERY_OWNER_CHANGED","message":"The endpoint changed owner after this delivery was queued"},
   {"code":"WEBHOOK_ENDPOINT_DISABLED","message":"Webhook endpoint is disabled"},
   {"code":"WEBHOOK_ENDPOINT_INVALID","message":"A webhook endpoint field is unknown or has the wrong type"},
   {"code":"WEBHOOK_ENDPOINT_NOT_FOUND","message":"Webhook endpoint not found"},

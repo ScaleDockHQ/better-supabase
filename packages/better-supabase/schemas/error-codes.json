@@ -7345,6 +7345,10 @@
     "message": "Webhook delivery not found"
   },
   {
+    "code": "WEBHOOK_DELIVERY_OWNER_CHANGED",
+    "message": "The endpoint changed owner after this delivery was queued"
+  },
+  {
     "code": "WEBHOOK_ENDPOINT_DISABLED",
     "message": "Webhook endpoint is disabled"
   },

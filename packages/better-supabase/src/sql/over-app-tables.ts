@@ -243,6 +243,30 @@ export function withoutAppTableEdits(
     .replaceAll(ENSURE_CHECK, drop);
 }
 
+const TABLE_PRIVILEGE = /* @__PURE__ */ new RegExp(
+  String.raw`^[ \t]*(?:grant|revoke)\s[^;]*?\son\s+(?:table\s+)?(${TABLE_NAME})\s+(?:to|from)\b[^;]*;[ \t]*\n?`,
+  "gim",
+);
+
+/**
+ * `sql` without the grants and revokes on the tables `expose` lists (as
+ * `schema.table`). The `grants` module writes their complete privileges, so a
+ * module that grants `select` on the whole table can't widen a column list such
+ * as `select(*, -note)`, whichever file runs last.
+ */
+export function withoutExposedGrants(
+  sql: string,
+  exposed: ReadonlySet<string>,
+): string {
+  if (exposed.size === 0) {
+    return sql;
+  }
+
+  return sql.replaceAll(TABLE_PRIVILEGE, (statement, table: string) =>
+    exposed.has(qualified(table)) ? "" : statement,
+  );
+}
+
 /**
  * The relation a DDL statement builds or changes: its table, index, grant,
  * policy, trigger or comment target.
