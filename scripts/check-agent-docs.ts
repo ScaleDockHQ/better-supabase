@@ -47,8 +47,8 @@ export const pnpmScripts = (text: string): string[] => {
 const RUNS_SCRIPT = new Set(["run", "start", "stop", "restart", "test"]);
 
 /**
- * The commands pnpm runs itself, read from `pnpm help`: a root script with one
- * of these names runs only as `pnpm run <name>` (`pnpm catalog` manages
+ * The commands pnpm runs itself, read from `pnpm --help`: a root script with
+ * one of these names runs only as `pnpm run <name>` (`pnpm catalog` manages
  * dependency catalogs).
  */
 export const pnpmCommands = (help: string): Set<string> => {
@@ -144,12 +144,12 @@ function main(): void {
     JSON.parse(readFileSync("package.json", "utf-8")),
   );
 
-  const help = spawnSync("pnpm", ["help"], { encoding: "utf-8" }).stdout;
+  const help = spawnSync("pnpm", ["--help"], { encoding: "utf-8" }).stdout;
   const commands = pnpmCommands(help);
 
   if (commands.size === 0) {
     console.error(
-      "check-agent-docs: `pnpm help` listed no commands; update pnpmCommands.",
+      "check-agent-docs: `pnpm --help` listed no commands; update pnpmCommands.",
     );
     exit(1);
   }
