@@ -108,7 +108,9 @@ The [Hono](/docs/frameworks/hono#rate-limits) and
 `rateLimit()` middleware. With `scope` and `key` it calls `check`; with `hits`
 it calls `checkAll`, and an empty list skips the limit. Responses carry the
 `RateLimit` field of draft-ietf-httpapi-ratelimit-headers, one entry per
-limit, and `RateLimit-Policy` for the limits that give a `rule`. A refused
+limit with the units left as `a` and the seconds until the window ends as `w`,
+and `RateLimit-Policy` for the limits that give a `rule`. Limits that share a
+policy name are reported once, with the least left. A refused
 request gets a 429 with `Retry-After`:
 
 ```ts

@@ -52,7 +52,7 @@ describe("createHono().rateLimit", () => {
     });
 
     expect(first.status).toBe(200);
-    expect(first.headers.get("ratelimit")).toBe('"api";r=0');
+    expect(first.headers.get("ratelimit")).toBe('"api";a=0');
     expect(first.headers.has("ratelimit-policy")).toBe(false);
 
     const refused = await app.request("/api/ping", {
@@ -64,7 +64,7 @@ describe("createHono().rateLimit", () => {
       "application/problem+json",
     );
     expect(refused.headers.get("retry-after")).toBe("7");
-    expect(refused.headers.get("ratelimit")).toBe('"api";r=0;t=7');
+    expect(refused.headers.get("ratelimit")).toBe('"api";a=0;w=7');
   });
 
   it("adds the fields to a raw Response and skips requests without a key", async () => {
@@ -72,7 +72,7 @@ describe("createHono().rateLimit", () => {
       headers: { "x-api-key": "k2" },
     });
 
-    expect(raw.headers.get("ratelimit")).toBe('"api";r=0');
+    expect(raw.headers.get("ratelimit")).toBe('"api";a=0');
     const anonymous = await app.request("/api/ping");
     expect(anonymous.status).toBe(200);
     expect(anonymous.headers.has("ratelimit")).toBe(false);

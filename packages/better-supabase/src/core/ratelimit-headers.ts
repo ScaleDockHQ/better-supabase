@@ -6,7 +6,10 @@
 
 /** One quota policy in `RateLimit-Policy`. */
 export interface RateLimitPolicy {
-  /** Printable ASCII; the `RateLimit` item names the policy with it. */
+  /**
+   * Printable ASCII; the `RateLimit` item names the policy with it. Names
+   * differ by more than case.
+   */
   readonly name: string;
   /** The quota: requests (or `unit`) allowed per window. */
   readonly quota: number;
@@ -15,11 +18,15 @@ export interface RateLimitPolicy {
   readonly unit?: "requests" | "content-bytes" | "concurrent-requests";
 }
 
-/** The quota left under one policy, for `RateLimit`. */
+/** The quota available under one policy, for `RateLimit`. */
 export interface RateLimitState {
   readonly policy: string;
+  /** The available quota, `a`. */
   readonly remaining: number;
-  /** Seconds until the quota is restored. */
+  /**
+   * The effective window, `w`: the seconds within which the client can use no
+   * more than `remaining`.
+   */
   readonly reset?: number;
 }
 
@@ -86,10 +93,10 @@ export function rateLimitPolicyHeader(
 export function rateLimitHeader(states: readonly RateLimitState[]): string {
   return states
     .map((state) => {
-      let item = `${sfString(state.policy)};r=${sfInteger(state.remaining, "r")}`;
+      let item = `${sfString(state.policy)};a=${sfInteger(state.remaining, "a")}`;
 
       if (state.reset !== undefined) {
-        item += `;t=${sfInteger(state.reset, "t")}`;
+        item += `;w=${sfInteger(state.reset, "w")}`;
       }
 
       return item;
