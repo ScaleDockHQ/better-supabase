@@ -493,4 +493,168 @@ grant select on sm_it.quote_history to authenticated;`);
       await s.close();
     }
   });
+
+  it("locks the status column to the transactions that set the lock setting", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.client.query(TABLES);
+      const owner = await s.user("owner");
+
+      await s.install(["organizations", "outbox", "state-machine"], {
+        subjects: { quote: { table: "sm_it.quotes", idType: "uuid" } },
+        modules: {
+          "state-machine": {
+            options: {
+              machines: {
+                quote: {
+                  column: "status",
+                  initial: "draft",
+                  lock: { setting: "app.quote_transition" },
+                  transitions: { draft: ["sent"], sent: ["accepted"] },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      const tenant = await s.organization(owner);
+      await s.service();
+
+      const quote = (
+        await s.rows<{ id: string }>(
+          "insert into sm_it.quotes (organization_id) values ($1) returning id",
+          [tenant],
+        )
+      )[0]!.id;
+
+      await s.asRole(owner);
+      expect(
+        await s.hint("update sm_it.quotes set status = 'sent' where id = $1", [
+          quote,
+        ]),
+      ).toBe("STATE_LOCKED");
+      expect(
+        await s.hint("better_supabase.transition('quote', $1, 'sent', null)", [
+          quote,
+        ]),
+      ).toBe("STATE_LOCKED");
+
+      await s.client.query(
+        "select set_config('app.quote_transition', 'on', true)",
+      );
+      await s.client.query(
+        "update sm_it.quotes set status = 'sent' where id = $1",
+        [quote],
+      );
+      // Unlocked, the edges still apply.
+      expect(
+        await s.hint("update sm_it.quotes set status = 'draft' where id = $1", [
+          quote,
+        ]),
+      ).toBe("STATE_TRANSITION_INVALID");
+      await s.client.query(
+        "select set_config('app.quote_transition', '', true)",
+      );
+
+      await s.service();
+      expect(
+        await s.hint(
+          "update sm_it.quotes set status = 'accepted' where id = $1",
+          [quote],
+        ),
+      ).toBe("STATE_LOCKED");
+
+      // An import run is exempt from the lock and the edges.
+      await s.client.query(
+        "select set_config('better_supabase.import_run', gen_random_uuid()::text, true)",
+      );
+      await s.client.query(
+        "update sm_it.quotes set status = 'draft' where id = $1",
+        [quote],
+      );
+      expect(
+        await s.rows<{ status: string }>(
+          "select status::text as status from sm_it.quotes where id = $1",
+          [quote],
+        ),
+      ).toEqual([{ status: "draft" }]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("deletes the status rows with their subject when the machine cascades", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.client.query(TABLES);
+      const owner = await s.user("owner");
+
+      await s.install(["organizations", "outbox", "state-machine"], {
+        subjects: { quote: { table: "sm_it.quotes", idType: "uuid" } },
+        modules: {
+          "state-machine": {
+            options: {
+              machines: {
+                quote: {
+                  column: "status",
+                  initial: "draft",
+                  stages: true,
+                  lifecycle: true,
+                  cascade: true,
+                  transitions: { draft: ["sent"] },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      const tenant = await s.organization(owner);
+      await s.service();
+
+      const ids = await s.rows<{ id: string }>(
+        "insert into sm_it.quotes (organization_id) select $1 from generate_series(1, 2) returning id",
+        [tenant],
+      );
+
+      const [gone, kept] = [ids[0]!.id, ids[1]!.id];
+
+      for (const id of [gone, kept]) {
+        await s.client.query(
+          "update sm_it.quotes set status = 'sent' where id = $1",
+          [id],
+        );
+      }
+
+      const count = (table: string, id: string) =>
+        s.value<string>(
+          `(select count(*) from better_supabase.${table} where subject_type = 'quote' and subject_id = $1)::text`,
+          [id],
+        );
+
+      for (const table of [
+        "status_history",
+        "status_stages",
+        "subject_lifecycles",
+      ]) {
+        expect(Number(await count(table, gone))).toBeGreaterThan(0);
+      }
+
+      await s.client.query("delete from sm_it.quotes where id = $1", [gone]);
+
+      for (const table of [
+        "status_history",
+        "status_stages",
+        "subject_lifecycles",
+      ]) {
+        expect(await count(table, gone)).toBe("0");
+        expect(Number(await count(table, kept))).toBeGreaterThan(0);
+      }
+    } finally {
+      await s.close();
+    }
+  });
 });

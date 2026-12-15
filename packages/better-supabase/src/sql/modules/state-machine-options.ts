@@ -8,6 +8,7 @@ import { workflowOf } from "./state-machine-lifecycle.ts";
 
 const NAME = /^[a-z][a-z0-9_]*$/;
 const FUNCTION = /^([a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*$/;
+const SETTING = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_.]*$/;
 const ID_TYPE = /^[a-z][a-z0-9_ ]{0,62}$/;
 
 export interface Machine {
@@ -60,6 +61,19 @@ export interface Machine {
    */
   readonly insertStatuses?: readonly string[];
   /**
+   * Makes the status column writable only while a transaction setting holds a
+   * value: `lock: { setting: "app.order_transition" }` refuses every status
+   * change (the block's `transition()` included) with `STATE_LOCKED` unless the
+   * app's function ran `set_config('app.order_transition', 'on', true)` first.
+   * An import run is exempt, as it is from the edges.
+   */
+  readonly lock?: MachineLock;
+  /**
+   * Deletes the machine's history, stages and lifecycle rows when its subject
+   * row is deleted.
+   */
+  readonly cascade?: true;
+  /**
    * The machine comes from another block. Its trigger is attached after that
    * block creates the table, because this module is installed first.
    */
@@ -76,6 +90,12 @@ export interface Guard {
   readonly to: string;
   readonly permission?: string;
   readonly check?: string;
+}
+
+/** The transaction setting that unlocks a machine's status column. */
+export interface MachineLock {
+  readonly setting: string;
+  readonly value: string;
 }
 
 /** An app table that keeps a machine's history. */
@@ -349,6 +369,13 @@ function machine(
     }
   }
 
+  const lock = lockOf(record["lock"], `${where}.lock`);
+  const cascade = record["cascade"];
+
+  if (cascade !== undefined && typeof cascade !== "boolean") {
+    throw new TypeError(`${where}.cascade must be true or false`);
+  }
+
   return {
     name,
     table,
@@ -369,8 +396,38 @@ function machine(
     ...(workflow === undefined ? {} : { workflow }),
     ...(history === undefined ? {} : { history }),
     ...(insertStatuses.length === 0 ? {} : { insertStatuses }),
+    ...(lock === undefined ? {} : { lock }),
+    ...(cascade === true ? { cascade: true as const } : {}),
     ...templateOf(table, registry),
   };
+}
+
+/**
+ * `lock`: a setting name (`"app.order_transition"`, which unlocks on `on`) or
+ * `{ setting, value? }`. The setting needs a dot, as custom settings do.
+ */
+function lockOf(value: unknown, where: string): MachineLock | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const entry =
+    typeof value === "string" ? { setting: value } : objectOf(value, where);
+
+  const setting = entry["setting"];
+  const unlocked = entry["value"] ?? "on";
+
+  if (typeof setting !== "string" || !SETTING.test(setting)) {
+    throw new TypeError(
+      `${where}.setting must be a custom setting name such as app.order_transition`,
+    );
+  }
+
+  if (typeof unlocked !== "string" || unlocked === "") {
+    throw new TypeError(`${where}.value must be a non-empty string`);
+  }
+
+  return { setting, value: unlocked };
 }
 
 /** The template column of the subject whose table this machine numbers. */

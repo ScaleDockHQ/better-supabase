@@ -125,6 +125,17 @@ export interface WebhookInboxOptions<
    */
   readonly maxAttempts?: number;
   /**
+   * Called once when a message of this source is marked dead: its last attempt
+   * failed, the handler returned `{ permanent: true }`, or its extra columns
+   * failed the `fields` schema on the last attempt. `error` is the text stored
+   * as the message's last error. A failing `onDead` is logged and never changes
+   * the message's status or the `process` result.
+   */
+  readonly onDead?: (dead: {
+    readonly message: WebhookInboxMessage<unknown, FieldsOf<S>>;
+    readonly error: string;
+  }) => PromiseLike<void> | void;
+  /**
    * The largest body `receive` reads; a larger one gets 413 without being read
    * to the end. Defaults to 1 MiB.
    */
@@ -625,6 +636,64 @@ export function createWebhookInbox<
 
           const controller = new AbortController();
 
+          const messageOf = (
+            stored: ExtraFields<F>,
+          ): WebhookInboxMessage<never, F> => ({
+            id,
+            source: String(row["source"]),
+            messageId: String(row["message_id"]),
+            type: nullableText(row["event_type"]),
+            // SAFETY: the handler's payload type comes from its event type,
+            // and the inbox stores the payload as JSON.
+            payload: row["payload"] as never,
+            headers: headersOf(row["headers"]),
+            attempts: attempt,
+            maxAttempts:
+              row["max_attempts"] === null || row["max_attempts"] === undefined
+                ? maxAttempts
+                : Number(row["max_attempts"]),
+            receivedAt: instantOf(row["received_at"]),
+            tenant: nullableText(row["tenant"]),
+            progress: isRecord(row["checkpoint"]) ? row["checkpoint"] : {},
+            fields: stored,
+            checkpoint: (progress) =>
+              must(
+                "checkpoint_webhook",
+                { inbox_id: id, worker, fields: progress, attempt },
+                (value) => value === true,
+              ),
+          });
+
+          let message: WebhookInboxMessage<never, F> | undefined;
+
+          // Marks the message failed, and tells `onDead` when that killed it.
+          const fail = async (
+            args: Readonly<Record<string, unknown>> & {
+              readonly error: string;
+            },
+          ): Promise<void> => {
+            const { error } = args;
+
+            const dead = await must(
+              "fail_webhook",
+              args,
+              (value) => value === "dead",
+            );
+
+            if (dead && options.onDead !== undefined) {
+              try {
+                await options.onDead({
+                  // SAFETY: a message whose extra columns failed the schema
+                  // has no parsed fields; the handler gets an empty set.
+                  message: message ?? messageOf({} as ExtraFields<F>),
+                  error,
+                });
+              } catch (cause) {
+                logger.error("webhook-inbox onDead failed", { cause });
+              }
+            }
+          };
+
           const stopHeartbeat = leaseHeartbeat(leaseSeconds, () => {
             void extend().then(
               (renewed) => {
@@ -651,32 +720,7 @@ export function createWebhookInbox<
               throw new Error(parsed.error.message);
             }
 
-            const message: WebhookInboxMessage<never, F> = {
-              id,
-              source: String(row["source"]),
-              messageId: String(row["message_id"]),
-              type: nullableText(row["event_type"]),
-              // SAFETY: the handler's payload type comes from its event type,
-              // and the inbox stores the payload as JSON.
-              payload: row["payload"] as never,
-              headers: headersOf(row["headers"]),
-              attempts: attempt,
-              maxAttempts:
-                row["max_attempts"] === null ||
-                row["max_attempts"] === undefined
-                  ? maxAttempts
-                  : Number(row["max_attempts"]),
-              receivedAt: instantOf(row["received_at"]),
-              tenant: nullableText(row["tenant"]),
-              progress: isRecord(row["checkpoint"]) ? row["checkpoint"] : {},
-              fields: parsed.data,
-              checkpoint: (progress) =>
-                must(
-                  "checkpoint_webhook",
-                  { inbox_id: id, worker, fields: progress, attempt },
-                  (value) => value === true,
-                ),
-            };
+            message = messageOf(parsed.data);
 
             const outcome: unknown = await handler(message, controller.signal);
 
@@ -704,20 +748,16 @@ export function createWebhookInbox<
             const permanent = isPermanent(outcome);
 
             if (retryIn !== undefined || permanent) {
-              await must(
-                "fail_webhook",
-                {
-                  inbox_id: id,
-                  worker,
-                  error: permanent
-                    ? "The handler marked the message as permanent"
-                    : "The handler asked to retry",
-                  retry_in: retryIn === undefined ? null : seconds(retryIn),
-                  attempt,
-                  ...(permanent ? { permanent } : {}),
-                },
-                () => undefined,
-              );
+              await fail({
+                inbox_id: id,
+                worker,
+                error: permanent
+                  ? "The handler marked the message as permanent"
+                  : "The handler asked to retry",
+                retry_in: retryIn === undefined ? null : seconds(retryIn),
+                attempt,
+                ...(permanent ? { permanent } : {}),
+              });
               failed += 1;
               continue;
             }
@@ -736,11 +776,12 @@ export function createWebhookInbox<
               continue;
             }
 
-            await must(
-              "fail_webhook",
-              { inbox_id: id, worker, error: errorText(cause), attempt },
-              () => undefined,
-            );
+            await fail({
+              inbox_id: id,
+              worker,
+              error: errorText(cause),
+              attempt,
+            });
             failed += 1;
           } finally {
             stopHeartbeat();
