@@ -1,6 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   fail,
   pageSize,
@@ -409,11 +409,7 @@ declare
   v_row ${transactions}%rowtype;
   v_id uuid;
 begin
-  select * into v_old from ${transactions} x where x.${t("id")} = reverse_ledger_transaction.transaction_id;
-  if not found then
-    ${fail("LEDGER_TRANSACTION_NOT_FOUND", "ledger transaction not found", "P0002")}
-  end if;
-  ${hidden(`v_old.${t("tenant")}`, seesTransaction("v_old"), fail("LEDGER_TRANSACTION_NOT_FOUND", "ledger transaction not found", "P0002"))}
+  ${loadRecord(`select * into v_old from ${transactions} x where x.${t("id")} = reverse_ledger_transaction.transaction_id;`, fail("LEDGER_TRANSACTION_NOT_FOUND", "ledger transaction not found", "P0002"), hidden(`v_old.${t("tenant")}`, seesTransaction("v_old"), fail("LEDGER_TRANSACTION_NOT_FOUND", "ledger transaction not found", "P0002")))}
   if exists (
     select 1 from ${entries} y join ${accounts} x on x.${a("id")} = y.${e("account")}
     where y.${e("transaction")} = v_old.${t("id")} and x.${a("managedBy")} is not null
@@ -591,11 +587,7 @@ as $$
 declare
   v_row ${holds}%rowtype;
 begin
-  select * into v_row from ${holds} x where x.${h("id")} = capture_ledger_hold.hold_id;
-  if not found then
-    ${fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002")}
-  end if;
-  ${hidden(`v_row.${h("tenant")}`, seesHold("v_row"), fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002"))}
+  ${loadRecord(`select * into v_row from ${holds} x where x.${h("id")} = capture_ledger_hold.hold_id;`, fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002"), hidden(`v_row.${h("tenant")}`, seesHold("v_row"), fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002")))}
   if exists (select 1 from ${accounts} x where x.${a("id")} = capture_ledger_hold.to_account and x.${a("managedBy")} is not null) and not ${SERVICE_CALLER} then
     ${fail("LEDGER_ACCOUNT_MANAGED", "this account belongs to another block", "55000")}
   end if;
@@ -633,11 +625,7 @@ as $$
 declare
   v_row ${holds}%rowtype;
 begin
-  select * into v_row from ${holds} x where x.${h("id")} = release_ledger_hold.hold_id;
-  if not found then
-    ${fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002")}
-  end if;
-  ${hidden(`v_row.${h("tenant")}`, seesHold("v_row"), fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002"))}
+  ${loadRecord(`select * into v_row from ${holds} x where x.${h("id")} = release_ledger_hold.hold_id;`, fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002"), hidden(`v_row.${h("tenant")}`, seesHold("v_row"), fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002")))}
   v_row := ${fn("ledger_release")}(v_row.${h("id")});
   return ${holdJson("v_row")};
 end;

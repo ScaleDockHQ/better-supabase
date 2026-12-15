@@ -97,3 +97,25 @@ export function recordGuard(options: RecordGuardOptions): string {
 
   return `${hidden}\n  ${refused}`;
 }
+
+/**
+ * A lookup of a record by id, the PL/pgSQL that runs when no row matched, and
+ * the guard that follows, as one block: a function that loads a record can't
+ * branch on `not found` without the guard that keeps another organization's
+ * record from answering differently than a missing id. `lookup` is the whole
+ * `select ... into ...;` statement, `missing` what the function runs for an id
+ * that doesn't exist, and `guard` a `recordGuard` result or a block helper that
+ * returns one. A lookup that needs no guard, such as a row the function just
+ * wrote, keeps its own `if not found then`.
+ */
+export function loadRecord(
+  lookup: string,
+  missing: string,
+  guard: string,
+): string {
+  return `${lookup}
+  if not found then
+    ${missing}
+  end if;
+  ${guard}`;
+}

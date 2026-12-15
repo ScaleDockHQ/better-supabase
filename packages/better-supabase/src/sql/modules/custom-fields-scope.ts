@@ -3,7 +3,7 @@ import type { Subject } from "../subjects.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
+import { AUTH_ROLE_SERVICE, loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, quotedTable, userGrant } from "../shared.ts";
 import { subjectIdMatches } from "../subjects.ts";
 import { definitionJson } from "./custom-fields-list.ts";
@@ -182,22 +182,22 @@ declare
   v_entity text;
   v_before text;
 begin
-  select d.${d("tenant")}, d.${d("entity")} into v_tenant, v_entity from ${definitions} d where d.${d("id")} = scope_field_definition.definition;
-  if not found then
-    ${notFound}
-  end if;
-  ${recordGuard({
-    scope: ctx.scope,
-    tenant: "v_tenant",
-    read,
-    write: manage,
-    missing: notFound,
-    forbidden: fail(
-      "CUSTOM_FIELD_FORBIDDEN",
-      "not allowed to manage custom fields",
-    ),
-    service: AUTH_ROLE_SERVICE,
-  })}
+  ${loadRecord(
+    `select d.${d("tenant")}, d.${d("entity")} into v_tenant, v_entity from ${definitions} d where d.${d("id")} = scope_field_definition.definition;`,
+    notFound,
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_tenant",
+      read,
+      write: manage,
+      missing: notFound,
+      forbidden: fail(
+        "CUSTOM_FIELD_FORBIDDEN",
+        "not allowed to manage custom fields",
+      ),
+      service: AUTH_ROLE_SERVICE,
+    }),
+  )}
   if (scope_field_definition.scope_type is null) <> (scope_field_definition.scope_id is null) then
     ${fail("CUSTOM_FIELD_SCOPE_INVALID", "a scope needs both a scope type and a scope id", "22023")}
   end if;

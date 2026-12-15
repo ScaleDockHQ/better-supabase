@@ -10,7 +10,7 @@ import type { Subject } from "../subjects.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, schemaPreamble, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import {
@@ -662,19 +662,22 @@ as $$
 declare
   v_row ${emojiTable}%rowtype;
 begin
-  select * into v_row from ${emojiTable} x where x.${e("id")} = delete_custom_emoji.emoji_id;
-  if not found then
-    return false;
-  end if;
-  ${recordGuard({
-    scope: ctx.scope,
-    tenant: `v_row.${e("tenant")}`,
-    read,
-    write: manage,
-    missing: "return false;",
-    forbidden: fail("REACTION_FORBIDDEN", "not allowed to manage custom emoji"),
-    service: SERVICE_CALLER,
-  })}
+  ${loadRecord(
+    `select * into v_row from ${emojiTable} x where x.${e("id")} = delete_custom_emoji.emoji_id;`,
+    `return false;`,
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${e("tenant")}`,
+      read,
+      write: manage,
+      missing: "return false;",
+      forbidden: fail(
+        "REACTION_FORBIDDEN",
+        "not allowed to manage custom emoji",
+      ),
+      service: SERVICE_CALLER,
+    }),
+  )}
   delete from ${reactions} r
     where r.${c("tenant")} = v_row.${e("tenant")} and r.${c("emoji")} = ':' || v_row.${e("shortcode")} || ':';
   delete from ${emojiTable} x where x.${e("id")} = v_row.${e("id")};

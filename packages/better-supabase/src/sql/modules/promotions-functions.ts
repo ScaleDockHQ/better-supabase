@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlScope } from "../scope.ts";
 
-import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
+import { AUTH_ROLE_SERVICE, loadRecord, recordGuard } from "../record-guard.ts";
 import {
   columnsObject,
   extraFieldsArg,
@@ -256,11 +256,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select x.${p("tenant")} into v_tenant from ${promotions} x where x.${p("id")} = set_promotion_active.promotion;
-  if not found then
-    ${PROMOTION_MISSING}
-  end if;
-  ${guard(names, "v_tenant", PROMOTION_MISSING)}
+  ${loadRecord(`select x.${p("tenant")} into v_tenant from ${promotions} x where x.${p("id")} = set_promotion_active.promotion;`, PROMOTION_MISSING, guard(names, "v_tenant", PROMOTION_MISSING))}
   update ${promotions} x set ${p("active")} = set_promotion_active.active, ${p("updatedAt")} = now()
   where x.${p("id")} = set_promotion_active.promotion;
   if set_promotion_active.active then
@@ -281,11 +277,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select x.${p("tenant")} into v_tenant from ${promotions} x where x.${p("id")} = delete_promotion.promotion;
-  if not found then
-    return false;
-  end if;
-  ${guard(names, "v_tenant", "return false;")}
+  ${loadRecord(`select x.${p("tenant")} into v_tenant from ${promotions} x where x.${p("id")} = delete_promotion.promotion;`, `return false;`, guard(names, "v_tenant", "return false;"))}
   if exists (select 1 from ${ctx.table("redemptions")} x where x.${r("promotion")} = delete_promotion.promotion) then
     ${fail("PROMOTIONS_IN_USE", "the promotion was redeemed; deactivate it instead", "55000")}
   end if;
@@ -330,11 +322,7 @@ declare
   v_bytes bytea;
   v_attempts integer := 0;
 begin
-  select x.${p("tenant")} into v_tenant from ${ctx.table("promotions")} x where x.${p("id")} = create_promotion_codes.promotion;
-  if not found then
-    ${PROMOTION_MISSING}
-  end if;
-  ${guard(names, "v_tenant", PROMOTION_MISSING)}
+  ${loadRecord(`select x.${p("tenant")} into v_tenant from ${ctx.table("promotions")} x where x.${p("id")} = create_promotion_codes.promotion;`, PROMOTION_MISSING, guard(names, "v_tenant", PROMOTION_MISSING))}
   if (create_promotion_codes.codes is null) = (create_promotion_codes.count is null) then
     ${fail("PROMOTIONS_INVALID", "pass codes or a count", "22023")}
   end if;
@@ -399,11 +387,7 @@ declare
   v_tenant ${ctx.idType};
   v_used integer;
 begin
-  select x.${k("tenant")}, x.${k("redemptions")} into v_tenant, v_used from ${codes} x where x.${k("id")} = delete_promotion_code.code;
-  if not found then
-    return false;
-  end if;
-  ${guard(names, "v_tenant", "return false;")}
+  ${loadRecord(`select x.${k("tenant")}, x.${k("redemptions")} into v_tenant, v_used from ${codes} x where x.${k("id")} = delete_promotion_code.code;`, `return false;`, guard(names, "v_tenant", "return false;"))}
   if v_used > 0 then
     ${fail("PROMOTIONS_IN_USE", "the code was redeemed", "55000")}
   end if;

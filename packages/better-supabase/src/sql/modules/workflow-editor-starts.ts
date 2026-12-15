@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { BuilderSql } from "./workflow-editor-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecord } from "../record-guard.ts";
 import { SERVICE_CALLER, fail } from "../shared.ts";
 import { asText } from "./over-app.ts";
 
@@ -107,11 +108,7 @@ declare
   v_row ${v}%rowtype;
   v_tenant ${id};
 begin
-  select * into v_def from ${d} x where x.${cd("id")} = definition;
-  if not found then
-    ${fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")}
-  end if;
-  ${hidden("definition", `v_def.${cd("tenant")}`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"))}
+  ${loadRecord(`select * into v_def from ${d} x where x.${cd("id")} = definition;`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"), hidden("definition", `v_def.${cd("tenant")}`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")))}
 ${
   scoped
     ? `  v_tenant := case when v_def.${cd("scope")} = 'system' then tenant else v_def.${cd("tenant")} end;
@@ -218,11 +215,7 @@ begin${
       : `
   ${fail("WORKFLOW_TEST_UNSUPPORTED", "this workflow runs table has no mode column, so there are no test runs", "22023")}`
   }
-  select * into v_def from ${d} x where x.${cd("id")} = definition;
-  if not found then
-    ${fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")}
-  end if;
-  ${hidden("definition", `v_def.${cd("tenant")}`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"))}
+  ${loadRecord(`select * into v_def from ${d} x where x.${cd("id")} = definition;`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"), hidden("definition", `v_def.${cd("tenant")}`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")))}
   if not (${allowed(`v_def.${cd("tenant")}`, "write")} and ${granted("definition", `v_def.${cd("tenant")}`, "edit")}) then
     ${forbidden("You may not test this workflow")}
   end if;
@@ -342,11 +335,7 @@ as $$
 declare
   v_tenant ${id};
 begin
-  select x.${cd("tenant")} into v_tenant from ${d} x where x.${cd("id")} = definition;
-  if not found then
-    ${fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")}
-  end if;
-  ${hidden("definition", "v_tenant", fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"))}
+  ${loadRecord(`select x.${cd("tenant")} into v_tenant from ${d} x where x.${cd("id")} = definition;`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"), hidden("definition", "v_tenant", fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")))}
   if not ${allowed("v_tenant", "manage")} then
     ${forbidden("You may not manage access to this workflow")}
   end if;

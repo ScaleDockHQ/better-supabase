@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, pageSize, SERVICE_CALLER } from "../shared.ts";
 import { keysetBefore } from "./keyset.ts";
 import { moderatedMessageType } from "./messaging-moderation.ts";
@@ -474,11 +475,7 @@ as $$
 declare
   v_tenant ${idType};
 begin
-  select x.${i("tenant")} into v_tenant from ${items} x where x.${i("id")} = moderate.item_id;
-  if not found then
-    ${itemMissing}
-  end if;
-  ${moderationHide(ctx, "v_tenant", itemMissing)}
+  ${loadRecord(`select x.${i("tenant")} into v_tenant from ${items} x where x.${i("id")} = moderate.item_id;`, itemMissing, moderationHide(ctx, "v_tenant", itemMissing))}
   if not ${allowed("v_tenant", manage)} then
     ${forbidden("not allowed to moderate content")}
   end if;

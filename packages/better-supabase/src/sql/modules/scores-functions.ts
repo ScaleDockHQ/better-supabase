@@ -8,7 +8,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, pageSize, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { archiveFunctions } from "./scores-archive.ts";
@@ -452,11 +452,7 @@ as $$
 declare
   v_row ${models};
 begin
-  select * into v_row from ${models} x where x.${m("id")} = purge_score_model.model_id for update;
-  if not found then
-    return false;
-  end if;
-  ${hide("return false;")}
+  ${loadRecord(`select * into v_row from ${models} x where x.${m("id")} = purge_score_model.model_id for update;`, `return false;`, hide("return false;"))}
   if not ${allowed(`v_row.${m("tenant")}`, purge)} then
     ${forbidden("not allowed to purge score models")}
   end if;

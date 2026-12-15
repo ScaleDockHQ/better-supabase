@@ -7,7 +7,7 @@ import { sqlString } from "../../core/template.ts";
 import { booksAccounting } from "../accounting-sources-sql.ts";
 import { int8Text } from "../money-sql.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { entityType } from "../resolved-names.ts";
 import { orShared } from "../scope.ts";
 import {
@@ -1372,11 +1372,7 @@ declare
   v_users uuid[];
   v_tenant ${ctx.idType};
 begin
-  select * into v_src from ${t("items")} x where x.${w("id")} = clone_task.source;
-  if not found then
-    ${TASK_MISSING}
-  end if;
-  ${recordGuard({ scope: ctx.scope, tenant: `v_src.${w("tenant")}`, read: { test: (id) => `(${ctx.scope.can(id, n.read)} or ${owned})` }, missing: TASK_MISSING, forbidden: TASK_MISSING, service: n.service })}
+  ${loadRecord(`select * into v_src from ${t("items")} x where x.${w("id")} = clone_task.source;`, TASK_MISSING, recordGuard({ scope: ctx.scope, tenant: `v_src.${w("tenant")}`, read: { test: (id) => `(${ctx.scope.can(id, n.read)} or ${owned})` }, missing: TASK_MISSING, forbidden: TASK_MISSING, service: n.service }))}
   ${cloneTenant(ctx, { fn: "clone_task", code: "TASK_FORBIDDEN", source: "v_src", tenant: w("tenant"), owned, service: n.service, can: n.create, message: "not allowed to change work items" })}
   ${ctx.hook("before_task_clone", [
     ["uuid", "clone_task.source"],

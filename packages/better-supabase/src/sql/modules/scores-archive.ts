@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecord } from "../record-guard.ts";
 import { SERVICE_CALLER, userGrant } from "../shared.ts";
 
 /** What `archiveFunctions` takes from the scores module's builders. */
@@ -61,11 +62,7 @@ as $$
 declare
   v_row ${models};
 begin
-  select * into v_row from ${models} x where x.${m("id")} = ${name}.model_id for update;
-  if not found then
-    ${modelMissing}
-  end if;
-  ${hide(modelMissing)}
+  ${loadRecord(`select * into v_row from ${models} x where x.${m("id")} = ${name}.model_id for update;`, modelMissing, hide(modelMissing))}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${m("tenant")}`, manage)}) then
     ${forbidden("not allowed to manage score models")}
   end if;

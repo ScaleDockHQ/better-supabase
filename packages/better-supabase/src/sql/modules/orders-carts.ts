@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
+import { loadRecord } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import {
   amountOf,
@@ -163,11 +164,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select x.${s("tenant")} into v_tenant from ${rates} x where x.${s("id")} = delete_shipping_rate.rate;
-  if not found then
-    return false;
-  end if;
-  ${hiddenGuard(names, names.manage, "v_tenant", "return false;")}
+  ${loadRecord(`select x.${s("tenant")} into v_tenant from ${rates} x where x.${s("id")} = delete_shipping_rate.rate;`, `return false;`, hiddenGuard(names, names.manage, "v_tenant", "return false;"))}
   delete from ${rates} x where x.${s("id")} = delete_shipping_rate.rate;
   return true;
 end;

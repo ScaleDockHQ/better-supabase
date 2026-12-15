@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { NPS_MAX } from "../../core/contracts/form-definition.ts";
 import { sqlString } from "../../core/template.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { hidden } from "./forms-archive.ts";
 import { OPERATIONS } from "./permissions-model.ts";
@@ -56,11 +57,7 @@ declare
   v_total jsonb;
   v_periods jsonb;
 begin
-  select * into v_form from ${forms} x where x.${f("id")} = form_nps.form_id;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden(ctx, `v_form.${f("tenant")}`, ctx.can("tenant", `v_form.${f("tenant")}`, read), notFound)}
+  ${loadRecord(`select * into v_form from ${forms} x where x.${f("id")} = form_nps.form_id;`, notFound, hidden(ctx, `v_form.${f("tenant")}`, ctx.can("tenant", `v_form.${f("tenant")}`, read), notFound))}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_form.${f("tenant")}`, review)}) then
     ${fail("FORM_FORBIDDEN", "not allowed to read this form's results")}
   end if;
