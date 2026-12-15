@@ -304,6 +304,7 @@ revoke execute on function ${fn("value_lot_remove")}(uuid, bigint, text, text, i
 -- source (purchase, grant, adjustment, migration), referenceType, referenceId,
 -- requestKey (a repeat returns the first result), note, name, metadata. A new
 -- gift card's code is in the result once and never again.
+-- @bsb-human-only
 create or replace function ${fn("issue_stored_value")}(tenant ${idType}, item jsonb${extra.param})
 returns jsonb
 language plpgsql
@@ -389,6 +390,7 @@ ${userGrant(`${fn("issue_stored_value")}(${idType}, jsonb${extra.type})`)}
 -- requestKey (a repeat returns the first result); note. Fails with
 -- STORED_VALUE_INSUFFICIENT when the usable balance is short, and uses
 -- nothing then. A lot that is past its expiry is not spent.
+-- @bsb-human-only
 create or replace function ${fn("consume_stored_value")}(tenant ${idType}, item jsonb)
 returns jsonb
 language plpgsql
@@ -474,6 +476,7 @@ ${userGrant(`${fn("consume_stored_value")}(${idType}, jsonb)`)}
 -- requestKey, note. Free value is not refundable. The paid share of what is
 -- refunded is returned in refundAmount and books as deferred revenue against
 -- bank.
+-- @bsb-human-only
 create or replace function ${fn("refund_stored_value")}(tenant ${idType}, item jsonb)
 returns jsonb
 language plpgsql
@@ -541,6 +544,7 @@ ${userGrant(`${fn("refund_stored_value")}(${idType}, jsonb)`)}
 
 -- Gives back what a consume movement took, to the lot it came from. The lot
 -- must not have expired or been refunded. Books the release back.
+-- @bsb-human-only
 create or replace function ${fn("restore_stored_value")}(movement_id uuid, note text default null)
 returns jsonb
 language plpgsql

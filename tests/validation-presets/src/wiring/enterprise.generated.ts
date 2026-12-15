@@ -14,6 +14,7 @@ import { dataLifecycleBlock } from "better-supabase/blocks/data-lifecycle";
 import { enrollmentsBlock } from "better-supabase/blocks/enrollments";
 import { entitlementsBlock } from "better-supabase/blocks/entitlements";
 import { queueBlock } from "better-supabase/blocks/queue";
+import { mfaBlock } from "better-supabase/blocks/mfa";
 import { notificationsBlock } from "better-supabase/blocks/notifications";
 import { onboardingBlock } from "better-supabase/blocks/onboarding";
 import { organizationsBlock } from "better-supabase/blocks/organizations";
@@ -40,6 +41,7 @@ export const blockSet = defineBlocks(blockConfig, {
   enrollments: enrollmentsBlock,
   entitlements: entitlementsBlock,
   queue: queueBlock,
+  mfa: mfaBlock,
   notifications: notificationsBlock,
   onboarding: onboardingBlock,
   organizations: organizationsBlock,

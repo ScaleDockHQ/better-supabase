@@ -70,8 +70,8 @@ export interface BlockSqlAudit {
    */
   readonly supportSession?: string;
   /**
-   * A `uuid` expression for the admin acting as the user; defaults to
-   * `act.sub`.
+   * A `uuid` expression for the admin acting as the user; defaults to `act.sub`
+   * of a support or impersonation session.
    */
   readonly impersonatedBy?: string;
   /**

@@ -331,6 +331,7 @@ ${userGrant(`${fn("open_approval_link")}(text)`)}
 -- decide_approval, so the approver check, the steps and the events are the
 -- same as in the app. Above the step-up threshold of the request's kind the
 -- caller must have signed in recently (and passed MFA when the kind asks).
+-- @bsb-human-only
 create or replace function ${fn("confirm_approval_link")}(token text, comment text default null)
 returns jsonb
 language plpgsql

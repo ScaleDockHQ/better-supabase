@@ -275,6 +275,70 @@ describe.skipIf(!live)("audit block", () => {
     }
   });
 
+  it("breaks ties on an adopted log's bigint id as a number", async () => {
+    const s = await BlockSession.open(pool);
+    const log = `public.bsb_tie_log_${crypto.randomUUID().slice(0, 8)}`;
+
+    try {
+      await s.client.query(`
+        create table ${log} (
+          id bigint generated always as identity primary key,
+          organization_id uuid,
+          occurred_at timestamptz not null default now(),
+          event_type text, category text, outcome text, source text,
+          target_type text, record_id text, actor_id uuid, metadata jsonb,
+          actor_kind text
+        );`);
+      await s.install(["audit"], {
+        ownTables: { [log]: "app.sql" },
+        idTypes: { [log]: { id: "bigint" } },
+        modules: {
+          audit: {
+            tables: { log },
+            columns: {
+              log: {
+                actorKind: "actor_kind",
+                table: null,
+                op: null,
+                old: null,
+                new: null,
+                changed: null,
+                actorRole: null,
+                impersonatedBy: null,
+                impersonationReason: null,
+                supportSession: null,
+                idempotencyKey: null,
+              },
+            },
+          },
+        },
+      });
+      // One statement, so the twelve entries share their time.
+      await s.client.query(
+        `insert into ${log} (event_type) select 'step.' || n from generate_series(1, 12) n`,
+      );
+      await s.service();
+
+      const ids: number[] = [];
+      let last: { id: string; at: string } | undefined;
+
+      for (let page = 0; page < 3; page += 1) {
+        const entries = await s.value<{ id: string; occurredAt: string }[]>(
+          "better_supabase.list_audit_events(cursor_at => $1::timestamptz, cursor_id => $2, max_items => 5)",
+          [last?.at ?? null, last?.id ?? null],
+        );
+
+        ids.push(...entries.map((entry) => Number(entry.id)));
+        const tail = entries.at(-1)!;
+        last = { id: tail.id, at: tail.occurredAt };
+      }
+
+      expect(ids).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    } finally {
+      await s.close();
+    }
+  });
+
   it("fills a column of the app's own log derived from the actor through a generated column", async () => {
     const s = await BlockSession.open(pool);
     const log = `public.bsb_staff_log_${crypto.randomUUID().slice(0, 8)}`;

@@ -228,6 +228,10 @@
               "type": "string",
               "default": "supabase/tests"
             },
+            "postgresMajor": {
+              "type": "integer",
+              "minimum": 15
+            },
             "assumed": {
               "type": "object",
               "properties": {
@@ -8018,6 +8022,10 @@
               "policies": {
                 "type": "boolean",
                 "default": false
+              },
+              "signInPolicies": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
@@ -9399,6 +9407,10 @@
                 }
               },
               "groupRoles": {},
+              "groupRolesByName": {
+                "type": "boolean",
+                "default": false
+              },
               "syncLog": {
                 "type": "boolean",
                 "default": false

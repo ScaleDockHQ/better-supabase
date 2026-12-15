@@ -10,6 +10,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import {
+  actorApprovalForbidden,
   fail,
   notDistinct,
   SERVICE_CALLER,
@@ -421,6 +422,10 @@ begin
   end if;
   if record_consent.status is null or record_consent.status not in ('granted', 'refused') then
     ${invalid("status is granted or refused; withdraw_consent withdraws a consent")}
+  end if;
+  -- An agent may refuse or withdraw for the person, never agree for them.
+  if record_consent.status = 'granted' then
+    ${actorApprovalForbidden()}
   end if;
   if v_given_by not in ('self', 'representative') then
     ${invalid("given_by is self or representative")}

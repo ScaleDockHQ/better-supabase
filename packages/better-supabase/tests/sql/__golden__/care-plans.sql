@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:6a653d1b0b80bad4b2830d19898e37a67bfb8954d7f98f1b2cc9edbbbb0cfb4b
+-- @bsb-hash sha256:fdd6830f6d010bc91d52f232d32f71960418f3a7f36e7c578dabd771d3621d14
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1485,6 +1485,7 @@ grant execute on function "better_supabase"."end_care_plan_action"(uuid, text) t
 
 -- Records that an active action was reviewed, which restarts its
 -- reviewEvery clock.
+-- @bsb-human-only
 create or replace function "better_supabase"."review_care_plan_action"(action_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -1496,6 +1497,9 @@ declare
   v_row "better_supabase"."care_plan_actions";
   v_plan "better_supabase"."care_plans";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1983,7 +1987,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:2020529230adb01d851ea6c7c11d2329d007cf942df1786087e983de8bc4c8a3
+-- @bsb-hash sha256:bfa93338052db06f24bb522f9f695ee5b5815cad0ee1a7eb6a0ffbe5f0a6245a
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3560,6 +3564,7 @@ grant execute on function "better_supabase"."end_care_plan_action"(uuid, text) t
 
 -- Records that an active action was reviewed, which restarts its
 -- reviewEvery clock.
+-- @bsb-human-only
 create or replace function "better_supabase"."review_care_plan_action"(action_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -3571,6 +3576,9 @@ declare
   v_row "better_supabase"."care_plan_actions";
   v_plan "better_supabase"."care_plans";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4276,7 +4284,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:e43b44aa16530fc298beb963801b1d0a8232bbdbe77f899238c46d6e8ff05d83
+-- @bsb-hash sha256:7cb9f839ea5659739bbcd6beb96b4f2e938df4fce6f79743faf080b412681bf8
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5765,6 +5773,7 @@ grant execute on function "app_private"."end_care_plan_action"(uuid, text) to au
 
 -- Records that an active action was reviewed, which restarts its
 -- reviewEvery clock.
+-- @bsb-human-only
 create or replace function "app_private"."review_care_plan_action"(action_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -5776,6 +5785,9 @@ declare
   v_row "app_private"."care_plan_actions";
   v_plan "app_private"."care_plans";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6263,7 +6275,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:433dbd2284d7b0116413289cb89915ba49edce257ce570645d5f7823b8d74103
+-- @bsb-hash sha256:8f95772fbbb53c9b03868dc450429e255c2d3527af687ff7bb4aa350bf163578
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7747,6 +7759,7 @@ grant execute on function "better_supabase"."end_care_plan_action"(uuid, text) t
 
 -- Records that an active action was reviewed, which restarts its
 -- reviewEvery clock.
+-- @bsb-human-only
 create or replace function "better_supabase"."review_care_plan_action"(action_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -7758,6 +7771,9 @@ declare
   v_row "better_supabase"."care_plan_actions";
   v_plan "better_supabase"."care_plans";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8480,7 +8496,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:7c1e49c8d444778daff158b12c0e586f8dc2b7be7a5ba227cd5d6a4d9f489004
+-- @bsb-hash sha256:f9de4d65715682213dfa876f91f6babe75ef365d1be86c1d2c86fa6a511afbca
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9931,6 +9947,7 @@ grant execute on function "better_supabase"."end_care_plan_action"(uuid, text) t
 
 -- Records that an active action was reviewed, which restarts its
 -- reviewEvery clock.
+-- @bsb-human-only
 create or replace function "better_supabase"."review_care_plan_action"(action_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -9942,6 +9959,9 @@ declare
   v_row "better_supabase"."care_plan_actions";
   v_plan "better_supabase"."care_plans";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -10429,7 +10449,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:aaee64301235ac20c7a37e45d3360b5105b93cbab5c03d10a965e87b2bfa226f
+-- @bsb-hash sha256:e60d7dfdc1a3acbefb6bae0f4bb6e0776f0fe4f61d497b1fec7356300e325771
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11913,6 +11933,7 @@ grant execute on function "better_supabase"."end_care_plan_action"(uuid, text) t
 
 -- Records that an active action was reviewed, which restarts its
 -- reviewEvery clock.
+-- @bsb-human-only
 create or replace function "better_supabase"."review_care_plan_action"(action_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -11924,6 +11945,9 @@ declare
   v_row "better_supabase"."care_plan_actions";
   v_plan "better_supabase"."care_plans";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

@@ -910,11 +910,11 @@ export const attendanceRecordInput: z.ZodType<{ userId?: string; at?: Temporal.I
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
 }).meta({ title: "ClockInInput" });
 
-export const sickLeaveCaseInput: z.ZodType<{ userId?: string; startedOn?: Temporal.PlainDate; expectedReturnOn?: Temporal.PlainDate; percent?: number; note?: string; fields?: Json }> = z.object({
+export const sickLeaveCaseInput: z.ZodType<{ userId?: string; startedOn?: Temporal.PlainDate; expectedReturnOn?: Temporal.PlainDate; absenceBps?: number; note?: string; fields?: Json }> = z.object({
   userId: z.guid().exactOptional(),
   startedOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   expectedReturnOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
-  percent: z.int().min(1).max(100).exactOptional(),
+  absenceBps: z.int().min(1).max(10000).exactOptional(),
   note: z.string().max(500).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
 }).meta({ title: "ReportSickInput" });

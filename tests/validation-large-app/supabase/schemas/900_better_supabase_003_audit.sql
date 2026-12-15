@@ -1,6 +1,6 @@
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:523cab740e2d2571e321216e6a5ce6483958e81737b4106d03bdeebf03dc4a6d
+-- @bsb-hash sha256:3a78ffc8eddecadfa4d2855f4715933313e756ed4ecf00da19fa1f72564ec0ae
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -850,7 +850,12 @@ begin
     coalesce(outcome, 'success'),
     coalesce(source, 'saas'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key
   )
   returning "id" into entry_id;
@@ -1009,7 +1014,12 @@ begin
     coalesce(outcome, 'success'),
     coalesce(source, 'saas'),
     target_type,
-    coalesce(metadata, '{}'),
+    coalesce(metadata, '{}') || case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(auth.jwt() -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(auth.jwt() -> 'act' ->> 'sub', auth.jwt() ->> 'client_id'),
+        'clientId', nullif(auth.jwt() ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     idempotency_key
   )
   returning "id" into entry_id;
@@ -1624,18 +1634,18 @@ begin
   end if;
   if cursor_at is not null then
     v_where := v_where || case when ascending
-      then $q$ and (l."occurred_at", l."id"::text) > ($14, $15)$q$
-      else $q$ and (l."occurred_at", l."id"::text) < ($14, $15)$q$
+      then $q$ and (l."occurred_at", l."id") > ($14, $15::uuid)$q$
+      else $q$ and (l."occurred_at", l."id") < ($14, $15::uuid)$q$
     end;
   end if;
   -- Only the filters passed reach the query, so the planner sees no
   -- "is null or" branches and can use the (tenant, occurred_at) index.
   execute $q$select coalesce(jsonb_agg(x.entry order by x.occurred_at $q$ || v_order || $q$, x.id $q$ || v_order || $q$), '[]')
   from (
-    select $q$ || v_entry || $q$ as entry, l."occurred_at" as occurred_at, l."id"::text as id
+    select $q$ || v_entry || $q$ as entry, l."occurred_at" as occurred_at, l."id" as id
     from "large_app"."audit_logs" l
     where $q$ || v_where || $q$
-    order by l."occurred_at" $q$ || v_order || $q$, l."id"::text $q$ || v_order || $q$
+    order by l."occurred_at" $q$ || v_order || $q$, l."id" $q$ || v_order || $q$
     limit $16
   ) x$q$
   into result
@@ -1728,9 +1738,9 @@ as $$
 declare
   result jsonb;
 begin
-  execute $q$select $q$ || $e$jsonb_build_object('id', l."id", 'record', l."target_id", 'actorId', l."actor_id", 'tenant', l."organization_id", 'occurredAt', l."occurred_at", 'eventType', l."event_type", 'category', case l."category" when 'users' then 'membership' when 'permissions' then 'access' when 'settings' then 'configuration' when 'integrations' then 'integration' when 'system' then 'ai' else l."category" end, 'outcome', l."outcome", 'source', l."source", 'targetType', l."target_type", 'metadata', l."safe_metadata")$e$ || $q$ from "large_app"."audit_logs" l where l."id"::text = $1$q$
+  execute $q$select $q$ || $e$jsonb_build_object('id', l."id", 'record', l."target_id", 'actorId', l."actor_id", 'tenant', l."organization_id", 'occurredAt', l."occurred_at", 'eventType', l."event_type", 'category', case l."category" when 'users' then 'membership' when 'permissions' then 'access' when 'settings' then 'configuration' when 'integrations' then 'integration' when 'system' then 'ai' else l."category" end, 'outcome', l."outcome", 'source', l."source", 'targetType', l."target_type", 'metadata', l."safe_metadata")$e$ || $q$ from "large_app"."audit_logs" l where l."id" = $1$q$
   into result
-  using entry_id;
+  using entry_id::uuid;
   return result;
 end;
 $$;

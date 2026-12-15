@@ -369,6 +369,7 @@ revoke execute on function ${fn("signature_code_hash")}(uuid, text) from public,
 -- the reason when it is false, the attempts left and the request's status.
 -- A wrong or expired code returns false instead of raising, so the count
 -- stays.
+-- @bsb-human-only
 create or replace function ${fn("verify_signature_code")}(request_id uuid, code text)
 returns jsonb
 language plpgsql

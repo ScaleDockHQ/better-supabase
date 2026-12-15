@@ -469,6 +469,7 @@ ${userGrant(`${fn("create_financing_agreement")}(${idType}, text, text, jsonb${e
 -- principal account, against the amount paid out (price less the down
 -- payment) and the financed fees as income. start_meter is the asset's
 -- odometer or hour meter, for an operating lease's usage allowance.
+-- @bsb-human-only
 create or replace function ${fn("activate_financing_agreement")}(agreement_id uuid, start_meter numeric default null)
 returns jsonb
 language plpgsql
@@ -513,6 +514,7 @@ ${userGrant(`${fn("activate_financing_agreement")}(uuid, numeric)`)}
 -- principal and into interest income. Each installment posts once. Without a
 -- tenant it runs for every organization and needs the service role, so a
 -- scheduled job can call it.
+-- @bsb-human-only
 create or replace function ${fn("post_due_installments")}(tenant ${idType} default null, through date default null, max_rows integer default 500)
 returns integer
 language plpgsql
@@ -650,6 +652,7 @@ ${userGrant(`${fn("quote_financing_payoff")}(uuid, date, bigint)`)}
 -- installments due by then post, the outstanding principal, the accrued
 -- interest and the fee become due at once, and the rest of the schedule is
 -- cancelled. Record the borrower's payment with record_financing_payment.
+-- @bsb-human-only
 create or replace function ${fn("settle_financing_agreement")}(agreement_id uuid, settles_on date default null, fee bigint default 0)
 returns jsonb
 language plpgsql
@@ -705,6 +708,7 @@ ${userGrant(`${fn("settle_financing_agreement")}(uuid, date, bigint)`)}
 -- the residual value bought by the lessee when purchase, or the asset
 -- returned at that value; with end_meter, usage past the yearly allowance
 -- over the term is charged at the excess price.
+-- @bsb-human-only
 create or replace function ${fn("complete_financing_agreement")}(agreement_id uuid, end_meter numeric default null, purchase boolean default false)
 returns jsonb
 language plpgsql
@@ -788,6 +792,7 @@ ${userGrant(`${fn("complete_financing_agreement")}(uuid, numeric, boolean)`)}
 -- Ends an agreement before its term. A draft ends without touching the
 -- ledger. An active agreement (a default, a repossession) cancels the rest
 -- of the schedule and calls in the outstanding principal: it becomes due.
+-- @bsb-human-only
 create or replace function ${fn("terminate_financing_agreement")}(agreement_id uuid, reason text default null)
 returns jsonb
 language plpgsql

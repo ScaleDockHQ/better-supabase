@@ -482,6 +482,7 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function ${fn("acknowledge_asset_assignment")}(asset_id uuid)
 returns jsonb
 language plpgsql

@@ -8,7 +8,13 @@ export function contract(
 ): readonly BlockSqlContractFunction[] {
   return [
     ...(ctx.flag("syncLog", false) ? SCIM_SYNC_LOG_CONTRACT : []),
-    { name: "scim_group_role", args: ["text"], returns: "text" },
+    { name: "scim_group_role", args: ["{id}", "uuid"], returns: "text" },
+    { name: "list_scim_group_roles", args: ["{id}"], returns: "jsonb" },
+    {
+      name: "update_scim_group_role",
+      args: ["{id}", "uuid", "text"],
+      returns: "jsonb",
+    },
     { name: "scim_sync_member", args: ["uuid"], returns: "void" },
     {
       name: "deprovision_member",

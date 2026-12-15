@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:04cb245878920e7329bcbf8dec83e665831875a5201a6cc9f59fe5246069d88e
+-- @bsb-hash sha256:6cc5c64d9bf9ae1d61d26753bcde213a86f45aa94032574d2f56da7977e14e77
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -661,6 +661,7 @@ grant execute on function "better_supabase"."list_appraisal_cycles"(uuid) to aut
 -- submitted review stays. When the last review of an appraisal arrives, the
 -- appraisal is reviewed and its rating is the average, or the weighted average
 -- of the competencies. Needs appraisals.review.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_appraisal_review"(review_id uuid, input jsonb)
 returns jsonb
 language plpgsql
@@ -686,6 +687,9 @@ declare
   v_sum numeric := 0;
   v_weights numeric := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -795,6 +799,7 @@ grant execute on function "better_supabase"."submit_appraisal_review"(uuid, json
 -- Moves the rating of a reviewed appraisal in a calibration session and keeps
 -- the reason and the previous value. Needs appraisals.manage and an open
 -- cycle.
+-- @bsb-human-only
 create or replace function "better_supabase"."calibrate_appraisal"(appraisal_id uuid, rating integer, reason text)
 returns jsonb
 language plpgsql
@@ -807,6 +812,9 @@ declare
   v_cycle "better_supabase"."appraisal_cycles";
   v_reason text := nullif(trim(calibrate_appraisal.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -850,6 +858,7 @@ grant execute on function "better_supabase"."calibrate_appraisal"(uuid, integer,
 -- rest keep their review average. The calibrated rating becomes the weighted
 -- rating of the result, and the reason and previous value stay. Needs
 -- appraisals.manage, an open cycle and a cycle with a rubric.
+-- @bsb-human-only
 create or replace function "better_supabase"."calibrate_appraisal_competencies"(appraisal_id uuid, competencies jsonb, reason text)
 returns jsonb
 language plpgsql
@@ -865,6 +874,9 @@ declare
   v_merged jsonb;
   v_rating numeric;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1404,7 +1416,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:b9ff2334ce0c96ec73faa9434187002ed1ae5019a5ffbc58bedeabaccee3ca1b
+-- @bsb-hash sha256:c86b35934ee7afbe2c49bb42c2d052a6dbeba675b837a688fafe14cfc1548951
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2142,6 +2154,7 @@ grant execute on function "better_supabase"."list_appraisal_cycles"(uuid) to aut
 -- submitted review stays. When the last review of an appraisal arrives, the
 -- appraisal is reviewed and its rating is the average, or the weighted average
 -- of the competencies. Needs appraisals.review.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_appraisal_review"(review_id uuid, input jsonb)
 returns jsonb
 language plpgsql
@@ -2167,6 +2180,9 @@ declare
   v_sum numeric := 0;
   v_weights numeric := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2290,6 +2306,7 @@ grant execute on function "better_supabase"."submit_appraisal_review"(uuid, json
 -- Moves the rating of a reviewed appraisal in a calibration session and keeps
 -- the reason and the previous value. Needs appraisals.manage and an open
 -- cycle.
+-- @bsb-human-only
 create or replace function "better_supabase"."calibrate_appraisal"(appraisal_id uuid, rating integer, reason text)
 returns jsonb
 language plpgsql
@@ -2302,6 +2319,9 @@ declare
   v_cycle "better_supabase"."appraisal_cycles";
   v_reason text := nullif(trim(calibrate_appraisal.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2354,6 +2374,7 @@ grant execute on function "better_supabase"."calibrate_appraisal"(uuid, integer,
 -- rest keep their review average. The calibrated rating becomes the weighted
 -- rating of the result, and the reason and previous value stay. Needs
 -- appraisals.manage, an open cycle and a cycle with a rubric.
+-- @bsb-human-only
 create or replace function "better_supabase"."calibrate_appraisal_competencies"(appraisal_id uuid, competencies jsonb, reason text)
 returns jsonb
 language plpgsql
@@ -2369,6 +2390,9 @@ declare
   v_merged jsonb;
   v_rating numeric;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2985,7 +3009,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:56980aeefe2270ab928b55053201483fa8af856d3a8d9bfc756e9a1cac31076c
+-- @bsb-hash sha256:71b12e93ac24933f862677433e010db5d337ef073d1878a5af787a2c09b644ee
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3650,6 +3674,7 @@ grant execute on function "app_private"."list_appraisal_cycles"(uuid) to authent
 -- submitted review stays. When the last review of an appraisal arrives, the
 -- appraisal is reviewed and its rating is the average, or the weighted average
 -- of the competencies. Needs appraisals.review.
+-- @bsb-human-only
 create or replace function "app_private"."submit_appraisal_review"(review_id uuid, input jsonb)
 returns jsonb
 language plpgsql
@@ -3675,6 +3700,9 @@ declare
   v_sum numeric := 0;
   v_weights numeric := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3784,6 +3812,7 @@ grant execute on function "app_private"."submit_appraisal_review"(uuid, jsonb) t
 -- Moves the rating of a reviewed appraisal in a calibration session and keeps
 -- the reason and the previous value. Needs appraisals.manage and an open
 -- cycle.
+-- @bsb-human-only
 create or replace function "app_private"."calibrate_appraisal"(appraisal_id uuid, rating integer, reason text)
 returns jsonb
 language plpgsql
@@ -3796,6 +3825,9 @@ declare
   v_cycle "app_private"."appraisal_cycles";
   v_reason text := nullif(trim(calibrate_appraisal.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3839,6 +3871,7 @@ grant execute on function "app_private"."calibrate_appraisal"(uuid, integer, tex
 -- rest keep their review average. The calibrated rating becomes the weighted
 -- rating of the result, and the reason and previous value stay. Needs
 -- appraisals.manage, an open cycle and a cycle with a rubric.
+-- @bsb-human-only
 create or replace function "app_private"."calibrate_appraisal_competencies"(appraisal_id uuid, competencies jsonb, reason text)
 returns jsonb
 language plpgsql
@@ -3854,6 +3887,9 @@ declare
   v_merged jsonb;
   v_rating numeric;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4393,7 +4429,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:424eab06969d1acf4382900ea0969931e0c1f4bdefbef721f6c46bff14fd61fd
+-- @bsb-hash sha256:b9129953f112a111efd5c04b46da5d89f63dc294d1cef879070ab614742bb247
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5053,6 +5089,7 @@ grant execute on function "better_supabase"."list_appraisal_cycles"(uuid) to aut
 -- submitted review stays. When the last review of an appraisal arrives, the
 -- appraisal is reviewed and its rating is the average, or the weighted average
 -- of the competencies. Needs appraisals.review.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_appraisal_review"(review_id uuid, input jsonb)
 returns jsonb
 language plpgsql
@@ -5078,6 +5115,9 @@ declare
   v_sum numeric := 0;
   v_weights numeric := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5187,6 +5227,7 @@ grant execute on function "better_supabase"."submit_appraisal_review"(uuid, json
 -- Moves the rating of a reviewed appraisal in a calibration session and keeps
 -- the reason and the previous value. Needs appraisals.manage and an open
 -- cycle.
+-- @bsb-human-only
 create or replace function "better_supabase"."calibrate_appraisal"(appraisal_id uuid, rating integer, reason text)
 returns jsonb
 language plpgsql
@@ -5199,6 +5240,9 @@ declare
   v_cycle "better_supabase"."appraisal_cycles";
   v_reason text := nullif(trim(calibrate_appraisal.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5242,6 +5286,7 @@ grant execute on function "better_supabase"."calibrate_appraisal"(uuid, integer,
 -- rest keep their review average. The calibrated rating becomes the weighted
 -- rating of the result, and the reason and previous value stay. Needs
 -- appraisals.manage, an open cycle and a cycle with a rubric.
+-- @bsb-human-only
 create or replace function "better_supabase"."calibrate_appraisal_competencies"(appraisal_id uuid, competencies jsonb, reason text)
 returns jsonb
 language plpgsql
@@ -5257,6 +5302,9 @@ declare
   v_merged jsonb;
   v_rating numeric;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5921,7 +5969,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:432f26d9dcab00b976c7d68d9e98d8301dc8dec86c7d40c3129a82b05608f49d
+-- @bsb-hash sha256:4b710f9590511277ac7779d7aa231dc4aa28b260331a5e67944417d8b3b4bfb4
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6539,6 +6587,7 @@ grant execute on function "better_supabase"."list_appraisal_cycles"(uuid) to aut
 -- submitted review stays. When the last review of an appraisal arrives, the
 -- appraisal is reviewed and its rating is the average, or the weighted average
 -- of the competencies. Needs appraisals.review.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_appraisal_review"(review_id uuid, input jsonb)
 returns jsonb
 language plpgsql
@@ -6564,6 +6613,9 @@ declare
   v_sum numeric := 0;
   v_weights numeric := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6673,6 +6725,7 @@ grant execute on function "better_supabase"."submit_appraisal_review"(uuid, json
 -- Moves the rating of a reviewed appraisal in a calibration session and keeps
 -- the reason and the previous value. Needs appraisals.manage and an open
 -- cycle.
+-- @bsb-human-only
 create or replace function "better_supabase"."calibrate_appraisal"(appraisal_id uuid, rating integer, reason text)
 returns jsonb
 language plpgsql
@@ -6685,6 +6738,9 @@ declare
   v_cycle "better_supabase"."appraisal_cycles";
   v_reason text := nullif(trim(calibrate_appraisal.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6728,6 +6784,7 @@ grant execute on function "better_supabase"."calibrate_appraisal"(uuid, integer,
 -- rest keep their review average. The calibrated rating becomes the weighted
 -- rating of the result, and the reason and previous value stay. Needs
 -- appraisals.manage, an open cycle and a cycle with a rubric.
+-- @bsb-human-only
 create or replace function "better_supabase"."calibrate_appraisal_competencies"(appraisal_id uuid, competencies jsonb, reason text)
 returns jsonb
 language plpgsql
@@ -6743,6 +6800,9 @@ declare
   v_merged jsonb;
   v_rating numeric;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7282,7 +7342,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:11a2bcf5d97a05f460d80151d1a2825bb0b4df795dd467c567814f2fde667c63
+-- @bsb-hash sha256:3456521d8a56027b47737626cf01297aa62e0eab608bac84c28014d8f475c502
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7942,6 +8002,7 @@ grant execute on function "better_supabase"."list_appraisal_cycles"(uuid) to aut
 -- submitted review stays. When the last review of an appraisal arrives, the
 -- appraisal is reviewed and its rating is the average, or the weighted average
 -- of the competencies. Needs appraisals.review.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_appraisal_review"(review_id uuid, input jsonb)
 returns jsonb
 language plpgsql
@@ -7967,6 +8028,9 @@ declare
   v_sum numeric := 0;
   v_weights numeric := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8076,6 +8140,7 @@ grant execute on function "better_supabase"."submit_appraisal_review"(uuid, json
 -- Moves the rating of a reviewed appraisal in a calibration session and keeps
 -- the reason and the previous value. Needs appraisals.manage and an open
 -- cycle.
+-- @bsb-human-only
 create or replace function "better_supabase"."calibrate_appraisal"(appraisal_id uuid, rating integer, reason text)
 returns jsonb
 language plpgsql
@@ -8088,6 +8153,9 @@ declare
   v_cycle "better_supabase"."appraisal_cycles";
   v_reason text := nullif(trim(calibrate_appraisal.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8131,6 +8199,7 @@ grant execute on function "better_supabase"."calibrate_appraisal"(uuid, integer,
 -- rest keep their review average. The calibrated rating becomes the weighted
 -- rating of the result, and the reason and previous value stay. Needs
 -- appraisals.manage, an open cycle and a cycle with a rubric.
+-- @bsb-human-only
 create or replace function "better_supabase"."calibrate_appraisal_competencies"(appraisal_id uuid, competencies jsonb, reason text)
 returns jsonb
 language plpgsql
@@ -8146,6 +8215,9 @@ declare
   v_merged jsonb;
   v_rating numeric;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

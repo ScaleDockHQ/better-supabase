@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
--- @bsb-hash sha256:2ea2b6e41fde04ab4a69d357bd610d5599d8b5a7d2aae0631e63206fac90592d
+-- @bsb-block assets@2 managed
+-- @bsb-hash sha256:3e03cc6acaf0b5fa236eb4acbcd1dc2ed1b71b9a5565688812a495720e196562
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -681,6 +681,7 @@ grant execute on function "better_supabase"."release_asset"(uuid, text) to authe
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -692,6 +693,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_assignment "better_supabase"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -923,9 +927,9 @@ begin
     raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'ownerName', z.owner_name, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
+    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
     from (
-      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
+      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
       order by p.started_at desc, p.id
       limit least(greatest(coalesce(asset_ownership_history.page_size, 50), 1), 500)
     ) z
@@ -954,8 +958,8 @@ begin
   return coalesce((
     select jsonb_agg(z.item order by z.started_at desc, z.id)
     from (
-      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'ownerName', p.owner_name, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
-      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
+      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
+      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
       join "better_supabase"."assets" x on x."id" = p.asset
       where p.id in (
         select y."id" from "better_supabase"."asset_assignments" y
@@ -1803,6 +1807,7 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -1813,6 +1818,9 @@ as $$
 declare
   v_row "better_supabase"."assets"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2067,21 +2075,21 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_identifi
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:6485df83c7dae371f2fbeae7e8e5062ff77b6b09630a71ff5d7afb0721010c08
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
--- @bsb-hash sha256:6134907097e6fe27fe64bb5ad8afa5dc26f05d10fe42ef490943c1dd763174bf
+-- @bsb-block assets@2 managed
+-- @bsb-hash sha256:e1c050ec7c077699135dc390fd67246ac4087d91465c393ff21798a0e83166e8
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2850,6 +2858,7 @@ grant execute on function "better_supabase"."release_asset"(uuid, text) to authe
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -2861,6 +2870,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_assignment "better_supabase"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3132,9 +3144,9 @@ begin
     raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'ownerName', z.owner_name, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
+    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
     from (
-      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
+      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
       order by p.started_at desc, p.id
       limit least(greatest(coalesce(asset_ownership_history.page_size, 50), 1), 500)
     ) z
@@ -3163,8 +3175,8 @@ begin
   return coalesce((
     select jsonb_agg(z.item order by z.started_at desc, z.id)
     from (
-      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'ownerName', p.owner_name, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
-      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
+      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
+      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
       join "better_supabase"."assets" x on x."id" = p.asset
       where p.id in (
         select y."id" from "better_supabase"."asset_assignments" y
@@ -4064,6 +4076,7 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -4075,6 +4088,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4401,21 +4417,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:6485df83c7dae371f2fbeae7e8e5062ff77b6b09630a71ff5d7afb0721010c08
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
--- @bsb-hash sha256:d4512dd0e6b0f05df679c71f7b49a65496ffde11f79c06402f22762468cb1d59
+-- @bsb-block assets@2 managed
+-- @bsb-hash sha256:0d5cfa3f3faf36f47ac95ea23abb4a035f1048e8860a89e2e88ebeaeba6c583e
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5100,6 +5116,7 @@ grant execute on function "app_private"."release_asset"(uuid, text) to authentic
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "app_private"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -5111,6 +5128,9 @@ declare
   v_row "app_private"."assets"%rowtype;
   v_assignment "app_private"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5342,9 +5362,9 @@ begin
     raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'ownerName', z.owner_name, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
+    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
     from (
-      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "app_private"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
+      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "app_private"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
       order by p.started_at desc, p.id
       limit least(greatest(coalesce(asset_ownership_history.page_size, 50), 1), 500)
     ) z
@@ -5373,8 +5393,8 @@ begin
   return coalesce((
     select jsonb_agg(z.item order by z.started_at desc, z.id)
     from (
-      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'ownerName', p.owner_name, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
-      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "app_private"."asset_assignments" y where y."ownership" is not null) p
+      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
+      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "app_private"."asset_assignments" y where y."ownership" is not null) p
       join "app_private"."assets" x on x."id" = p.asset
       where p.id in (
         select y."id" from "app_private"."asset_assignments" y
@@ -6222,6 +6242,7 @@ grant execute on function "app_private"."run_asset_depreciation"(uuid, date) to 
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "app_private"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -6232,6 +6253,9 @@ as $$
 declare
   v_row "app_private"."assets"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6486,21 +6510,21 @@ create trigger bsb_updated_at before update on "app_private"."asset_identifiers"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:6485df83c7dae371f2fbeae7e8e5062ff77b6b09630a71ff5d7afb0721010c08
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
--- @bsb-hash sha256:ab5e7780d86f824e3dc768ed9669ed1cd3670cf39998bab8b0e9631c71014dc6
+-- @bsb-block assets@2 managed
+-- @bsb-hash sha256:2ac295631f3ece331f3f645b2f731768f5ca2a06b7855223752dc7e4aa75f57b
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7180,6 +7204,7 @@ grant execute on function "better_supabase"."release_asset"(uuid, text) to authe
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -7191,6 +7216,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_assignment "better_supabase"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7422,9 +7450,9 @@ begin
     raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'ownerName', z.owner_name, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
+    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
     from (
-      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
+      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
       order by p.started_at desc, p.id
       limit least(greatest(coalesce(asset_ownership_history.page_size, 50), 1), 500)
     ) z
@@ -7453,8 +7481,8 @@ begin
   return coalesce((
     select jsonb_agg(z.item order by z.started_at desc, z.id)
     from (
-      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'ownerName', p.owner_name, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
-      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
+      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
+      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
       join "better_supabase"."assets" x on x."id" = p.asset
       where p.id in (
         select y."id" from "better_supabase"."asset_assignments" y
@@ -8302,6 +8330,7 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -8312,6 +8341,9 @@ as $$
 declare
   v_row "better_supabase"."assets"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8881,21 +8913,21 @@ grant execute on function "api"."asset_identifier_updated_at"(text) to service_r
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:6485df83c7dae371f2fbeae7e8e5062ff77b6b09630a71ff5d7afb0721010c08
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
--- @bsb-hash sha256:907de3b61bc91f65f264a14937c8bf8fbcb80de92325a6bd823d4a793e743530
+-- @bsb-block assets@2 managed
+-- @bsb-hash sha256:ad08bee54549d9eb5c43275029b67e66e5737c28b0672360f5cd2abf52efa6f3
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9556,6 +9588,7 @@ grant execute on function "better_supabase"."release_asset"(uuid, text) to authe
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -9567,6 +9600,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_assignment "better_supabase"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -9798,9 +9834,9 @@ begin
     raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'ownerName', z.owner_name, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
+    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
     from (
-      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
+      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
       order by p.started_at desc, p.id
       limit least(greatest(coalesce(asset_ownership_history.page_size, 50), 1), 500)
     ) z
@@ -9829,8 +9865,8 @@ begin
   return coalesce((
     select jsonb_agg(z.item order by z.started_at desc, z.id)
     from (
-      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'ownerName', p.owner_name, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
-      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
+      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
+      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
       join "better_supabase"."assets" x on x."id" = p.asset
       where p.id in (
         select y."id" from "better_supabase"."asset_assignments" y
@@ -10674,6 +10710,7 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -10684,6 +10721,9 @@ as $$
 declare
   v_row "better_supabase"."assets"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -10936,21 +10976,21 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_identifi
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:6485df83c7dae371f2fbeae7e8e5062ff77b6b09630a71ff5d7afb0721010c08
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
--- @bsb-hash sha256:b7bab2aab1a356fb89229cfb0940857fadd5062ad8b02b30103a3e5aad834f08
+-- @bsb-block assets@2 managed
+-- @bsb-hash sha256:ae619b4ebb747212b9f75123ead1a9a44e88ea1c6d6ae22796c73fce71ae2910
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11630,6 +11670,7 @@ grant execute on function "better_supabase"."release_asset"(uuid, text) to authe
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -11641,6 +11682,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_assignment "better_supabase"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -11872,9 +11916,9 @@ begin
     raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'ownerName', z.owner_name, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
+    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
     from (
-      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
+      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
       order by p.started_at desc, p.id
       limit least(greatest(coalesce(asset_ownership_history.page_size, 50), 1), 500)
     ) z
@@ -11903,8 +11947,8 @@ begin
   return coalesce((
     select jsonb_agg(z.item order by z.started_at desc, z.id)
     from (
-      select jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'ownerName', p.owner_name, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
-      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
+      select jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
+      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
       join "better_supabase"."assets" x on x."id" = p.asset
       where p.id in (
         select y."id" from "better_supabase"."asset_assignments" y
@@ -12752,6 +12796,7 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -12762,6 +12807,9 @@ as $$
 declare
   v_row "better_supabase"."assets"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -13016,13 +13064,13 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_identifi
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:6485df83c7dae371f2fbeae7e8e5062ff77b6b09630a71ff5d7afb0721010c08
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

@@ -56,11 +56,11 @@ const EVENTS: BlockSqlEvents<ObservationsEvents> = {
   },
   "observation.recorded": {
     subject: "observations",
-    payload: [...OBSERVATION, "observedAt", "flag", "source"],
+    payload: [...OBSERVATION, "observedAt", "flag", "status", "source"],
   },
   "observation.critical_recorded": {
     subject: "observations",
-    payload: [...OBSERVATION, "observedAt", "flag"],
+    payload: [...OBSERVATION, "observedAt", "flag", "status"],
   },
   "observation.amended": {
     subject: "observations",

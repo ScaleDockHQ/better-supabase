@@ -68,6 +68,12 @@ export interface SqlConfig {
   /** Directory pgTAP files (the `pgtap` module) are written to. */
   readonly testsDir?: string;
   /**
+   * The Postgres major the SQL runs on. From 18 on, the ids of block tables
+   * default to `uuidv7()`, which sorts by creation time; below it, or unset, to
+   * `gen_random_uuid()`. Only set it once every database has that major.
+   */
+  readonly postgresMajor?: number;
+  /**
    * The schema every module writes its functions and managed tables to, unless
    * `blocks.<name>.schema` sets its own. Defaults to `better_supabase`.
    */
@@ -120,6 +126,8 @@ export interface ResolvedSqlConfig {
   readonly dir: string;
   readonly prefix: string;
   readonly testsDir: string;
+  /** Unset reads as 17. */
+  readonly postgresMajor?: number;
   /** Unset when the config assumes nothing. */
   readonly assumed?: AssumedConfig;
   /** Unset means `tenant`. */

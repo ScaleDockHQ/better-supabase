@@ -303,8 +303,8 @@ begin
     ${fail("SCIM_INVALID", "members must be SCIM users of the organization", "22023")}
   end if;
   if scim_save_group.id is null then
-    insert into ${g} (${cg("tenant")}, ${cg("displayName")}, ${cg("externalId")}, ${cg("role")})
-    values (scim_save_group.tenant, v_name, scim_save_group.data ->> 'externalId', ${names.role(`${fn("scim_group_role")}(v_name)`)})
+    insert into ${g} (${cg("tenant")}, ${cg("displayName")}, ${cg("externalId")})
+    values (scim_save_group.tenant, v_name, scim_save_group.data ->> 'externalId')
     returning * into v_row;
   else
     select * into v_row from ${g} x where x.${cg("tenant")} = scim_save_group.tenant and x.${cg("id")} = scim_save_group.id for update;
@@ -318,12 +318,13 @@ begin
     update ${g} x set
       ${cg("displayName")} = v_name,
       ${cg("externalId")} = scim_save_group.data ->> 'externalId',
-      ${cg("role")} = ${names.role(`${fn("scim_group_role")}(v_name)`)},
       ${cg("version")} = x.${cg("version")} + 1${has("scimGroups", "updatedAt") ? `,\n      ${cg("updatedAt")} = now()` : ""}
     where x.${cg("id")} = v_row.${cg("id")}
     returning * into v_row;
     delete from ${gm} sm where sm.${cm("group")} = v_row.${cg("id")} and not (sm.${cm("member")} = any (v_members));
   end if;
+  -- After the write, so a match by name sees the new name.
+  update ${g} x set ${cg("role")} = ${names.role(`${fn("scim_group_role")}(x.${cg("tenant")}, x.${cg("id")})`)} where x.${cg("id")} = v_row.${cg("id")};
   insert into ${gm} (${cm("group")}, ${cm("member")})
   select v_row.${cg("id")}, w.member from unnest(v_members) w(member)
   on conflict do nothing;

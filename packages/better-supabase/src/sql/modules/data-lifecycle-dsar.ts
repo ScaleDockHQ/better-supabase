@@ -301,6 +301,7 @@ $$;
 
 -- Records that the requester's identity was checked (Art. 12(6)); method says
 -- how, for example "signed in" or "ID document".
+-- @bsb-human-only
 create or replace function ${fn("verify_data_subject_request")}(id uuid, method text)
 returns jsonb
 language plpgsql
@@ -377,6 +378,7 @@ $$;
 -- restricted until lift_data_subject_restriction; objection records whether
 -- processing stopped or which compelling grounds override it (Art. 21(1)).
 -- resolution is required for all four.
+-- @bsb-human-only
 create or replace function ${fn("fulfil_data_subject_request")}(id uuid, resolution text default null)
 returns jsonb
 language plpgsql
@@ -433,6 +435,7 @@ $$;
 
 -- Refuses a request with its reason (Art. 12(4)): the requester gets it with
 -- the right to complain to the supervisory authority.
+-- @bsb-human-only
 create or replace function ${fn("refuse_data_subject_request")}(id uuid, reason text)
 returns jsonb
 language plpgsql

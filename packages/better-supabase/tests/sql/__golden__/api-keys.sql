@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:c9d31d39f9f5640224e1c2de7b719c27e91752c4106e2699d3303cd719d0c495
+-- @bsb-block api-keys@6 managed
+-- @bsb-hash sha256:bbc59b93f0ebd08e8c54fd812d1189b747b41548db16148ca60bce356c3d5ed0
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -926,7 +926,8 @@ end;
 $$;
 
 -- Server-side: checks a presented key and counts the request. Returns
--- { status: 'ok', key } or { status: 'invalid' | 'rate_limited', retry_after }.
+-- { status: 'ok', key } or { status: 'invalid' }, or
+-- { status: 'rate_limited', retry_after, limit } with the key's requests per minute.
 -- It never raises for a bad key, so the counter update commits.
 create or replace function "better_supabase"."verify_api_key"(public_id text, secret_hash text)
 returns jsonb
@@ -966,7 +967,8 @@ begin
     if hits > found."rate_limit" then
       return jsonb_build_object(
         'status', 'rate_limited',
-        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer)
+        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer),
+        'limit', found."rate_limit"
       );
     end if;
   elsif (found."last_used_at" is null or found."last_used_at" + interval '60 seconds' <= now()) then
@@ -1042,21 +1044,21 @@ grant execute on function "better_supabase"."api_key_tenant"() to anon, authenti
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
+-- @bsb-hash sha256:fb9b6238b6ac3e3f67980ec0e21c26df9f156397ea22b17d6d191a26c89c0fdf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 5, 'managed')
+values ('api-keys', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:68c711710f36229e3145ff691f00b3e5b02638bc8808aa3e01236cbd2f9c9e1e
+-- @bsb-block api-keys@6 managed
+-- @bsb-hash sha256:a8d0374314440528de65a190f9c416440c4b3ecb8a1530781295d447a1030aea
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2011,7 +2013,8 @@ end;
 $$;
 
 -- Server-side: checks a presented key and counts the request. Returns
--- { status: 'ok', key } or { status: 'invalid' | 'rate_limited', retry_after }.
+-- { status: 'ok', key } or { status: 'invalid' }, or
+-- { status: 'rate_limited', retry_after, limit } with the key's requests per minute.
 -- It never raises for a bad key, so the counter update commits.
 create or replace function "better_supabase"."verify_api_key"(public_id text, secret_hash text)
 returns jsonb
@@ -2051,7 +2054,8 @@ begin
     if hits > found."rate_limit" then
       return jsonb_build_object(
         'status', 'rate_limited',
-        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer)
+        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer),
+        'limit', found."rate_limit"
       );
     end if;
   elsif (found."last_used_at" is null or found."last_used_at" + interval '60 seconds' <= now()) then
@@ -2130,21 +2134,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
+-- @bsb-hash sha256:fb9b6238b6ac3e3f67980ec0e21c26df9f156397ea22b17d6d191a26c89c0fdf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 5, 'managed')
+values ('api-keys', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:96255194e7315aff3f3ba33a80efaf415e0a0ef7fc73889fd277212bd45814cd
+-- @bsb-block api-keys@6 managed
+-- @bsb-hash sha256:9a432e004d46e4c42767407fd18085ecd3ffa08d7db499f93f3223a9ffe50efa
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3074,7 +3078,8 @@ end;
 $$;
 
 -- Server-side: checks a presented key and counts the request. Returns
--- { status: 'ok', key } or { status: 'invalid' | 'rate_limited', retry_after }.
+-- { status: 'ok', key } or { status: 'invalid' }, or
+-- { status: 'rate_limited', retry_after, limit } with the key's requests per minute.
 -- It never raises for a bad key, so the counter update commits.
 create or replace function "app_private"."verify_api_key"(public_id text, secret_hash text)
 returns jsonb
@@ -3114,7 +3119,8 @@ begin
     if hits > found."rate_limit" then
       return jsonb_build_object(
         'status', 'rate_limited',
-        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer)
+        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer),
+        'limit', found."rate_limit"
       );
     end if;
   elsif (found."last_used_at" is null or found."last_used_at" + interval '60 seconds' <= now()) then
@@ -3190,21 +3196,21 @@ grant execute on function "app_private"."api_key_tenant"() to anon, authenticate
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
+-- @bsb-hash sha256:fb9b6238b6ac3e3f67980ec0e21c26df9f156397ea22b17d6d191a26c89c0fdf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 5, 'managed')
+values ('api-keys', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:cdd7360c1dd419a5d8a40be088663bc7859f7b80c35b60c20001fabd694cca7a
+-- @bsb-block api-keys@6 managed
+-- @bsb-hash sha256:94e76ce0b6800df2f7383265f04b0d8f8ad4b80f40217c60678cb2b744f73cb5
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4129,7 +4135,8 @@ end;
 $$;
 
 -- Server-side: checks a presented key and counts the request. Returns
--- { status: 'ok', key } or { status: 'invalid' | 'rate_limited', retry_after }.
+-- { status: 'ok', key } or { status: 'invalid' }, or
+-- { status: 'rate_limited', retry_after, limit } with the key's requests per minute.
 -- It never raises for a bad key, so the counter update commits.
 create or replace function "better_supabase"."verify_api_key"(public_id text, secret_hash text)
 returns jsonb
@@ -4169,7 +4176,8 @@ begin
     if hits > found."rate_limit" then
       return jsonb_build_object(
         'status', 'rate_limited',
-        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer)
+        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer),
+        'limit', found."rate_limit"
       );
     end if;
   elsif (found."last_used_at" is null or found."last_used_at" + interval '60 seconds' <= now()) then
@@ -4325,21 +4333,21 @@ grant execute on function "api"."api_key_tenant"() to anon, authenticated, servi
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
+-- @bsb-hash sha256:fb9b6238b6ac3e3f67980ec0e21c26df9f156397ea22b17d6d191a26c89c0fdf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 5, 'managed')
+values ('api-keys', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:d2e9ba8511fff936de959190a939844bf3244e613f44580dc257bd3f194e4a94
+-- @bsb-block api-keys@6 managed
+-- @bsb-hash sha256:446ee57fbeedb268d4887f5d89bc2bcf8487c55c49d8a0628c7783df8ac350f8
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5258,7 +5266,8 @@ end;
 $$;
 
 -- Server-side: checks a presented key and counts the request. Returns
--- { status: 'ok', key } or { status: 'invalid' | 'rate_limited', retry_after }.
+-- { status: 'ok', key } or { status: 'invalid' }, or
+-- { status: 'rate_limited', retry_after, limit } with the key's requests per minute.
 -- It never raises for a bad key, so the counter update commits.
 create or replace function "better_supabase"."verify_api_key"(public_id text, secret_hash text)
 returns jsonb
@@ -5298,7 +5307,8 @@ begin
     if hits > found."rate_limit" then
       return jsonb_build_object(
         'status', 'rate_limited',
-        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer)
+        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer),
+        'limit', found."rate_limit"
       );
     end if;
   elsif (found."last_used_at" is null or found."last_used_at" + interval '60 seconds' <= now()) then
@@ -5374,21 +5384,21 @@ grant execute on function "better_supabase"."api_key_tenant"() to anon, authenti
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
+-- @bsb-hash sha256:fb9b6238b6ac3e3f67980ec0e21c26df9f156397ea22b17d6d191a26c89c0fdf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 5, 'managed')
+values ('api-keys', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:9d8f4b13c973ca45ca28040662995951d081c986e8b21dd47b9b2c5d47b942c3
+-- @bsb-block api-keys@6 managed
+-- @bsb-hash sha256:93bb876e5a6d0a4dabdfb66739d0c49d71cdd6024cf83e5d3a93553d3aa4a0e3
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6313,7 +6323,8 @@ end;
 $$;
 
 -- Server-side: checks a presented key and counts the request. Returns
--- { status: 'ok', key } or { status: 'invalid' | 'rate_limited', retry_after }.
+-- { status: 'ok', key } or { status: 'invalid' }, or
+-- { status: 'rate_limited', retry_after, limit } with the key's requests per minute.
 -- It never raises for a bad key, so the counter update commits.
 create or replace function "better_supabase"."verify_api_key"(public_id text, secret_hash text)
 returns jsonb
@@ -6353,7 +6364,8 @@ begin
     if hits > found."rate_limit" then
       return jsonb_build_object(
         'status', 'rate_limited',
-        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer)
+        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer),
+        'limit', found."rate_limit"
       );
     end if;
   elsif (found."last_used_at" is null or found."last_used_at" + interval '60 seconds' <= now()) then
@@ -6429,13 +6441,13 @@ grant execute on function "better_supabase"."api_key_tenant"() to anon, authenti
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
+-- @bsb-hash sha256:fb9b6238b6ac3e3f67980ec0e21c26df9f156397ea22b17d6d191a26c89c0fdf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 5, 'managed')
+values ('api-keys', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

@@ -627,6 +627,7 @@ $$;
 ${userGrant(`${fn("block_rental_asset")}(${idType}, uuid, timestamptz, timestamptz, text)`)}
 
 -- Turns a quote into a reservation that holds the asset.
+-- @bsb-human-only
 create or replace function ${fn("confirm_rental")}(rental_id uuid)
 returns jsonb
 language plpgsql
@@ -852,6 +853,7 @@ ${userGrant(`${fn("add_rental_line")}(uuid, text, text, numeric, bigint)`)}
 -- receivable against rental income in one transaction, the deposit pays what
 -- it can of the balance when apply_deposit, and the rest of the deposit goes
 -- back to the renter.
+-- @bsb-human-only
 create or replace function ${fn("close_rental")}(rental_id uuid, apply_deposit boolean default true)
 returns jsonb
 language plpgsql

@@ -503,7 +503,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:e4cf3e6122ac353ab8c7ee42644d1ed841c18380e361dafd309b2ae079325f08
+-- @bsb-hash sha256:2538b041c7c766e1e5678274ac2bf9d9b01a57cbeb6f9c8151c23355ee4d00c1
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1206,6 +1206,7 @@ grant execute on function "better_supabase"."open_emergency_access"(text, text, 
 
 -- Records whether an emergency access was justified. Needs
 -- access_requests.review; nobody reviews their own.
+-- @bsb-human-only
 create or replace function "better_supabase"."review_emergency_access"(request_id uuid, verdict text, note text default null)
 returns jsonb
 language plpgsql
@@ -1217,6 +1218,9 @@ as $$
 declare
   v_row "better_supabase"."access_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

@@ -111,7 +111,7 @@ begin
     if exists (select 1 from ${observations} x where x.${o("submission")} = v_sub.${s("id")} and x.${o("definition")} = v_definition) then
       continue;
     end if;
-    select * into v_row from ${fn("observation_insert")}(v_sub.${s("tenant")}, v_definition, v_sub.${s("subjectType")}::text, v_sub.${s("subjectId")}::text, v_entry.value, coalesce(v_sub.${s("submittedAt")}, now()), null, 'form', null, v_sub.${s("id")}, v_sub.${s("respondent")}, null, null);
+    select * into v_row from ${fn("observation_insert")}(v_sub.${s("tenant")}, v_definition, v_sub.${s("subjectType")}::text, v_sub.${s("subjectId")}::text, v_entry.value, coalesce(v_sub.${s("submittedAt")}, now()), null, 'form', null, v_sub.${s("id")}, v_sub.${s("respondent")}, null, null, 'final');
     select * into v_def from ${definitions} x where x.${d("id")} = v_row.${o("definition")};
     v_out := v_out || jsonb_build_array(${observationJson(ctx, "v_row", "v_def")});
   end loop;

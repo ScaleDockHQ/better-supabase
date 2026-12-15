@@ -394,7 +394,7 @@ describe("bookings client", () => {
     const policy = {
       serviceId: "s1",
       confirmation: "manual",
-      autoConfirmPercent: 100,
+      autoConfirmBps: 10_000,
       depositAmount: "1500",
       currency: "EUR",
       unpaidHoldFor: "02:00:00",
@@ -602,7 +602,7 @@ describe("bookings client", () => {
     const policy = await bookings.policy("s1").orThrow();
 
     expect(policy).toMatchObject({
-      autoConfirmPercent: 100,
+      autoConfirmBps: 10_000,
       depositAmount: 0n,
       lateCancel: "fee",
       waitlist: false,

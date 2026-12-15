@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:49daebb93943896b5ea508c45daf9efee9ec044f6a32bcafc9de55a6e6420eda
+-- @bsb-hash sha256:5016fdd65f0da7f330148baed07b1eeca2543c5a58c5b40d4ed13ab944fbeedc
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -137,9 +137,10 @@ $$;
 revoke execute on function "better_supabase"."observation_definition_id"(uuid, text) from public, anon, authenticated;
 
 -- Checks a value against its definition, computes the flag and inserts
--- the observation, with its events and the critical alert. Callers check
+-- the observation, with its events. A critical value alerts once it is
+-- reported: a registered or cancelled observation doesn't. Callers check
 -- the caller and the record first.
-create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb)
+create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb, p_status text)
 returns "better_supabase"."observations"
 language plpgsql
 security definer
@@ -259,13 +260,13 @@ begin
     end if;
   end;
   end if;
-  insert into "better_supabase"."observations" ("tenant_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
-  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
+  insert into "better_supabase"."observations" ("tenant_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "status", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
+  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_status, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
   returning * into v_row;
   if p_replaces is null then
     null;
   end if;
-  if v_row."flag" in ('critical_low', 'critical_high') then
+  if v_row."flag" in ('critical_low', 'critical_high') and v_row."status" in ('preliminary', 'final', 'amended', 'corrected') then
     null;
   end if;
   if p_replaces is null then
@@ -281,7 +282,7 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb, text) from public, anon, authenticated;
 
 -- Creates or changes an organization's definition with this key; a system
 -- definition with the same key stays, and the organization's wins. Only
@@ -584,7 +585,7 @@ begin
   if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observation.tenant::text, false) else false end) then
     raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
   end if;
-  select * into v_row from "better_supabase"."observation_insert"(record_observation.tenant, "better_supabase"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null);
+  select * into v_row from "better_supabase"."observation_insert"(record_observation.tenant, "better_supabase"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null, 'final');
   select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -627,7 +628,7 @@ begin
     if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observations.tenant::text, false) else false end) then
       raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(record_observations.tenant, "better_supabase"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields');
+    select * into v_row from "better_supabase"."observation_insert"(record_observations.tenant, "better_supabase"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields', 'final');
     select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -646,7 +647,8 @@ grant execute on function "better_supabase"."record_observations"(uuid, jsonb) t
 -- Ingests readings from a device or an import, as the service role. Each
 -- item also takes externalId, which makes it idempotent, source (device,
 -- the default, or import) and status (final by default; registered,
--- preliminary, corrected or cancelled from the source). Returns {inserted, skipped, ids}.
+-- preliminary, corrected or cancelled from the source). An item reported
+-- after it was registered replaces the registration. Returns {inserted, skipped, ids}.
 create or replace function "better_supabase"."ingest_observations"(tenant uuid, items jsonb)
 returns jsonb
 language plpgsql
@@ -657,8 +659,11 @@ as $$
 declare
   v_item jsonb;
   v_row "better_supabase"."observations"%rowtype;
+  v_old "better_supabase"."observations"%rowtype;
+  v_def "better_supabase"."observation_definitions"%rowtype;
   v_external text;
   v_source text;
+  v_status text;
   v_ids jsonb := '[]'::jsonb;
   v_skipped integer := 0;
 begin
@@ -687,14 +692,22 @@ begin
       raise exception 'the record isn''t in this organization' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_observations_ingest:' || ingest_observations.tenant::text || ':' || v_external, 0));
-    if exists (select 1 from "better_supabase"."observations" x where x."tenant_id" = ingest_observations.tenant and x."external_id" = v_external) then
+    v_status := coalesce(v_item ->> 'status', 'final');
+    select * into v_old from "better_supabase"."observations" x where x."tenant_id" = ingest_observations.tenant and x."external_id" = v_external;
+    if found and (v_old."status" <> 'registered' or v_status not in ('preliminary', 'final', 'amended', 'corrected')) then
       v_skipped := v_skipped + 1;
       continue;
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(ingest_observations.tenant, "better_supabase"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, null, v_item -> 'fields');
-    if coalesce(v_item ->> 'status', 'final') <> 'final' then
-      update "better_supabase"."observations" x set "status" = v_item ->> 'status'
-      where x."tenant_id" = ingest_observations.tenant and x."id" = v_row."id";
+    if found then
+      -- The source reports what it registered before: the result replaces the
+      -- registration and takes over its external id.
+      update "better_supabase"."observations" x set "status" = 'amended', "external_id" = null, "reason" = 'Reported by the source'
+      where x."tenant_id" = ingest_observations.tenant and x."id" = v_old."id";
+    end if;
+    select * into v_row from "better_supabase"."observation_insert"(ingest_observations.tenant, "better_supabase"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, v_old."id", v_item -> 'fields', v_status);
+    if v_old."id" is not null then
+      select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
+      null;
     end if;
     v_ids := v_ids || jsonb_build_array(v_row."id");
   end loop;
@@ -763,7 +776,7 @@ begin
       when 'text' then to_jsonb(v_old."value_text")
       when 'components' then v_old."components"
       else to_jsonb(v_old."value_number")
-    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb));
+    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb), 'final');
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_observation_amend"(uuid)');
@@ -1595,7 +1608,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:a2eed0e0ecb90adafa468ca7d8706408db5ed42fcd8f19d6810f322bb76bd14c
+-- @bsb-hash sha256:35df47a2c67452fa3fb149357dced5ee68cd5884cf9b183622c2ae553c5b2314
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1731,9 +1744,10 @@ $$;
 revoke execute on function "better_supabase"."observation_definition_id"(uuid, text) from public, anon, authenticated;
 
 -- Checks a value against its definition, computes the flag and inserts
--- the observation, with its events and the critical alert. Callers check
+-- the observation, with its events. A critical value alerts once it is
+-- reported: a registered or cancelled observation doesn't. Callers check
 -- the caller and the record first.
-create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb)
+create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb, p_status text)
 returns "better_supabase"."observations"
 language plpgsql
 security definer
@@ -1853,11 +1867,11 @@ begin
     end if;
   end;
   end if;
-  insert into "better_supabase"."observations" ("tenant_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
-  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
+  insert into "better_supabase"."observations" ("tenant_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "status", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
+  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_status, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
   returning * into v_row;
   if p_replaces is null then
-    perform "better_supabase".emit_event('observation.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'observationId', v_row."id", 'definitionKey', v_def."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'flag', v_row."flag", 'source', v_row."source"), 'observations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/observations');
+    perform "better_supabase".emit_event('observation.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'observationId', v_row."id", 'definitionKey', v_def."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'flag', v_row."flag", 'status', v_row."status", 'source', v_row."source"), 'observations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/observations');
   perform better_supabase.audit_event(
     event_type => 'observation.recorded',
     category => 'data',
@@ -1866,11 +1880,11 @@ begin
     target_label => v_def."title",
     summary => 'Observation recorded',
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'observationId', v_row."id", 'definitionKey', v_def."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'flag', v_row."flag", 'source', v_row."source")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'observationId', v_row."id", 'definitionKey', v_def."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'flag', v_row."flag", 'status', v_row."status", 'source', v_row."source")
   );
   end if;
-  if v_row."flag" in ('critical_low', 'critical_high') then
-    perform "better_supabase".emit_event('observation.critical_recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'observationId', v_row."id", 'definitionKey', v_def."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'flag', v_row."flag"), 'observations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/observations');
+  if v_row."flag" in ('critical_low', 'critical_high') and v_row."status" in ('preliminary', 'final', 'amended', 'corrected') then
+    perform "better_supabase".emit_event('observation.critical_recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'observationId', v_row."id", 'definitionKey', v_def."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'flag', v_row."flag", 'status', v_row."status"), 'observations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/observations');
     select coalesce(jsonb_agg(distinct m."user_id"), '[]'::jsonb) into v_recipients
     from "better_supabase"."subject_members" m
     where m."subject_type" = v_row."subject_type"
@@ -1912,7 +1926,7 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb, text) from public, anon, authenticated;
 
 -- Creates or changes an organization's definition with this key; a system
 -- definition with the same key stays, and the organization's wins. Only
@@ -2255,7 +2269,7 @@ begin
   if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observation.tenant::text, false) else false end) then
     raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
   end if;
-  select * into v_row from "better_supabase"."observation_insert"(record_observation.tenant, "better_supabase"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null);
+  select * into v_row from "better_supabase"."observation_insert"(record_observation.tenant, "better_supabase"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null, 'final');
   select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -2298,7 +2312,7 @@ begin
     if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observations.tenant::text, false) else false end) then
       raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(record_observations.tenant, "better_supabase"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields');
+    select * into v_row from "better_supabase"."observation_insert"(record_observations.tenant, "better_supabase"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields', 'final');
     select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -2317,7 +2331,8 @@ grant execute on function "better_supabase"."record_observations"(uuid, jsonb) t
 -- Ingests readings from a device or an import, as the service role. Each
 -- item also takes externalId, which makes it idempotent, source (device,
 -- the default, or import) and status (final by default; registered,
--- preliminary, corrected or cancelled from the source). Returns {inserted, skipped, ids}.
+-- preliminary, corrected or cancelled from the source). An item reported
+-- after it was registered replaces the registration. Returns {inserted, skipped, ids}.
 create or replace function "better_supabase"."ingest_observations"(tenant uuid, items jsonb)
 returns jsonb
 language plpgsql
@@ -2328,8 +2343,11 @@ as $$
 declare
   v_item jsonb;
   v_row "better_supabase"."observations"%rowtype;
+  v_old "better_supabase"."observations"%rowtype;
+  v_def "better_supabase"."observation_definitions"%rowtype;
   v_external text;
   v_source text;
+  v_status text;
   v_ids jsonb := '[]'::jsonb;
   v_skipped integer := 0;
 begin
@@ -2358,14 +2376,32 @@ begin
       raise exception 'the record isn''t in this organization' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_observations_ingest:' || ingest_observations.tenant::text || ':' || v_external, 0));
-    if exists (select 1 from "better_supabase"."observations" x where x."tenant_id" = ingest_observations.tenant and x."external_id" = v_external) then
+    v_status := coalesce(v_item ->> 'status', 'final');
+    select * into v_old from "better_supabase"."observations" x where x."tenant_id" = ingest_observations.tenant and x."external_id" = v_external;
+    if found and (v_old."status" <> 'registered' or v_status not in ('preliminary', 'final', 'amended', 'corrected')) then
       v_skipped := v_skipped + 1;
       continue;
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(ingest_observations.tenant, "better_supabase"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, null, v_item -> 'fields');
-    if coalesce(v_item ->> 'status', 'final') <> 'final' then
-      update "better_supabase"."observations" x set "status" = v_item ->> 'status'
-      where x."tenant_id" = ingest_observations.tenant and x."id" = v_row."id";
+    if found then
+      -- The source reports what it registered before: the result replaces the
+      -- registration and takes over its external id.
+      update "better_supabase"."observations" x set "status" = 'amended', "external_id" = null, "reason" = 'Reported by the source'
+      where x."tenant_id" = ingest_observations.tenant and x."id" = v_old."id";
+    end if;
+    select * into v_row from "better_supabase"."observation_insert"(ingest_observations.tenant, "better_supabase"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, v_old."id", v_item -> 'fields', v_status);
+    if v_old."id" is not null then
+      select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
+      perform "better_supabase".emit_event('observation.amended', jsonb_build_object('organizationId', v_row."tenant_id", 'observationId', v_row."id", 'definitionKey', v_def."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'replacesId', v_old."id", 'reason', 'Reported by the source'), 'observations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/observations');
+  perform better_supabase.audit_event(
+    event_type => 'observation.amended',
+    category => 'data',
+    target_type => 'observation',
+    record_id => v_row."id"::text,
+    target_label => v_def."title",
+    summary => 'Observation reported',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'observationId', v_row."id", 'definitionKey', v_def."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'replacesId', v_old."id", 'reason', 'Reported by the source')
+  );
     end if;
     v_ids := v_ids || jsonb_build_array(v_row."id");
   end loop;
@@ -2434,7 +2470,7 @@ begin
       when 'text' then to_jsonb(v_old."value_text")
       when 'components' then v_old."components"
       else to_jsonb(v_old."value_number")
-    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb));
+    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb), 'final');
   perform "better_supabase".emit_event('observation.amended', jsonb_build_object('organizationId', v_row."tenant_id", 'observationId', v_row."id", 'definitionKey', v_def."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'replacesId', v_old."id", 'reason', v_reason), 'observations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/observations');
   perform better_supabase.audit_event(
     event_type => 'observation.amended',
@@ -3308,7 +3344,7 @@ begin
     if exists (select 1 from "better_supabase"."observations" x where x."submission_id" = v_sub."id" and x."definition_id" = v_definition) then
       continue;
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(v_sub."tenant_id", v_definition, v_sub."subject_type"::text, v_sub."subject_id"::text, v_entry.value, coalesce(v_sub."submitted_at", now()), null, 'form', null, v_sub."id", v_sub."respondent_id", null, null);
+    select * into v_row from "better_supabase"."observation_insert"(v_sub."tenant_id", v_definition, v_sub."subject_type"::text, v_sub."subject_id"::text, v_entry.value, coalesce(v_sub."submitted_at", now()), null, 'form', null, v_sub."id", v_sub."respondent_id", null, null, 'final');
     select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -3417,7 +3453,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:e12b1402d0d29ffde53b6cc363e9e5f04085506c19d2e38ecd7aa6e8e454100b
+-- @bsb-hash sha256:73c3154be78dafe54dd6ff6a18768e4b30263cef5b42509faad4bee39de00844
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3558,9 +3594,10 @@ $$;
 revoke execute on function "app_private"."observation_definition_id"(uuid, text) from public, anon, authenticated;
 
 -- Checks a value against its definition, computes the flag and inserts
--- the observation, with its events and the critical alert. Callers check
+-- the observation, with its events. A critical value alerts once it is
+-- reported: a registered or cancelled observation doesn't. Callers check
 -- the caller and the record first.
-create or replace function "app_private"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb)
+create or replace function "app_private"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb, p_status text)
 returns "app_private"."observations"
 language plpgsql
 security definer
@@ -3680,13 +3717,13 @@ begin
     end if;
   end;
   end if;
-  insert into "app_private"."observations" ("tenant_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
-  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
+  insert into "app_private"."observations" ("tenant_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "status", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
+  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_status, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
   returning * into v_row;
   if p_replaces is null then
     null;
   end if;
-  if v_row."flag" in ('critical_low', 'critical_high') then
+  if v_row."flag" in ('critical_low', 'critical_high') and v_row."status" in ('preliminary', 'final', 'amended', 'corrected') then
     null;
   end if;
   if p_replaces is null then
@@ -3702,7 +3739,7 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "app_private"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+revoke execute on function "app_private"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb, text) from public, anon, authenticated;
 
 -- Creates or changes an organization's definition with this key; a system
 -- definition with the same key stays, and the organization's wins. Only
@@ -4005,7 +4042,7 @@ begin
   if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observation.tenant::text, false) else false end) then
     raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
   end if;
-  select * into v_row from "app_private"."observation_insert"(record_observation.tenant, "app_private"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null);
+  select * into v_row from "app_private"."observation_insert"(record_observation.tenant, "app_private"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null, 'final');
   select * into v_def from "app_private"."observation_definitions" x where x."id" = v_row."definition_id";
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -4048,7 +4085,7 @@ begin
     if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observations.tenant::text, false) else false end) then
       raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
-    select * into v_row from "app_private"."observation_insert"(record_observations.tenant, "app_private"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields');
+    select * into v_row from "app_private"."observation_insert"(record_observations.tenant, "app_private"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields', 'final');
     select * into v_def from "app_private"."observation_definitions" x where x."id" = v_row."definition_id";
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -4067,7 +4104,8 @@ grant execute on function "app_private"."record_observations"(uuid, jsonb) to au
 -- Ingests readings from a device or an import, as the service role. Each
 -- item also takes externalId, which makes it idempotent, source (device,
 -- the default, or import) and status (final by default; registered,
--- preliminary, corrected or cancelled from the source). Returns {inserted, skipped, ids}.
+-- preliminary, corrected or cancelled from the source). An item reported
+-- after it was registered replaces the registration. Returns {inserted, skipped, ids}.
 create or replace function "app_private"."ingest_observations"(tenant uuid, items jsonb)
 returns jsonb
 language plpgsql
@@ -4078,8 +4116,11 @@ as $$
 declare
   v_item jsonb;
   v_row "app_private"."observations"%rowtype;
+  v_old "app_private"."observations"%rowtype;
+  v_def "app_private"."observation_definitions"%rowtype;
   v_external text;
   v_source text;
+  v_status text;
   v_ids jsonb := '[]'::jsonb;
   v_skipped integer := 0;
 begin
@@ -4108,14 +4149,22 @@ begin
       raise exception 'the record isn''t in this organization' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_observations_ingest:' || ingest_observations.tenant::text || ':' || v_external, 0));
-    if exists (select 1 from "app_private"."observations" x where x."tenant_id" = ingest_observations.tenant and x."external_id" = v_external) then
+    v_status := coalesce(v_item ->> 'status', 'final');
+    select * into v_old from "app_private"."observations" x where x."tenant_id" = ingest_observations.tenant and x."external_id" = v_external;
+    if found and (v_old."status" <> 'registered' or v_status not in ('preliminary', 'final', 'amended', 'corrected')) then
       v_skipped := v_skipped + 1;
       continue;
     end if;
-    select * into v_row from "app_private"."observation_insert"(ingest_observations.tenant, "app_private"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, null, v_item -> 'fields');
-    if coalesce(v_item ->> 'status', 'final') <> 'final' then
-      update "app_private"."observations" x set "status" = v_item ->> 'status'
-      where x."tenant_id" = ingest_observations.tenant and x."id" = v_row."id";
+    if found then
+      -- The source reports what it registered before: the result replaces the
+      -- registration and takes over its external id.
+      update "app_private"."observations" x set "status" = 'amended', "external_id" = null, "reason" = 'Reported by the source'
+      where x."tenant_id" = ingest_observations.tenant and x."id" = v_old."id";
+    end if;
+    select * into v_row from "app_private"."observation_insert"(ingest_observations.tenant, "app_private"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, v_old."id", v_item -> 'fields', v_status);
+    if v_old."id" is not null then
+      select * into v_def from "app_private"."observation_definitions" x where x."id" = v_row."definition_id";
+      null;
     end if;
     v_ids := v_ids || jsonb_build_array(v_row."id");
   end loop;
@@ -4184,7 +4233,7 @@ begin
       when 'text' then to_jsonb(v_old."value_text")
       when 'components' then v_old."components"
       else to_jsonb(v_old."value_number")
-    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb));
+    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb), 'final');
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_observation_amend"(uuid)');
@@ -5016,7 +5065,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:69340919319aa95d2e79b70393d74f8c741fbfac309b4a699addd17e1c28967f
+-- @bsb-hash sha256:fa146e8cea752f05c0d8543b8566d5d358ac668a99d7e104c68cade9c549f1e9
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5152,9 +5201,10 @@ $$;
 revoke execute on function "better_supabase"."observation_definition_id"(uuid, text) from public, anon, authenticated;
 
 -- Checks a value against its definition, computes the flag and inserts
--- the observation, with its events and the critical alert. Callers check
+-- the observation, with its events. A critical value alerts once it is
+-- reported: a registered or cancelled observation doesn't. Callers check
 -- the caller and the record first.
-create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb)
+create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb, p_status text)
 returns "better_supabase"."observations"
 language plpgsql
 security definer
@@ -5274,13 +5324,13 @@ begin
     end if;
   end;
   end if;
-  insert into "better_supabase"."observations" ("tenant_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
-  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
+  insert into "better_supabase"."observations" ("tenant_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "status", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
+  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_status, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
   returning * into v_row;
   if p_replaces is null then
     null;
   end if;
-  if v_row."flag" in ('critical_low', 'critical_high') then
+  if v_row."flag" in ('critical_low', 'critical_high') and v_row."status" in ('preliminary', 'final', 'amended', 'corrected') then
     null;
   end if;
   if p_replaces is null then
@@ -5296,7 +5346,7 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb, text) from public, anon, authenticated;
 
 -- Creates or changes an organization's definition with this key; a system
 -- definition with the same key stays, and the organization's wins. Only
@@ -5599,7 +5649,7 @@ begin
   if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observation.tenant::text, false) else false end) then
     raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
   end if;
-  select * into v_row from "better_supabase"."observation_insert"(record_observation.tenant, "better_supabase"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null);
+  select * into v_row from "better_supabase"."observation_insert"(record_observation.tenant, "better_supabase"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null, 'final');
   select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -5642,7 +5692,7 @@ begin
     if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observations.tenant::text, false) else false end) then
       raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(record_observations.tenant, "better_supabase"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields');
+    select * into v_row from "better_supabase"."observation_insert"(record_observations.tenant, "better_supabase"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields', 'final');
     select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -5661,7 +5711,8 @@ grant execute on function "better_supabase"."record_observations"(uuid, jsonb) t
 -- Ingests readings from a device or an import, as the service role. Each
 -- item also takes externalId, which makes it idempotent, source (device,
 -- the default, or import) and status (final by default; registered,
--- preliminary, corrected or cancelled from the source). Returns {inserted, skipped, ids}.
+-- preliminary, corrected or cancelled from the source). An item reported
+-- after it was registered replaces the registration. Returns {inserted, skipped, ids}.
 create or replace function "better_supabase"."ingest_observations"(tenant uuid, items jsonb)
 returns jsonb
 language plpgsql
@@ -5672,8 +5723,11 @@ as $$
 declare
   v_item jsonb;
   v_row "better_supabase"."observations"%rowtype;
+  v_old "better_supabase"."observations"%rowtype;
+  v_def "better_supabase"."observation_definitions"%rowtype;
   v_external text;
   v_source text;
+  v_status text;
   v_ids jsonb := '[]'::jsonb;
   v_skipped integer := 0;
 begin
@@ -5702,14 +5756,22 @@ begin
       raise exception 'the record isn''t in this organization' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_observations_ingest:' || ingest_observations.tenant::text || ':' || v_external, 0));
-    if exists (select 1 from "better_supabase"."observations" x where x."tenant_id" = ingest_observations.tenant and x."external_id" = v_external) then
+    v_status := coalesce(v_item ->> 'status', 'final');
+    select * into v_old from "better_supabase"."observations" x where x."tenant_id" = ingest_observations.tenant and x."external_id" = v_external;
+    if found and (v_old."status" <> 'registered' or v_status not in ('preliminary', 'final', 'amended', 'corrected')) then
       v_skipped := v_skipped + 1;
       continue;
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(ingest_observations.tenant, "better_supabase"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, null, v_item -> 'fields');
-    if coalesce(v_item ->> 'status', 'final') <> 'final' then
-      update "better_supabase"."observations" x set "status" = v_item ->> 'status'
-      where x."tenant_id" = ingest_observations.tenant and x."id" = v_row."id";
+    if found then
+      -- The source reports what it registered before: the result replaces the
+      -- registration and takes over its external id.
+      update "better_supabase"."observations" x set "status" = 'amended', "external_id" = null, "reason" = 'Reported by the source'
+      where x."tenant_id" = ingest_observations.tenant and x."id" = v_old."id";
+    end if;
+    select * into v_row from "better_supabase"."observation_insert"(ingest_observations.tenant, "better_supabase"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, v_old."id", v_item -> 'fields', v_status);
+    if v_old."id" is not null then
+      select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
+      null;
     end if;
     v_ids := v_ids || jsonb_build_array(v_row."id");
   end loop;
@@ -5778,7 +5840,7 @@ begin
       when 'text' then to_jsonb(v_old."value_text")
       when 'components' then v_old."components"
       else to_jsonb(v_old."value_number")
-    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb));
+    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb), 'final');
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_observation_amend"(uuid)');
@@ -6766,7 +6828,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:8b1bfc5919d860a7669a4319dd69244d8fcdad63a11131d96a66af0b0f6a3b66
+-- @bsb-hash sha256:a824c9ed63ff5605f40aea5277e8cd169d606f9ce7b732a4f8048e00b2200aae
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6883,9 +6945,10 @@ $$;
 revoke execute on function "better_supabase"."observation_definition_id"(uuid, text) from public, anon, authenticated;
 
 -- Checks a value against its definition, computes the flag and inserts
--- the observation, with its events and the critical alert. Callers check
+-- the observation, with its events. A critical value alerts once it is
+-- reported: a registered or cancelled observation doesn't. Callers check
 -- the caller and the record first.
-create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb)
+create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb, p_status text)
 returns "better_supabase"."observations"
 language plpgsql
 security definer
@@ -7005,13 +7068,13 @@ begin
     end if;
   end;
   end if;
-  insert into "better_supabase"."observations" ("tenant_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
-  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
+  insert into "better_supabase"."observations" ("tenant_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "status", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
+  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_status, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
   returning * into v_row;
   if p_replaces is null then
     null;
   end if;
-  if v_row."flag" in ('critical_low', 'critical_high') then
+  if v_row."flag" in ('critical_low', 'critical_high') and v_row."status" in ('preliminary', 'final', 'amended', 'corrected') then
     null;
   end if;
   if p_replaces is null then
@@ -7027,7 +7090,7 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb, text) from public, anon, authenticated;
 
 -- Creates or changes an organization's definition with this key; a system
 -- definition with the same key stays, and the organization's wins. Only
@@ -7330,7 +7393,7 @@ begin
   if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observation.tenant::text, false) else false end) then
     raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
   end if;
-  select * into v_row from "better_supabase"."observation_insert"(record_observation.tenant, "better_supabase"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null);
+  select * into v_row from "better_supabase"."observation_insert"(record_observation.tenant, "better_supabase"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null, 'final');
   select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -7373,7 +7436,7 @@ begin
     if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observations.tenant::text, false) else false end) then
       raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(record_observations.tenant, "better_supabase"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields');
+    select * into v_row from "better_supabase"."observation_insert"(record_observations.tenant, "better_supabase"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields', 'final');
     select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -7392,7 +7455,8 @@ grant execute on function "better_supabase"."record_observations"(uuid, jsonb) t
 -- Ingests readings from a device or an import, as the service role. Each
 -- item also takes externalId, which makes it idempotent, source (device,
 -- the default, or import) and status (final by default; registered,
--- preliminary, corrected or cancelled from the source). Returns {inserted, skipped, ids}.
+-- preliminary, corrected or cancelled from the source). An item reported
+-- after it was registered replaces the registration. Returns {inserted, skipped, ids}.
 create or replace function "better_supabase"."ingest_observations"(tenant uuid, items jsonb)
 returns jsonb
 language plpgsql
@@ -7403,8 +7467,11 @@ as $$
 declare
   v_item jsonb;
   v_row "better_supabase"."observations"%rowtype;
+  v_old "better_supabase"."observations"%rowtype;
+  v_def "better_supabase"."observation_definitions"%rowtype;
   v_external text;
   v_source text;
+  v_status text;
   v_ids jsonb := '[]'::jsonb;
   v_skipped integer := 0;
 begin
@@ -7433,14 +7500,22 @@ begin
       raise exception 'the record isn''t in this organization' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_observations_ingest:' || ingest_observations.tenant::text || ':' || v_external, 0));
-    if exists (select 1 from "better_supabase"."observations" x where x."tenant_id" = ingest_observations.tenant and x."external_id" = v_external) then
+    v_status := coalesce(v_item ->> 'status', 'final');
+    select * into v_old from "better_supabase"."observations" x where x."tenant_id" = ingest_observations.tenant and x."external_id" = v_external;
+    if found and (v_old."status" <> 'registered' or v_status not in ('preliminary', 'final', 'amended', 'corrected')) then
       v_skipped := v_skipped + 1;
       continue;
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(ingest_observations.tenant, "better_supabase"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, null, v_item -> 'fields');
-    if coalesce(v_item ->> 'status', 'final') <> 'final' then
-      update "better_supabase"."observations" x set "status" = v_item ->> 'status'
-      where x."tenant_id" = ingest_observations.tenant and x."id" = v_row."id";
+    if found then
+      -- The source reports what it registered before: the result replaces the
+      -- registration and takes over its external id.
+      update "better_supabase"."observations" x set "status" = 'amended', "external_id" = null, "reason" = 'Reported by the source'
+      where x."tenant_id" = ingest_observations.tenant and x."id" = v_old."id";
+    end if;
+    select * into v_row from "better_supabase"."observation_insert"(ingest_observations.tenant, "better_supabase"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, v_old."id", v_item -> 'fields', v_status);
+    if v_old."id" is not null then
+      select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
+      null;
     end if;
     v_ids := v_ids || jsonb_build_array(v_row."id");
   end loop;
@@ -7509,7 +7584,7 @@ begin
       when 'text' then to_jsonb(v_old."value_text")
       when 'components' then v_old."components"
       else to_jsonb(v_old."value_number")
-    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb));
+    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb), 'final');
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_observation_amend"(uuid)');
@@ -8341,7 +8416,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:5f0a9746a9f8a8bfed5fb63f6386be6c2c59327a2d3eb14941e8a761cdd09d3b
+-- @bsb-hash sha256:4c7b5f1e69121282103b291366bb89f5ff4ce401c2f07877e8fe4226ae20dc2b
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8477,9 +8552,10 @@ $$;
 revoke execute on function "better_supabase"."observation_definition_id"(uuid, text) from public, anon, authenticated;
 
 -- Checks a value against its definition, computes the flag and inserts
--- the observation, with its events and the critical alert. Callers check
+-- the observation, with its events. A critical value alerts once it is
+-- reported: a registered or cancelled observation doesn't. Callers check
 -- the caller and the record first.
-create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb)
+create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb, p_status text)
 returns "better_supabase"."observations"
 language plpgsql
 security definer
@@ -8599,13 +8675,13 @@ begin
     end if;
   end;
   end if;
-  insert into "better_supabase"."observations" ("org_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
-  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
+  insert into "better_supabase"."observations" ("org_id", "definition_id", "subject_type", "subject_id", "observed_at", "value_number", "value_text", "value_code", "components", "flag", "status", "replaces_id", "method", "device", "source", "external_id", "submission_id", "performer_id", "note")
+  values (p_tenant, v_def."id", p_subject_type, p_subject_id, v_at, v_number, v_text, v_code, v_components, v_flag, p_status, p_replaces, left(nullif(trim(p_details ->> 'method'), ''), 200), left(nullif(trim(p_details ->> 'device'), ''), 200), p_source, p_external_id, p_submission, p_performer, left(nullif(trim(p_details ->> 'note'), ''), 4000))
   returning * into v_row;
   if p_replaces is null then
     null;
   end if;
-  if v_row."flag" in ('critical_low', 'critical_high') then
+  if v_row."flag" in ('critical_low', 'critical_high') and v_row."status" in ('preliminary', 'final', 'amended', 'corrected') then
     null;
   end if;
   if p_replaces is null then
@@ -8621,7 +8697,7 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb, text) from public, anon, authenticated;
 
 -- Creates or changes an organization's definition with this key; a system
 -- definition with the same key stays, and the organization's wins. Only
@@ -8924,7 +9000,7 @@ begin
   if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observation.tenant::text, false) else false end) then
     raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
   end if;
-  select * into v_row from "better_supabase"."observation_insert"(record_observation.tenant, "better_supabase"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null);
+  select * into v_row from "better_supabase"."observation_insert"(record_observation.tenant, "better_supabase"."observation_definition_id"(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, null, 'final');
   select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -8967,7 +9043,7 @@ begin
     if not (case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(null::text = record_observations.tenant::text, false) else false end) then
       raise exception 'the record isn''t in this organization, or you can''t read it' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(record_observations.tenant, "better_supabase"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields');
+    select * into v_row from "better_supabase"."observation_insert"(record_observations.tenant, "better_supabase"."observation_definition_id"(record_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', 'manual', null, null, (select auth.uid()), null, v_item -> 'fields', 'final');
     select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'definitionId', v_row."definition_id", 'definitionKey', v_def."key", 'title', v_def."title", 'valueType', v_def."value_type", 'unit', v_def."unit", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'observedAt', v_row."observed_at", 'value', case v_def."value_type"
       when 'boolean' then to_jsonb(v_row."value_code" = 'true')
@@ -8986,7 +9062,8 @@ grant execute on function "better_supabase"."record_observations"(uuid, jsonb) t
 -- Ingests readings from a device or an import, as the service role. Each
 -- item also takes externalId, which makes it idempotent, source (device,
 -- the default, or import) and status (final by default; registered,
--- preliminary, corrected or cancelled from the source). Returns {inserted, skipped, ids}.
+-- preliminary, corrected or cancelled from the source). An item reported
+-- after it was registered replaces the registration. Returns {inserted, skipped, ids}.
 create or replace function "better_supabase"."ingest_observations"(tenant uuid, items jsonb)
 returns jsonb
 language plpgsql
@@ -8997,8 +9074,11 @@ as $$
 declare
   v_item jsonb;
   v_row "better_supabase"."observations"%rowtype;
+  v_old "better_supabase"."observations"%rowtype;
+  v_def "better_supabase"."observation_definitions"%rowtype;
   v_external text;
   v_source text;
+  v_status text;
   v_ids jsonb := '[]'::jsonb;
   v_skipped integer := 0;
 begin
@@ -9027,14 +9107,22 @@ begin
       raise exception 'the record isn''t in this organization' using errcode = '42501', hint = 'OBSERVATION_FORBIDDEN';
     end if;
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_observations_ingest:' || ingest_observations.tenant::text || ':' || v_external, 0));
-    if exists (select 1 from "better_supabase"."observations" x where x."org_id" = ingest_observations.tenant and x."external_id" = v_external) then
+    v_status := coalesce(v_item ->> 'status', 'final');
+    select * into v_old from "better_supabase"."observations" x where x."org_id" = ingest_observations.tenant and x."external_id" = v_external;
+    if found and (v_old."status" <> 'registered' or v_status not in ('preliminary', 'final', 'amended', 'corrected')) then
       v_skipped := v_skipped + 1;
       continue;
     end if;
-    select * into v_row from "better_supabase"."observation_insert"(ingest_observations.tenant, "better_supabase"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, null, v_item -> 'fields');
-    if coalesce(v_item ->> 'status', 'final') <> 'final' then
-      update "better_supabase"."observations" x set "status" = v_item ->> 'status'
-      where x."org_id" = ingest_observations.tenant and x."id" = v_row."id";
+    if found then
+      -- The source reports what it registered before: the result replaces the
+      -- registration and takes over its external id.
+      update "better_supabase"."observations" x set "status" = 'amended', "external_id" = null, "reason" = 'Reported by the source'
+      where x."org_id" = ingest_observations.tenant and x."id" = v_old."id";
+    end if;
+    select * into v_row from "better_supabase"."observation_insert"(ingest_observations.tenant, "better_supabase"."observation_definition_id"(ingest_observations.tenant, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', v_source, v_external, null, null, v_old."id", v_item -> 'fields', v_status);
+    if v_old."id" is not null then
+      select * into v_def from "better_supabase"."observation_definitions" x where x."id" = v_row."definition_id";
+      null;
     end if;
     v_ids := v_ids || jsonb_build_array(v_row."id");
   end loop;
@@ -9103,7 +9191,7 @@ begin
       when 'text' then to_jsonb(v_old."value_text")
       when 'components' then v_old."components"
       else to_jsonb(v_old."value_number")
-    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb));
+    end), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old."observed_at"), jsonb_strip_nulls(jsonb_build_object('method', v_old."method", 'device', v_old."device", 'note', v_old."note")) || (v_changes - 'value' - 'observedAt' - 'fields'), v_old."source", null, v_old."submission_id", (select auth.uid()), v_old."id", to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb), 'final');
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_observation_amend"(uuid)');

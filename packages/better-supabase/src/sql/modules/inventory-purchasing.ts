@@ -416,6 +416,7 @@ ${taxReader}
 -- Sends a draft purchase order: its quantities count as incoming at its location.
 -- An order without a number gets the next one: one more than the organization's
 -- highest all-digit number, under a transaction lock.
+-- @bsb-human-only
 create or replace function ${fn("place_purchase_order")}(purchase_order uuid)
 returns boolean
 language plpgsql

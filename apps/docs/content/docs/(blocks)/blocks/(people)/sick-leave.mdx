@@ -51,7 +51,7 @@ const absence = await sick
 await sick
   .update({
     caseId: absence.id,
-    percent: 50,
+    absenceBps: 5000,
     on: Temporal.PlainDate.from("2026-12-28"),
   })
   .orThrow();
@@ -64,8 +64,9 @@ await sick
   .orThrow();
 ```
 
-A person has one open case. `percent` is the share of the person's work that
-is out, 1 to 100, so a phased return is a series of updates. Each update is
+A person has one open case. `absenceBps` is the share of the person's work that
+is out, in basis points: 10000 is fully sick and 5000 is half. A phased return
+is a series of updates. Each update is
 kept with the day it took effect.
 
 ## Count the days

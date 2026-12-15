@@ -180,7 +180,11 @@ export const PRESET_CATALOG: PresetCatalog = {
       "title": "MFA enforcement",
       "category": "identity",
       "requires": [],
-      "integrates": [],
+      "integrates": [
+        "memberships",
+        "permissions",
+        "sso"
+      ],
       "manifest": "mfa"
     },
     {
@@ -232,7 +236,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "invitations",
         "organizations",
-        "memberships"
+        "memberships",
+        "mfa"
       ],
       "manifest": "permissions",
       "requiresByAccess": {
@@ -5063,7 +5068,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "firstResponse": "first_response_minutes",
               "nextResponse": "next_response_minutes",
               "resolution": "resolution_minutes",
-              "warnPercent": "warn_at_percent",
+              "warnAtBps": "warn_at_bps",
               "businessHours": "business_hours",
               "escalations": "escalations",
               "criteria": "criteria",
@@ -6336,7 +6341,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "refId": "ref_id",
               "dueOn": "due_on",
               "recurrence": "recurrence",
-              "percent": "percent",
+              "thresholdBps": "threshold_bps",
               "amount": "amount",
               "currency": "currency",
               "markupBps": "markup_bps",
@@ -14413,7 +14418,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "expectedReturnOn": "expected_return_on",
               "returnedOn": "returned_on",
               "status": "status",
-              "percent": "percent",
+              "absenceBps": "absence_bps",
               "note": "note",
               "reportedBy": "reported_by",
               "createdAt": "created_at",
@@ -21966,11 +21971,11 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "plainDate",
                 "optional": true
               },
-              "percent": {
+              "absenceBps": {
                 "kind": "integer",
                 "optional": true,
                 "minimum": 1,
-                "maximum": 100
+                "maximum": 10000
               },
               "note": {
                 "kind": "string",
@@ -22000,10 +22005,10 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "type": "string",
                   "format": "date"
                 },
-                "percent": {
+                "absenceBps": {
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 100
+                  "maximum": 10000
                 },
                 "note": {
                   "type": "string",
@@ -40722,9 +40727,18 @@ export const PRESET_CATALOG: PresetCatalog = {
         "mfa"
       ],
       "category": "identity",
-      "client": null,
+      "client": {
+        "export": "mfaBlock",
+        "subpath": "better-supabase/blocks/mfa"
+      },
       "consumes": {},
-      "provides": []
+      "provides": [],
+      "events": {
+        "type": "MfaEvents",
+        "types": [
+          "sign_in_policy.updated"
+        ]
+      }
     },
     {
       "name": "notifications",

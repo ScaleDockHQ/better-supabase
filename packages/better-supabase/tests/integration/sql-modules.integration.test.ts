@@ -732,6 +732,24 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     ]);
   });
 
+  it("never records an agent or OAuth client as the impersonator", async () => {
+    const user = crypto.randomUUID();
+    const agent = crypto.randomUUID();
+
+    for (const claims of [
+      { act: { kind: "agent", sub: agent, reason: "task", read_only: false } },
+      { act: { sub: agent }, client_id: "client-1" },
+    ]) {
+      const [row] = await postgres
+        .asUser({ sub: user, role: "authenticated", ...claims })
+        .queryRaw<{ created_by: string; impersonated_by: string | null }>(
+          `insert into ${table} (name) values ('Delegated') returning *`,
+        );
+
+      expect(row).toMatchObject({ created_by: user, impersonated_by: null });
+    }
+  });
+
   it("actor() stamps the same actor columns as track_actor", async () => {
     const plain = `bsb_block_plain_${RUN}`;
     const uuid = { type: "uuid", nullable: true, hasDefault: false } as const;
@@ -786,7 +804,11 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
     try {
       const claims = { sub: user, role: "authenticated" };
-      const act = { ...claims, act: { sub: admin } };
+
+      const act = {
+        ...claims,
+        act: { kind: "impersonation", sub: admin, reason: "test" },
+      };
 
       const [trigger] = await postgres
         .asUser(act)

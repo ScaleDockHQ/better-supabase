@@ -1,7 +1,9 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { percentToBpsStep, RUN_DEFERRED_TRIGGERS } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { guarded } from "../rename-sql.ts";
 import { conflict, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { subjectTenant } from "../subject-check-sql.ts";
 import { lockModuleTable } from "./over-app.ts";
@@ -66,7 +68,8 @@ create table if not exists ${rules} (
   ${q("refId")} text,
   ${q("dueOn")} date,
   ${q("recurrence")} text check (${q("recurrence")} in (${list(CHARGE_RECURRENCES)})),
-  ${q("percent")} numeric(5, 2) check (${q("percent")} > 0 and ${q("percent")} <= 100),
+  -- Basis points of completion that fire a percent rule: 5000 is 50 percent.
+  ${q("thresholdBps")} integer check (${q("thresholdBps")} between 1 and 10000),
   -- Minor units of a fixed fee.
   ${q("amount")} bigint check (${q("amount")} >= 0),
   ${q("currency")} char(3) check (${q("currency")} ~ '^[A-Z]{3}$'),
@@ -82,7 +85,7 @@ create table if not exists ${rules} (
   check (${q("kind")} <> 'fixed_fee' or (${q("amount")} is not null and ${q("currency")} is not null and ${q("trigger")} <> 'source')),
   check (${q("kind")} = 'fixed_fee' or (${q("trigger")} = 'source' and ${q("markupBps")} is not null)),
   check (${q("trigger")} not in ('completion', 'percent') or ${q("refType")} is not null),
-  check (${q("trigger")} <> 'percent' or ${q("percent")} is not null),
+  check (${q("trigger")} <> 'percent' or ${q("thresholdBps")} is not null),
   check (${q("trigger")} <> 'date' or ${q("dueOn")} is not null)
 );
 create index if not exists ${index("chargeRules", "tenant_idx")} on ${rules} (${q("tenant")}, ${q("trigger")}) where ${q("active")};
@@ -148,7 +151,7 @@ export function chargeFunctionsSql(ctx: BlockSqlContext): string {
     `(${SERVICE_CALLER} or ${ctx.can("tenant", tenant, permission)})`;
 
   const ruleJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${q("id")}, 'organizationId', ${row}.${q("tenant")}, 'name', ${row}.${q("name")}, 'kind', ${row}.${q("kind")}, 'trigger', ${row}.${q("trigger")}, 'subjectType', ${row}.${q("subjectType")}, 'subjectId', ${row}.${q("subjectId")}, 'refType', ${row}.${q("refType")}, 'refId', ${row}.${q("refId")}, 'dueOn', ${row}.${q("dueOn")}, 'recurrence', ${row}.${q("recurrence")}, 'percent', ${row}.${q("percent")}::text, 'amount', ${row}.${q("amount")}::text, 'currency', ${row}.${q("currency")}, 'markupBps', ${row}.${q("markupBps")}, 'description', ${row}.${q("description")}, 'active', ${row}.${q("active")}, 'createdBy', ${row}.${q("createdBy")}, 'createdAt', ${row}.${q("createdAt")})`;
+    `jsonb_build_object('id', ${row}.${q("id")}, 'organizationId', ${row}.${q("tenant")}, 'name', ${row}.${q("name")}, 'kind', ${row}.${q("kind")}, 'trigger', ${row}.${q("trigger")}, 'subjectType', ${row}.${q("subjectType")}, 'subjectId', ${row}.${q("subjectId")}, 'refType', ${row}.${q("refType")}, 'refId', ${row}.${q("refId")}, 'dueOn', ${row}.${q("dueOn")}, 'recurrence', ${row}.${q("recurrence")}, 'thresholdBps', ${row}.${q("thresholdBps")}, 'amount', ${row}.${q("amount")}::text, 'currency', ${row}.${q("currency")}, 'markupBps', ${row}.${q("markupBps")}, 'description', ${row}.${q("description")}, 'active', ${row}.${q("active")}, 'createdBy', ${row}.${q("createdBy")}, 'createdAt', ${row}.${q("createdAt")})`;
 
   const chargeJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${c("id")}, 'organizationId', ${row}.${c("tenant")}, 'ruleId', ${row}.${c("rule")}, 'kind', ${row}.${c("kind")}, 'triggerKey', ${row}.${c("triggerKey")}, 'subjectType', ${row}.${c("subjectType")}, 'subjectId', ${row}.${c("subjectId")}, 'sourceType', ${row}.${c("sourceType")}, 'sourceId', ${row}.${c("sourceId")}, 'amount', ${row}.${c("amount")}::text, 'cost', ${row}.${c("cost")}::text, 'currency', ${row}.${c("currency")}, 'description', ${row}.${c("description")}, 'status', ${row}.${c("status")}, 'invoiceId', ${row}.${c("invoice")}, 'approvedBy', ${row}.${c("approvedBy")}, 'approvedAt', ${row}.${c("approvedAt")}, 'createdAt', ${row}.${c("createdAt")})`;
@@ -249,10 +252,10 @@ create trigger bsb_charge_project_completed
   return `
 -- Creates the pending charges of every active rule a trigger matches. Safe to
 -- call again: one charge per rule and trigger key. trigger is completion (a
--- record completed), percent (a record reached p_percent), date (the day
+-- record completed), percent (a record reached threshold_bps), date (the day
 -- p_day) or source (a cost on a record, with kind expense or purchase).
 -- Internal: the triggers and fire_charges call it after their own check.
-create or replace function ${fn("generate_charges")}(tenant ${ctx.idType}, trigger text, ref_type text default null, ref_id text default null, percent numeric default null, day date default null, kind text default null, subject_type text default null, subject_id text default null, cost_amount bigint default null, cost_currency text default null, source_user uuid default null)
+create or replace function ${fn("generate_charges")}(tenant ${ctx.idType}, trigger text, ref_type text default null, ref_id text default null, threshold_bps integer default null, day date default null, kind text default null, subject_type text default null, subject_id text default null, cost_amount bigint default null, cost_currency text default null, source_user uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -280,13 +283,13 @@ begin
   elsif generate_charges.trigger = 'percent' then
     with made as (
       insert into ${charges} (${c("tenant")}, ${c("rule")}, ${c("kind")}, ${c("triggerKey")}, ${c("subjectType")}, ${c("subjectId")}, ${c("sourceType")}, ${c("sourceId")}, ${c("amount")}, ${c("currency")}, ${c("description")})
-      select r.${q("tenant")}, r.${q("id")}, r.${q("kind")}, 'percent:' || r.${q("refType")} || ':' || r.${q("refId")} || ':' || r.${q("percent")}::text,
+      select r.${q("tenant")}, r.${q("id")}, r.${q("kind")}, 'percent:' || r.${q("refType")} || ':' || r.${q("refId")} || ':' || r.${q("thresholdBps")}::text,
         coalesce(r.${q("subjectType")}, r.${q("refType")}), coalesce(r.${q("subjectId")}, r.${q("refId")}), r.${q("refType")}, r.${q("refId")},
         r.${q("amount")}, r.${q("currency")}, coalesce(r.${q("description")}, r.${q("name")})
       from ${rules} r
       where r.${q("tenant")} = generate_charges.tenant and r.${q("active")} and r.${q("trigger")} = 'percent'
         and r.${q("refType")} = generate_charges.ref_type and r.${q("refId")} = generate_charges.ref_id
-        and r.${q("percent")} <= generate_charges.percent
+        and r.${q("thresholdBps")} <= generate_charges.threshold_bps
       on conflict (${c("rule")}, ${c("triggerKey")}) do nothing
       returning ${c("id")})
     select coalesce(array_agg(m.${c("id")}), '{}') into v_got from made m;
@@ -326,10 +329,10 @@ begin
   return (select coalesce(jsonb_agg(${chargeJson("x")} order by x.${c("createdAt")}, x.${c("id")}), '[]'::jsonb) from ${charges} x where x.${c("id")} = any(v_ids));
 end;
 $$;
-revoke execute on function ${fn("generate_charges")}(${ctx.idType}, text, text, text, numeric, date, text, text, text, bigint, text, uuid) from public, anon, authenticated;
+revoke execute on function ${fn("generate_charges")}(${ctx.idType}, text, text, text, integer, date, text, text, text, bigint, text, uuid) from public, anon, authenticated;
 ${watchSql}
 -- Fires the rules a trigger matches by hand or from an event: attrs is
--- { trigger, refType, refId, percent, day, kind, subjectType, subjectId,
+-- { trigger, refType, refId, thresholdBps, day, kind, subjectType, subjectId,
 -- costAmount, costCurrency, userId }. Returns the charges it created, none when
 -- every charge already exists. Needs billable_time.manage.
 create or replace function ${fn("fire_charges")}(tenant ${ctx.idType}, attrs jsonb)
@@ -342,7 +345,7 @@ declare
   v_trigger text := fire_charges.attrs ->> 'trigger';
   v_kind text := fire_charges.attrs ->> 'kind';
   v_cost bigint;
-  v_percent numeric;
+  v_threshold integer;
   v_day date;
 begin
   if not ${can("fire_charges.tenant", manage)} then
@@ -355,9 +358,9 @@ begin
     ${fail("CHARGE_INVALID", "name refType and refId", "22023")}
   end if;
   if v_trigger = 'percent' then
-    v_percent := (fire_charges.attrs ->> 'percent')::numeric;
-    if v_percent is null or v_percent <= 0 or v_percent > 100 then
-      ${fail("CHARGE_INVALID", "percent is above 0 and at most 100", "22023")}
+    v_threshold := (fire_charges.attrs ->> 'thresholdBps')::integer;
+    if v_threshold is null or v_threshold not between 1 and 10000 then
+      ${fail("CHARGE_INVALID", "thresholdBps is between 1 and 10000", "22023")}
     end if;
   end if;
   if v_trigger = 'source' then
@@ -370,7 +373,7 @@ begin
   if v_trigger = 'date' then
     v_day := coalesce((fire_charges.attrs ->> 'day')::date, current_date);
   end if;
-  return ${fn("generate_charges")}(fire_charges.tenant, v_trigger, fire_charges.attrs ->> 'refType', fire_charges.attrs ->> 'refId', v_percent, v_day,
+  return ${fn("generate_charges")}(fire_charges.tenant, v_trigger, fire_charges.attrs ->> 'refType', fire_charges.attrs ->> 'refId', v_threshold, v_day,
     v_kind, fire_charges.attrs ->> 'subjectType', fire_charges.attrs ->> 'subjectId', v_cost, fire_charges.attrs ->> 'costCurrency',
     coalesce((fire_charges.attrs ->> 'userId')::uuid, auth.uid()));
 end;
@@ -416,9 +419,9 @@ begin
   ${subjectCheck("v_ref_type", "v_ref_id", "save_charge_rule.tenant", "CHARGE_SUBJECT_INVALID")}
   begin
     if save_charge_rule.rule_id is null then
-      insert into ${rules} (${q("tenant")}, ${q("name")}, ${q("kind")}, ${q("trigger")}, ${q("subjectType")}, ${q("subjectId")}, ${q("refType")}, ${q("refId")}, ${q("dueOn")}, ${q("recurrence")}, ${q("percent")}, ${q("amount")}, ${q("currency")}, ${q("markupBps")}, ${q("description")}, ${q("active")}, ${q("createdBy")})
+      insert into ${rules} (${q("tenant")}, ${q("name")}, ${q("kind")}, ${q("trigger")}, ${q("subjectType")}, ${q("subjectId")}, ${q("refType")}, ${q("refId")}, ${q("dueOn")}, ${q("recurrence")}, ${q("thresholdBps")}, ${q("amount")}, ${q("currency")}, ${q("markupBps")}, ${q("description")}, ${q("active")}, ${q("createdBy")})
       values (save_charge_rule.tenant, v_a ->> 'name', v_kind, v_trigger, v_subject_type, v_subject_id, v_ref_type, v_ref_id,
-        (v_a ->> 'dueOn')::date, v_a ->> 'recurrence', (v_a ->> 'percent')::numeric, (v_a ->> 'amount')::bigint, upper(v_a ->> 'currency'),
+        (v_a ->> 'dueOn')::date, v_a ->> 'recurrence', (v_a ->> 'thresholdBps')::integer, (v_a ->> 'amount')::bigint, upper(v_a ->> 'currency'),
         case when v_kind = 'fixed_fee' then null else coalesce((v_a ->> 'markupBps')::integer, 0) end,
         v_a ->> 'description', coalesce((v_a ->> 'active')::boolean, true), auth.uid())
       returning * into v_row;
@@ -426,14 +429,14 @@ begin
       update ${rules} x set ${q("name")} = coalesce(v_a ->> 'name', x.${q("name")}), ${q("kind")} = v_kind, ${q("trigger")} = v_trigger,
         ${q("subjectType")} = v_subject_type, ${q("subjectId")} = v_subject_id, ${q("refType")} = v_ref_type, ${q("refId")} = v_ref_id,
         ${q("dueOn")} = coalesce((v_a ->> 'dueOn')::date, x.${q("dueOn")}), ${q("recurrence")} = case when v_a ? 'recurrence' then v_a ->> 'recurrence' else x.${q("recurrence")} end,
-        ${q("percent")} = coalesce((v_a ->> 'percent')::numeric, x.${q("percent")}), ${q("amount")} = coalesce((v_a ->> 'amount')::bigint, x.${q("amount")}),
+        ${q("thresholdBps")} = coalesce((v_a ->> 'thresholdBps')::integer, x.${q("thresholdBps")}), ${q("amount")} = coalesce((v_a ->> 'amount')::bigint, x.${q("amount")}),
         ${q("currency")} = coalesce(upper(v_a ->> 'currency'), x.${q("currency")}), ${q("markupBps")} = case when v_kind = 'fixed_fee' then null else coalesce((v_a ->> 'markupBps')::integer, x.${q("markupBps")}, 0) end,
         ${q("description")} = case when v_a ? 'description' then v_a ->> 'description' else x.${q("description")} end, ${q("active")} = coalesce((v_a ->> 'active')::boolean, x.${q("active")})
       where x.${q("id")} = save_charge_rule.rule_id
       returning * into v_row;
     end if;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format then
-    ${fail("CHARGE_RULE_INVALID", "the rule is incomplete: a fixed fee needs an amount and currency and a trigger other than source, a pass-through needs trigger source, completion and percent need a record, percent a percentage, date a due day", "22023")}
+    ${fail("CHARGE_RULE_INVALID", "the rule is incomplete: a fixed fee needs an amount and currency and a trigger other than source, a pass-through needs trigger source, completion and percent need a record, percent a threshold in basis points, date a due day", "22023")}
   end;
   return ${ruleJson("v_row")};
 end;
@@ -660,4 +663,37 @@ create trigger ${ctx.trigger("billing_charge_release")}
   for each row when (new.${iv("status")} = 'void' and old.${iv("status")} <> 'void')
   execute function ${fn("billing_charge_release")}();
 `;
+}
+
+/**
+ * Version 1 to 2: `percent numeric(5, 2)` becomes `threshold_bps`. The trigger
+ * key of a charge holds the percentage, and one charge per rule and key is what
+ * keeps a threshold from billing twice, so the stored keys are rewritten too.
+ * The old `generate_charges` is there until this step drops it, which keeps a
+ * second run from converting the keys again.
+ */
+export function thresholdBpsUpgrade(ctx: BlockSqlContext): string {
+  const key = ctx.col("charges", "triggerKey");
+  const generate = `${ctx.fn("generate_charges")}(${ctx.idType}, text, text, text, numeric, date, text, text, text, bigint, text, uuid)`;
+
+  return [
+    percentToBpsStep(ctx, {
+      table: "chargeRules",
+      was: "percent",
+      column: "thresholdBps",
+      checks: (column) => [
+        `${column} between 1 and 10000`,
+        `${ctx.col("chargeRules", "trigger")} <> 'percent' or ${column} is not null`,
+      ],
+    }),
+    guarded(
+      `to_regprocedure(${sqlString(generate)}) is not null`,
+      `update ${ctx.table("charges")} set ${key} = regexp_replace(${key}, ':[0-9.]+$', '') || ':' || round(substring(${key} from ':([0-9.]+)$')::numeric * 100)::integer::text
+where ${key} ~ '^percent:.*:[0-9]+([.][0-9]+)?$';
+drop function ${generate};`,
+    ),
+    RUN_DEFERRED_TRIGGERS,
+  ]
+    .filter((statement) => statement !== "")
+    .join("\n");
 }

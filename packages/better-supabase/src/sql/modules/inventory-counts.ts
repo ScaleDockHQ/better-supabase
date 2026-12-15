@@ -332,6 +332,7 @@ ${userGrant(`${fn("record_count_line")}(uuid, jsonb)`)}
 -- since the snapshot stays), referenced to the count. Lines not counted post
 -- nothing. A second call changes nothing and returns posted: false. Returns the
 -- number of movements and the sum of the absolute variances.
+-- @bsb-human-only
 create or replace function ${fn("post_stock_count")}(count uuid)
 returns jsonb
 language plpgsql

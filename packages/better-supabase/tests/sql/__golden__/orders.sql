@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@6 managed
--- @bsb-hash sha256:c3329aa095f54b2507f01405f211fdeaf280e2070203cec83486ed5bcf802e2d
+-- @bsb-hash sha256:51922ac55970e162a17582a5a7ca34751edb84dc7f71c2b27ae75e09b5ecf005
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1483,6 +1483,7 @@ grant execute on function "better_supabase"."order_from_quote"(uuid, jsonb) to a
 -- Confirms a draft order: it is allocated stock at the best location (or
 -- location), the rest on backorder, and records order.placed. A draft that
 -- was never confirmed can be cancelled with cancel_order.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_draft_order"(order_id uuid, location uuid default null)
 returns jsonb
 language plpgsql
@@ -1495,6 +1496,9 @@ declare
   v_allocation jsonb;
   v_claims text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."id" as id, x."tenant_id" as tenant, x."number" as number, x."customer_id" as customer, x."status" as status, x."currency" as currency, x."total" as total, x."paid_total" as paid_total, x."refunded_total" as refunded_total, x."tax_total" as tax_total, x."tax_inclusive" as tax_inclusive, x."invoice_number" as invoice_number, x."placed_at" as placed_at into v_order from "better_supabase"."orders" x where x."id" = confirm_draft_order.order_id for update;
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
@@ -2112,6 +2116,7 @@ grant execute on function "better_supabase"."reject_return"(uuid) to authenticat
 -- Starts a refund against the order's captured payment: amount null
 -- refunds what is left. The TypeScript block sends it to the payment
 -- provider and finishes it with complete_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_refund"(order_id uuid, amount bigint default null, return_id uuid default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -2126,6 +2131,9 @@ declare
   v_payment record;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3044,7 +3052,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@6 managed
--- @bsb-hash sha256:d1e38a595e23633b7750ed112470318952c56abd5b961cab6fe1b40b63d93e1b
+-- @bsb-hash sha256:42e55e4883999b39be2e6e3b18bb1982efb9144fa3f8ba421f6d646a7da50f5d
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4721,6 +4729,7 @@ grant execute on function "better_supabase"."order_from_quote"(uuid, jsonb) to a
 -- Confirms a draft order: it is allocated stock at the best location (or
 -- location), the rest on backorder, and records order.placed. A draft that
 -- was never confirmed can be cancelled with cancel_order.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_draft_order"(order_id uuid, location uuid default null)
 returns jsonb
 language plpgsql
@@ -4734,6 +4743,9 @@ declare
   v_claims text;
   v_warnings jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5535,6 +5547,7 @@ grant execute on function "better_supabase"."reject_return"(uuid) to authenticat
 -- Starts a refund against the order's captured payment: amount null
 -- refunds what is left. The TypeScript block sends it to the payment
 -- provider and finishes it with complete_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_refund"(order_id uuid, amount bigint default null, return_id uuid default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -5549,6 +5562,9 @@ declare
   v_payment record;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6471,7 +6487,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@6 managed
--- @bsb-hash sha256:88c4a0cb725bd36682f1cb4f31e1c2ed6f68866cc31e6d4364f5ea8540152227
+-- @bsb-hash sha256:78e0153e09742329f8be99dd516401f3ea6c5c4a281437a9c70dbeac01c9c733
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7958,6 +7974,7 @@ grant execute on function "app_private"."order_from_quote"(uuid, jsonb) to authe
 -- Confirms a draft order: it is allocated stock at the best location (or
 -- location), the rest on backorder, and records order.placed. A draft that
 -- was never confirmed can be cancelled with cancel_order.
+-- @bsb-human-only
 create or replace function "app_private"."confirm_draft_order"(order_id uuid, location uuid default null)
 returns jsonb
 language plpgsql
@@ -7970,6 +7987,9 @@ declare
   v_allocation jsonb;
   v_claims text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."id" as id, x."tenant_id" as tenant, x."number" as number, x."customer_id" as customer, x."status" as status, x."currency" as currency, x."total" as total, x."paid_total" as paid_total, x."refunded_total" as refunded_total, x."tax_total" as tax_total, x."tax_inclusive" as tax_inclusive, x."invoice_number" as invoice_number, x."placed_at" as placed_at into v_order from "app_private"."orders" x where x."id" = confirm_draft_order.order_id for update;
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
@@ -8587,6 +8607,7 @@ grant execute on function "app_private"."reject_return"(uuid) to authenticated, 
 -- Starts a refund against the order's captured payment: amount null
 -- refunds what is left. The TypeScript block sends it to the payment
 -- provider and finishes it with complete_refund.
+-- @bsb-human-only
 create or replace function "app_private"."create_refund"(order_id uuid, amount bigint default null, return_id uuid default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -8601,6 +8622,9 @@ declare
   v_payment record;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -9519,7 +9543,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@6 managed
--- @bsb-hash sha256:b8a0081457feb5d3a6b2f9162fa14f08b559999097decb020ace89bf86dc5b7d
+-- @bsb-hash sha256:bf893523ec41978692e653a18d119021e5ef38a4b49d09e1f2e2f54e529bcfef
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11001,6 +11025,7 @@ grant execute on function "better_supabase"."order_from_quote"(uuid, jsonb) to a
 -- Confirms a draft order: it is allocated stock at the best location (or
 -- location), the rest on backorder, and records order.placed. A draft that
 -- was never confirmed can be cancelled with cancel_order.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_draft_order"(order_id uuid, location uuid default null)
 returns jsonb
 language plpgsql
@@ -11013,6 +11038,9 @@ declare
   v_allocation jsonb;
   v_claims text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."id" as id, x."tenant_id" as tenant, x."number" as number, x."customer_id" as customer, x."status" as status, x."currency" as currency, x."total" as total, x."paid_total" as paid_total, x."refunded_total" as refunded_total, x."tax_total" as tax_total, x."tax_inclusive" as tax_inclusive, x."invoice_number" as invoice_number, x."placed_at" as placed_at into v_order from "better_supabase"."orders" x where x."id" = confirm_draft_order.order_id for update;
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
@@ -11630,6 +11658,7 @@ grant execute on function "better_supabase"."reject_return"(uuid) to authenticat
 -- Starts a refund against the order's captured payment: amount null
 -- refunds what is left. The TypeScript block sends it to the payment
 -- provider and finishes it with complete_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_refund"(order_id uuid, amount bigint default null, return_id uuid default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -11644,6 +11673,9 @@ declare
   v_payment record;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -12904,7 +12936,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@6 managed
--- @bsb-hash sha256:aab75e1a375ddc2a5739fb04cc6bcab541d82095cfc9171eb783766c936f823b
+-- @bsb-hash sha256:7545eb776327337d425c61bf7d647f6df7e8aa14d2d2d9a15dbf5e2b53c13a02
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14358,6 +14390,7 @@ grant execute on function "better_supabase"."order_from_quote"(uuid, jsonb) to a
 -- Confirms a draft order: it is allocated stock at the best location (or
 -- location), the rest on backorder, and records order.placed. A draft that
 -- was never confirmed can be cancelled with cancel_order.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_draft_order"(order_id uuid, location uuid default null)
 returns jsonb
 language plpgsql
@@ -14370,6 +14403,9 @@ declare
   v_allocation jsonb;
   v_claims text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."id" as id, x."tenant_id" as tenant, x."number" as number, x."customer_id" as customer, x."status" as status, x."currency" as currency, x."total" as total, x."paid_total" as paid_total, x."refunded_total" as refunded_total, x."tax_total" as tax_total, x."tax_inclusive" as tax_inclusive, x."invoice_number" as invoice_number, x."placed_at" as placed_at into v_order from "better_supabase"."orders" x where x."id" = confirm_draft_order.order_id for update;
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
@@ -14987,6 +15023,7 @@ grant execute on function "better_supabase"."reject_return"(uuid) to authenticat
 -- Starts a refund against the order's captured payment: amount null
 -- refunds what is left. The TypeScript block sends it to the payment
 -- provider and finishes it with complete_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_refund"(order_id uuid, amount bigint default null, return_id uuid default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -15001,6 +15038,9 @@ declare
   v_payment record;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -15919,7 +15959,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@6 managed
--- @bsb-hash sha256:9f9709a6ea1b760475bf0bdd8490e64ff5fdba7f2abcd7a2763dc23babcfef8f
+-- @bsb-hash sha256:269bb452e1cad5fe9289cd3698fdbc1f2c5e8caea0a463c8bc65f077b56fd0d8
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17401,6 +17441,7 @@ grant execute on function "better_supabase"."order_from_quote"(uuid, jsonb) to a
 -- Confirms a draft order: it is allocated stock at the best location (or
 -- location), the rest on backorder, and records order.placed. A draft that
 -- was never confirmed can be cancelled with cancel_order.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_draft_order"(order_id uuid, location uuid default null)
 returns jsonb
 language plpgsql
@@ -17413,6 +17454,9 @@ declare
   v_allocation jsonb;
   v_claims text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."id" as id, x."org_id" as tenant, x."number" as number, x."customer_id" as customer, x."status" as status, x."currency" as currency, x."total" as total, x."paid_total" as paid_total, x."refunded_total" as refunded_total, x."tax_total" as tax_total, x."tax_inclusive" as tax_inclusive, x."invoice_number" as invoice_number, x."placed_at" as placed_at into v_order from "better_supabase"."orders" x where x."id" = confirm_draft_order.order_id for update;
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
@@ -18030,6 +18074,7 @@ grant execute on function "better_supabase"."reject_return"(uuid) to authenticat
 -- Starts a refund against the order's captured payment: amount null
 -- refunds what is left. The TypeScript block sends it to the payment
 -- provider and finishes it with complete_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_refund"(order_id uuid, amount bigint default null, return_id uuid default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -18044,6 +18089,9 @@ declare
   v_payment record;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

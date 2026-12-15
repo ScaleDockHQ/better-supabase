@@ -332,6 +332,7 @@ ${userGrant(`${fn("get_cycle_count_variance")}(uuid)`)}
 -- Posts a stock count through the inventory block. A count with a line over the
 -- plan's variance limit posts only when approve is true, so a person has seen
 -- the numbers first. Needs warehouse.manage, and inventory.manage to post.
+-- @bsb-human-only
 create or replace function ${fn("post_cycle_count")}(count_id uuid, approve boolean default false)
 returns jsonb
 language plpgsql

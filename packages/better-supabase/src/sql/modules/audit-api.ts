@@ -175,10 +175,18 @@ export function listEntries(
   const using =
     "for_tenants, for_event_types, for_actors, for_target_types, for_records, for_categories, for_outcomes, search, for_sources, for_actor_kinds, for_correlation_ids, since, until";
 
-  // A managed log's id is a bigint, so "10" pages after "9"; an adopted
-  // log's id compares as text.
-  const idKey = ctx.owns("log") ? `l.${c("id")}` : `l.${c("id")}::text`;
-  const cursorKey = ctx.owns("log") ? "$15::bigint" : "$15";
+  // The id breaks ties in its own type, so "10" pages after "9" in a bigint
+  // id: a managed log's, or an adopted one's as the schema files declare it.
+  // An id of an undeclared type compares as text.
+  const { schema, name } = ctx.tableName("log");
+
+  const idColumnType = ctx.owns("log")
+    ? "bigint"
+    : ctx.idTypes[`${schema}.${name}`]?.[ctx.colName("log", "id")];
+
+  const native = idColumnType !== undefined && idColumnType !== "text";
+  const idKey = native ? `l.${c("id")}` : `l.${c("id")}::text`;
+  const cursorKey = native ? `$15::${idColumnType}` : "$15";
 
   const filters = `for_tenants ${id}[] default null,
   for_event_types text[] default null,
@@ -357,7 +365,7 @@ declare
 begin
   execute $q$select $q$ || $e$${fullEntry}$e$ || $q$ from ${log} l where ${idKey} = $1$q$
   into result
-  using ${ctx.owns("log") ? "entry_id::bigint" : "entry_id"};
+  using ${native ? `entry_id::${idColumnType}` : "entry_id"};
   return result;
 end;
 $$;
