@@ -71,7 +71,9 @@ passes the event on to `next`, such as an audit writer.
 `genAiTelemetry()` is an AI SDK telemetry integration that emits `chat`,
 `embeddings`, `invoke_agent` and `execute_tool` spans and their metrics.
 `traceRetrieval(knowledge)` adds a `retrieval` span to each search, and
-`traceAgentRun()` wraps a run of another runtime. Message content is off by
+`traceAgentRun()` wraps a run of another runtime. `traceEvaluations()` writes
+each verdict of an [eval monitor](/docs/blocks/ai-evals#score-production-answers)
+as a `gen_ai.evaluation.result` span event. Message content is off by
 default. [Metering and tracing](/docs/ai-sdk/telemetry#traces-and-metrics) has
 the attributes, the metrics and the content setting.
 

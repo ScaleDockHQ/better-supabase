@@ -501,6 +501,7 @@ describe("traceRetrieval", () => {
         name: "retrieval",
         kind: SpanKind.INTERNAL,
         parent: undefined,
+        events: [],
         ended: 1,
         attributes: {
           "better_supabase.tenant": "o1",

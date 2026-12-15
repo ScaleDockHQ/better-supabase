@@ -34,6 +34,11 @@ import { INSTRUMENTATION_NAME } from "./instrumentation.ts";
 
 export type { ContentCapture } from "./gen-ai-content.ts";
 
+export {
+  type RecordedEvaluation,
+  traceEvaluations,
+} from "./gen-ai-evaluation.ts";
+
 export type {
   GenAiEmbedEnd,
   GenAiEmbedStart,

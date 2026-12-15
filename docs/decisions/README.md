@@ -771,6 +771,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1411](1411-keep-the-last-invoice-response-on-the-delivery.md) | `e_invoice_deliveries.response_code` holds the last Peppol response; no separate table | accepted | 2026-12-15 |
 | [1412](1412-mark-generated-text-on-the-row-that-holds-it.md) | `ai_origin` columns on content entries and posts, and a receipt per shown AI notice in a chat | accepted | 2026-12-15 |
 | [1413](1413-own-genai-telemetry-integration.md) | `genAiTelemetry` emits the GenAI spans and metrics of release 0.1.0 with content off by default | accepted | 2026-12-15 |
+| [1414](1414-score-sampled-runs-in-a-scheduled-job.md) | A monitor scores a deterministic sample of finished ai-chat runs and keeps verdicts without text | accepted | 2026-12-15 |
 
 ## Archive
 

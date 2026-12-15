@@ -1,5 +1,5 @@
-import type { AiEvals, EvalItem, EvalRun, EvalScore } from "./ai-evals.ts";
-import type { EvalScorer } from "./scorers.ts";
+import type { AiEvals, EvalItem, EvalRun } from "./ai-evals.ts";
+import type { EvalScorer, ScoreInput, ScoreResult } from "./scorers.ts";
 
 /** The payload a queue job carries: which run to work on. */
 export interface EvalJobPayload {
@@ -41,27 +41,24 @@ export interface EvalJobOptions {
   readonly concurrency?: number;
 }
 
-const messageOf = (error: unknown): string =>
+export const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-async function scoreItem(
-  item: EvalItem,
-  output: string,
+/** The verdict of every scorer on one answer; a scorer that throws fails it. */
+export async function scoreAnswer(
+  answer: ScoreInput,
   scorers: readonly EvalScorer[],
-): Promise<Record<string, EvalScore>> {
-  const scores: Record<string, EvalScore> = {};
+): Promise<Record<string, ScoreResult>> {
+  const scores: Record<string, ScoreResult> = {};
 
   for (const scorer of scorers) {
     try {
-      scores[scorer.name] = await scorer.score({
-        input: item.input,
-        output,
-        expected: item.expected,
-      });
+      scores[scorer.name] = await scorer.score(answer);
     } catch (error) {
       scores[scorer.name] = {
         score: 0,
         passed: false,
+        errored: true,
         reason: `The scorer failed: ${messageOf(error)}`,
       };
     }
@@ -111,7 +108,10 @@ export function createEvalJob(
       const scores =
         output === undefined
           ? {}
-          : await scoreItem(item, output, options.scorers);
+          : await scoreAnswer(
+              { input: item.input, output, expected: item.expected },
+              options.scorers,
+            );
 
       await options.evals.runs
         .record({

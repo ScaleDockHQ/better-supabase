@@ -18,6 +18,7 @@ export interface RecordedSpan {
   readonly attributes: Attributes;
   /** The name of the span it was started under. */
   readonly parent: string | undefined;
+  readonly events: { name: string; attributes: Attributes }[];
   status?: SpanStatusCode;
   ended: number;
 }
@@ -54,6 +55,7 @@ export function telemetryRecorder(): TelemetryRecorder {
         kind: options.kind,
         attributes: { ...options.attributes },
         parent: above === undefined ? undefined : records.get(above)?.name,
+        events: [],
         ended: 0,
       };
 
@@ -65,6 +67,11 @@ export function telemetryRecorder(): TelemetryRecorder {
         },
         setAttributes: (values: Attributes) => {
           Object.assign(record.attributes, values);
+
+          return span;
+        },
+        addEvent: (event: string, attributes: Attributes = {}) => {
+          record.events.push({ name: event, attributes });
 
           return span;
         },

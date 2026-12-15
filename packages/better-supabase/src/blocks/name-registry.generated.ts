@@ -198,11 +198,14 @@ export interface BlockNameRegistry {
   readonly "ai-evals": {
     readonly tables: {
       readonly "datasets": "id" | "tenant" | "name" | "description" | "createdAt";
-      readonly "items": "id" | "dataset" | "input" | "expected" | "metadata" | "sourceChat" | "sourceMessage" | "createdAt";
-      readonly "runs": "id" | "dataset" | "tenant" | "promptName" | "promptVersion" | "model" | "config" | "scorers" | "scorerHash" | "status" | "summary" | "createdAt" | "finishedAt";
+      readonly "items": "id" | "dataset" | "input" | "expected" | "metadata" | "sourceChat" | "sourceMessage" | "split" | "createdAt";
+      readonly "runs": "id" | "dataset" | "tenant" | "promptName" | "promptVersion" | "model" | "config" | "scorers" | "scorerHash" | "split" | "status" | "summary" | "createdAt" | "finishedAt";
       readonly "results": "run" | "item" | "output" | "scores" | "passed" | "error" | "latencyMs" | "createdAt";
+      readonly "calibrations": "id" | "tenant" | "scorer" | "scorerHash" | "items" | "agreed" | "falsePasses" | "falseFails" | "agreement" | "createdAt";
+      readonly "monitors": "id" | "tenant" | "name" | "agent" | "sample" | "scorers" | "alertBelow" | "window" | "enabled" | "notified" | "createdAt";
+      readonly "monitorScores": "monitor" | "run" | "scores" | "passed" | "error" | "createdAt";
     };
-    readonly functions: "compare_eval_runs" | "create_eval_dataset" | "create_eval_items" | "create_eval_items_from_feedback" | "create_eval_run" | "eval_run_summary" | "finish_eval_run" | "get_eval_dataset" | "get_eval_run" | "list_eval_datasets" | "list_eval_items" | "list_eval_results" | "list_eval_runs" | "page_eval_datasets" | "page_eval_runs" | "record_eval_result";
+    readonly functions: "acknowledge_eval_monitor_status" | "compare_eval_runs" | "create_eval_dataset" | "create_eval_items" | "create_eval_items_from_feedback" | "create_eval_run" | "eval_run_summary" | "finish_eval_run" | "get_eval_calibration" | "get_eval_dataset" | "get_eval_monitor" | "get_eval_monitor_health" | "get_eval_run" | "list_eval_datasets" | "list_eval_items" | "list_eval_monitor_samples" | "list_eval_monitors" | "list_eval_results" | "list_eval_runs" | "page_eval_datasets" | "page_eval_runs" | "record_eval_calibration" | "record_eval_monitor_score" | "record_eval_result" | "upsert_eval_monitor";
     readonly actions: never;
     readonly hooks: never;
     readonly entities: {};
