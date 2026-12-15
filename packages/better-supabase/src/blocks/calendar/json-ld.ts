@@ -1,4 +1,6 @@
-import type { JsonLd } from "../content/seo.ts";
+import type { JsonLd } from "../content/json-ld.ts";
+
+import { nodeId } from "../content/json-ld.ts";
 
 /**
  * Schema.org (version 30.1) `Event` and `Reservation` data for a page or an
@@ -24,6 +26,8 @@ export interface EventJsonLdLocation {
 }
 
 export interface EventJsonLdInput {
+  /** The node's `@id`. Default `url` with `#event`. */
+  readonly id?: string;
   readonly name: string;
   readonly startsAt: Temporal.Instant;
   readonly endsAt?: Temporal.Instant;
@@ -127,6 +131,7 @@ function eventNode(input: EventJsonLdInput): JsonLd {
 
   return {
     "@type": "Event",
+    ...nodeId(input.id, input.url, "event"),
     name: input.name,
     startDate: when(input.startsAt, tz, allDay),
     ...(input.endsAt === undefined
@@ -178,6 +183,8 @@ const RESERVATION_STATUS: Readonly<Record<ReservationJsonLdStatus, string>> = {
 };
 
 export interface ReservationJsonLdInput {
+  /** The node's `@id`. Default `url` with `#reservation`. */
+  readonly id?: string;
   /** The booking's reference, such as its id or a short code. */
   readonly reservationId: string;
   readonly status: ReservationJsonLdStatus;
@@ -222,6 +229,7 @@ export function reservationJsonLd(input: ReservationJsonLdInput): JsonLd {
   return {
     "@context": "https://schema.org",
     "@type": event ? "EventReservation" : "Reservation",
+    ...nodeId(input.id, input.url, "reservation"),
     reservationId: input.reservationId,
     reservationStatus: RESERVATION_STATUS[input.status],
     underName: party(input.underName, "Person"),

@@ -16,6 +16,16 @@ export interface AuthorizationActor {
   readonly clientId?: string;
   /** The `act` level the actor came from, with whoever acted before it. */
   readonly chain?: JsonObject;
+  /**
+   * The tools an agent may call: `act.tools` of a delegated token, or the tools
+   * of an in-app run. `[]` is none. Unset for every other kind.
+   */
+  readonly tools?: readonly string[];
+  /**
+   * Whether an agent may only read: every agent whose token or run does not
+   * allow writes. Unset for every other kind.
+   */
+  readonly readOnly?: boolean;
 }
 
 /**
@@ -49,6 +59,9 @@ export function authorizationActorOf(
       ? { clientId: client }
       : {}),
     ...(chain === undefined ? {} : { chain: deepFreeze(chain) }),
+    ...(actor.kind === "agent"
+      ? { tools: Object.freeze([...actor.tools]), readOnly: actor.readOnly }
+      : {}),
   };
 }
 

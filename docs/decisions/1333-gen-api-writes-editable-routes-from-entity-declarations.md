@@ -7,8 +7,8 @@
 ## Context
 
 Apps on better-supabase wrote one route per block method by hand to put a
-block entity behind REST, and CentraKit tracked the routes it still lacked
-with a coverage script. `createResources` and `createMcp` serve the app's own
+block entity behind REST, and a consuming app tracked the routes it still
+lacked with a coverage script. `createResources` and `createMcp` serve the app's own
 tables, and `createOpenApi` describes block instances only as `POST
 /<instance>/<verb>` calls, because block methods take different arguments
 (`create({ organizationId, input })`, `update({ contractId, changes })`) and

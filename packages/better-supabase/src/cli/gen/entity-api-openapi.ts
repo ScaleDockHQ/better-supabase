@@ -74,6 +74,19 @@ export function entityApiOpenApi(
             required: ["message"],
           },
         },
+        errors: {
+          type: "array",
+          description:
+            "The same findings, each with the JSON Pointer of the value at fault.",
+          items: {
+            type: "object",
+            properties: {
+              detail: { type: "string" },
+              pointer: { type: "string" },
+            },
+            required: ["detail"],
+          },
+        },
       },
     },
     Page: {

@@ -3,6 +3,7 @@ import type { AiRun } from "../ai-chat/durable.ts";
 import type { AiChat } from "../ai-chat/index.ts";
 import type { Agent } from "./agents.ts";
 
+import { methodNotAllowed, statusProblem } from "../../core/problem.ts";
 import { SPEC_PINS } from "../../core/spec-pins.ts";
 import { isRecord } from "../shared.ts";
 
@@ -306,6 +307,8 @@ export const A2A_ERRORS = {
   methodNotFound: { code: -32_601, reason: "METHOD_NOT_FOUND" },
   invalidParams: { code: -32_602, reason: "INVALID_PARAMS" },
   internal: { code: -32_603, reason: "INTERNAL" },
+  // A2A names the category (section 3.3.2) and reserves no JSON-RPC code for it.
+  permissionDenied: { code: -32_000, reason: "PERMISSION_DENIED" },
   taskNotFound: { code: -32_001, reason: "TASK_NOT_FOUND" },
   taskNotCancelable: { code: -32_002, reason: "TASK_NOT_CANCELABLE" },
   unsupportedOperation: { code: -32_004, reason: "UNSUPPORTED_OPERATION" },
@@ -380,9 +383,9 @@ export interface A2AHandlerOptions {
   readonly resourceMetadata?: string;
   /**
    * Decides whether the caller may use a skill before a message starts a run.
-   * `false` answers 403. Without it every skill the card lists is open to any
-   * authenticated caller; check the agent's visibility and the actor's
-   * delegation here.
+   * `false` answers 403 with a `PERMISSION_DENIED` error. Without it every
+   * skill the card lists is open to any authenticated caller; check the agent's
+   * visibility and the actor's delegation here.
    */
   authorizeSkill?(input: A2ASkillRequest): boolean | Promise<boolean>;
   /** Milliseconds between run lookups on a stream. Default 1000. */
@@ -401,24 +404,28 @@ const rpcError = (
   id: unknown,
   kind: A2AErrorKind,
   message: string,
+  status = 200,
 ): Response => {
   const { code, reason } = A2A_ERRORS[kind];
 
-  return json({
-    jsonrpc: "2.0",
-    id: id ?? null,
-    error: {
-      code,
-      message,
-      data: [
-        {
-          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
-          reason,
-          domain: "a2a-protocol.org",
-        },
-      ],
+  return json(
+    {
+      jsonrpc: "2.0",
+      id: id ?? null,
+      error: {
+        code,
+        message,
+        data: [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            reason,
+            domain: "a2a-protocol.org",
+          },
+        ],
+      },
     },
-  });
+    status,
+  );
 };
 
 const rpcResult = (id: unknown, result: unknown): Response =>
@@ -689,14 +696,14 @@ export function createA2AHandler(
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     if (request.method !== "POST") {
-      return new Response(null, { status: 405, headers: { allow: "POST" } });
+      return methodNotAllowed(["POST"]);
     }
 
     const session = await options.resolve(request);
 
     if (session === undefined) {
-      return new Response(null, {
-        status: 401,
+      return statusProblem(401, {
+        detail: "Sign in to send a message to this agent.",
         headers: {
           "www-authenticate":
             options.challenge ??
@@ -775,7 +782,12 @@ export function createA2AHandler(
             options.authorizeSkill({ session, agent, request }),
           ).catch(() => false))
         ) {
-          return new Response(null, { status: 403 });
+          return rpcError(
+            id,
+            "permissionDenied",
+            `The caller was not granted the skill ${agent ?? "of the default agent"}`,
+            403,
+          );
         }
 
         let chatId: string;

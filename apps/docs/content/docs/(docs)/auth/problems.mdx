@@ -58,7 +58,8 @@ foreign key error without a code is
 (Not Found), `conflict` and `unexpected` (Internal Server Error), as RFC 9457
 section 4.2.1 asks for problems that mean no more than their status. Each
 type keeps one title for every occurrence; branch on `type` or `code`, not on
-`title` or `detail`.
+`title` or `detail`. The URI of a built-in type opens its entry under
+[Problem types](/docs/problem-types).
 
 `statusProblem(status, { detail })` answers a problem that means only its
 status, such as a `413`, and `problemNotFound()` a `404` for a path no route
@@ -100,7 +101,23 @@ all answer this way.
 
 ## Extension members
 
-Kind-specific details become extension members next to `code`: `required` (`aal1` or
+A `validation` error lists what failed twice: `issues` with the message and
+path of each Standard Schema issue, and `errors` in the shape of RFC 9457, with
+a `detail` and the JSON Pointer of the value:
+
+```json
+{
+  "type": "https://bettersupabase.com/problems/validation",
+  "title": "Validation failed",
+  "status": 422,
+  "kind": "validation",
+  "detail": "The order has invalid lines",
+  "issues": [{ "message": "Too low", "path": ["lines", 0, "quantity"] }],
+  "errors": [{ "detail": "Too low", "pointer": "#/lines/0/quantity" }]
+}
+```
+
+Other kind-specific details become extension members next to `code`: `required` (`aal1` or
 `aal2`) when a guard's [`aal`](/docs/auth/mfa-sso) rejects the session,
 `scopes` when a guard's `scopes` rejects a delegated token
 (`code: "INSUFFICIENT_SCOPE"`), `code: "ANONYMOUS_USER"` when a guard turns

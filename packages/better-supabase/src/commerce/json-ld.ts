@@ -1,10 +1,15 @@
-import type { JsonLd } from "../blocks/content/seo.ts";
+import type { JsonLd } from "../blocks/content/json-ld.ts";
 import type { Money } from "./money.ts";
 
+import { nodeId } from "../blocks/content/json-ld.ts";
 import { parseGtin } from "./gs1.ts";
 import { toDecimal } from "./money.ts";
 
-export { type JsonLd, jsonLdScript } from "../blocks/content/seo.ts";
+export {
+  type JsonLd,
+  jsonLdGraph,
+  jsonLdScript,
+} from "../blocks/content/json-ld.ts";
 
 const SCHEMA = "https://schema.org";
 
@@ -43,6 +48,8 @@ export type OfferCondition =
   | "DamagedCondition";
 
 export interface OfferJsonLdInput {
+  /** The node's `@id`, for an offer other nodes refer to. Default none. */
+  readonly id?: string;
   /** The price, written as a decimal with its ISO 4217 currency. */
   readonly price: Money;
   readonly availability?: OfferAvailability;
@@ -59,6 +66,7 @@ export interface OfferJsonLdInput {
 export function offerJsonLd(input: OfferJsonLdInput): JsonLd {
   return defined({
     "@type": "Offer",
+    ...nodeId(input.id, undefined, "offer"),
     price: toDecimal(input.price),
     priceCurrency: input.price.currency,
     availability:
@@ -132,6 +140,8 @@ export function aggregateRatingJsonLd(
 }
 
 export interface ProductJsonLdInput {
+  /** The node's `@id`. Default `url` with `#product`. */
+  readonly id?: string;
   readonly name: string;
   readonly description?: string;
   readonly sku?: string;
@@ -162,6 +172,7 @@ export function productJsonLd(input: ProductJsonLdInput): JsonLd {
   return defined({
     "@context": SCHEMA,
     "@type": "Product",
+    ...nodeId(input.id, input.url, "product"),
     name: input.name,
     description: input.description,
     sku: input.sku,
@@ -193,6 +204,8 @@ export type OrderJsonLdStatus =
   | "OrderReturned";
 
 export interface OrderJsonLdInput {
+  /** The node's `@id`. Default `url` with `#order`. */
+  readonly id?: string;
   readonly orderNumber: string;
   readonly orderDate: Temporal.Instant | Temporal.PlainDate;
   readonly status?: OrderJsonLdStatus;
@@ -218,6 +231,7 @@ export function orderJsonLd(input: OrderJsonLdInput): JsonLd {
   return defined({
     "@context": SCHEMA,
     "@type": "Order",
+    ...nodeId(input.id, input.url, "order"),
     orderNumber: input.orderNumber,
     orderDate: input.orderDate.toString(),
     orderStatus:

@@ -12,6 +12,7 @@ import {
   resolveBlock,
   SQL_MODULES,
 } from "../../sql/index.ts";
+import { byCodePoint } from "../compare.ts";
 import { CliError } from "../core/errors.ts";
 import { applyCasing } from "./model-types.ts";
 import { prop, q } from "./shared.ts";
@@ -195,7 +196,7 @@ export function permissionLines(config: NamesConfig): string[] {
     " */",
     "export const permissions = {",
     ...Object.entries(groups)
-      .toSorted(([a], [b]) => a.localeCompare(b))
+      .toSorted(([a], [b]) => byCodePoint(a, b))
       .flatMap(([owner, actions]) => [
         `  ${prop(owner)}: {`,
         ...Object.entries(actions).map(

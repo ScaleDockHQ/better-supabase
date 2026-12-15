@@ -32,7 +32,7 @@ export default { fetch: bridge.wrap((request) => app.handle(request)) };
 
 A guard refusal answers 401 or 403 Problem Details before Elysia routes the
 request, and the route's response passes back through the entries, so
-refreshed cookies and `bsb-primary-until` reach it.
+refreshed cookies and `__Host-bsb-primary-until` reach it.
 
 `guard(bridge, options)` from `better-supabase/elysia` is a `beforeHandle`
 hook that refuses callers per route, with the options every adapter takes

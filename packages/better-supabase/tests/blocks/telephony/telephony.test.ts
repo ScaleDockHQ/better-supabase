@@ -272,13 +272,16 @@ describe("webhook", () => {
   it("answers 400 for a request the provider refuses, 501 without a provider and the failure of a write", async () => {
     const { transport } = fakeTransport(answers);
 
-    expect(
-      (
-        await createTelephony({ transport, provider: provider([]) }).webhook(
-          webhook("no"),
-        )
-      ).status,
-    ).toBe(400);
+    const rejected = await createTelephony({
+      transport,
+      provider: provider([]),
+    }).webhook(webhook("no"));
+
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toMatchObject({
+      status: 400,
+      code: "CALL_WEBHOOK_REFUSED",
+    });
     expect(
       (await createTelephony({ transport }).webhook(webhook())).status,
     ).toBe(501);

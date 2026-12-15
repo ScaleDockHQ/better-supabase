@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { embeddingWorker } from "../../../src/ai-sdk/embeddings/worker.ts";
+import { isProblem } from "../../../src/core/problem.ts";
 
 const embedder = {
   model: "m",
@@ -68,8 +69,13 @@ describe("embeddingWorker", () => {
       apply: async () => true,
     });
 
-    expect((await worker(post({}, "nope"))).status).toBe(401);
-    expect((await worker(post({ nope: 1 }))).status).toBe(400);
+    const refused = await worker(post({}, "nope"));
+    expect(refused.status).toBe(401);
+    expect(refused.headers.get("www-authenticate")).toContain("Bearer");
+    expect(isProblem(await refused.json())).toBe(true);
+    const invalid = await worker(post({ nope: 1 }));
+    expect(invalid.status).toBe(400);
+    expect(isProblem(await invalid.json())).toBe(true);
   });
 
   it("answers 500 when embedding fails", async () => {
@@ -89,5 +95,6 @@ describe("embeddingWorker", () => {
     );
 
     expect(response.status).toBe(500);
+    expect(isProblem(await response.json())).toBe(true);
   });
 });

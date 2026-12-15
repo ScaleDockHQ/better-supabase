@@ -230,6 +230,22 @@ describe("invalid_input fields", () => {
     });
   });
 
+  it("lists validation issues as errors with a JSON Pointer", () => {
+    expect(
+      toProblem(
+        dbError("validation", "Invalid input", {
+          issues: [
+            { message: "Too low", path: ["lines", 0, "a/b"] },
+            { message: "Expected an object" },
+          ],
+        }),
+      ).errors,
+    ).toEqual([
+      { detail: "Too low", pointer: "#/lines/0/a~1b" },
+      { detail: "Expected an object" },
+    ]);
+  });
+
   it("leaves the member out when the error names no field", () => {
     expect(toProblem(dbError("invalid_input", "Bad"))).not.toHaveProperty(
       "fields",

@@ -233,7 +233,7 @@ import {
   sitemapXml,
 } from "better-supabase/blocks/content";
 
-const entries = await content.published({ type: "post" }).orThrow();
+const entries = await content.listPublished({ type: "post" }).orThrow();
 
 export const sitemap = sitemapXml(entries, {
   urlFor: (entry) => `https://example.com/${entry.locale}/${entry.slug}`,
@@ -271,13 +271,81 @@ headers.set("Content-Usage", contentUsageHeader({ "train-ai": "n" }));
 ```
 
 `articleJsonLd`, `breadcrumbJsonLd` and `discussionForumPostingJsonLd` (a
-thread with its comments and like count) write schema.org JSON-LD.
+thread with its comments and like count) write schema.org JSON-LD. Each node
+has an `@id`: the page's URL with `#article`, `#breadcrumb` or `#posting`, or
+the `id` you pass. Give `jsonLdScript` every node of the page, and it writes one
+`@graph` in which the nodes refer to each other by `@id`:
+
+```ts
+const script = jsonLdScript([
+  {
+    "@type": "Organization",
+    "@id": "https://example.com/#organization",
+    name: "Example",
+  },
+  articleJsonLd(entry, {
+    url: "https://example.com/blog/hello",
+    publisher: { name: "Example", id: "https://example.com/#organization" },
+  }),
+  breadcrumbJsonLd([
+    { name: "Blog", url: "https://example.com/blog" },
+    { name: entry.title, url: "https://example.com/blog/hello" },
+  ]),
+]);
+```
+
+`jsonLdGraph(nodes)` returns that graph as an object.
 `openGraphMeta` lists the Open Graph properties of an entry, with its
 translations as `og:locale:alternate` and the image's alt text. `llmsTxt`
 writes an `/llms.txt` file (llmstxt.org) from sections of links.
 Put the text of `jsonLdScript` in a `script` element of type
 `application/ld+json`: it escapes `<`, `>` and `&`, so a title containing
 `</script>` cannot close the element.
+
+### Markdown twins
+
+Agents read a page better as Markdown. Serve the same content at a `.md` URL,
+and on the page's own URL to a client that asks for `text/markdown` before
+`text/html`:
+
+```ts title="src/blog-markdown.ts"
+import {
+  markdownResponse,
+  prefersMarkdown,
+} from "better-supabase/blocks/content";
+
+/** The twin for `/blog/<slug>.md` and for a page request that prefers it. */
+export async function blogMarkdown(request: Request, slug: string) {
+  const entry = await content.published({ type: "post", slug }).orThrow();
+
+  if (entry === null) {
+    return new Response(null, { status: 404 });
+  }
+
+  const pageUrl = `https://example.com/blog/${slug}`;
+
+  return markdownResponse(request, toMarkdown(entry), {
+    pageUrl,
+    markdownUrl: `${pageUrl}.md`,
+  });
+}
+
+// In the handler or proxy in front of the HTML page:
+if (prefersMarkdown(request)) {
+  return blogMarkdown(request, slug);
+}
+```
+
+`prefersMarkdown(request)` reads `Accept` by weight and then by how specific the
+range is, so a browser and a request without `Accept` get HTML.
+`markdownResponse` sends `text/markdown; charset=utf-8`, the page as
+`rel="canonical"`, an ETag, and `Cache-Control: public, max-age=300,
+stale-while-revalidate=86400` unless you pass `cacheControl`. On the page's URL
+it adds `Vary: Accept` and names the twin in `Content-Location`. Put
+`markdownAlternateHeaders(markdownUrl)` on the HTML page: it needs the same
+`Vary: Accept`, and it links the twin with `rel="alternate"`. Your app writes
+the Markdown, because an entry's body is the JSON document of your editor. Link
+the twins from `/llms.txt`.
 
 ## Without the client
 

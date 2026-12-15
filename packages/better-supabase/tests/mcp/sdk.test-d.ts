@@ -28,6 +28,7 @@ describe("withBetterSupabaseMcp", () => {
         inputSchema: toStandardJsonSchema(
           v.object({ id: v.string(), name: v.string() }),
         ),
+        permission: "customers.update",
       },
       async (args, ctx) => {
         expectTypeOf(args).toEqualTypeOf<{ id: string; name: string }>();
@@ -45,11 +46,21 @@ describe("withBetterSupabaseMcp", () => {
         return { content: [] };
       },
     );
-    server.registerTool("ping", {}, (ctx) => {
+    server.registerTool("ping", { permission: null }, (ctx) => {
       expectTypeOf(ctx.db.customers).toHaveProperty("list");
 
       return { content: [] };
     });
+  });
+
+  it("requires a permission on every tool", () => {
+    const server = withBetterSupabaseMcp(
+      new McpServer({ name: "crm", version: "1.0.0" }),
+      auth,
+    );
+
+    // @ts-expect-error -- a tool names its permission, or null when it is public.
+    server.registerTool("open", {}, () => ({ content: [] }));
   });
 
   it("keeps the rest of the McpServer surface", () => {

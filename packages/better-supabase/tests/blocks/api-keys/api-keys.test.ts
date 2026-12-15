@@ -21,6 +21,7 @@ import {
 } from "../../../src/blocks/api-keys/index.ts";
 import { sha256Hex } from "../../../src/core/block-helpers.ts";
 import { createSupabase } from "../../../src/core/define.ts";
+import { problemResponse } from "../../../src/core/problem.ts";
 import { ok } from "../../../src/core/result.ts";
 import { createHono } from "../../../src/hono/index.ts";
 import { postgresExecutor } from "../../../src/postgres/executor.ts";
@@ -403,6 +404,20 @@ describe("apiKeyResolver", () => {
       kind: "invalid",
       error: { kind: "rate_limited", retryAfter: 3 },
     });
+
+    const limited = await resolverWith({
+      status: "rate_limited",
+      retry_after: 3,
+      limit: 120,
+    }).resolve(request());
+
+    if (limited?.kind !== "invalid") {
+      throw new Error("the key was not refused");
+    }
+
+    expect(problemResponse(limited.error).headers.get("ratelimit-policy")).toBe(
+      '"api-key";q=120;w=60',
+    );
 
     const failing = apiKeyResolver({
       keys: {

@@ -95,12 +95,12 @@
     "message": "the opening entry of the fiscal year is posted; reverse it first"
   },
   {
-    "code": "ACCOUNTING_PERIOD_CLOSE_BLOCKED",
-    "message": "close the period before you lock it"
-  },
-  {
     "code": "ACCOUNTING_PERIOD_CLOSED",
     "message": "the period is on or before the lock date"
+  },
+  {
+    "code": "ACCOUNTING_PERIOD_CLOSE_BLOCKED",
+    "message": "close the period before you lock it"
   },
   {
     "code": "ACCOUNTING_PERIOD_LOCKED",
@@ -139,12 +139,12 @@
     "message": "due_in_days must be between 1 and 365"
   },
   {
-    "code": "ACKNOWLEDGEMENT_NO_VERSION",
-    "message": "the record has no version to acknowledge"
-  },
-  {
     "code": "ACKNOWLEDGEMENT_NOT_ASSIGNED",
     "message": "you aren"
+  },
+  {
+    "code": "ACKNOWLEDGEMENT_NO_VERSION",
+    "message": "the record has no version to acknowledge"
   },
   {
     "code": "ACKNOWLEDGEMENT_SIGNATURE_INVALID",
@@ -179,12 +179,12 @@
     "message": "the activity is locked: add an addendum with amend_activity instead"
   },
   {
-    "code": "ACTIVITY_NOT_FOUND",
-    "message": "no such activity you can read"
-  },
-  {
     "code": "ACTIVITY_NOTES_INVALID",
     "message": "actionItems need the tasks block: install it, or save notes without action items"
+  },
+  {
+    "code": "ACTIVITY_NOT_FOUND",
+    "message": "no such activity you can read"
   },
   {
     "code": "ACTIVITY_REASON_REQUIRED",
@@ -207,12 +207,12 @@
     "message": "no such recording you can edit"
   },
   {
-    "code": "ACTIVITY_SUBJECT_FORBIDDEN",
-    "message": "a subject is unknown or not readable in this organization"
-  },
-  {
     "code": "ACTIVITY_SUBJECTS_INVALID",
     "message": "subjects must be a list of { type, id }"
+  },
+  {
+    "code": "ACTIVITY_SUBJECT_FORBIDDEN",
+    "message": "a subject is unknown or not readable in this organization"
   },
   {
     "code": "ACTIVITY_TITLE_REQUIRED",
@@ -334,18 +334,6 @@
     "message": "A tenant API key needs a tenant"
   },
   {
-    "code": "APP_TABLE_SET_EMPTY",
-    "message": "pass the columns to set as args.values"
-  },
-  {
-    "code": "APP_TABLE_SET_NOT_FOUND",
-    "message": "row not found or not writable"
-  },
-  {
-    "code": "APP_TABLE_SET_SUBJECT",
-    "message": "not an app table subject type"
-  },
-  {
     "code": "APPRAISALS_CYCLE_NOT_FOUND",
     "message": "no such review cycle"
   },
@@ -378,12 +366,12 @@
     "message": "approval policy conditions need the automations module, or options.conditions: "
   },
   {
-    "code": "APPROVAL_CONSUME_UNSUPPORTED",
-    "message": "this approval requests table has no consumed_at column"
-  },
-  {
     "code": "APPROVAL_CONSUMED",
     "message": "this approval was already used"
+  },
+  {
+    "code": "APPROVAL_CONSUME_UNSUPPORTED",
+    "message": "this approval requests table has no consumed_at column"
   },
   {
     "code": "APPROVAL_DECISION_INVALID",
@@ -430,22 +418,6 @@
     "message": "filters must be an object"
   },
   {
-    "code": "APPROVAL_ITEM_BLOCKED",
-    "message": "an item this one depends on is not approved"
-  },
-  {
-    "code": "APPROVAL_ITEM_CLOSED",
-    "message": "this item is no longer pending"
-  },
-  {
-    "code": "APPROVAL_ITEM_NOT_FOUND",
-    "message": "this request has no such item"
-  },
-  {
-    "code": "APPROVAL_ITEM_RECORDED",
-    "message": "this item already recorded what it created"
-  },
-  {
     "code": "APPROVAL_ITEMS_INVALID",
     "message": "items must be a non-empty array"
   },
@@ -460,6 +432,22 @@
   {
     "code": "APPROVAL_ITEMS_UNSUPPORTED",
     "message": "the module that filed this request decides it, so it takes no items"
+  },
+  {
+    "code": "APPROVAL_ITEM_BLOCKED",
+    "message": "an item this one depends on is not approved"
+  },
+  {
+    "code": "APPROVAL_ITEM_CLOSED",
+    "message": "this item is no longer pending"
+  },
+  {
+    "code": "APPROVAL_ITEM_NOT_FOUND",
+    "message": "this request has no such item"
+  },
+  {
+    "code": "APPROVAL_ITEM_RECORDED",
+    "message": "this item already recorded what it created"
   },
   {
     "code": "APPROVAL_LINK_EXPIRED",
@@ -526,12 +514,12 @@
     "message": "a tenant policy tightens an options.policies entry, and there is none for this subject type, action and effect"
   },
   {
-    "code": "APPROVAL_STEP_UP_REQUIRED",
-    "message": "sign in again to confirm this approval"
-  },
-  {
     "code": "APPROVAL_STEPS_UNSUPPORTED",
     "message": "this approval requests table has no step column, so a policy has one step"
+  },
+  {
+    "code": "APPROVAL_STEP_UP_REQUIRED",
+    "message": "sign in again to confirm this approval"
   },
   {
     "code": "APPROVAL_SUBJECT_BLOCK_FILED",
@@ -542,7 +530,16 @@
     "message": "a request for this subject type needs an organization"
   },
   {
-    "code": "ASSET_METER_DECREASE_REASON"
+    "code": "APP_TABLE_SET_EMPTY",
+    "message": "pass the columns to set as args.values"
+  },
+  {
+    "code": "APP_TABLE_SET_NOT_FOUND",
+    "message": "row not found or not writable"
+  },
+  {
+    "code": "APP_TABLE_SET_SUBJECT",
+    "message": "not an app table subject type"
   },
   {
     "code": "ASSETS_ACKNOWLEDGEMENT_UNSUPPORTED",
@@ -633,6 +630,9 @@
     "message": "an ownership change can"
   },
   {
+    "code": "ASSET_METER_DECREASE_REASON"
+  },
+  {
     "code": "ASSIGNMENT_CAP_UNSUPPORTED",
     "message": "this queues table has no cap columns"
   },
@@ -641,12 +641,12 @@
     "message": "this queues table has no conditions column"
   },
   {
-    "code": "ASSIGNMENT_FIELD_UNSUPPORTED",
-    "message": "this queues table has no field column"
-  },
-  {
     "code": "ASSIGNMENT_FIELDS_MISSING",
     "message": "No rule fields for this subject type; sync them first"
+  },
+  {
+    "code": "ASSIGNMENT_FIELD_UNSUPPORTED",
+    "message": "this queues table has no field column"
   },
   {
     "code": "ASSIGNMENT_FORBIDDEN",
@@ -1289,12 +1289,12 @@
     "message": "a group of this kind already has this code"
   },
   {
-    "code": "CATALOG_DISCOUNT_GROUP_IN_USE",
-    "message": "a rule of the matrix still uses this group"
-  },
-  {
     "code": "CATALOG_DISCOUNT_GROUP_INVALID",
     "message": "the kind is customer or product"
+  },
+  {
+    "code": "CATALOG_DISCOUNT_GROUP_IN_USE",
+    "message": "a rule of the matrix still uses this group"
   },
   {
     "code": "CATALOG_DISCOUNT_GROUP_NOT_FOUND",
@@ -1349,6 +1349,10 @@
     "message": "the file is already in the product"
   },
   {
+    "code": "CATALOG_OPTIONS_INVALID",
+    "message": "options is a list of { name, values } with text values"
+  },
+  {
     "code": "CATALOG_OPTION_DUPLICATE",
     "message": "an option lists the same value twice"
   },
@@ -1375,10 +1379,6 @@
   {
     "code": "CATALOG_OPTION_VALUE_IN_USE",
     "message": "a variant this list removes is still in use"
-  },
-  {
-    "code": "CATALOG_OPTIONS_INVALID",
-    "message": "options is a list of { name, values } with text values"
   },
   {
     "code": "CATALOG_PRICE_LIST_NOT_FOUND",
@@ -1539,12 +1539,12 @@
     "message": "trigger is completion, date, percent or source"
   },
   {
-    "code": "CHARGE_RULE_IN_USE",
-    "message": "the rule has made charges; turn it off instead"
-  },
-  {
     "code": "CHARGE_RULE_INVALID",
     "message": "the rule is incomplete: a fixed fee needs an amount and currency and a trigger other than source, a pass-through needs trigger source, completion and percent need a record, percent a percentage, date a due day"
+  },
+  {
+    "code": "CHARGE_RULE_IN_USE",
+    "message": "the rule has made charges; turn it off instead"
   },
   {
     "code": "CHARGE_RULE_NOT_FOUND",
@@ -1826,6 +1826,9 @@
     "message": "only a draft coverage can change; revise it into a new version"
   },
   {
+    "code": "CREDENTIALS_FORBIDDEN"
+  },
+  {
     "code": "CREDENTIAL_EMPTY"
   },
   {
@@ -1833,9 +1836,6 @@
   },
   {
     "code": "CREDENTIAL_REF_FOREIGN"
-  },
-  {
-    "code": "CREDENTIALS_FORBIDDEN"
   },
   {
     "code": "CUSTOM_FIELD_ARCHIVED",
@@ -1942,20 +1942,20 @@
     "message": "no such deadline"
   },
   {
-    "code": "DEADLINE_RULE_NOT_FOUND",
-    "message": "the rule set has no group with this key"
-  },
-  {
-    "code": "DEADLINE_RULE_VERSION_FROZEN",
-    "message": "an approved rule set version never changes"
-  },
-  {
     "code": "DEADLINE_RULES_INVALID",
     "message": "a rule set has a lower case jurisdiction and kind"
   },
   {
     "code": "DEADLINE_RULES_NOT_FOUND",
     "message": "no such rule set version"
+  },
+  {
+    "code": "DEADLINE_RULE_NOT_FOUND",
+    "message": "the rule set has no group with this key"
+  },
+  {
+    "code": "DEADLINE_RULE_VERSION_FROZEN",
+    "message": "an approved rule set version never changes"
   },
   {
     "code": "DEAL_ATTRS_INVALID",
@@ -1970,12 +1970,12 @@
     "message": "the company is unknown or not readable in this organization"
   },
   {
-    "code": "DEAL_CONTACT_FORBIDDEN",
-    "message": "a contact is unknown or not readable in this organization"
-  },
-  {
     "code": "DEAL_CONTACTS_INVALID",
     "message": "contacts must be a list of { type, id }"
+  },
+  {
+    "code": "DEAL_CONTACT_FORBIDDEN",
+    "message": "a contact is unknown or not readable in this organization"
   },
   {
     "code": "DEAL_CURRENCY_MISMATCH",
@@ -2364,11 +2364,11 @@
     "message": "only an upload link takes files"
   },
   {
-    "code": "DRIVE_LOCK_INVALID",
-    "message": "a lock ends in the future and within 30 days"
+    "code": "DRIVE_LOCKED"
   },
   {
-    "code": "DRIVE_LOCKED"
+    "code": "DRIVE_LOCK_INVALID",
+    "message": "a lock ends in the future and within 30 days"
   },
   {
     "code": "DRIVE_MOVE_CYCLE",
@@ -2383,12 +2383,12 @@
     "message": "a name needs 1 to 255 characters without / or control characters"
   },
   {
-    "code": "DRIVE_NOT_A_FILE",
-    "message": "a folder has no previews"
-  },
-  {
     "code": "DRIVE_NOT_ARCHIVED",
     "message": "archive the drive before purging it"
+  },
+  {
+    "code": "DRIVE_NOT_A_FILE",
+    "message": "a folder has no previews"
   },
   {
     "code": "DRIVE_NOT_CONNECTED",
@@ -2532,34 +2532,6 @@
   {
     "code": "DUPLICATE_SUBJECT_UNSUPPORTED",
     "message": "this record type isn"
-  },
-  {
-    "code": "E_INVOICE_DELIVERY_INVALID",
-    "message": "direction is outbound or inbound"
-  },
-  {
-    "code": "E_INVOICE_DELIVERY_NOT_FOUND",
-    "message": "no such delivery you can update"
-  },
-  {
-    "code": "E_INVOICE_DELIVERY_STATE",
-    "message": "the delivery can"
-  },
-  {
-    "code": "E_INVOICE_ENDPOINT_INVALID",
-    "message": "party_kind is organization, legal_entity or company, and party_id is a non-empty text of at most 150 characters"
-  },
-  {
-    "code": "E_INVOICE_ENDPOINT_MISSING",
-    "message": "set the party"
-  },
-  {
-    "code": "E_INVOICE_REGISTRATION_INVALID",
-    "message": "a registration names its channel and is not_registered, sender, smp_registration, receiver or rejected"
-  },
-  {
-    "code": "E_PRESCRIBING_NOT_FOUND",
-    "message": "no such prescription"
   },
   {
     "code": "EMPLOYEE_APPLICATION_NOT_HIRED",
@@ -2720,12 +2692,12 @@
     "message": "no employee record for that member in this organization"
   },
   {
-    "code": "EXPENSE_IN_APPROVAL",
-    "message": "this expense is decided through its approval request"
-  },
-  {
     "code": "EXPENSE_INVOICED",
     "message": "an invoiced expense can"
+  },
+  {
+    "code": "EXPENSE_IN_APPROVAL",
+    "message": "this expense is decided through its approval request"
   },
   {
     "code": "EXPENSE_LINE_NOT_FOUND",
@@ -2758,6 +2730,34 @@
   {
     "code": "EXPENSE_TRANSITION_INVALID",
     "message": "this status change is not allowed for an expense"
+  },
+  {
+    "code": "E_INVOICE_DELIVERY_INVALID",
+    "message": "direction is outbound or inbound"
+  },
+  {
+    "code": "E_INVOICE_DELIVERY_NOT_FOUND",
+    "message": "no such delivery you can update"
+  },
+  {
+    "code": "E_INVOICE_DELIVERY_STATE",
+    "message": "the delivery can"
+  },
+  {
+    "code": "E_INVOICE_ENDPOINT_INVALID",
+    "message": "party_kind is organization, legal_entity or company, and party_id is a non-empty text of at most 150 characters"
+  },
+  {
+    "code": "E_INVOICE_ENDPOINT_MISSING",
+    "message": "set the party"
+  },
+  {
+    "code": "E_INVOICE_REGISTRATION_INVALID",
+    "message": "a registration names its channel and is not_registered, sender, smp_registration, receiver or rejected"
+  },
+  {
+    "code": "E_PRESCRIBING_NOT_FOUND",
+    "message": "no such prescription"
   },
   {
     "code": "FAVORITE_FORBIDDEN",
@@ -3051,12 +3051,12 @@
     "message": "the hiring manager is no employee of this organization"
   },
   {
-    "code": "HIRING_INTERVIEW_INVALID",
-    "message": "an interview needs a start before its end"
-  },
-  {
     "code": "HIRING_INTERVIEWERS_UNSUPPORTED",
     "message": "this interviews table keeps no interviewers"
+  },
+  {
+    "code": "HIRING_INTERVIEW_INVALID",
+    "message": "an interview needs a start before its end"
   },
   {
     "code": "HIRING_OUTCOME_INVALID",
@@ -3162,12 +3162,12 @@
     "message": "Support sessions are read-only (blocks.impersonation.options.allowWrites)"
   },
   {
-    "code": "IMPORT_CHUNK_FAILED",
-    "message": "chunk "
-  },
-  {
     "code": "IMPORT_CHUNKS_OPEN",
     "message": "the import has chunks that are not done"
+  },
+  {
+    "code": "IMPORT_CHUNK_FAILED",
+    "message": "chunk "
   },
   {
     "code": "IMPORT_COUNT_LOCATION_DEFAULTED"
@@ -3314,12 +3314,12 @@
     "message": "a message needs a body or an attachment"
   },
   {
-    "code": "INBOX_REACTION_INVALID",
-    "message": "emoji must be 1 to 64 characters"
-  },
-  {
     "code": "INBOX_REACTIONS_MISSING",
     "message": "install the reactions block to react to messages"
+  },
+  {
+    "code": "INBOX_REACTION_INVALID",
+    "message": "emoji must be 1 to 64 characters"
   },
   {
     "code": "INBOX_SCHEDULE_TIME",
@@ -3338,6 +3338,14 @@
     "message": "the conversations table has no active_stream_id column"
   },
   {
+    "code": "INCIDENTS_FORBIDDEN",
+    "message": "not allowed to write postmortems"
+  },
+  {
+    "code": "INCIDENTS_INVALID",
+    "message": "the slug takes 2 to 63 lowercase letters, digits and dashes"
+  },
+  {
     "code": "INCIDENT_NOT_FOUND",
     "message": "incident not found"
   },
@@ -3352,14 +3360,6 @@
   {
     "code": "INCIDENT_POSTMORTEM_NOT_FOUND",
     "message": "the incident has no postmortem"
-  },
-  {
-    "code": "INCIDENTS_FORBIDDEN",
-    "message": "not allowed to write postmortems"
-  },
-  {
-    "code": "INCIDENTS_INVALID",
-    "message": "the slug takes 2 to 63 lowercase letters, digits and dashes"
   },
   {
     "code": "INCOMING_WEBHOOK_FORBIDDEN",
@@ -3402,6 +3402,9 @@
     "message": "submit the checklist before completing the inspection"
   },
   {
+    "code": "INSPECTION_FINDINGS_OPEN"
+  },
+  {
     "code": "INSPECTION_FINDING_HAS_CASE",
     "message": "a finding with a case can"
   },
@@ -3412,9 +3415,6 @@
   {
     "code": "INSPECTION_FINDING_TYPE_UNKNOWN",
     "message": "the type is not one of options.findingTypes"
-  },
-  {
-    "code": "INSPECTION_FINDINGS_OPEN"
   },
   {
     "code": "INSPECTION_KIND_UNKNOWN",
@@ -3521,12 +3521,12 @@
     "message": "another location has this code"
   },
   {
-    "code": "INVENTORY_LOCATION_IN_USE",
-    "message": "the location has stock history; deactivate it instead"
-  },
-  {
     "code": "INVENTORY_LOCATION_INACTIVE",
     "message": "the location is inactive"
+  },
+  {
+    "code": "INVENTORY_LOCATION_IN_USE",
+    "message": "the location has stock history; deactivate it instead"
   },
   {
     "code": "INVENTORY_LOCATION_KIND_INVALID",
@@ -3633,6 +3633,14 @@
     "message": "the scale must be 0 to 6 decimals"
   },
   {
+    "code": "INVENTORY_SERIALS_REQUIRED",
+    "message": "a serial-tracked variant needs one distinct serial number per unit"
+  },
+  {
+    "code": "INVENTORY_SERIALS_UNTRACKED",
+    "message": "the variant doesn"
+  },
+  {
     "code": "INVENTORY_SERIAL_IN_STOCK",
     "message": "a serial number is already in stock"
   },
@@ -3647,14 +3655,6 @@
   {
     "code": "INVENTORY_SERIAL_TAKEN",
     "message": "another serial row of this variant already has this serial number"
-  },
-  {
-    "code": "INVENTORY_SERIALS_REQUIRED",
-    "message": "a serial-tracked variant needs one distinct serial number per unit"
-  },
-  {
-    "code": "INVENTORY_SERIALS_UNTRACKED",
-    "message": "the variant doesn"
   },
   {
     "code": "INVENTORY_SUPPLIER_INVALID",
@@ -3737,18 +3737,6 @@
     "message": "Sign in to accept an invitation"
   },
   {
-    "code": "INVOICE_ALLOCATION_NOT_FOUND",
-    "message": "no allocation with this reference is active"
-  },
-  {
-    "code": "INVOICE_ALLOCATION_REFERENCE_USED",
-    "message": "this payment reference was allocated and unallocated; allocate the payment again under a new reference"
-  },
-  {
-    "code": "INVOICE_ALLOCATION_TOO_LARGE",
-    "message": "an allocation is more than the invoice"
-  },
-  {
     "code": "INVOICE_ALLOCATIONS_INVALID",
     "message": "allocations is an array of { invoiceId, amount } with a positive amount, one per invoice"
   },
@@ -3759,6 +3747,18 @@
   {
     "code": "INVOICE_ALLOCATIONS_TOO_LARGE",
     "message": "the allocations add up to more than the payment"
+  },
+  {
+    "code": "INVOICE_ALLOCATION_NOT_FOUND",
+    "message": "no allocation with this reference is active"
+  },
+  {
+    "code": "INVOICE_ALLOCATION_REFERENCE_USED",
+    "message": "this payment reference was allocated and unallocated; allocate the payment again under a new reference"
+  },
+  {
+    "code": "INVOICE_ALLOCATION_TOO_LARGE",
+    "message": "an allocation is more than the invoice"
   },
   {
     "code": "INVOICE_ALREADY_APPROVED",
@@ -3837,12 +3837,12 @@
     "message": "a reminder fee needs the invoice_charges table"
   },
   {
-    "code": "INVOICE_DUNNING_LEVEL_NOT_FOUND",
-    "message": "the organization has no such reminder level"
-  },
-  {
     "code": "INVOICE_DUNNING_LEVELS_INVALID",
     "message": "levels is an array of at most 20 { daysAfterDue, templateKey, fee, final }, and only the last is final"
+  },
+  {
+    "code": "INVOICE_DUNNING_LEVEL_NOT_FOUND",
+    "message": "the organization has no such reminder level"
   },
   {
     "code": "INVOICE_DUNNING_PAUSE_INVALID",
@@ -3977,6 +3977,10 @@
     "message": "evidence is an object of a recipient, subject and provider message id (text), attachments (an array) and metadata (an object)"
   },
   {
+    "code": "INVOICE_SOURCES_IMPORTING",
+    "message": "sources are not invoiced in import mode; import the invoices instead"
+  },
+  {
     "code": "INVOICE_SOURCE_INVALID",
     "message": "each source is an object with a type of order, shipment or time"
   },
@@ -3999,10 +4003,6 @@
   {
     "code": "INVOICE_SOURCE_UNSUPPORTED",
     "message": "install billable-time to invoice time"
-  },
-  {
-    "code": "INVOICE_SOURCES_IMPORTING",
-    "message": "sources are not invoiced in import mode; import the invoices instead"
   },
   {
     "code": "INVOICE_TEMPLATE",
@@ -4252,12 +4252,12 @@
     "message": "status is active, paused or error"
   },
   {
-    "code": "MAIL_SUBJECT_FORBIDDEN",
-    "message": "a subject is unknown or not readable in this organization"
-  },
-  {
     "code": "MAIL_SUBJECTS_INVALID",
     "message": "subjects must be a list of { type, id }"
+  },
+  {
+    "code": "MAIL_SUBJECT_FORBIDDEN",
+    "message": "a subject is unknown or not readable in this organization"
   },
   {
     "code": "MAIL_THREAD_NOT_FOUND",
@@ -4394,12 +4394,12 @@
     "message": "this messages table has no anchor column"
   },
   {
-    "code": "MESSAGING_ATTACHMENT_INVALID",
-    "message": "attach files you uploaded to this conversation"
-  },
-  {
     "code": "MESSAGING_ATTACHMENTS_UNAVAILABLE",
     "message": "install the attachments block to send files"
+  },
+  {
+    "code": "MESSAGING_ATTACHMENT_INVALID",
+    "message": "attach files you uploaded to this conversation"
   },
   {
     "code": "MESSAGING_BODY_REQUIRED",
@@ -4434,20 +4434,16 @@
     "message": "kind is channel, dm, group_dm, subject or inbox"
   },
   {
-    "code": "MESSAGING_MEMBER_INVALID",
-    "message": "every member must be able to read messages in the organization"
-  },
-  {
     "code": "MESSAGING_MEMBERS_FIXED",
     "message": "this conversation"
   },
   {
-    "code": "MESSAGING_MESSAGE_INVALID",
-    "message": "a message field has an invalid value"
+    "code": "MESSAGING_MEMBER_INVALID",
+    "message": "every member must be able to read messages in the organization"
   },
   {
-    "code": "MESSAGING_NOT_FOUND",
-    "message": "no such conversation or thread you can read"
+    "code": "MESSAGING_MESSAGE_INVALID",
+    "message": "a message field has an invalid value"
   },
   {
     "code": "MESSAGING_NOTIFY_INVALID",
@@ -4456,6 +4452,10 @@
   {
     "code": "MESSAGING_NOTIFY_UNSUPPORTED",
     "message": "this conversation members table has no notify column"
+  },
+  {
+    "code": "MESSAGING_NOT_FOUND",
+    "message": "no such conversation or thread you can read"
   },
   {
     "code": "MESSAGING_PARENT_INVALID",
@@ -4498,12 +4498,12 @@
     "message": "no metric has this key"
   },
   {
-    "code": "MODERATION_BAN_NOT_FOUND",
-    "message": "ban not found"
-  },
-  {
     "code": "MODERATION_BANNED",
     "message": "you are banned in this organization"
+  },
+  {
+    "code": "MODERATION_BAN_NOT_FOUND",
+    "message": "ban not found"
   },
   {
     "code": "MODERATION_ITEM_NOT_FOUND",
@@ -4653,12 +4653,12 @@
     "message": "not allowed to manage option sets"
   },
   {
-    "code": "OPTION_SET_ITEM_IN_USE",
-    "message": "records use this item; pass a replacement"
-  },
-  {
     "code": "OPTION_SET_ITEM_INVALID",
     "message": "the item is not an active item of this record"
+  },
+  {
+    "code": "OPTION_SET_ITEM_IN_USE",
+    "message": "records use this item; pass a replacement"
   },
   {
     "code": "OPTION_SET_ITEM_KEY_TAKEN",
@@ -4695,18 +4695,6 @@
   {
     "code": "OPTION_SET_UNAVAILABLE",
     "message": "the default option set of this field is archived"
-  },
-  {
-    "code": "ORDER_NOT_FOUND",
-    "message": "no such order"
-  },
-  {
-    "code": "ORDER_VARIANT_INVALID",
-    "message": "group with the first order of a group, and not an order that has variants itself"
-  },
-  {
-    "code": "ORDER_VARIANT_NOT_SELECTABLE",
-    "message": "a cancelled or refunded order can"
   },
   {
     "code": "ORDERS_ADDRESS_INVALID",
@@ -4788,20 +4776,20 @@
     "message": "no such kitchen station"
   },
   {
-    "code": "ORDERS_LINE_UNPRICED",
-    "message": "a line has no unitAmount and its variant no price in this currency"
-  },
-  {
     "code": "ORDERS_LINES_INVALID",
     "message": "lines is a non-empty list"
   },
   {
-    "code": "ORDERS_NOT_PAID",
-    "message": "only a paid or confirmed order can be fulfilled"
+    "code": "ORDERS_LINE_UNPRICED",
+    "message": "a line has no unitAmount and its variant no price in this currency"
   },
   {
     "code": "ORDERS_NOTHING_TO_FULFILL",
     "message": "no lines left to fulfill"
+  },
+  {
+    "code": "ORDERS_NOT_PAID",
+    "message": "only a paid or confirmed order can be fulfilled"
   },
   {
     "code": "ORDERS_ORDER_NOT_FOUND",
@@ -4852,16 +4840,16 @@
     "message": "the quantity must be a positive whole number"
   },
   {
+    "code": "ORDERS_QUOTES_MISSING",
+    "message": "install the quotes block to order a quote"
+  },
+  {
     "code": "ORDERS_QUOTE_NOT_ACCEPTED",
     "message": "only an accepted quote becomes an order"
   },
   {
     "code": "ORDERS_QUOTE_NOT_FOUND",
     "message": "no such quote you can order"
-  },
-  {
-    "code": "ORDERS_QUOTES_MISSING",
-    "message": "install the quotes block to order a quote"
   },
   {
     "code": "ORDERS_RATE_INVALID",
@@ -4920,6 +4908,18 @@
     "message": "this variant is not for sale"
   },
   {
+    "code": "ORDER_NOT_FOUND",
+    "message": "no such order"
+  },
+  {
+    "code": "ORDER_VARIANT_INVALID",
+    "message": "group with the first order of a group, and not an order that has variants itself"
+  },
+  {
+    "code": "ORDER_VARIANT_NOT_SELECTABLE",
+    "message": "a cancelled or refunded order can"
+  },
+  {
     "code": "ORGANIZATION_ATTRIBUTE_UNKNOWN"
   },
   {
@@ -4971,11 +4971,11 @@
     "message": "An organization needs an owner"
   },
   {
-    "code": "ORGANIZATION_PURGE_BLOCKED"
-  },
-  {
     "code": "ORGANIZATION_PURGED",
     "message": "The organization was already purged"
+  },
+  {
+    "code": "ORGANIZATION_PURGE_BLOCKED"
   },
   {
     "code": "ORGANIZATION_REASON_REQUIRED",
@@ -5082,16 +5082,16 @@
     "message": "a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR"
   },
   {
+    "code": "PASS_BOOKINGS_MISSING",
+    "message": "install the bookings block to tie passes to bookings or resources"
+  },
+  {
     "code": "PASS_BOOKING_CANCELLED",
     "message": "the booking is cancelled"
   },
   {
     "code": "PASS_BOOKING_NOT_FOUND",
     "message": "the service does not exist in the pass"
-  },
-  {
-    "code": "PASS_BOOKINGS_MISSING",
-    "message": "install the bookings block to tie passes to bookings or resources"
   },
   {
     "code": "PASS_CREDITS_USED_UP",
@@ -5148,6 +5148,10 @@
   {
     "code": "PASS_WRONG_RESOURCE",
     "message": "the pass is for another resource"
+  },
+  {
+    "code": "PAYMENTS_FORBIDDEN",
+    "message": "not allowed to take payments"
   },
   {
     "code": "PAYMENT_ACCOUNT_TAKEN",
@@ -5243,10 +5247,6 @@
     "message": "payment terms not found"
   },
   {
-    "code": "PAYMENTS_FORBIDDEN",
-    "message": "not allowed to take payments"
-  },
-  {
     "code": "PAYROLL_FORBIDDEN",
     "message": "not allowed to do this with payroll runs"
   },
@@ -5259,11 +5259,11 @@
     "message": "no such payroll run"
   },
   {
-    "code": "PERIOD_CLOSE_BLOCKED"
-  },
-  {
     "code": "PERIOD_CLOSED",
     "message": "the fiscal year is already closed; reverse its closing entry to close it again"
+  },
+  {
+    "code": "PERIOD_CLOSE_BLOCKED"
   },
   {
     "code": "PERIOD_FORBIDDEN",
@@ -5334,12 +5334,12 @@
     "message": "not a rank key"
   },
   {
-    "code": "PIPELINE_STAGE_IN_USE",
-    "message": "records are in this stage; its outcome can"
-  },
-  {
     "code": "PIPELINE_STAGE_INVALID",
     "message": "the stage is not an active stage of this record"
+  },
+  {
+    "code": "PIPELINE_STAGE_IN_USE",
+    "message": "records are in this stage; its outcome can"
   },
   {
     "code": "PIPELINE_STAGE_KEY_TAKEN",
@@ -5358,12 +5358,12 @@
     "message": "this subject type has no pipeline binding"
   },
   {
-    "code": "PIPELINE_TRANSITION_INVALID",
-    "message": "that stage change is not allowed in this pipeline"
-  },
-  {
     "code": "PIPELINE_TRANSITIONS_INVALID",
     "message": "pairs must be a list of { from, to } stage ids"
+  },
+  {
+    "code": "PIPELINE_TRANSITION_INVALID",
+    "message": "that stage change is not allowed in this pipeline"
   },
   {
     "code": "PLATFORM_ROLE_SCOPE"
@@ -5487,12 +5487,12 @@
     "message": "not allowed to manage these promotions"
   },
   {
-    "code": "PROMOTIONS_IN_USE",
-    "message": "the promotion was redeemed; deactivate it instead"
-  },
-  {
     "code": "PROMOTIONS_INVALID",
     "message": "data is an object"
+  },
+  {
+    "code": "PROMOTIONS_IN_USE",
+    "message": "the promotion was redeemed; deactivate it instead"
   },
   {
     "code": "PROMOTIONS_LIMIT_REACHED",
@@ -5710,12 +5710,12 @@
     "message": "nth must be between 1 and total"
   },
   {
-    "code": "RANK_NO_GROUP",
-    "message": "this subject has no rank group"
-  },
-  {
     "code": "RANK_NOT_FOUND",
     "message": "row not found"
+  },
+  {
+    "code": "RANK_NO_GROUP",
+    "message": "this subject has no rank group"
   },
   {
     "code": "RANK_SUBJECT_UNKNOWN",
@@ -6419,12 +6419,12 @@
     "message": "the version isn"
   },
   {
-    "code": "SIGNING_KEY_INVALID",
-    "message": "a signing key needs its private JWK"
-  },
-  {
     "code": "SIGNING_KEYS_FORBIDDEN",
     "message": "only the service role manages signing keys"
+  },
+  {
+    "code": "SIGNING_KEY_INVALID",
+    "message": "a signing key needs its private JWK"
   },
   {
     "code": "SLA_CALENDAR_INVALID",
@@ -6547,12 +6547,12 @@
     "message": "unknown subject"
   },
   {
-    "code": "STATE_PAUSE_INVALID",
-    "message": "a pause must end in the future"
-  },
-  {
     "code": "STATE_PAUSED",
     "message": "the record is paused; resume it first"
+  },
+  {
+    "code": "STATE_PAUSE_INVALID",
+    "message": "a pause must end in the future"
   },
   {
     "code": "STATE_SUBJECT_NOT_FOUND",
@@ -6740,16 +6740,16 @@
     "message": "no such checklist item on this work item"
   },
   {
+    "code": "TASK_CLAIMED",
+    "message": "another holder has a live claim on the task"
+  },
+  {
     "code": "TASK_CLAIM_LOST",
     "message": "the claim ran out or another holder took over"
   },
   {
     "code": "TASK_CLAIM_NOT_HELD",
     "message": "nobody holds this task"
-  },
-  {
-    "code": "TASK_CLAIMED",
-    "message": "another holder has a live claim on the task"
   },
   {
     "code": "TASK_CLOSED",
@@ -6820,6 +6820,10 @@
     "message": "needs takes the relations block"
   },
   {
+    "code": "TASK_NOTHING_READY",
+    "message": "no task is ready to claim"
+  },
+  {
     "code": "TASK_NOT_ASSIGNED",
     "message": "an agent session claims only tasks assigned to its user"
   },
@@ -6834,10 +6838,6 @@
   {
     "code": "TASK_NOT_READY",
     "message": "the task waits on prerequisites that aren"
-  },
-  {
-    "code": "TASK_NOTHING_READY",
-    "message": "no task is ready to claim"
   },
   {
     "code": "TASK_OUTCOME_INVALID",
@@ -6948,16 +6948,16 @@
     "message": "A schedule needs a tenant"
   },
   {
-    "code": "TEMPLATE_NO_DRAFT",
-    "message": "This template has no draft to publish"
-  },
-  {
     "code": "TEMPLATE_NOT_FOUND",
     "message": "No such template"
   },
   {
     "code": "TEMPLATE_NOT_PUBLISHED",
     "message": "This template has no published version"
+  },
+  {
+    "code": "TEMPLATE_NO_DRAFT",
+    "message": "This template has no draft to publish"
   },
   {
     "code": "TEMPLATE_SCHEDULE_INVALID",
@@ -6996,6 +6996,18 @@
   {
     "code": "TILL_SESSION_NOT_FOUND",
     "message": "no such till session"
+  },
+  {
+    "code": "TIMELINE_ENTRY_FORBIDDEN",
+    "message": "Only the service role records activity"
+  },
+  {
+    "code": "TIMESHEET_IN_APPROVAL",
+    "message": "this week is decided through its approval request"
+  },
+  {
+    "code": "TIMESHEET_NOT_SUBMITTED",
+    "message": "only a submitted week can be decided"
   },
   {
     "code": "TIME_EMPLOYEE_INVALID",
@@ -7154,18 +7166,6 @@
     "message": "that user isn"
   },
   {
-    "code": "TIMELINE_ENTRY_FORBIDDEN",
-    "message": "Only the service role records activity"
-  },
-  {
-    "code": "TIMESHEET_IN_APPROVAL",
-    "message": "this week is decided through its approval request"
-  },
-  {
-    "code": "TIMESHEET_NOT_SUBMITTED",
-    "message": "only a submitted week can be decided"
-  },
-  {
     "code": "TRASH_FORBIDDEN",
     "message": "not allowed to trash this record"
   },
@@ -7217,12 +7217,12 @@
     "message": "the version"
   },
   {
-    "code": "VERSION_FIELD_UNKNOWN",
-    "message": "a field to restore is not in this version"
-  },
-  {
     "code": "VERSION_FIELDS_EMPTY",
     "message": "list at least one field to restore, or pass null to restore the whole version"
+  },
+  {
+    "code": "VERSION_FIELD_UNKNOWN",
+    "message": "a field to restore is not in this version"
   },
   {
     "code": "VERSION_FORBIDDEN",
@@ -7361,10 +7361,6 @@
     "message": "An event type is required"
   },
   {
-    "code": "WORK_CENTER_NOT_FOUND",
-    "message": "no such work center in this organization"
-  },
-  {
     "code": "WORKFLOW_COMPILED_FORBIDDEN",
     "message": "Only the service role may store a compiled form"
   },
@@ -7384,11 +7380,11 @@
     "message": "principal_kind is user, team or role"
   },
   {
-    "code": "WORKFLOW_GRAPH_INVALID",
-    "message": "A graph is an object"
+    "code": "WORKFLOW_GRAPHILE_UNSUPPORTED"
   },
   {
-    "code": "WORKFLOW_GRAPHILE_UNSUPPORTED"
+    "code": "WORKFLOW_GRAPH_INVALID",
+    "message": "A graph is an object"
   },
   {
     "code": "WORKFLOW_KEY_UNSUPPORTED",
@@ -7470,5 +7466,9 @@
   {
     "code": "WORKFLOW_TRIGGER_NODE",
     "message": "Pass trigger_node, the id of one of the graph"
+  },
+  {
+    "code": "WORK_CENTER_NOT_FOUND",
+    "message": "no such work center in this organization"
   }
 ]

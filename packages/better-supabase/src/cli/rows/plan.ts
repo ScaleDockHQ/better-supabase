@@ -1,5 +1,6 @@
 import type { DeclaredFile, DeclaredRow } from "./read.ts";
 
+import { byCodePoint } from "../compare.ts";
 import { migrationFile } from "../sql/migration-names.ts";
 import { deleteStatement, getDeclaredFile, rowLabel } from "./read.ts";
 
@@ -42,7 +43,7 @@ function stampedFor(
   migrations: ReadonlyMap<string, string>,
 ): readonly Stamped[] {
   return [...migrations]
-    .toSorted(([a], [b]) => a.localeCompare(b))
+    .toSorted(([a], [b]) => byCodePoint(a, b))
     .flatMap(([file, text]) => {
       const match = STAMP.exec(text);
 
@@ -116,7 +117,7 @@ export async function planRows(
   const names = [...migrations.keys()];
 
   for (const [name, text] of [...files].toSorted(([a], [b]) =>
-    a.localeCompare(b),
+    byCodePoint(a, b),
   )) {
     const file = await getDeclaredFile(name, text);
     const stamped = stampedFor(name, migrations);

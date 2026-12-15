@@ -1,6 +1,8 @@
 import { getEnv } from "@supabase/middleware";
 import { fromSupabaseUrl } from "@supabase/server/oauth-protected-resource";
 
+import { INVALID_REQUEST, rpcError } from "./json-rpc.ts";
+
 /**
  * The RFC 9728 well-known prefix. The Supabase Edge Functions gateway never
  * routes it to a function.
@@ -120,7 +122,7 @@ export interface Discovery {
  * outside a browser), the endpoint's own origin, or a listed one. Anything else
  * is a page on another site, or a DNS rebinding attack.
  */
-export function originAllowed(
+function originAllowed(
   request: Request,
   resource: string,
   allowedOrigins: readonly string[],
@@ -136,6 +138,43 @@ export function originAllowed(
   } catch {
     return false;
   }
+}
+
+/** The host's hostname is in the list; a missing or malformed host is not. */
+function hostAllowed(host: string | null, allowed: readonly string[]): boolean {
+  if (!host) {
+    return false;
+  }
+
+  try {
+    return allowed.includes(new URL(`http://${host}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The 403 for a foreign `Origin` or a `Host` outside `allowedHosts` (DNS
+ * rebinding protection), as a JSON-RPC error, or `undefined`. The own origin
+ * comes from `resource`, else the request URL, which `allowedHosts` keeps from
+ * following a rebinding `Host`.
+ */
+export function refuseForeign(
+  request: Request,
+  urls: Discovery,
+  options: {
+    readonly allowedOrigins: readonly string[];
+    readonly allowedHosts: readonly string[] | undefined;
+  },
+): Response | undefined {
+  if (!originAllowed(request, urls.resource(request), options.allowedOrigins)) {
+    return rpcError(null, INVALID_REQUEST, "Origin not allowed", 403);
+  }
+
+  return options.allowedHosts &&
+    !hostAllowed(urls.host(request), options.allowedHosts)
+    ? rpcError(null, INVALID_REQUEST, "Host not allowed", 403)
+    : undefined;
 }
 
 /**

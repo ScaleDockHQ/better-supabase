@@ -11,6 +11,7 @@ import { dbError } from "../../core/errors.ts";
 import { timingSafeEqual } from "../../core/hmac.ts";
 import { jwksOf } from "../../core/jws.ts";
 import { consoleLogger } from "../../core/logger.ts";
+import { statusProblem } from "../../core/problem.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { currentTenant } from "../../core/tenant-source.ts";
 import {
@@ -492,7 +493,9 @@ export function createSsfReceiver(options: SsfReceiverOptions): SsfReceiver {
         error: errorText(cause),
       });
 
-      return new Response(null, { status: 500 });
+      return statusProblem(500, {
+        detail: "The SET was not handled; send it again.",
+      });
     }
   };
 

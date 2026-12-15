@@ -25,6 +25,7 @@ import {
 } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { idempotentCall } from "../../core/idempotent-write.ts";
+import { problemResponse, statusProblem } from "../../core/problem.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import {
   applyTemporal,
@@ -465,7 +466,11 @@ export function createTelephony(options: TelephonyOptions): Telephony {
       const { provider } = options;
 
       if (provider === undefined) {
-        return json(501, { error: "CALL_NO_PROVIDER" });
+        return problemResponse(
+          dbError("unsupported", "createTelephony has no provider", {
+            hint: "CALL_NO_PROVIDER",
+          }),
+        );
       }
 
       let events: readonly ProviderCall[];
@@ -473,7 +478,11 @@ export function createTelephony(options: TelephonyOptions): Telephony {
       try {
         events = await provider.parseWebhook(request);
       } catch {
-        return json(400, { error: "CALL_WEBHOOK_REFUSED" });
+        return problemResponse(
+          dbError("invalid_request", "The provider refused the request", {
+            hint: "CALL_WEBHOOK_REFUSED",
+          }),
+        );
       }
 
       for (const event of events) {
@@ -482,9 +491,10 @@ export function createTelephony(options: TelephonyOptions): Telephony {
         });
 
         if (!recorded.ok) {
-          return json(recorded.error.kind === "not_found" ? 202 : 500, {
-            error: recorded.error.hint ?? recorded.error.message,
-          });
+          // A number no organization owns is accepted, so the provider stops.
+          return recorded.error.kind === "not_found"
+            ? json(202, { received: 0 })
+            : statusProblem(500, { detail: "The call was not recorded." });
         }
       }
 

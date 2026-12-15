@@ -33,6 +33,7 @@ describe("jobPostingJsonLd", () => {
     ).toEqual({
       "@context": "https://schema.org",
       "@type": "JobPosting",
+      "@id": "https://acme.example/jobs/job-1#job",
       title: "Backend engineer",
       description: "Build the <api>.",
       identifier: { "@type": "PropertyValue", name: "Acme", value: "job-1" },

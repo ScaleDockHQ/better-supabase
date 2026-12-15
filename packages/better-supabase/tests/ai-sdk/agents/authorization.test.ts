@@ -635,6 +635,51 @@ describe("createAgentRuntime authorizer and untrusted", () => {
     expect(requests[1]?.context.untrusted).toBe(true);
   });
 
+  it.each([
+    [{}, true],
+    [{ write: true }, false],
+    [
+      {
+        write: true,
+        actor: {
+          kind: "agent" as const,
+          id: "caller",
+          tools: ["a"],
+          readOnly: true,
+          chain: { sub: "caller" },
+        },
+      },
+      true,
+    ],
+  ])(
+    "sends the run's tools and read-only limit (%#)",
+    async (options, readOnly) => {
+      const actors: AuthorizationRequest["context"]["actor"][] = [];
+
+      const authorizer = defineAuthorizer({
+        name: "test",
+        key: (ref: string) => ref,
+        evaluate: ({ context }) => {
+          actors.push(context.actor);
+
+          return { outcome: "granted" };
+        },
+      });
+
+      const { agent: run } = runtime({
+        permissions: { a: "email.send" },
+        authorizer,
+        context: baseContext,
+        ...options,
+      });
+
+      await run.generate({ prompt: "Hi" });
+      expect(actors).toEqual([
+        { kind: "agent", id: "a1", tools: ["a"], readOnly },
+      ]);
+    },
+  );
+
   it("treats a throwing untrusted check as untrusted (fail closed)", async () => {
     const requests: AuthorizationRequest[] = [];
 

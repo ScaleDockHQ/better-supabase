@@ -1,6 +1,10 @@
 import type { LanguageModel } from "ai";
 
-import type { AgentActOptions, SessionActor } from "../../auth/actor.ts";
+import type {
+  AgentActOptions,
+  SessionActor,
+  ToolDelegation,
+} from "../../auth/actor.ts";
 import type { Agent } from "../../blocks/agents/agents.ts";
 import type { AuthorizationOperation } from "../../config/authorization.ts";
 import type {
@@ -8,9 +12,11 @@ import type {
   AuthorizationOutcome,
   AuthorizationPurpose,
 } from "../../core/authorizer.ts";
+import type { AuthorizationActor } from "../../core/decision.ts";
 import type { OperationTable } from "../../core/operations.ts";
 import type { RequestContext } from "../../core/plugin.ts";
 
+import { toolDelegated, undelegatedToolError } from "../../auth/actor.ts";
 import {
   checkPermission,
   outcomesOfMany,
@@ -86,22 +92,19 @@ export function agentRunContext(
   });
 }
 
-/** The part of an actor `assertToolDelegated` reads. */
-export interface ToolDelegation {
-  readonly kind: string;
-  readonly tools?: readonly string[];
-}
-
 /**
- * Whether an agent level lists `toolName` in its tools. An agent without
- * `tools` was delegated none, so it may call nothing; every other actor may
- * call the tool.
+ * The agent of a run as `context.actor` of an authorization request, with what
+ * the run is limited to: its tools and whether it may only read.
  */
-export function toolDelegated(
-  actor: ToolDelegation | undefined,
-  toolName: string,
-): boolean {
-  return actor?.kind !== "agent" || (actor.tools?.includes(toolName) ?? false);
+export function runAuthorizationActor(
+  run: Pick<AgentRunContext, "actor" | "act">,
+): AuthorizationActor {
+  return {
+    kind: "agent",
+    id: run.actor.id,
+    tools: run.act.tools ?? [],
+    readOnly: run.act.readOnly ?? true,
+  };
 }
 
 /**
@@ -113,13 +116,7 @@ export function assertToolDelegated(
   toolName: string,
 ): void {
   if (!toolDelegated(actor, toolName)) {
-    throw new DbException(
-      dbError(
-        "forbidden",
-        `The agent was not delegated the tool ${toolName}.`,
-        { code: "AGENT_TOOL_NOT_DELEGATED" },
-      ),
-    );
+    throw new DbException(undelegatedToolError(toolName));
   }
 }
 
@@ -377,7 +374,7 @@ export async function authorizedToolOutcome(
     ...toolPurpose(operation),
     ...(runtime ? { runtime } : {}),
     ...(untrustedFlag ? { untrusted: true } : {}),
-    actor: { kind: "agent", id: context.actor.id },
+    actor: runAuthorizationActor(context),
   });
 
   if (result.ok) {
@@ -455,6 +452,7 @@ export async function agentPermittedTools(
 
   const untrustedFlag = await isUntrusted(options.untrusted, options.run);
   const requestContext = withRunTenant(options.context, options.run);
+  const actor = runAuthorizationActor(options.run);
 
   const outcomes = await outcomesOfMany(
     authorizer,
@@ -463,7 +461,7 @@ export async function agentPermittedTools(
       resource: { type: "ai_tool", id: name },
       purpose: toolPurpose(operation),
       ...(untrustedFlag ? { untrusted: true } : {}),
-      actor: { kind: "agent", id: options.run.actor.id },
+      actor,
     })),
     requestContext,
     runtimeOfContext(requestContext),

@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
+import { byCodePoint } from "../compare.ts";
+
 const EXTENSIONS = [
   "",
   ".ts",
@@ -88,7 +90,7 @@ export async function configImportsHash(file: string): Promise<string> {
   const hash = createHash("sha256");
 
   for (const [path, text] of [...seen].toSorted(([a], [b]) =>
-    a.localeCompare(b),
+    byCodePoint(a, b),
   )) {
     hash.update(`${path}\n${text}\n`);
   }

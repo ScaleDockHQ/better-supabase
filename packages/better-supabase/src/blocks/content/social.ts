@@ -1,6 +1,7 @@
 import type { PublishedContentEntry } from "./content.ts";
-import type { JsonLd } from "./seo.ts";
+import type { JsonLd } from "./json-ld.ts";
 
+import { nodeId } from "./json-ld.ts";
 import { absolute } from "./seo.ts";
 
 /** One `<meta property content>` element. */
@@ -83,6 +84,8 @@ export interface ForumComment {
 
 export interface DiscussionForumPostingOptions {
   readonly url: string;
+  /** The node's `@id`. Default `url` with `#posting`. */
+  readonly id?: string;
   readonly headline: string;
   readonly text: string;
   readonly author: ForumAuthor;
@@ -130,6 +133,7 @@ export function discussionForumPostingJsonLd(
   return {
     "@context": "https://schema.org",
     "@type": "DiscussionForumPosting",
+    ...nodeId(post.id, post.url, "posting"),
     mainEntityOfPage: absolute(post.url),
     url: absolute(post.url),
     headline: post.headline,

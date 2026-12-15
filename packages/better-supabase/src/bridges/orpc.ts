@@ -4,6 +4,8 @@ import { bufferRequest, pipeline, seedContext } from "@supabase/middleware";
 
 import type { Validated } from "./shared.ts";
 
+import { problemNotFound } from "../core/problem.ts";
+
 /**
  * The part of an oRPC fetch handler (`RPCHandler`, `OpenAPIHandler`) a bridge
  * calls.
@@ -53,7 +55,9 @@ export function toOrpc<const Entries extends readonly AnyEntry[]>(
       context: { ...(ctx as Contributions<Entries>), request },
     });
 
-    return response ?? new Response("Not found", { status: 404 });
+    return (
+      response ?? problemNotFound({ instance: new URL(request.url).pathname })
+    );
   });
 
   return (request, env) =>

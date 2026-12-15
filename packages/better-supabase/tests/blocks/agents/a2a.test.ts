@@ -223,6 +223,14 @@ describe("createA2AHandler", () => {
     });
 
     expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      jsonrpc: "2.0",
+      error: {
+        code: -32_000,
+        message: "The caller was not granted the skill billing",
+        data: [{ reason: "PERMISSION_DENIED" }],
+      },
+    });
     expect(stored).toEqual([]);
   });
 
