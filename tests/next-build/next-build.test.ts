@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
@@ -315,7 +315,57 @@ function keptCeiling(before: number, now: number, room: number): number {
   return before;
 }
 
-const UPDATE = Boolean(process.env["NEXT_BUILD_UPDATE"]);
+/**
+ * `NEXT_BUILD_UPDATE=1` lowers numbers and adds routes on this machine.
+ * `NEXT_BUILD_UPDATE=ci` is for CI only: it also raises the numbers that grew
+ * past their slack and writes the files to `NEXT_BUILD_OUT`, which the job
+ * uploads as the `next-build-baselines` artifact. `pnpm regen next-build`
+ * downloads that artifact, so no number is ever typed by hand or measured on a
+ * machine other than CI's (ADR 1290).
+ */
+const MODE = process.env["NEXT_BUILD_UPDATE"] ?? "";
+const UPDATE = MODE !== "";
+const RAISE = MODE === "ci";
+const OUT = process.env["NEXT_BUILD_OUT"];
+
+/** What every failure that needs a new number tells the agent to run. */
+const REGEN =
+  "Do not edit the file or measure it here: build sizes differ between machines. Push, wait for CI (`pnpm ci:wait`), then run `pnpm regen next-build`, which downloads the numbers CI measured, and put the cause in the commit message.";
+
+/** Where an update writes `file`: beside the committed one, or in `OUT` on CI. */
+function target(file: string): string {
+  if (!RAISE) {
+    return file;
+  }
+
+  if (OUT === undefined || process.env["CI"] === undefined) {
+    throw new Error(
+      "NEXT_BUILD_UPDATE=ci runs on CI only and needs NEXT_BUILD_OUT, the folder the job uploads",
+    );
+  }
+
+  mkdirSync(OUT, { recursive: true });
+
+  return join(OUT, basename(file));
+}
+
+/**
+ * The number an update writes. A measurement inside the slack keeps the
+ * committed number, one that fell past it lowers the number, and one that grew
+ * past it raises the number only when `raise` is set, which is the CI mode.
+ */
+function updatedCeiling(
+  before: number,
+  now: number,
+  room: number,
+  raise: boolean,
+): number {
+  if (now > before + room) {
+    return raise ? now : before;
+  }
+
+  return keptCeiling(before, now, room);
+}
 
 async function readBaseline(file = BASELINE): Promise<Baseline> {
   // SAFETY: the file is written by the update below.
@@ -348,12 +398,12 @@ describe("the Next.js example's first-load JavaScript", () => {
 
       expect(
         Object.keys(current).filter((route) => !(route in baseline)),
-        "a new route needs a baseline: run `pnpm --filter @better-supabase/next-build update`",
+        `a new route needs a baseline. ${REGEN}`,
       ).toEqual([]);
 
       expect(
         Object.keys(baseline).filter((route) => !(route in current)),
-        "a removed route leaves the baseline: run update",
+        `a removed route leaves the baseline. ${REGEN}`,
       ).toEqual([]);
 
       const grown = Object.entries(current).flatMap(([route, size]) =>
@@ -367,12 +417,12 @@ describe("the Next.js example's first-load JavaScript", () => {
         }),
       );
 
-      expect(grown, "First Load JS grew").toEqual([]);
+      expect(grown, `First Load JS grew. ${REGEN}`).toEqual([]);
     },
     120_000,
   );
 
-  // The update lowers a number or adds a route. It never raises one.
+  // The update lowers a number or adds a route. It raises one only in the CI mode.
   it.runIf(UPDATE)(
     "lowers the baseline",
     async () => {
@@ -393,22 +443,25 @@ describe("the Next.js example's first-load JavaScript", () => {
         const kept = { ...before };
 
         for (const size of SIZES) {
-          if (now[size] > before[size] + slack(size, before[size])) {
+          kept[size] = updatedCeiling(
+            before[size],
+            now[size],
+            slack(size, before[size]),
+            RAISE,
+          );
+
+          if (!RAISE && now[size] > before[size] + slack(size, before[size])) {
             grown.push(`${route} ${size}: ${before[size]} -> ${now[size]}`);
-          } else {
-            kept[size] = keptCeiling(
-              before[size],
-              now[size],
-              slack(size, before[size]),
-            );
           }
         }
 
         next[route] = kept;
       }
 
-      await writeFile(BASELINE, `${JSON.stringify(next, null, 2)}\n`);
-      expect(grown, "the update never raises a baseline").toEqual([]);
+      await writeFile(target(BASELINE), `${JSON.stringify(next, null, 2)}\n`);
+      expect(grown, `a local update never raises a number. ${REGEN}`).toEqual(
+        [],
+      );
     },
     120_000,
   );
@@ -678,15 +731,18 @@ describe("the Next.js example's first-load JavaScript", () => {
 
       expect(
         Object.keys(current).filter((route) => !(route in baseline)),
-        "a new route needs a server baseline: run `pnpm --filter @better-supabase/next-build update`",
+        `a new route needs a server baseline. ${REGEN}`,
       ).toEqual([]);
 
       expect(
         Object.keys(baseline).filter((route) => !(route in current)),
-        "a removed route leaves the server baseline: run update",
+        `a removed route leaves the server baseline. ${REGEN}`,
       ).toEqual([]);
 
-      expect(serverGrowth(current, baseline), "server chunks grew").toEqual([]);
+      expect(
+        serverGrowth(current, baseline),
+        `server chunks grew. ${REGEN}`,
+      ).toEqual([]);
     },
     120_000,
   );
@@ -712,16 +768,25 @@ describe("the Next.js example's first-load JavaScript", () => {
 
         if (before === undefined) {
           next[route] = { raw: now };
-        } else if (now > before + SERVER_RAW_SLACK) {
-          grown.push(`${route} raw: ${before} -> ${now}`);
-          next[route] = { raw: before };
-        } else {
-          next[route] = { raw: keptCeiling(before, now, SERVER_RAW_SLACK) };
+          continue;
         }
+
+        const raw = updatedCeiling(before, now, SERVER_RAW_SLACK, RAISE);
+
+        if (!RAISE && now > before + SERVER_RAW_SLACK) {
+          grown.push(`${route} raw: ${before} -> ${now}`);
+        }
+
+        next[route] = { raw };
       }
 
-      await writeFile(SERVER_BASELINE, `${JSON.stringify(next, null, 2)}\n`);
-      expect(grown, "the update never raises a baseline").toEqual([]);
+      await writeFile(
+        target(SERVER_BASELINE),
+        `${JSON.stringify(next, null, 2)}\n`,
+      );
+      expect(grown, `a local update never raises a number. ${REGEN}`).toEqual(
+        [],
+      );
     },
     120_000,
   );
@@ -774,10 +839,10 @@ describe("the Next.js example's HTML and RSC payload", () => {
       }),
     );
 
-    expect(grown, "the HTML or RSC payload grew").toEqual([]);
+    expect(grown, `the HTML or RSC payload grew. ${REGEN}`).toEqual([]);
   });
 
-  // The update lowers a number or adds a file. It never raises one.
+  // The update lowers a number or adds a file. It raises one only in the CI mode.
   it.runIf(UPDATE)("lowers the baseline", async () => {
     const current = await payloadSizes();
 
@@ -799,20 +864,25 @@ describe("the Next.js example's HTML and RSC payload", () => {
         before === undefined
           ? now
           : {
-              raw: keptCeiling(
+              raw: updatedCeiling(
                 before.raw,
                 now.raw,
                 Math.ceil(before.raw * PAYLOAD_SLACK),
+                RAISE,
               ),
-              gzip: keptCeiling(
+              gzip: updatedCeiling(
                 before.gzip,
                 now.gzip,
                 Math.ceil(before.gzip * PAYLOAD_SLACK),
+                RAISE,
               ),
             };
     }
 
-    await writeFile(PAYLOAD_BASELINE, `${JSON.stringify(next, null, 2)}\n`);
+    await writeFile(
+      target(PAYLOAD_BASELINE),
+      `${JSON.stringify(next, null, 2)}\n`,
+    );
   });
 });
 
@@ -841,5 +911,22 @@ describe("keptCeiling", () => {
 
   it("does not raise a number", () => {
     expect(keptCeiling(1000, 2000, 128)).toBe(1000);
+  });
+});
+
+describe("updatedCeiling", () => {
+  it("keeps the committed number when the measurement grew inside the slack", () => {
+    expect(updatedCeiling(1000, 1100, 128, false)).toBe(1000);
+    expect(updatedCeiling(1000, 1100, 128, true)).toBe(1000);
+  });
+
+  it("raises past the slack only in the CI mode", () => {
+    expect(updatedCeiling(1000, 1200, 128, false)).toBe(1000);
+    expect(updatedCeiling(1000, 1200, 128, true)).toBe(1200);
+  });
+
+  it("lowers a number that fell by more than the slack in both modes", () => {
+    expect(updatedCeiling(1000, 800, 128, false)).toBe(800);
+    expect(updatedCeiling(1000, 800, 128, true)).toBe(800);
   });
 });
