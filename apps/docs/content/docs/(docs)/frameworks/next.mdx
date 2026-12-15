@@ -513,6 +513,55 @@ export const GET = bsb.route<{ id: string }>((request, { db, params }) =>
   internal details (unless `exposeErrors`), while `redirect()` and
   `notFound()` still reach Next.js.
 
+### Typed input, services and problems
+
+Pass the options first to get the request's input validated and typed, the
+services it needs built once per request, and domain errors turned into
+[Problem Details](/docs/auth/problems):
+
+```ts title="src/app/api/orgs/[organizationId]/invoices/route.ts"
+import { dbError } from "better-supabase";
+import * as v from "valibot";
+
+export const POST = bsb.route(
+  {
+    input: {
+      params: v.object({ organizationId: v.pipe(v.string(), v.uuid()) }),
+      body: InvoiceInput,
+    },
+    services: (ctx) => ({ invoices: invoicesService(ctx) }),
+    problem: (error) =>
+      error instanceof InvoiceLockedError
+        ? dbError("conflict", error.message, { code: "INVOICE_LOCKED" })
+        : undefined,
+    status: 201,
+  },
+  ({ params, body, services }) =>
+    services.invoices.create(params.organizationId, body),
+);
+```
+
+- `input` takes a Standard Schema for `params`, `query` and `body`. The query
+  is an object where a key sent once is a string and a repeated key an array,
+  so the schema coerces numbers itself. The body is JSON, or form fields as an
+  object; a route without a `body` schema leaves the body unread, and `GET`
+  and `HEAD` never read it. A request that fails any schema answers `422`
+  with every issue, each path starting with its section
+  (`["query", "limit"]`), and the handler never runs.
+- `services(ctx)` runs after the caller passed `allow`, `requireTenant`,
+  `permission` and `authorize`, with the same context the handler gets.
+- `problem(error)` sees the error of a failed `Result` (better-supabase's or
+  a better-result `Err`) and any error the handler throws that is not a
+  `DbException`. Return a `DbError` (its kind sets the status, its `code` and
+  message reach the body), a whole `Response`, or `undefined` for the default.
+  An unmapped thrown error stays a 500.
+- A better-result `Ok` answers with its value, at `status` (default 200).
+- The handler gets `{ params, query, body, services, request }` first and the
+  context second. Without a schema, `params` and `query` are the raw values
+  and `body` is `undefined`; without `services`, `services` is `undefined`.
+
+The handler-first form, `bsb.route(handler, options)`, works as before.
+
 ### Middleware entries
 
 `toNextRoute(entries, handler)` and `toNextAction(entries, action)` run an
@@ -752,6 +801,13 @@ provider exports.
   `code: "PERMISSION_DENIED"` (or `APPROVAL_REQUIRED`) and the permission
   key; without an authorizer, every caller is refused (see
   [Authorizers](/docs/extending/authorizers)).
+- `permissionFor(input, { tenant, bound, ctx })` returns the permission to
+  check for this call when the gate depends on what the action touches, for
+  example `approve` for a sent invoice and `write` for a draft. It runs after
+  validation and `tenant`, may be async, and wins over `permission`. A
+  resolver that throws or returns nothing refuses the call with `forbidden`
+  (`code: "PERMISSION_UNRESOLVED"`); a thrown `DbException` refuses with its
+  own error.
 - `authorize(session, input)` gets the `AuthSession` and the validated input
   (the request, in `bsb.route()`). Returning `false` refuses the caller with
   `forbidden` (`code: "NOT_AUTHORIZED"`).
@@ -820,6 +876,44 @@ caller and the tenant. An action that throws `redirect()` keeps its key
 until the block's lock expires (one minute by default), so return the data
 and redirect in the client instead. Without a key, or without
 `actions.idempotency`, the action runs as before.
+
+#### Keys in the runtime cache
+
+`cacheIdempotency({ store })` from `better-supabase/server` claims the keys
+in a cache instead of the idempotency block's table, for an app that dedupes
+submits in the Vercel Runtime Cache rather than in Postgres. Any
+[durable cache store](/docs/concepts/caching) fits; a store with `lease` (all
+three built-in ones) makes sure two instances never both start the same
+submit.
+
+```ts title="src/lib/supabase/server.ts"
+import "server-only";
+import { getCache } from "@vercel/functions";
+import {
+  cacheIdempotency,
+  vercelRuntimeCacheAdapter,
+} from "better-supabase/server";
+
+export const bsb = createNext(betterSupabase, {
+  actions: {
+    idempotency: cacheIdempotency({
+      store: vercelRuntimeCacheAdapter(getCache),
+      wait: 10_000,
+    }),
+  },
+});
+```
+
+A finished call's data is replayed for `resultTtl` seconds (default 600), and
+a running claim holds its key for `runningTtl` seconds (default 60), so a
+crashed call frees it. With `wait`, a repeat that arrives while the first call
+runs waits up to that many milliseconds for its data instead of answering
+`conflict` at once. Bring another store by implementing `IdempotencyCacheStore`
+(`get`, `set`, and optionally `delete`, `lease` and `release`), or another
+protocol by implementing `IdempotencyClaims`. Outside Next.js the same claims
+guard any handler: the Hono example's `src/idempotency.ts` runs
+`POST /api/customers/:id/archive` once per `Idempotency-Key` with `begin`,
+`complete` and `release`.
 
 ### Block actions
 

@@ -34,6 +34,7 @@ export type {
   BetterResultValue,
   DbErrorClass,
   DbErrorClasses,
+  DbErrorRule,
   Err,
   MappedDbError,
   Ok,

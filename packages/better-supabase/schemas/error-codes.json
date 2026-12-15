@@ -634,6 +634,10 @@
     "message": "an ownership change can"
   },
   {
+    "code": "ASSETS_VEHICLE_PLATE_TAKEN",
+    "message": "another vehicle of this organization has this plate"
+  },
+  {
     "code": "ASSET_METER_DECREASE_REASON"
   },
   {
@@ -2092,6 +2096,10 @@
   {
     "code": "DISPATCH_POSTED",
     "message": "the work order is posted and can"
+  },
+  {
+    "code": "DISPATCH_PROPOSAL_DECIDED",
+    "message": "the proposal is no longer open"
   },
   {
     "code": "DISPATCH_ROUTE_INVALID",
@@ -6495,6 +6503,10 @@
     "message": "no business hours within 400 days"
   },
   {
+    "code": "SLA_MATRIX_INVALID",
+    "message": "priorityMatrix maps each impact to an object that maps each urgency to a priority name"
+  },
+  {
     "code": "SLA_POLICY_INVALID",
     "message": "a policy needs a name, a record type and positive minutes"
   },
@@ -6569,6 +6581,10 @@
   {
     "code": "STATE_LIFECYCLE_UNPUBLISHED",
     "message": "the machine"
+  },
+  {
+    "code": "STATE_LOCKED",
+    "message": "the status changes only inside the functions that own it"
   },
   {
     "code": "STATE_MACHINE_UNKNOWN",
@@ -7317,12 +7333,20 @@
     "message": "no such putaway rule"
   },
   {
+    "code": "WAREHOUSE_TYRE_SET_NOT_FOUND",
+    "message": "no such tyre set"
+  },
+  {
     "code": "WAREHOUSE_VARIANCE_OVER_LIMIT",
     "message": "a line is off by more than the plan allows, review the count and post it with approve"
   },
   {
     "code": "WAREHOUSE_WAVE_NOT_FOUND",
     "message": "no such pick wave"
+  },
+  {
+    "code": "WARRANTY_CREDIT_INVALID",
+    "message": "a credit is above 0 and the credits stay within what the manufacturer paid"
   },
   {
     "code": "WARRANTY_FORBIDDEN",

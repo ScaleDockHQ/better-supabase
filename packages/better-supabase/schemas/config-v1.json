@@ -9384,7 +9384,11 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "businessHours": {}
+              "businessHours": {},
+              "autoLink": {
+                "type": "string",
+                "default": "first"
+              }
             }
           }
         }

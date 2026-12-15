@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { createSla } from "../../../src/blocks/sla/index.ts";
+import {
+  createSla,
+  priorityFromMatrix,
+} from "../../../src/blocks/sla/index.ts";
 
 function transport(
   results: Record<string, (args: Record<string, unknown>) => unknown>,
@@ -299,6 +302,80 @@ describe("sla block", () => {
     ]);
     await sla.start({ subject: ticket }).orThrow();
     expect(t.calls[5]?.[1]).toMatchObject({ priority: null });
+  });
+
+  it("reports a clock that used up its warning share as at risk", async () => {
+    const t = transport({
+      sla_clocks_of: () => [{ ...CLOCK, state: "running", atRisk: true }],
+    });
+
+    const [clock] = await createSla({ transport: t })
+      .clocks({ type: "ticket", id: "t1" })
+      .orThrow();
+
+    expect(clock?.atRisk).toBe(true);
+  });
+
+  it("takes the priority from the matrix when only impact and urgency are given", async () => {
+    const t = transport({
+      sla_priority_of: () => "p2",
+      start_sla_clocks: () => [CLOCK],
+    });
+
+    const sla = createSla({ transport: t, tenant: "org-1" });
+
+    await sla
+      .start({
+        subject: { type: "ticket", id: "t1" },
+        impact: "high",
+        urgency: "low",
+        policyId: "p9",
+      })
+      .orThrow();
+    expect(t.calls[0]).toEqual([
+      "sla_priority_of",
+      {
+        tenant: "org-1",
+        subject_type: "ticket",
+        impact: "high",
+        urgency: "low",
+      },
+    ]);
+    expect(t.calls[1]?.[1]).toMatchObject({ priority: "p2", policy: "p9" });
+    expect(
+      await sla
+        .priorityFor({ subjectType: "ticket", impact: "high", urgency: "low" })
+        .orThrow(),
+    ).toBe("p2");
+  });
+
+  it("lists the policies that fit a record", async () => {
+    const t = transport({
+      sla_matching_policies: () => [
+        { id: "a", name: "Urgent", priority: "p1" },
+        { id: "b", name: "Any" },
+      ],
+    });
+
+    expect(
+      await createSla({ transport: t })
+        .matchingPolicies({
+          subject: { type: "ticket", id: "t1" },
+          priority: "p1",
+        })
+        .orThrow(),
+    ).toEqual([
+      { id: "a", name: "Urgent", priority: "p1" },
+      { id: "b", name: "Any" },
+    ]);
+  });
+
+  it("looks a priority up in a matrix", () => {
+    const matrix = { high: { high: "p1", low: "p3" } };
+
+    expect(priorityFromMatrix(matrix, "high", "low")).toBe("p3");
+    expect(priorityFromMatrix(matrix, "low", "low")).toBeUndefined();
+    expect(priorityFromMatrix(matrix, "high", "constructor")).toBeUndefined();
   });
 
   it("fails to save a policy without a tenant", async () => {

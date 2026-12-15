@@ -34,8 +34,8 @@ types in `<schema>/types/`, and the `storage.objects` policies in
    loads reuse their ids, so `pnpm supabase:test` and `pnpm block:prove`
    refuse a database that holds them.
 
-`database.yml` runs the same sync and fails when it writes a migration, so a
-schema edit without its migration never reaches `main`.
+`database.yml` runs the same sync with `--exit-code` and fails when the files and
+the migrations differ, so a schema edit without its migration never reaches `main`.
 
 The same job lints the migrations a change adds or edits with squawk (the
 `squawk-cli` catalog pin, rules in `.squawk.toml`). Fix a finding, or put a
@@ -73,9 +73,10 @@ comments. Put these in a hand-written migration instead:
   `_better_supabase_extensions.sql` migration stamped before the schema
   migration you generate next, and `add --adopt` refuses to run while one is
   missing. Doctor BS321 warns about an extension no migration creates.
-- Event triggers under `-s <schemas>`: they belong to no schema, so a
-  filtered sync drops them. The module data files repeat them, and doctor
-  BS323 reports one the database or the migrations lack.
+- Event triggers under `-s <schemas>`: they belong to no schema, so a filtered
+  sync keeps only those whose function is in a listed schema (none before CLI
+  3.6.0), and a trigger on an `auth` table never. The module data files repeat
+  the event triggers, and doctor BS323 reports one the database or the migrations lack.
   `upgrade` writes them, and the triggers on `auth` tables, to
   `900_better_supabase_999_unscoped.sql` (module `unscoped`), not into the
   module files.
@@ -169,9 +170,9 @@ The export changes nothing in the repo; never point it at `supabase/schemas`.
 
 ## The stack engine
 
-The fixture runs on the Supabase CLI's stack engine (`experimental.stack:
-true` in `supabase/config.jsonc`, ADR 0032). `pnpm supabase:start` creates the stack on
-the native runtime, without Docker. The runtime is fixed when a stack is
+The fixture runs on the Supabase CLI's stack engine (`experimental.stack.enabled`
+in `supabase/config.jsonc`, ADR 0032). `pnpm supabase:start` creates the stack
+on the native runtime, without Docker. The runtime is fixed when a stack is
 created, and a plain `supabase start` picks Docker when it is running.
 
 - The engine keeps one stack per checkout and branch, with its own ports and
@@ -182,7 +183,7 @@ created, and a plain `supabase start` picks Docker when it is running.
   (`tests/integration/stack-env.ts` in the integration suite). `pnpm test:integration` and `pnpm db:gen` load
   `.env.development.local`.
 - `supabase status --env --output-format json` prints the URLs and keys.
-  `SUPABASE_EXPERIMENTAL_STACK=0` turns the legacy Docker engine back on;
+  `SUPABASE_EXPERIMENTAL_STACK_ENABLED=0` turns the legacy Docker engine back on;
   its status needs `-o json` instead, and `scripts/env-local.ts` reads both.
 - Since CLI 3.1.0 its Realtime allows the private-channel joins the
   integration suite makes, so those tests run on every runtime.

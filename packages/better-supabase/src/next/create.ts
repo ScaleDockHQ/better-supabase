@@ -11,7 +11,6 @@ import type {
 } from "../core/authorizer.ts";
 import type { BetterSupabase } from "../core/define.ts";
 import type { ReadSet, ReadSetResult } from "../core/read-set.ts";
-import type { DbStats } from "../core/stats.ts";
 import type { AnyFunctions, AnyModels } from "../schema/types.ts";
 import type { CurrentUserRow } from "../server/current-user.ts";
 import type {
@@ -34,6 +33,7 @@ import type {
   CacheScope,
   NextActions,
   NextOptions,
+  RouteOptions,
   ScopeOptions,
 } from "./types.ts";
 
@@ -49,7 +49,6 @@ import { coldRecord, recordCold } from "../core/cold-start.ts";
 import { dbError } from "../core/errors.ts";
 import { isList } from "../core/guards.ts";
 import { isReadSet, readSetTables } from "../core/read-set.ts";
-import { err } from "../core/result.ts";
 import { isFunctionSpec, isQuerySpec } from "../core/spec.ts";
 import { validate } from "../core/standard.ts";
 import { byteSizeOf } from "../core/stats.ts";
@@ -95,6 +94,7 @@ import {
   settleOnce,
   splitIdempotencyKey,
 } from "./action-idempotency.ts";
+import { actionChecks, permissionScope } from "./action-permission.ts";
 import { applyCacheTags } from "./cache-tags.ts";
 import {
   invalidateAll,
@@ -111,6 +111,7 @@ import { interrupt, rethrowNextControlFlow } from "./control-flow.ts";
 import { durableCacheBinding } from "./durable-cache.ts";
 import { applyCacheEntry, awaitStage, endCurrentUser } from "./entry.ts";
 import { incomingRequest, incomingRequestAfterIo } from "./incoming-request.ts";
+import { plainRouteOf } from "./plain-route.ts";
 import { proxyHandler } from "./proxy-handler.ts";
 import { proxyRuntime } from "./proxy-runtime.ts";
 import { recordAtServer, recordServer } from "./record.ts";
@@ -120,6 +121,7 @@ import { requestCache } from "./request-memo.ts";
 import { requestRecording } from "./request-recording.ts";
 import { adminForRequest, verifyOption } from "./request-stats.ts";
 import { RESOURCES_HOST } from "./resources.ts";
+import { routeOverloads } from "./route-overloads.ts";
 import { scopeMembers } from "./scope.ts";
 import { cacheKeyOf, parkUntilResponseEnds } from "./session-handle.ts";
 import {
@@ -687,6 +689,26 @@ export function createNext<
     return result;
   };
 
+  const plainRoute = plainRouteOf<
+    ServerContext<M, F, E, C, P, B>,
+    RouteOptions<C, P, boolean, PermissionRef<A>, never> & {
+      readonly status?: number;
+    }
+  >({
+    handle: (request, run, routeOptions) =>
+      handle(base, request, run, {
+        ...routeOptions,
+        expose,
+        context: statsFor(request),
+        waitUntil,
+      }),
+    authorize: (ctx, routeOptions, request) =>
+      authorizeCaller(ctx, routeOptions, request),
+    statsHeader: collector
+      ? { name: statsHeader, value: statsValue }
+      : undefined,
+  });
+
   const next: BetterNext<M, F, E, C, P, PermissionRef<A>, B, V> = extendServer<
     BetterNext<M, F, E, C, P, PermissionRef<A>, B, V>
   >(withAccounts, {
@@ -875,65 +897,8 @@ export function createNext<
       flushAfter,
     }),
 
-    route(handler, guardOptions = {}) {
-      return async (request, segment) => {
-        let stats: (() => DbStats) | undefined;
-        let current: ServerContext<M, F, E, C, P, B> | undefined;
-        let response: Response;
-
-        try {
-          response = await handle(
-            base,
-            request,
-            async (ctx) => {
-              current = ctx;
-              stats = () => ctx.stats();
-
-              const [params, caller] = await Promise.all([
-                segment.params,
-                authorizeCaller(ctx, guardOptions, request),
-              ]);
-
-              if ("kind" in caller) {
-                return err(caller);
-              }
-
-              // SAFETY: requireTenant refused a missing tenant.
-              return handler(
-                request,
-                withExtra(ctx, { ...caller, params }) as never,
-              );
-            },
-            {
-              ...guardOptions,
-              expose,
-              instance: request.nextUrl.pathname,
-              context: statsFor(request),
-              waitUntil,
-              // redirect(), notFound() and dynamic-rendering bailouts are Next's to handle.
-              rethrow: rethrowNextControlFlow,
-            },
-          );
-        } catch (cause) {
-          // Next builds the redirect response itself and adds the jar's cookies to it.
-          if (current) {
-            await writeContextCookies(current);
-          }
-
-          throw cause;
-        }
-
-        if (collector && stats) {
-          try {
-            response.headers.set(statsHeader, statsValue(stats()));
-          } catch {
-            // A handler returned a Response with immutable headers.
-          }
-        }
-
-        return response;
-      };
-    },
+    // SAFETY: the two overloads of `route`, told apart by the first argument.
+    route: routeOverloads(plainRoute, rethrowNextControlFlow) as never,
 
     [RESOURCES_HOST]: {
       instance: betterSupabase,
@@ -1013,12 +978,15 @@ export function createNext<
             ? (early ?? (await current()))
             : await current(tenant);
 
-        // SAFETY: as above, parsed is the action's input.
-        const caller = await authorizeCaller(
-          ctx,
-          actionOptions,
-          parsed as never,
+        const checks = await actionChecks(actionOptions, parsed, () =>
+          permissionScope(ctx, toSession(ctx.auth), tenantFor, bound),
         );
+
+        // SAFETY: as above, parsed is the action's input.
+        const caller =
+          "kind" in checks
+            ? checks
+            : await authorizeCaller(ctx, checks, parsed as never);
 
         if ("kind" in caller) {
           return mapped({ ok: false, data: null, error: caller });
