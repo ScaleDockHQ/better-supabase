@@ -51,6 +51,7 @@ export {
   c2paReaderOf,
   getC2paManifest,
   type C2paAction,
+  type C2paAiDisclosure,
   type C2paIngredient,
   type C2paManifest,
   type C2paReader,

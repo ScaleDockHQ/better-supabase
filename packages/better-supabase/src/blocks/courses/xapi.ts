@@ -2,9 +2,10 @@ import type { Result } from "../../core/result.ts";
 
 import { dbError } from "../../core/errors.ts";
 import { err, ok } from "../../core/result.ts";
+import { SPEC_PINS } from "../../core/spec-pins.ts";
 
 /** The `X-Experience-API-Version` the writer sends by default. */
-export const XAPI_VERSION = "2.0.0";
+export const XAPI_VERSION: typeof SPEC_PINS.xapi = SPEC_PINS.xapi;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

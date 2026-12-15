@@ -3,14 +3,15 @@
  * EN 16931 and Peppol BIS Billing 3.0 take for a line's quantity unit (BT-130).
  * The list holds the common units of goods, time, length, area, volume, energy
  * and data; Recommendation 20 has many more, and a code outside this list is
- * still valid on the network when the official list has it.
+ * still valid on the network when the official list has it. `HAR` and `NPR` of
+ * earlier revisions are not: EN 16931 refuses them (BR-CL-23), so `unitCodeOf`
+ * turns them into `H18` and `PR`.
  */
 export const UNECE_REC20 = {
   C62: "one",
   H87: "piece",
   EA: "each",
   NAR: "number of articles",
-  NPR: "number of pairs",
   PR: "pair",
   SET: "set",
   LS: "lump sum",
@@ -42,7 +43,7 @@ export const UNECE_REC20 = {
   YRD: "yard",
   SMI: "mile (statute mile)",
   MTK: "square metre",
-  HAR: "hectare",
+  H18: "square hectometre (hectare)",
   MTQ: "cubic metre",
   MLT: "millilitre",
   CLT: "centilitre",
@@ -74,6 +75,7 @@ const ALIASES: Readonly<Record<string, UnitCode>> = {
   each: "EA",
   pair: "PR",
   pairs: "PR",
+  npr: "PR",
   set: "SET",
   sets: "SET",
   "lump sum": "LS",
@@ -133,7 +135,8 @@ const ALIASES: Readonly<Record<string, UnitCode>> = {
   mi: "SMI",
   m2: "MTK",
   "m²": "MTK",
-  ha: "HAR",
+  ha: "H18",
+  har: "H18",
   m3: "MTQ",
   "m³": "MTQ",
   ml: "MLT",

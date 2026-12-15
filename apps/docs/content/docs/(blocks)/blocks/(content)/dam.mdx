@@ -161,7 +161,9 @@ returns only its `validationErrors` and the generated flag, never its
 signer, title or actions, and a reader that throws gives an
 `unexpected` error with the hint `C2PA_READER_FAILED`. Call it from an
 upload hook and store the result in your own columns or in the file's
-metadata. It follows C2PA 2.2.
+metadata. It follows C2PA 2.5; a reader can report the older manifests too. Report
+the model of a `c2pa.ai-disclosure` assertion in `aiDisclosures`: a manifest with
+one counts as AI-generated.
 
 `damUsageRightsToOdrl` exports the usage rights of one file as an ODRL 2.2
 `Set`: one permission per active right, with the dates, the territory

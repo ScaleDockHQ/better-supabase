@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { resolveConfig } from "../../src/config/index.ts";
 import { SPEC_PINS } from "../../src/core/spec-pins.ts";
 import { moduleLayout } from "../../src/sql/layout.ts";
+import { PG_JSONSCHEMA_DIALECT } from "../../src/sql/pg-jsonschema.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
 
 const contents = (name: string, config: Record<string, unknown> = {}) =>
@@ -14,6 +15,24 @@ const contents = (name: string, config: Record<string, unknown> = {}) =>
 const ENTITLEMENTS = {
   entitlements: { customer: "organizations.stripe_customer_id" },
 };
+
+describe("Supabase component versions", () => {
+  it(`keeps @supabase/lite ${SPEC_PINS.supabaseLite} in step with the catalog`, async () => {
+    const workspace = await readFile(
+      new URL("../../../../pnpm-workspace.yaml", import.meta.url),
+      "utf-8",
+    );
+
+    expect(workspace).toContain(`"@supabase/lite": ${SPEC_PINS.supabaseLite}.`);
+  });
+
+  it("embeds draft-07 schemas, the rules the pinned pg_jsonschema checks by", () => {
+    expect(SPEC_PINS.pgJsonschema).toBe("0.3.3");
+    expect(PG_JSONSCHEMA_DIALECT).toBe(
+      "http://json-schema.org/draft-07/schema#",
+    );
+  });
+});
 
 describe("pgTAP", () => {
   const file = contents("pgtap");

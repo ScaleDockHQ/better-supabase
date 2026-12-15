@@ -1,5 +1,5 @@
 /**
- * IETF aipref usage preferences (draft-ietf-aipref-vocab-08 and
+ * IETF aipref usage preferences (draft-ietf-aipref-vocab-09 and
  * draft-ietf-aipref-attach-05): the `Content-Usage` header and the robots.txt
  * `Content-Usage` rule. Preferences are preferences, not access control.
  */
@@ -11,7 +11,10 @@ export type ContentUsageOutcome = "allowed" | "disallowed" | "unknown";
 export interface ContentUsage {
   /** AI Training: training or fine-tuning a model on the content. */
   readonly "train-ai": ContentUsageOutcome;
-  /** AI Use: using the content as input to a generative AI system. */
+  /**
+   * AI Use: using the content as input to a generative AI model, other than
+   * input a user chose for that use.
+   */
   readonly "ai-use": ContentUsageOutcome;
   /** Search: indexing that links back and shows only excerpts. */
   readonly search: ContentUsageOutcome;

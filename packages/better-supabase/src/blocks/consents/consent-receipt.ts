@@ -1,7 +1,9 @@
 import type { ConsentReceipt } from "./consents.ts";
 
+import { SPEC_PINS } from "../../core/spec-pins.ts";
+
 /** The version a Kantara Consent Receipt 1.1 carries (section 4.3.1). */
-export const KANTARA_CONSENT_RECEIPT_VERSION = "KI-CR-v1.1.0";
+export const KANTARA_CONSENT_RECEIPT_VERSION: `KI-CR-v${typeof SPEC_PINS.consentReceipt}.0` = `KI-CR-v${SPEC_PINS.consentReceipt}.0`;
 
 /** A PII Controller of a Kantara receipt (section 4.4). */
 export interface KantaraPiiController {

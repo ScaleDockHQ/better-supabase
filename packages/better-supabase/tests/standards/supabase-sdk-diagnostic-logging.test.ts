@@ -8,7 +8,7 @@ import { capturingClient } from "../fixtures/client.ts";
 import { schema } from "../fixtures/generated-camel.ts";
 
 // client.observability.diagnostic_logging in supabase/sdk's capability matrix:
-// https://github.com/supabase/sdk/blob/capability-matrix/v1.14.0/packages/capability-matrix/specs/client/observability/diagnostic_logging.md
+// https://github.com/supabase/sdk/blob/capability-matrix/v3.0.0/packages/capability-matrix/specs/client/observability/diagnostic_logging.md
 
 const SECRET = "secret@example.com";
 
@@ -40,7 +40,7 @@ const conflict = () =>
 
 describe("Supabase SDK diagnostic logging", () => {
   it("follows the pinned capability matrix", () => {
-    expect(SPEC_PINS.supabaseSdkCapabilities).toBe("1.14.0");
+    expect(SPEC_PINS.supabaseSdkCapabilities).toBe("3.0.0");
   });
 
   it("emits nothing and registers no handler unless diagnostics is on", async () => {

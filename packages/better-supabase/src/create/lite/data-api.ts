@@ -99,7 +99,7 @@ export interface DesignDataApiOptions extends SandboxOptions {
 export type DesignDataApi =
   | {
       readonly ok: true;
-      /** The OpenAPI 3.1 document of the project's Data API. */
+      /** The OpenAPI 3.2 document of the project's Data API. */
       readonly document: unknown;
       readonly diagnostics: readonly SpecDiagnostic[];
       /** The tables the document describes. */

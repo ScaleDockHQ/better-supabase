@@ -11,7 +11,7 @@ describe("vendored schemas", () => {
     const pinned = new Map(
       [
         ...sources.matchAll(
-          /^\| `([^`]+\.(?:json|sql|txt|xml))` \|.*\| `([0-9a-f]{64})` \|$/gm,
+          /^\| `([^`]+\.(?:json|sql|txt|xml|xsd))` \|.*\| `([0-9a-f]{64})` \|$/gm,
         ),
       ].map((match) => [match[1]!, match[2]!]),
     );

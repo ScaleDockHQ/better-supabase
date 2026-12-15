@@ -4,11 +4,15 @@ import { portOf } from "../../core/block-helpers.ts";
 import { dbError } from "../../core/errors.ts";
 import { err, ok } from "../../core/result.ts";
 
-/** IPTC digital source types that mark generated or composited media. */
+/**
+ * Digital source types of IPTC and C2PA that mark generated or composited
+ * content.
+ */
 export const C2PA_AI_SOURCE_TYPES: readonly string[] = [
   "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia",
   "http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia",
   "http://cv.iptc.org/newscodes/digitalsourcetype/algorithmicMedia",
+  "http://c2pa.org/digitalsourcetype/trainedAlgorithmicData",
 ];
 
 /** One action of a manifest's `c2pa.actions` assertion. */
@@ -25,6 +29,22 @@ export interface C2paIngredient {
   readonly format?: string;
   /** `parentOf`, `componentOf` or `inputTo`. */
   readonly relationship?: string;
+  /**
+   * How an ingredient without a manifest of its own was made, as the signer
+   * states it (C2PA 2.4).
+   */
+  readonly digitalSourceType?: string;
+}
+
+/** A `c2pa.ai-disclosure` assertion about the file (C2PA 2.4). */
+export interface C2paAiDisclosure {
+  readonly modelType: string;
+  readonly modelName?: string;
+  readonly modelIdentifier?: string;
+  readonly humanOversightLevel?:
+    | "fully_autonomous"
+    | "prompt_guided"
+    | "human_validated";
 }
 
 /** What a reader reports about the active manifest. */
@@ -36,6 +56,11 @@ export interface C2paManifest {
   readonly signedAt?: string;
   readonly actions: readonly C2paAction[];
   readonly ingredients: readonly C2paIngredient[];
+  /**
+   * The model type of each `c2pa.ai-disclosure` assertion (C2PA 2.4), in
+   * manifest order. A signer adds one only when a trained model was involved.
+   */
+  readonly aiDisclosures?: readonly C2paAiDisclosure[];
   /**
    * Whether the reader validated the signature and the content hashes: the
    * manifest is well formed and the file is what was signed.
@@ -104,12 +129,18 @@ export interface C2paReading {
   readonly actions: readonly C2paAction[];
 }
 
-/** Whether any action carries an AI digital source type. */
+/**
+ * Whether any action carries an AI digital source type, or the manifest has an
+ * AI disclosure.
+ */
 export function c2paIsAiGenerated(manifest: C2paManifest): boolean {
-  return manifest.actions.some(
-    (action) =>
-      action.digitalSourceType !== undefined &&
-      C2PA_AI_SOURCE_TYPES.includes(action.digitalSourceType),
+  return (
+    (manifest.aiDisclosures?.length ?? 0) > 0 ||
+    manifest.actions.some(
+      (action) =>
+        action.digitalSourceType !== undefined &&
+        C2PA_AI_SOURCE_TYPES.includes(action.digitalSourceType),
+    )
   );
 }
 

@@ -222,7 +222,7 @@ describe("designDataApi", () => {
     expect(result.tables).toContain("tasks");
 
     expect(result.document).toMatchObject({
-      openapi: expect.stringMatching(/^3\.1/u),
+      openapi: expect.stringMatching(/^3\.2/u),
       paths: {
         "/rest/v1/tasks": { get: expect.anything(), post: expect.anything() },
       },

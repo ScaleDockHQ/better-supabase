@@ -100,6 +100,8 @@ const UCUM_ATOMS = new Set([
   "U",
   "[iU]",
   "[IU]",
+  "[UA]",
+  "[Torr]",
   "eq",
   "osm",
   "cal",
@@ -208,6 +210,8 @@ const UCUM_UNPREFIXED = new Set([
 const metricBracket = (atom: string): boolean =>
   atom === "[iU]" ||
   atom === "[IU]" ||
+  atom === "[UA]" ||
+  atom === "[Torr]" ||
   atom.startsWith("m[") ||
   atom.startsWith("B[");
 

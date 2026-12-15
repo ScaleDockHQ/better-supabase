@@ -187,7 +187,7 @@ describe("vulnerabilityFeedOf", () => {
 
 describe("feed spec pin", () => {
   it("names the version the code follows", () => {
-    expect(SPEC_PINS.osv).toBe("1.9.0");
+    expect(SPEC_PINS.osv).toBe("1.9.3");
     expect(SPEC_PINS.epss).toBe("v5");
   });
 });

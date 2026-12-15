@@ -100,10 +100,10 @@ function otlpAttribute(
 }
 
 /**
- * Reads gauge and sum data points from an OTLP/HTTP JSON metrics export (OTLP
- * 1.7). The device is the resource attribute `device.id`, or else
- * `service.instance.id`; a resource with neither is skipped. Histograms are not
- * readings and are skipped too.
+ * Reads gauge and sum data points from an OTLP/HTTP JSON metrics export. The
+ * device is the resource attribute `device.id`, or else `service.instance.id`;
+ * a resource with neither is skipped. Histograms are not readings and are
+ * skipped too.
  */
 export function parseOtlpMetrics(body: unknown): readonly TelemetryPoint[] {
   const points: TelemetryPoint[] = [];

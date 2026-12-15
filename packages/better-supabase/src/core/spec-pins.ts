@@ -3,18 +3,31 @@
  * a minor release with a changeset (see the standards docs page).
  */
 export const SPEC_PINS: {
-  readonly otelSemconv: "1.37.0";
-  /** OTLP/HTTP JSON that the webhooks block's `otlpLogs()` encoder writes. */
-  readonly otlp: "1.7.0";
+  /** The database and shared attributes `better-supabase/otel` emits. */
+  readonly otelSemconv: "1.46.0";
+  /**
+   * The GenAI conventions, released apart from the core ones since 1.42: the
+   * `execute_tool` spans and the token names in `TOKEN_USAGE_ATTRIBUTES`.
+   */
+  readonly otelGenAi: "0.1.0";
+  /**
+   * OTLP/HTTP JSON that the webhooks block's `otlpLogs()` encoder writes and
+   * the maintenance block's `parseOtlpMetrics` reads.
+   */
+  readonly otlp: "1.12.0";
   readonly mcp: "2026-07-28";
   /** The default OpenAPI version `createOpenApi` emits. */
-  readonly openapi: "3.1.2";
+  readonly openapi: "3.2.1";
   readonly openapi30: "3.0.4";
   readonly openapi31: "3.1.2";
   readonly openapi32: "3.2.1";
   /** `src/oas.md` on the `v3.3-dev` branch of OAI/OpenAPI-Specification. */
-  readonly openapi33Preview: "aa2f6c0";
-  /** OAI sig-security discussion #50, as of this date. */
+  readonly openapi33Preview: "2b37518";
+  /**
+   * OAI sig-security discussion #50, as of this date. Its author superseded it
+   * in September 2026 with pull request sig-security#54, a separate vocabulary
+   * that is still open, so the preview keeps the fields of the discussion.
+   */
   readonly securityProfiles: "sig-security#50@2026-05-05";
   readonly overlay10: "1.0.0";
   readonly overlay11: "1.1.0";
@@ -30,13 +43,30 @@ export const SPEC_PINS: {
   readonly sarif: "2.1.0";
   readonly jsonSchema: "2020-12";
   readonly postgrestAggregates: "12";
-  readonly serverTiming: "WD-20260407";
+  readonly serverTiming: "WD-20261102";
+  /**
+   * The npm release of `@stripe/sync-engine` whose first migration
+   * (`dist/migrations/0000_initial_migration.sql`) the `stripe_sync` tables the
+   * library reads come from. It names the package, not a Stripe API version.
+   */
   readonly stripeSyncEngine: "1.0.32";
   readonly pgvector: "0.8";
   readonly ocsf: "1.9.0";
   readonly openfeature: "0.9.0";
   readonly scim: "2.0";
-  readonly supabaseSdkCapabilities: "1.14.0";
+  /**
+   * The Supabase SDK capability matrix (`capability-matrix/v3.0.0` in
+   * `supabase/sdk`) whose `client.observability.diagnostic_logging` the
+   * `diagnostics` option follows.
+   */
+  readonly supabaseSdkCapabilities: "3.0.0";
+  /**
+   * The `pg_jsonschema` release Supabase ships. It validates by draft-07, so
+   * the schemas in check constraints are lowered to that dialect (ADR 1310).
+   */
+  readonly pgJsonschema: "0.3.3";
+  /** The minor of `@supabase/lite` that `init --lite` adds. */
+  readonly supabaseLite: "0.11";
   readonly aiMessage: "2";
   /** The PowerSync sync streams config edition `powersync streams` writes. */
   readonly powersyncSyncStreams: "3";
@@ -71,11 +101,18 @@ export const SPEC_PINS: {
   readonly pain008v08: "pain.008.001.08";
   /** SWIFT MT940 customer statement layout `parseMt940` reads. */
   readonly mt940: "SR2025";
-  /** CODA bank statement layout (version 2) `parseCoda` reads. */
+  /**
+   * CODA bank statement layout `parseCoda` reads: the version code of the
+   * header record, which the Febelfin 2.x documents share.
+   */
   readonly coda: "2";
   /** ISO 11649 creditor references the banking block matches on. */
   readonly iso11649: "2009";
-  /** FHIR R4 release whose base resources `better-supabase/fhir` maps to. */
+  /**
+   * FHIR R4 release whose base resources `better-supabase/fhir` maps to. It
+   * stays on R4, which SMART App Launch deployments and national profiles use;
+   * R5 renames resources and fields, so it would be a second mapping.
+   */
   readonly fhirR4: "4.0.1";
   /**
    * CycloneDX 1.4 to 1.7 JSON BOMs the advisories block imports; this is the
@@ -87,18 +124,25 @@ export const SPEC_PINS: {
   /** OpenVEX release `renderOpenVex` writes. */
   readonly openvex: "0.2.0";
   /** OSV schema release the public vulnerability feed reads. */
-  readonly osv: "1.9.0";
-  /** CVSS release `parseCvss` scores. */
+  readonly osv: "1.9.3";
+  /** CVSS 3.x release `parseCvss` scores; it reads 3.0 vectors too. */
   readonly cvss: "3.1";
-  /** CVSS release `parseCvss` validates and parses without scoring. */
+  /** CVSS release whose CVSS-B score `parseCvss` looks up per MacroVector. */
   readonly cvss4: "4.0";
   /** EPSS model release behind the scores the public feed reads. */
   readonly epss: "v5";
   /**
-   * OASIS UBL release whose Invoice and CreditNote
-   * `better-supabase/e-invoicing` writes and reads.
+   * The newest OASIS UBL release `fromUbl` reads. Each 2.x release accepts
+   * every older 2.x document. A document type outside EN 16931 is written in
+   * this one.
    */
-  readonly ubl: "2.1";
+  readonly ubl: "2.5";
+  /**
+   * The UBL release of the Invoice and CreditNote `toUbl` writes. CEN/TS
+   * 16931-3-2 binds EN 16931 to UBL 2.1, and Peppol BIS Billing 3.0 and NLCIUS
+   * follow it, so this stays 2.1 until they move.
+   */
+  readonly ublEn16931: "2.1";
   /** The European e-invoicing semantic model `toUbl` follows. */
   readonly en16931: "EN 16931-1:2017+A1:2019";
   /** The Peppol BIS Billing release in the documents' specification identifier. */
@@ -108,6 +152,11 @@ export const SPEC_PINS: {
    * `coreRulesValidator` checks (`E_INVOICE_ARTEFACTS.peppolBis`).
    */
   readonly peppolBisArtefacts: "3.0.22-hotfix";
+  /**
+   * The NLCIUS (SI-UBL 2.0) release in the specification identifier
+   * `NLCIUS_CUSTOMIZATION`.
+   */
+  readonly nlcius: "1.0";
   /**
    * The NPa release of the SI-UBL 2.0 (NLCIUS) validation artefacts, mandatory
    * from 17 August 2026 (`E_INVOICE_ARTEFACTS.nlcius`).
@@ -119,10 +168,16 @@ export const SPEC_PINS: {
    */
   readonly saftOecd: "2.00";
   /**
-   * Dutch audit file (XAF) release that `better-supabase/audit-files` reads and
-   * writes.
+   * The older Dutch audit file (XAF) release that `better-supabase/audit-files`
+   * reads, and writes with `version: "3.2"`.
    */
   readonly xaf: "3.2";
+  /**
+   * Dutch audit file release of `XmlAuditfileFinancieel4.0.xsd` (release pack
+   * 4.0.3, 10 April 2025). From 1 January 2027 the tax authority accepts no
+   * other, so `xafAdapter` writes it by default.
+   */
+  readonly xaf4: "4.0";
   /**
    * RFC 6902 JSON Patch that the versions block's `createPatch` writes and
    * `applyPatch` applies.
@@ -182,12 +237,18 @@ export const SPEC_PINS: {
    * Draft-ietf-httpapi-ratelimit-headers revision behind `rateLimitHeader` and
    * the Hono and oRPC `rateLimit()`.
    */
-  readonly ratelimitHeaders: "draft-11";
+  readonly ratelimitHeaders: "draft-12";
+  /**
+   * Draft-ietf-httpapi-idempotency-key-header revision that `createIdempotency`
+   * answers by: 400 for a missing key, 422 for a reused one, 409 for a running
+   * one.
+   */
+  readonly idempotencyKey: "draft-09";
   /**
    * The shadcn release whose registry schemas the `@better-supabase` items
    * follow.
    */
-  readonly shadcnRegistry: "4.21.4";
+  readonly shadcnRegistry: "4.24.1";
   /** IMS LTI 1.3 core, the launch `verifyLtiLaunch` checks. */
   readonly lti: "1.3";
   /** IEEE 9274.1.1 xAPI, the statements the courses block writes. */
@@ -198,10 +259,22 @@ export const SPEC_PINS: {
   readonly smartAppLaunch: "2.2.0";
   /** HL7 CDS Hooks, the service API `createCdsHooksServer` serves. */
   readonly cdsHooks: "2.0";
-  /** Berlin Group NextGenPSD2 XS2A framework, read by `berlinGroupFeed`. */
+  /**
+   * Berlin Group NextGenPSD2 XS2A framework 1.3.x, the default of
+   * `berlinGroupFeed`. The Berlin Group moved it to its archive, but many banks
+   * still serve it.
+   */
   readonly berlinGroupXs2a: "1.3.12";
-  /** C2PA technical specification, the manifest a `C2paReader` reports on. */
-  readonly c2pa: "2.2";
+  /**
+   * Berlin Group openFinance PSD2 Compliance V2 Suite, XS2A API Implementation
+   * Guidelines: `berlinGroupFeed({ version: "2" })`.
+   */
+  readonly berlinGroupXs2aV2: "2.4.2";
+  /**
+   * C2PA technical specification, the manifest a `C2paReader` reports on. A
+   * reader may still report manifests of 2.2 and later.
+   */
+  readonly c2pa: "2.5";
   /** W3C ODRL Information Model, the policy the DAM exports. */
   readonly odrl: "2.2";
   /** Sitemaps.org protocol, the sitemaps the content block writes. */
@@ -228,14 +301,17 @@ export const SPEC_PINS: {
    */
   readonly sdJwt: "RFC 9901";
   /** SD-JWT-based Verifiable Credentials (`dc+sd-jwt`). */
-  readonly sdJwtVc: "draft-19";
+  readonly sdJwtVc: "draft-28";
   /** IETF Token Status List the SD-JWT VC status reference points at. */
-  readonly tokenStatusList: "draft-21";
+  readonly tokenStatusList: "draft-22";
   /** W3C Verifiable Credentials Data Model, the `jwt_vc_json` payload. */
   readonly vcDataModel: "2.0";
   /** W3C Bitstring Status List, the revocation list of a W3C credential. */
   readonly bitstringStatusList: "1.0";
-  /** W3C Web Authentication Level 3, the passkey factor of the mfa block. */
+  /**
+   * W3C Web Authentication Level 3, a Recommendation, for the passkey factor of
+   * the mfa block.
+   */
   readonly webauthn: "3";
   /**
    * The TypeScript 7.1 content mapper protocol version (7.1.0-beta) that
@@ -250,7 +326,10 @@ export const SPEC_PINS: {
   readonly ap2: "0.2";
   /** X402 protocol version of the `PAYMENT-REQUIRED` helpers. */
   readonly x402: "2";
-  /** A2A protocol version of the Agent Card and the task endpoint. */
+  /**
+   * A2A protocol version of the Agent Card and the task endpoint. The card
+   * carries major and minor; specification release 1.0.1 keeps it.
+   */
   readonly a2a: "1.0";
   /** WebMCP Draft Community Group Report (30 September 2026) behind `webmcp`. */
   readonly webmcp: "CG-2026-09-30";
@@ -266,7 +345,11 @@ export const SPEC_PINS: {
   readonly euGdpr: "2016/679";
   /** W3C Global Privacy Control, Working Draft of 24 September 2026. */
   readonly gpc: "WD-20260924";
-  /** IAB Europe Transparency and Consent Framework release (TC String v2). */
+  /**
+   * IAB Europe TCF: TC strings of policy version 4 and later, which TCF 2.2
+   * introduced, by revision 2.4 of the string format document. Revision 2.3
+   * made the Disclosed Vendors segment mandatory.
+   */
   readonly iabTcf: "2.2";
   /** IAB Tech Lab Global Privacy Platform string specification. */
   readonly iabGpp: "1.1";
@@ -296,14 +379,17 @@ export const SPEC_PINS: {
   readonly rfc7946: "2016-08";
   /** UNCL5305 duty or tax category codes and the VATEX exemption list. */
   readonly uncl5305: "D.16B";
-  /** UN/ECE Recommendation 20 units of measure. */
+  /**
+   * UN/ECE Recommendation 20 units of measure. `UNECE_REC20` holds only codes
+   * that the EN 16931 rule BR-CL-23 accepts too.
+   */
   readonly unecerec20: "Rev 17";
   /** GS1 General Specifications for GTIN, GLN, SSCC and Digital Link. */
-  readonly gs1GenSpecs: "25.0";
-  /** IPTC NewsCodes digital source type vocabulary. */
-  readonly iptcDigitalSourceType: "2025-03";
+  readonly gs1GenSpecs: "26.0";
+  /** IPTC NewsCodes digital source type vocabulary, by its release date. */
+  readonly iptcDigitalSourceType: "2024-10-23";
   /** IETF aipref vocabulary draft that `contentUsageOf()` reads. */
-  readonly aiprefVocab: "draft-ietf-aipref-vocab-08";
+  readonly aiprefVocab: "draft-ietf-aipref-vocab-09";
   /** IETF aipref attachment draft (HTTP header and robots.txt rule). */
   readonly aiprefAttach: "draft-ietf-aipref-attach-05";
   /** Unicode emoji data behind the reactions block's RGI check. */
@@ -315,18 +401,19 @@ export const SPEC_PINS: {
   /** RFC 6266 Content-Disposition. */
   readonly rfc6266: "2011-06";
   /** UCUM units of observation values. */
-  readonly ucum: "2.2";
+  readonly ucum: "2.3";
   /** Kantara Consent Receipt Specification. */
   readonly consentReceipt: "1.1";
 } = {
-  otelSemconv: "1.37.0",
-  otlp: "1.7.0",
+  otelSemconv: "1.46.0",
+  otelGenAi: "0.1.0",
+  otlp: "1.12.0",
   mcp: "2026-07-28",
-  openapi: "3.1.2",
+  openapi: "3.2.1",
   openapi30: "3.0.4",
   openapi31: "3.1.2",
   openapi32: "3.2.1",
-  openapi33Preview: "aa2f6c0",
+  openapi33Preview: "2b37518",
   securityProfiles: "sig-security#50@2026-05-05",
   overlay10: "1.0.0",
   overlay11: "1.1.0",
@@ -341,13 +428,15 @@ export const SPEC_PINS: {
   sarif: "2.1.0",
   jsonSchema: "2020-12",
   postgrestAggregates: "12",
-  serverTiming: "WD-20260407",
+  serverTiming: "WD-20261102",
   stripeSyncEngine: "1.0.32",
   pgvector: "0.8",
   ocsf: "1.9.0",
   openfeature: "0.9.0",
   scim: "2.0",
-  supabaseSdkCapabilities: "1.14.0",
+  supabaseSdkCapabilities: "3.0.0",
+  pgJsonschema: "0.3.3",
+  supabaseLite: "0.11",
   aiMessage: "2",
   powersyncSyncStreams: "3",
   aiSdkUiMessageStream: "v1",
@@ -367,17 +456,20 @@ export const SPEC_PINS: {
   cyclonedx: "1.7",
   csaf: "2.0",
   openvex: "0.2.0",
-  osv: "1.9.0",
+  osv: "1.9.3",
   cvss: "3.1",
   cvss4: "4.0",
   epss: "v5",
-  ubl: "2.1",
+  ubl: "2.5",
+  ublEn16931: "2.1",
   en16931: "EN 16931-1:2017+A1:2019",
   peppolBisBilling: "3.0",
   peppolBisArtefacts: "3.0.22-hotfix",
+  nlcius: "1.0",
   nlciusArtefacts: "2026-05",
   saftOecd: "2.00",
   xaf: "3.2",
+  xaf4: "4.0",
   rfc6902: "2013-04",
   rfc9396: "2023-05",
   rfc9864: "2025-10",
@@ -392,15 +484,17 @@ export const SPEC_PINS: {
   rfc7636: "2015-09",
   rfc8628: "2019-08",
   rfc9700: "2025-01",
-  ratelimitHeaders: "draft-11",
-  shadcnRegistry: "4.21.4",
+  ratelimitHeaders: "draft-12",
+  idempotencyKey: "draft-09",
+  shadcnRegistry: "4.24.1",
   lti: "1.3",
   xapi: "2.0.0",
   openBadges: "3.0.3",
   smartAppLaunch: "2.2.0",
   cdsHooks: "2.0",
   berlinGroupXs2a: "1.3.12",
-  c2pa: "2.2",
+  berlinGroupXs2aV2: "2.4.2",
+  c2pa: "2.5",
   odrl: "2.2",
   sitemaps: "0.9",
   rfc9309: "2022-09",
@@ -409,8 +503,8 @@ export const SPEC_PINS: {
   openid4vci: "1.0",
   openid4vp: "1.0",
   sdJwt: "RFC 9901",
-  sdJwtVc: "draft-19",
-  tokenStatusList: "draft-21",
+  sdJwtVc: "draft-28",
+  tokenStatusList: "draft-22",
   vcDataModel: "2.0",
   bitstringStatusList: "1.0",
   webauthn: "3",
@@ -438,14 +532,14 @@ export const SPEC_PINS: {
   rfc7946: "2016-08",
   uncl5305: "D.16B",
   unecerec20: "Rev 17",
-  gs1GenSpecs: "25.0",
-  iptcDigitalSourceType: "2025-03",
-  aiprefVocab: "draft-ietf-aipref-vocab-08",
+  gs1GenSpecs: "26.0",
+  iptcDigitalSourceType: "2024-10-23",
+  aiprefVocab: "draft-ietf-aipref-vocab-09",
   aiprefAttach: "draft-ietf-aipref-attach-05",
   unicodeEmoji: "18.0",
   backChannelLogout: "1.0",
   traceContext: "Level 1",
   rfc6266: "2011-06",
-  ucum: "2.2",
+  ucum: "2.3",
   consentReceipt: "1.1",
 };

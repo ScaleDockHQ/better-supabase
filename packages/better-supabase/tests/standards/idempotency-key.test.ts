@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createIdempotency } from "../../src/blocks/queue/index.ts";
+import { SPEC_PINS } from "../../src/core/spec-pins.ts";
 import { fakeSql } from "../fixtures/fake-sql.ts";
 
 /**
@@ -86,7 +87,7 @@ const post = (
     body,
   });
 
-describe("Idempotency-Key header (IETF draft-ietf-httpapi-idempotency-key-header)", () => {
+describe(`Idempotency-Key header (draft-ietf-httpapi-idempotency-key-header, ${SPEC_PINS.idempotencyKey})`, () => {
   it("runs the handler once per key and replays the stored response", async () => {
     const idempotency = createIdempotency({ sql: store().sql });
     let calls = 0;

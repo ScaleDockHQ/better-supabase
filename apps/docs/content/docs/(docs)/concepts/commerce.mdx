@@ -277,7 +277,8 @@ const tax = stripeTax({
 such as `C62` (one), `H87` (piece), `HUR` (hour), `DAY`, `MON`, `KGM` and
 `MTR`. `unitCodeOf(unit)` reads a code in any case or an everyday name such as
 `hours`, `kg` or `m²`, and returns `undefined` for anything else instead of
-guessing. Invoice and RFQ lines store units as these codes, and e-invoices
+guessing. Every code in the list is one EN 16931 accepts, so `ha` gives `H18`:
+its rules refuse the older `HAR`. Invoice and RFQ lines store units as these codes, and e-invoices
 write them per line.
 
 ```ts
