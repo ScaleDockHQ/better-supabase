@@ -175,14 +175,17 @@ await db.consents
   The block records a refused consent for each purpose in `purposeKeys`.
 - `tcf` is an IAB TCF v2.2 TC string. The database parses the core segment
   (version, created and last updated dates, CMP id, consent language, vendor
-  list version, policy version and the purpose consent bits) and keeps the
-  string and its parsed fields as evidence for `consentId`. A string with a
-  policy version below 4, from before TCF v2.2, is refused.
+  list version, policy version and the purpose consent bits) and the Disclosed
+  Vendors segment, as `[first, last]` ranges of vendor ids in
+  `disclosedVendors`, and keeps the string and its parsed fields as evidence for `consentId`. A string with a
+  policy version below 4, from before TCF v2.2, is refused. TCF v2.3 made the
+  Disclosed Vendors segment mandatory; `disclosedVendors` is `null` for a string
+  without it.
 - `gpp` is an IAB GPP 1.1 string. The database parses the header (type,
   version and section ids are kept as the raw header) and stores the string.
 
-The parsers don't decode the GPP section ids and don't read the TCF vendor
-sections. A string that doesn't parse is refused with `CONSENT_SIGNAL_INVALID`.
+The parsers don't decode the GPP section ids and don't read the vendor sections
+of the TCF core segment. A string that doesn't parse is refused with `CONSENT_SIGNAL_INVALID`.
 `signals(subject)` lists what was recorded, the newest first.
 
 `issueReceipt(consentId)` returns a consent receipt: a JSON document with the

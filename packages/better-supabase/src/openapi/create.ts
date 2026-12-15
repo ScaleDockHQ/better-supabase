@@ -14,10 +14,10 @@ import { defineApi } from "../spec/api.ts";
 export type ResourceOptions<Ref = string> = ResourceDescription<Ref>;
 
 export interface OpenApiOptions<
-  V extends OpenApiVersion = "3.1",
+  V extends OpenApiVersion = "3.2",
   Ref = string,
 > extends DefineApiOptions<Ref> {
-  /** Defaults to 3.1. `3.3-preview` follows a draft. */
+  /** Defaults to 3.2. `3.3-preview` follows a draft. */
   readonly version?: V;
   /** Last change to the document before overlays; see `RenderOptions.transform`. */
   readonly transform?: (
@@ -44,7 +44,7 @@ export interface OpenApiOptions<
  * });
  * ```
  */
-export function createOpenApi<V extends OpenApiVersion = "3.1", Ref = string>(
+export function createOpenApi<V extends OpenApiVersion = "3.2", Ref = string>(
   betterSupabase: ApiSource,
   options: OpenApiOptions<V, Ref>,
 ): OpenApiDocuments[V] {

@@ -95,13 +95,11 @@ describe(`OpenAPI ${SPEC_PINS.openapi30} (3.0, legacy)`, () => {
   });
 });
 
-describe(`OpenAPI ${SPEC_PINS.openapi31} (3.1, default)`, () => {
+describe(`OpenAPI ${SPEC_PINS.openapi31} (3.1)`, () => {
   const { document } = api.openapi({ version: "3.1" });
 
-  it("emits SPEC_PINS.openapi31, the default version", () => {
+  it("emits SPEC_PINS.openapi31", () => {
     expect(document.openapi).toBe(SPEC_PINS.openapi31);
-    expect(openapiFormat.defaultVersion).toBe("3.1");
-    expect(SPEC_PINS.openapi).toBe(SPEC_PINS.openapi31);
   });
 
   it("validates against the 3.1 schema", () => {
@@ -115,12 +113,17 @@ describe(`OpenAPI ${SPEC_PINS.openapi31} (3.1, default)`, () => {
   });
 });
 
-describe(`OpenAPI ${SPEC_PINS.openapi32} (3.2)`, () => {
+describe(`OpenAPI ${SPEC_PINS.openapi32} (3.2, default)`, () => {
   const { document } = api.openapi({ version: "3.2" });
 
   it("emits SPEC_PINS.openapi32 and validates against the 3.2 schema", () => {
     expect(document.openapi).toBe(SPEC_PINS.openapi32);
     expect(valid(document, "openapi-3.2.json")).toEqual([]);
+  });
+
+  it("is the default version", () => {
+    expect(openapiFormat.defaultVersion).toBe("3.2");
+    expect(SPEC_PINS.openapi).toBe(SPEC_PINS.openapi32);
   });
 
   it("uses the native 3.2 fields", () => {

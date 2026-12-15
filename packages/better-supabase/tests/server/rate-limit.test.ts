@@ -36,7 +36,7 @@ describe("rateLimitGate", () => {
       return;
     }
 
-    expect(outcome.headers.get("ratelimit")).toBe('"api";r=4');
+    expect(outcome.headers.get("ratelimit")).toBe('"api";a=4');
     expect(outcome.headers.get("ratelimit-policy")).toBe('"api";q=5;w=60');
   });
 
@@ -60,7 +60,7 @@ describe("rateLimitGate", () => {
       retryAfter: 13,
     });
     expect(outcome.headers.get("retry-after")).toBe("13");
-    expect(outcome.headers.get("ratelimit")).toBe('"per-key";r=0;t=13');
+    expect(outcome.headers.get("ratelimit")).toBe('"per-key";a=0;w=13');
     expect(outcome.headers.has("ratelimit-policy")).toBe(false);
   });
 
@@ -87,6 +87,34 @@ describe("rateLimitGate", () => {
 
     const outcome = await strict("k");
     expect(outcome.kind === "deny" && outcome.error.kind).toBe("network");
+  });
+
+  it("names a policy once when two limits share a scope", async () => {
+    const gate = rateLimitGate<string>({
+      limiter: {
+        checkAll: async () =>
+          ok({
+            allowed: true,
+            remaining: 2,
+            retryAfter: 0,
+            results: [
+              { allowed: true, remaining: 4, retryAfter: 0 },
+              { allowed: true, remaining: 2, retryAfter: 0 },
+            ],
+          }),
+      },
+      hits: (key) => [
+        { scope: "login", key, rule: { max: 5, period: 60 } },
+        { scope: "Login", key: "ip", rule: { max: 20, period: 60 } },
+      ],
+    });
+
+    const outcome = await gate("k");
+
+    expect(outcome.kind === "allow" && [...outcome.headers]).toEqual([
+      ["ratelimit", '"Login";a=2'],
+      ["ratelimit-policy", '"Login";q=20;w=60'],
+    ]);
   });
 
   it("rejects a scope that can't name a policy", () => {

@@ -203,6 +203,13 @@ export function serviceProviderConfig(
     changePassword: { supported: false },
     sort: { supported: false },
     etag: { supported: true },
+    // RFC 9865 section 4: a client checks this before it sends a cursor.
+    pagination: {
+      cursor: false,
+      index: true,
+      defaultPaginationMethod: "index",
+      maxPageSize: options.maxResults,
+    },
     authenticationSchemes: [
       {
         type: "oauthbearertoken",

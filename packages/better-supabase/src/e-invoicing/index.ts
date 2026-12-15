@@ -73,7 +73,6 @@ export {
   type EInvoiceValidation,
   type EInvoiceValidator,
   eInvoiceValidatorOf,
-  NLCIUS_CUSTOMIZATION,
 } from "./validate.ts";
 
 export {
@@ -85,8 +84,6 @@ export {
 export type { XmlParserModule } from "../core/xml.ts";
 
 export {
-  PEPPOL_BIS_CUSTOMIZATION,
-  PEPPOL_BIS_PROFILE,
   toUbl,
   type UblAttachment,
   type UblAttachmentMimeCode,
@@ -106,3 +103,9 @@ export {
   VATEX_CODES,
   type VatexCode,
 } from "./vat-categories.ts";
+
+export {
+  NLCIUS_CUSTOMIZATION,
+  PEPPOL_BIS_CUSTOMIZATION,
+  PEPPOL_BIS_PROFILE,
+} from "./profiles.ts";

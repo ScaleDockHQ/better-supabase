@@ -60,11 +60,12 @@ const instant = (field: keyof typeof TC_FIELDS): string =>
   `to_jsonb(to_timestamp(${bits(field)} / 10.0))`;
 
 /**
- * A function that parses the core segment of an IAB TCF v2 TC string into JSON:
- * the header, the language, the policy version and the purposes and special
- * features as lists of ids. The vendor sections stay unread. It raises
- * `invalid_parameter_value` for a string that isn't a TCF v2 core segment, or
- * whose policy version is below 4 (before TCF v2.2).
+ * A function that parses an IAB TCF v2 TC string into JSON: the core segment's
+ * header, language, policy version, and purposes and special features as lists
+ * of ids, and the vendors of the Disclosed Vendors segment as `[first, last]`
+ * ranges, or null for a string without one. The core segment's vendor sections
+ * stay unread. It raises `invalid_parameter_value` for a string that isn't a
+ * TCF v2 TC string, or whose policy version is below 4 (before TCF v2.2).
  */
 function tcParserSql(name: string): string {
   const invalid = (message: string): string =>
@@ -79,6 +80,13 @@ as $$
 declare
   v_core text := split_part(coalesce(tc_string, ''), '.', 1);
   v_bits text := '';
+  v_segment text;
+  v_vendors varbit;
+  v_max integer;
+  v_at integer;
+  v_first integer;
+  v_last integer;
+  v_ranges int4multirange;
   i integer;
 begin
   if v_core !~ '^[A-Za-z0-9_-]{36,}$' then
@@ -97,6 +105,49 @@ begin
   if ${bits("tcfPolicyVersion")} < ${TCF_V22_POLICY} then
     ${invalid("the TC string is older than TCF v2.2 (policy version 4)")};
   end if;
+  -- The other segments follow in any order; the first 3 bits are the type, and
+  -- 1 is Disclosed Vendors. TCF v2.3 made that segment mandatory.
+  foreach v_segment in array (string_to_array(tc_string, '.'))[2:] loop
+    if v_segment !~ '^[A-Za-z0-9_-]+$' then
+      ${invalid("a TC string segment is base64url text")};
+    end if;
+    continue when (strpos(${ALPHABET}, left(v_segment, 1)) - 1) >> 3 <> 1;
+    select string_agg((strpos(${ALPHABET}, c) - 1)::bit(6)::text, '' order by n)::varbit into v_vendors
+    from string_to_table(v_segment, null) with ordinality as t(c, n);
+    if length(v_vendors) < 20 then
+      ${invalid("the Disclosed Vendors segment is too short")};
+    end if;
+    v_max := substring(v_vendors from 4 for 16)::bit(16)::integer;
+    if get_bit(v_vendors, 19) = 0 then
+      if length(v_vendors) < 20 + v_max then
+        ${invalid("the Disclosed Vendors segment is too short")};
+      end if;
+      select range_agg(int4range(k, k, '[]')) into v_ranges
+      from generate_series(1, v_max) k where get_bit(v_vendors, 19 + k) = 1;
+    else
+      v_at := 33;
+      for i in 1 .. substring(v_vendors from 21 for 12)::bit(12)::integer loop
+        if length(v_vendors) < v_at + 16 then
+          ${invalid("the Disclosed Vendors segment is too short")};
+        end if;
+        v_first := substring(v_vendors from v_at + 1 for 16)::bit(16)::integer;
+        v_last := v_first;
+        if get_bit(v_vendors, v_at - 1) = 1 then
+          if length(v_vendors) < v_at + 32 then
+            ${invalid("the Disclosed Vendors segment is too short")};
+          end if;
+          v_last := substring(v_vendors from v_at + 17 for 16)::bit(16)::integer;
+          v_at := v_at + 16;
+        end if;
+        v_at := v_at + 17;
+        if v_first < 1 or v_last < v_first then
+          ${invalid("a Disclosed Vendors range starts after it ends")};
+        end if;
+        v_ranges := coalesce(v_ranges, '{}') + int4multirange(int4range(v_first, v_last, '[]'));
+      end loop;
+    end if;
+    v_ranges := coalesce(v_ranges, '{}');
+  end loop;
   return jsonb_build_object(
     'version', ${bits("version")},
     'created', ${instant("created")},
@@ -114,7 +165,10 @@ begin
     'purposesConsent', ${flags("purposesConsent")},
     'purposesLiTransparency', ${flags("purposesLiTransparency")},
     'purposeOneTreatment', substring(v_bits from ${TC_FIELDS.purposeOneTreatment[0]} for 1) = '1',
-    'publisherCc', chr(65 + (substring(v_bits from 202 for 6)::bit(6)::int)) || chr(65 + (substring(v_bits from 208 for 6)::bit(6)::int))
+    'publisherCc', chr(65 + (substring(v_bits from 202 for 6)::bit(6)::int)) || chr(65 + (substring(v_bits from 208 for 6)::bit(6)::int)),
+    'disclosedVendors', case when v_ranges is not null then (
+      select coalesce(jsonb_agg(jsonb_build_array(lower(r), upper(r) - 1) order by lower(r)), '[]'::jsonb) from unnest(v_ranges) r
+    ) end
   );
 end;
 $$;`;
@@ -238,7 +292,7 @@ export function consentsSignalFunctions(ctx: BlockSqlContext): string {
   const receiptJson = (row: string): string =>
     `(${row}.${r("receipt")} || jsonb_build_object('digest', ${row}.${r("digest")}))`;
 
-  return `-- Parses the core segment of an IAB TCF v2.2 TC string.
+  return `-- Parses the core and Disclosed Vendors segments of an IAB TCF v2 TC string.
 ${tcParserSql(fn("parse_tc_string"))}
 revoke execute on function ${fn("parse_tc_string")}(text) from public, anon, authenticated;
 

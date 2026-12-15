@@ -1,7 +1,7 @@
 import { absolute } from "./seo.ts";
 
 /**
- * AI usage preferences (IETF aipref vocabulary, draft-ietf-aipref-vocab-08):
+ * AI usage preferences (IETF aipref vocabulary, draft-ietf-aipref-vocab-09):
  * `y` allows a use and `n` refuses it; a category left out states nothing.
  * `train-ai` is training AI models, `ai-use` is using the content as input to a
  * generative AI system, and `search` is building a search index.

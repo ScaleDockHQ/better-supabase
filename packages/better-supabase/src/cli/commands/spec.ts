@@ -303,7 +303,12 @@ export async function runSpec(options: SpecRunOptions): Promise<CommandResult> {
   let targets: SpecTarget[];
 
   try {
-    targets = resolveTargets(config.specs.outputs, registry, options.filter);
+    targets = resolveTargets(
+      config.specs.outputs,
+      registry,
+      options.filter,
+      entry.documents,
+    );
   } catch (cause) {
     if (cause instanceof TargetError) {
       return { code: cause.code === "usage" ? 2 : 1, error: cause.message };

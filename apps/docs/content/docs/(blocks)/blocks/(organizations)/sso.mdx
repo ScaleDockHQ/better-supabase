@@ -183,9 +183,11 @@ an organization, turn on `signInPolicies` in the `mfa` block and set
 ## SCIM
 
 `scimHandler` serves SCIM 2.0 (RFC 7643 and RFC 7644): `/Users` and
-`/Groups` with filters, paging, `attributes`, PATCH, ETags and `/.search`,
+`/Groups` with filters, index paging, `attributes`, PATCH, ETags and
+`/.search`,
 and the discovery endpoints `/ServiceProviderConfig`, `/ResourceTypes` and
-`/Schemas`. The identity provider authenticates with an
+`/Schemas`. Discovery says that cursor paging (RFC 9865) is not supported. The
+identity provider authenticates with an
 [API key](/docs/blocks/api-keys) of the organization that lists the `scim`
 scope by name; a key with the `*` scope is refused with 403. A missing or
 invalid key gets a 401 whose `WWW-Authenticate` header carries

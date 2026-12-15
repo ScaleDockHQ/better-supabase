@@ -22,5 +22,6 @@ tests/validation-*/supabase/** linguist-generated=true
 packages/better-supabase/tests/sql/__golden__/** linguist-detectable=false
 supabase/migrations/** linguist-detectable=false
 
-# Vendored upstream bytes; ISO 4217 List One ships with CRLF line endings.
+# Vendored upstream bytes; ISO 4217 List One and the XAF schema ship with CRLF line endings.
 packages/better-supabase/tests/standards/schemas/*.xml -text
+packages/better-supabase/tests/standards/schemas/*.xsd -text

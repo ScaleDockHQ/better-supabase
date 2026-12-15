@@ -4,10 +4,11 @@ import type { AiChat } from "../ai-chat/index.ts";
 import type { Agent } from "./agents.ts";
 
 import { methodNotAllowed, statusProblem } from "../../core/problem.ts";
+import { SPEC_PINS } from "../../core/spec-pins.ts";
 import { isRecord } from "../shared.ts";
 
 /** The A2A protocol version the card and the handler speak. */
-export const A2A_PROTOCOL_VERSION = "1.0";
+export const A2A_PROTOCOL_VERSION: typeof SPEC_PINS.a2a = SPEC_PINS.a2a;
 
 /** Where an Agent Card is served (A2A section 8.2). */
 export const A2A_CARD_PATH = "/.well-known/agent-card.json";

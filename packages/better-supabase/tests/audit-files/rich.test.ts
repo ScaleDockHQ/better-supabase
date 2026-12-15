@@ -109,7 +109,16 @@ async function collect(adapter: AuditFileAdapter, xml: string) {
 describe.each<[string, AuditFileAdapter]>([
   ["saft", saftAdapter({})],
   [
-    "xaf",
+    "xaf 3.2",
+    xafAdapter({
+      version: "3.2",
+      accountType: ({ code }) =>
+        books.accounts.find((account) => account.code === code)?.type ??
+        "asset",
+    }),
+  ],
+  [
+    "xaf 4.0",
     xafAdapter({
       accountType: ({ code }) =>
         books.accounts.find((account) => account.code === code)?.type ??

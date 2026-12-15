@@ -2,7 +2,7 @@ import type { ResolvedConfig } from "../../config/index.ts";
 import type { AnyDocumentFormat, SpecUi } from "../../spec/index.ts";
 import type { SpecSerialization } from "./text.ts";
 
-import { serializationOf } from "./text.ts";
+import { fieldOf, serializationOf } from "./text.ts";
 
 type SpecOutputConfig = ResolvedConfig["specs"]["outputs"][number];
 
@@ -48,10 +48,34 @@ function hasVersion(format: AnyDocumentFormat, version: string): boolean {
   return Object.hasOwn(format.versions, version);
 }
 
+/**
+ * The version an output without one renders: the version of the finished
+ * document the entry exports, which can't be rendered as another, or else the
+ * format's default.
+ */
+function defaultVersionOf(
+  format: AnyDocumentFormat,
+  documents: ReadonlyMap<string, unknown>,
+): string {
+  const declared = fieldOf(documents.get(format.id), format.id);
+
+  const own =
+    typeof declared === "string"
+      ? Object.keys(format.versions).find((version) =>
+          declared.startsWith(version),
+        )
+      : undefined;
+
+  const fallback: unknown = format.defaultVersion;
+
+  return own ?? (typeof fallback === "string" ? fallback : "");
+}
+
 function resolveOne(
   output: SpecOutputConfig,
   registry: ReadonlyMap<string, AnyDocumentFormat>,
   filter: TargetFilter,
+  documents: ReadonlyMap<string, unknown>,
 ): SpecTarget {
   const format = registry.get(output.format);
 
@@ -62,12 +86,8 @@ function resolveOne(
     );
   }
 
-  const fallback: unknown = format.defaultVersion;
-
   const version =
-    filter.version ??
-    output.version ??
-    (typeof fallback === "string" ? fallback : "");
+    filter.version ?? output.version ?? defaultVersionOf(format, documents);
 
   if (!hasVersion(format, version)) {
     throw new TargetError(
@@ -99,12 +119,14 @@ function resolveOne(
  * The configured outputs, narrowed by the command line. A format argument keeps
  * that format's outputs, or renders it on its own when none is configured;
  * `--spec-version` keeps the outputs at that version, or renders it on its own;
- * `--out` needs exactly one target.
+ * `--out` needs exactly one target. `documents` are the finished documents the
+ * entry exports, by format.
  */
 export function resolveTargets(
   outputs: readonly SpecOutputConfig[],
   registry: ReadonlyMap<string, AnyDocumentFormat>,
   filter: TargetFilter,
+  documents: ReadonlyMap<string, unknown> = new Map(),
 ): SpecTarget[] {
   let selected = filter.format
     ? outputs.filter((output) => output.format === filter.format)
@@ -115,11 +137,14 @@ export function resolveTargets(
   }
 
   if (filter.version) {
-    const atVersion = selected.filter(
-      (output) =>
-        (output.version ?? registry.get(output.format)?.defaultVersion) ===
-        filter.version,
-    );
+    const atVersion = selected.filter((output) => {
+      const format = registry.get(output.format);
+
+      return (
+        (output.version ?? (format && defaultVersionOf(format, documents))) ===
+        filter.version
+      );
+    });
 
     if (atVersion.length > 0) {
       selected = atVersion;
@@ -160,7 +185,7 @@ export function resolveTargets(
   }
 
   const targets = selected.map((output) =>
-    resolveOne(output, registry, filter),
+    resolveOne(output, registry, filter, documents),
   );
 
   const seen = new Set<string>();

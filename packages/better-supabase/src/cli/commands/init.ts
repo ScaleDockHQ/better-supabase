@@ -22,6 +22,7 @@ import type { Now } from "../sql/migrations.ts";
 import type { TemplateContext, TemplateFile } from "../templates.ts";
 
 import { groupConfig, resolveConfig } from "../../config/index.ts";
+import { SPEC_PINS } from "../../index.ts";
 import {
   frameworkFiles,
   frameworkRegistry,
@@ -161,7 +162,7 @@ const INIT_ARGS = {
 } as const;
 
 /** The minor of `@supabase/lite` the `backend: 'lite'` option targets. */
-const LITE_VERSION = "0.11";
+const LITE_VERSION = SPEC_PINS.supabaseLite;
 
 /**
  * Pg (or `@supabase/lite`, with `lite`) and the pinned postgrest-typegen as dev

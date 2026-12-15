@@ -1,6 +1,6 @@
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:05e9223d3e4c2265967b3d26e5206147d7678b8ba44d3f95986e8890f889437d
+-- @bsb-hash sha256:fa92f072c2e2e85437e1a82ce5dab2dd6904faa23020d9cfcb3175cabc95fee5
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1360,7 +1360,7 @@ $$;
 revoke execute on function "better_supabase"."expire_consents"() from public, anon, authenticated;
 grant execute on function "better_supabase"."expire_consents"() to service_role;
 
--- Parses the core segment of an IAB TCF v2.2 TC string.
+-- Parses the core and Disclosed Vendors segments of an IAB TCF v2 TC string.
 create or replace function "better_supabase"."parse_tc_string"(tc_string text)
 returns jsonb
 language plpgsql
@@ -1370,6 +1370,13 @@ as $$
 declare
   v_core text := split_part(coalesce(tc_string, ''), '.', 1);
   v_bits text := '';
+  v_segment text;
+  v_vendors varbit;
+  v_max integer;
+  v_at integer;
+  v_first integer;
+  v_last integer;
+  v_ranges int4multirange;
   i integer;
 begin
   if v_core !~ '^[A-Za-z0-9_-]{36,}$' then
@@ -1388,6 +1395,49 @@ begin
   if substring(v_bits from 133 for 6)::bit(6)::bigint < 4 then
     raise exception 'the TC string is older than TCF v2.2 (policy version 4)' using errcode = '22023', hint = 'CONSENT_SIGNAL_INVALID';
   end if;
+  -- The other segments follow in any order; the first 3 bits are the type, and
+  -- 1 is Disclosed Vendors. TCF v2.3 made that segment mandatory.
+  foreach v_segment in array (string_to_array(tc_string, '.'))[2:] loop
+    if v_segment !~ '^[A-Za-z0-9_-]+$' then
+      raise exception 'a TC string segment is base64url text' using errcode = '22023', hint = 'CONSENT_SIGNAL_INVALID';
+    end if;
+    continue when (strpos('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', left(v_segment, 1)) - 1) >> 3 <> 1;
+    select string_agg((strpos('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', c) - 1)::bit(6)::text, '' order by n)::varbit into v_vendors
+    from string_to_table(v_segment, null) with ordinality as t(c, n);
+    if length(v_vendors) < 20 then
+      raise exception 'the Disclosed Vendors segment is too short' using errcode = '22023', hint = 'CONSENT_SIGNAL_INVALID';
+    end if;
+    v_max := substring(v_vendors from 4 for 16)::bit(16)::integer;
+    if get_bit(v_vendors, 19) = 0 then
+      if length(v_vendors) < 20 + v_max then
+        raise exception 'the Disclosed Vendors segment is too short' using errcode = '22023', hint = 'CONSENT_SIGNAL_INVALID';
+      end if;
+      select range_agg(int4range(k, k, '[]')) into v_ranges
+      from generate_series(1, v_max) k where get_bit(v_vendors, 19 + k) = 1;
+    else
+      v_at := 33;
+      for i in 1 .. substring(v_vendors from 21 for 12)::bit(12)::integer loop
+        if length(v_vendors) < v_at + 16 then
+          raise exception 'the Disclosed Vendors segment is too short' using errcode = '22023', hint = 'CONSENT_SIGNAL_INVALID';
+        end if;
+        v_first := substring(v_vendors from v_at + 1 for 16)::bit(16)::integer;
+        v_last := v_first;
+        if get_bit(v_vendors, v_at - 1) = 1 then
+          if length(v_vendors) < v_at + 32 then
+            raise exception 'the Disclosed Vendors segment is too short' using errcode = '22023', hint = 'CONSENT_SIGNAL_INVALID';
+          end if;
+          v_last := substring(v_vendors from v_at + 17 for 16)::bit(16)::integer;
+          v_at := v_at + 16;
+        end if;
+        v_at := v_at + 17;
+        if v_first < 1 or v_last < v_first then
+          raise exception 'a Disclosed Vendors range starts after it ends' using errcode = '22023', hint = 'CONSENT_SIGNAL_INVALID';
+        end if;
+        v_ranges := coalesce(v_ranges, '{}') + int4multirange(int4range(v_first, v_last, '[]'));
+      end loop;
+    end if;
+    v_ranges := coalesce(v_ranges, '{}');
+  end loop;
   return jsonb_build_object(
     'version', substring(v_bits from 1 for 6)::bit(6)::bigint,
     'created', to_jsonb(to_timestamp(substring(v_bits from 7 for 36)::bit(36)::bigint / 10.0)),
@@ -1405,7 +1455,10 @@ begin
     'purposesConsent', (select coalesce(jsonb_agg(k order by k), '[]'::jsonb) from generate_series(1, 24) k where substring(v_bits from 152 + k for 1) = '1'),
     'purposesLiTransparency', (select coalesce(jsonb_agg(k order by k), '[]'::jsonb) from generate_series(1, 24) k where substring(v_bits from 176 + k for 1) = '1'),
     'purposeOneTreatment', substring(v_bits from 201 for 1) = '1',
-    'publisherCc', chr(65 + (substring(v_bits from 202 for 6)::bit(6)::int)) || chr(65 + (substring(v_bits from 208 for 6)::bit(6)::int))
+    'publisherCc', chr(65 + (substring(v_bits from 202 for 6)::bit(6)::int)) || chr(65 + (substring(v_bits from 208 for 6)::bit(6)::int)),
+    'disclosedVendors', case when v_ranges is not null then (
+      select coalesce(jsonb_agg(jsonb_build_array(lower(r), upper(r) - 1) order by lower(r)), '[]'::jsonb) from unnest(v_ranges) r
+    ) end
   );
 end;
 $$;

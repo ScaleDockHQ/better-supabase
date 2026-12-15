@@ -26,7 +26,14 @@ export type {
 
 export { SAFT_NAMESPACE, type SaftOptions, saftAdapter } from "./saft.ts";
 
-export { XAF_NAMESPACE, type XafOptions, xafAdapter } from "./xaf.ts";
+export {
+  XAF_NAMESPACE,
+  type XafOptions,
+  type XafVersion,
+  xafAdapter,
+} from "./xaf.ts";
+
+export { XAF_4_NAMESPACE } from "./xaf4.ts";
 
 export {
   type AuditEntityCounts,
