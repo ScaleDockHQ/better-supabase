@@ -4,7 +4,7 @@ import type { CookieWrite } from "../auth/session.ts";
 import type { Executor } from "../core/executor.ts";
 
 /** Cookie holding the epoch ms until which reads stay on the primary. */
-export const PRIMARY_COOKIE = "bsb-primary-until";
+export const PRIMARY_COOKIE = "__Host-bsb-primary-until";
 
 /** Default time reads stay on the primary after a write. */
 export const DEFAULT_PIN_MS = 5000;
@@ -42,7 +42,7 @@ export function replicaState(
   };
 }
 
-/** `bsb-primary-until` from a `cookie` header or parsed cookies, or 0. */
+/** `__Host-bsb-primary-until` from a `cookie` header or parsed cookies, or 0. */
 export function pinnedUntil(
   cookies: string | null | readonly { name: string; value: string }[],
 ): number {
@@ -60,9 +60,9 @@ export function pinnedUntil(
 }
 
 /**
- * Options of the `bsb-primary-until` cookie. `Secure`, so a network attacker
- * can't read or plant it over plain HTTP; browsers accept it on
- * `http://localhost`, a secure context.
+ * Options of the `__Host-bsb-primary-until` cookie. `Secure` and the `__Host-`
+ * prefix keep a network attacker or another subdomain from planting it;
+ * browsers accept it on `http://localhost`, a secure context.
  */
 function primaryCookieOptions(pinMs: number): {
   readonly path: "/";
@@ -80,7 +80,10 @@ function primaryCookieOptions(pinMs: number): {
   };
 }
 
-/** The `bsb-primary-until` cookie write after a write, for cookie-jar APIs. */
+/**
+ * The `__Host-bsb-primary-until` cookie write after a write, for cookie-jar
+ * APIs.
+ */
 export function primaryCookieWrite(
   replica: ReplicaState | undefined,
   pinMs: number,
@@ -107,9 +110,9 @@ export function primaryCookie(pinMs: number, now: number = Date.now()): string {
 }
 
 /**
- * `response` with the `bsb-primary-until` cookie when the request wrote, so the
- * caller's next requests read their own writes. A response with immutable
- * headers is copied.
+ * `response` with the `__Host-bsb-primary-until` cookie when the request wrote,
+ * so the caller's next requests read their own writes. A response with
+ * immutable headers is copied.
  */
 export function withPrimaryPin(
   response: Response,

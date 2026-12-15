@@ -7,7 +7,7 @@ import { actorOf, delegationOf } from "../auth/actor.ts";
 import { checkAal } from "../auth/mfa.ts";
 import { isAnonymousUser } from "../auth/view.ts";
 import { dbError, dbErrorOf, isDbError } from "../core/errors.ts";
-import { jsonResponse } from "../core/json.ts";
+import { jsonResponse, wireReplacer } from "../core/json.ts";
 import { problemResponse } from "../core/problem.ts";
 import { toDbError } from "../core/result.ts";
 
@@ -261,17 +261,26 @@ export interface RespondOptions {
 }
 
 /**
+ * What a response that depends on the caller says to caches, RFC 9111: never
+ * store it, so no shared cache or browser serves it to another user.
+ */
+export const PRIVATE_NO_STORE = "private, no-store";
+
+/**
  * A handler's value as a response: `Response` as is, data as JSON, errors as
- * Problem Details.
+ * Problem Details. Data and errors carry `Cache-Control: private, no-store`,
+ * and UTC timestamps end in `Z`. A handler that wants to be cached returns its
+ * own `Response`.
  */
 export async function respond(
   run: () => unknown,
   options: RespondOptions = {},
 ): Promise<Response> {
   const settled = await settle(run);
+  const headers = { "cache-control": PRIVATE_NO_STORE };
 
   if (!settled.ok) {
-    return problemResponse(settled.error, options);
+    return problemResponse(settled.error, { ...options, headers });
   }
 
   if (settled.data instanceof Response) {
@@ -282,7 +291,11 @@ export async function respond(
     return new Response(null, { status: 204 });
   }
 
-  return jsonResponse(settled.data, { status: options.status ?? 200 });
+  return jsonResponse(
+    settled.data,
+    { status: options.status ?? 200, headers },
+    wireReplacer,
+  );
 }
 
 /**

@@ -1,0 +1,25 @@
+---
+title: Problem types
+description: What each Problem Details type and code of better-supabase means.
+---
+
+An error answer is [Problem Details](/docs/auth/problems) with a `type` URI.
+`https://bettersupabase.com/problems/<type>` opens the entry for that type on
+this page: the stable `code` in kebab-case, or the error's `kind` when the
+problem has no code. Your own codes and the codes of an app's SQL functions
+follow the same rule and are not listed here.
+
+## Kinds [#problem-kinds]
+
+A problem without a `code` is named after its kind. The kinds that mean no
+more than their HTTP status, such as `not_found`, answer `about:blank` instead.
+
+<ProblemTypes of="kinds" />
+
+## Codes [#problem-codes]
+
+The codes of the server adapters and of every
+[block](/docs/blocks). The meaning is the default English message;
+`better-supabase/blocks/messages` exports the same table for your UI.
+
+<ProblemTypes of="codes" />

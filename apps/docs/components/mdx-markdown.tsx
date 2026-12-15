@@ -5,6 +5,10 @@ import type { ReactNode } from "react";
 import { asMarkdown, md } from "fumadocs-core/server";
 import { Children, isValidElement } from "react";
 
+import type { ProblemTypesProps } from "./problem-types";
+
+import { problemTypesOf } from "./problem-types";
+
 /**
  * The Markdown forms of the MDX components the docs use, for `llms-full.txt`,
  * the `.md` routes, Ask AI and the docs MCP server. Only components listed here
@@ -241,12 +245,22 @@ function ImageTransformPreview(): string {
   return "";
 }
 
+/** The codes of the problem types page, as a list. */
+function ProblemTypes(props: ProblemTypesProps): string {
+  return asMarkdown()
+    ? `\n${problemTypesOf(props)
+        .map(({ code, meaning }) => `- \`${code}\`: ${meaning}`)
+        .join("\n")}\n`
+    : "";
+}
+
 /** The components `getText("processed")` renders; everything else stays JSX. */
 export const markdownComponents: MDXComponents = {
   Callout,
   Card,
   Cards,
   ImageTransformPreview,
+  ProblemTypes,
   Step,
   Steps,
   Tab,

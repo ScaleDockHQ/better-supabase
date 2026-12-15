@@ -14,6 +14,7 @@ import type { EveSessionAuth } from "./types.ts";
 import { webhook } from "../chat-sdk/channels.ts";
 import { errorText } from "../core/error-text.ts";
 import { DbException } from "../core/errors.ts";
+import { statusProblem } from "../core/problem.ts";
 
 /** One inbox channel connection, as its webhook route resolves it. */
 export interface EveInboxConnection {
@@ -84,18 +85,18 @@ export function inboxConnectionWebhook(
     const id = (options.connectionId ?? lastSegment)(request);
 
     if (id === undefined) {
-      return new Response("not found", { status: 404 });
+      return statusProblem(404);
     }
 
     const connection = await options.connection(id, request);
 
     if (connection === undefined) {
-      return new Response("not found", { status: 404 });
+      return statusProblem(404);
     }
 
     if (connection.ref === undefined && connection.verify === undefined) {
-      return new Response("the connection has no credential to verify with", {
-        status: 500,
+      return statusProblem(500, {
+        detail: "The connection has no credential to verify with.",
       });
     }
 

@@ -127,7 +127,9 @@ describe("createOrpc", () => {
 
     const wrote = await post("write");
     expect(wrote.status).toBe(200);
-    expect(wrote.headers.get("set-cookie")).toMatch(/^bsb-primary-until=\d+/);
+    expect(wrote.headers.get("set-cookie")).toMatch(
+      /^__Host-bsb-primary-until=\d+/,
+    );
     const read = await post("read");
     expect(read.status).toBe(200);
     expect(read.headers.get("set-cookie")).toBeNull();

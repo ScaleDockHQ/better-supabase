@@ -32,7 +32,7 @@ export default createNextConfig({
       },
       {
         source: "/problems/:type",
-        destination: "/docs/auth/problems",
+        destination: "/docs/problem-types#:type",
         permanent: false,
       },
       { source: "/changelog", destination: "/docs/changelog", permanent: true },

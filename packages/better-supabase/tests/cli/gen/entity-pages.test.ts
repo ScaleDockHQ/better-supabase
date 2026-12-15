@@ -300,6 +300,11 @@ describe("emitEntityPages", () => {
     expect(route).toContain("page: (options) => db.risks.page(options),");
     expect(route).toContain("facets: (options) => db.risks.facets(options),");
     expect(route).toContain("status: 400");
+    expect(route).toContain("return problemResponse(");
+    expect(route).toContain(
+      'import { dbError, problemResponse } from "better-supabase";',
+    );
+    expect(route).not.toContain("Response.json(");
   });
 
   it("plans each sort and facet in the scale file", () => {

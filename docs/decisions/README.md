@@ -755,6 +755,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1393](1393-turn-logged-hours-into-hour-types-without-changing-entries.md) | Time rules turn logged hours into hour types in reversible runs and never change the time entries | accepted | 2026-12-11 |
 | [1394](1394-provider-adapters-are-separate-packages.md) | Provider adapters are separate private packages `@better-supabase/<provider>` that depend on better-supabase as a peer | accepted | 2026-12-13 |
 | [1400](1400-hold-mcp-calls-with-url-elicitation.md) | Hold MCP calls for an approval with URL elicitation and a bound state | accepted | 2026-12-15 |
+| [1401](1401-answer-caller-dependent-requests-the-same-way.md) | Answer every request that depends on the caller the same way | accepted | 2026-12-15 |
+| [1402](1402-describe-published-pages-and-apis-for-agents.md) | Describe published pages and APIs for agents | accepted | 2026-12-15 |
 
 ## Archive
 

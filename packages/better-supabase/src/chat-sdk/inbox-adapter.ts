@@ -36,6 +36,7 @@ import {
   randomToken,
   toInstant,
 } from "../core/block-helpers.ts";
+import { statusProblem } from "../core/problem.ts";
 import { writeToStore } from "../streams/tee.ts";
 import { botJobs } from "./identity.ts";
 import { eventDispatchers } from "./inbox-adapter-events.ts";
@@ -645,7 +646,9 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
     },
     handleWebhook: async (request, webhook) => {
       if (!options.verify || !(await options.verify(request))) {
-        return new Response("unauthorized", { status: 401 });
+        return statusProblem(401, {
+          detail: "The request's signature or token is not accepted.",
+        });
       }
 
       let job: unknown;
@@ -653,7 +656,7 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
       try {
         job = await request.json();
       } catch {
-        return new Response("invalid JSON", { status: 400 });
+        return statusProblem(400, { detail: "The body is not JSON." });
       }
 
       if (
@@ -661,8 +664,8 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
         typeof job["conversation_id"] !== "string" ||
         typeof job["message_id"] !== "string"
       ) {
-        return new Response("expected conversation_id and message_id", {
-          status: 400,
+        return statusProblem(400, {
+          detail: "The body needs a conversation_id and a message_id.",
         });
       }
 
