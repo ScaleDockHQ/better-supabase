@@ -6,10 +6,10 @@ description: Import a SAF-T or XAF audit file into the general ledger and export
 `better-supabase/audit-files` reads an audit file into the records of the
 [accounting block](/docs/blocks/accounting) and writes a fiscal year of the
 ledger back out. It has two adapters, `saftAdapter()` for OECD SAF-T 2.00 and
-`xafAdapter()` for the Dutch audit file 3.2, and one interface, so another
+`xafAdapter()` for the Dutch audit file 4.0 and 3.2, and one interface, so another
 country's format is one more adapter. It has no tables and no SQL module, and it
-runs on every WinterTC runtime. The versions are pinned in `SPEC_PINS.saftOecd`
-and `SPEC_PINS.xaf`.
+runs on every WinterTC runtime. The versions are pinned in `SPEC_PINS.saftOecd`,
+`SPEC_PINS.xaf4` and `SPEC_PINS.xaf`.
 
 ```ts
 import {
@@ -70,22 +70,50 @@ Pass `from` and `to` in `selection` for a fiscal year that is not the calendar
 year. Opening balances that are already posted sit in the journals, so the file
 does not repeat them.
 
+### XAF 4.0 and 3.2
+
+`xafAdapter()` reads both releases and writes 4.0. From 1 January 2027 the Dutch
+tax authority [takes only 4.0](https://odb.belastingdienst.nl/belangrijke-update-uitfasering-oude-auditfiles-financieel-xaf-per-01-01-2027/),
+also for earlier years. Until then you can write the older file with
+`xafAdapter({ version: "3.2" })`.
+
+A 4.0 file needs the company's country and tax id, and carries the RGS code
+(the Dutch reference chart of accounts) of an account when you know it:
+
+```ts
+const { xml, warnings } = await exportAuditFile(xafAdapter({}), db.accounting, {
+  organizationId,
+  company: { name: "Acme B.V.", country: "NL", taxId: "NL001234567B01" },
+  currency: "EUR",
+  selection: { year: 2026 },
+  rgsVersion: "3.7",
+});
+```
+
+Without a country or tax id the export throws an `AuditFileError` with code
+`AUDIT_FILE_INVALID`. 4.0 wants the opening balances outside the journals, so a
+posted opening entry is written as opening balances. An import of such a file
+saves the balances without posting them: post them with
+`accounting.postOpeningBalances`. The file takes a line's VAT only with the rate
+of its code, so pass your tax codes as `taxCodes`.
+
 ## Warnings
 
 Nothing is dropped without a trace. A warning has a `code`, a `message`, a
 `count` and sometimes the element `path`.
 
-| Code                           | Meaning                                                                                                     |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `AUDIT_ELEMENT_UNMAPPED`       | An element the adapter does not read, counted per path.                                                     |
-| `AUDIT_CONTROL_TOTAL_MISMATCH` | The file's debit or credit total differs from the sum of its lines.                                         |
-| `AUDIT_ACCOUNT_TYPE_ASSUMED`   | XAF does not say asset or liability; the adapter assumed one. Pass `accountType` to decide.                 |
-| `AUDIT_PARTY_NOT_IMPORTED`     | Customers and suppliers have no import entity in the accounting block. Pass `entities.party` to write them. |
-| `AUDIT_PARTY_LINK_DROPPED`     | A line named a customer or supplier that the ledger line cannot store.                                      |
-| `AUDIT_TAX_CODE_NOT_IMPORTED`  | A line named a tax code; only its tax amount is stored on the line.                                         |
-| `AUDIT_OPENING_PARTY_MERGED`   | Opening balances per customer or supplier were added up per account.                                        |
-| `AUDIT_DATABASE_WARNING`       | A warning `import_upsert_batch` returned for one item, with its key and code.                               |
-| `AUDIT_EXPORT_OMITTED`         | Something the file cannot carry was left out of an export.                                                  |
+| Code                           | Meaning                                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `AUDIT_ELEMENT_UNMAPPED`       | An element the adapter does not read, counted per path.                                                                      |
+| `AUDIT_CONTROL_TOTAL_MISMATCH` | The file's debit or credit total differs from the sum of its lines.                                                          |
+| `AUDIT_ACCOUNT_TYPE_ASSUMED`   | XAF does not say asset or liability; the adapter assumed one. Pass `accountType` to decide.                                  |
+| `AUDIT_PARTY_NOT_IMPORTED`     | Customers and suppliers have no import entity in the accounting block. Pass `entities.party` to write them.                  |
+| `AUDIT_PARTY_LINK_DROPPED`     | A line named a customer or supplier that the ledger line cannot store.                                                       |
+| `AUDIT_TAX_CODE_NOT_IMPORTED`  | A line named a tax code; only its tax amount is stored on the line.                                                          |
+| `AUDIT_OPENING_PARTY_MERGED`   | Opening balances per customer or supplier were added up per account.                                                         |
+| `AUDIT_RGS_NOT_IMPORTED`       | Accounts in the file have an RGS code, which the account import does not store. Save them with `accounting.saveRgsMappings`. |
+| `AUDIT_DATABASE_WARNING`       | A warning `import_upsert_batch` returned for one item, with its key and code.                                                |
+| `AUDIT_EXPORT_OMITTED`         | Something the file cannot carry was left out of an export.                                                                   |
 
 ## Parser
 

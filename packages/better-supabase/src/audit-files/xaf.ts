@@ -23,12 +23,21 @@ import {
   sides,
   WarningLog,
 } from "./support.ts";
+import { exportXaf4 } from "./xaf4.ts";
 import { childNode, childrenOf, childText, tag, walk, wrap } from "./xml.ts";
 
 /** The namespace of the Dutch audit file 3.2 schema. */
-export const XAF_NAMESPACE = "http://www.auditfiles.nl/XAF/3.2";
+export const XAF_NAMESPACE: `http://www.auditfiles.nl/XAF/${typeof SPEC_PINS.xaf}` = `http://www.auditfiles.nl/XAF/${SPEC_PINS.xaf}`;
+
+/** The XAF releases `xafAdapter` writes. It reads both, whatever it writes. */
+export type XafVersion = typeof SPEC_PINS.xaf | typeof SPEC_PINS.xaf4;
 
 export interface XafOptions {
+  /**
+   * The release an export writes; default `4.0`, the only one the Dutch tax
+   * authority accepts from 1 January 2027, whatever year the file covers.
+   */
+  readonly version?: XafVersion;
   /**
    * The type of a ledger account. An XAF file only says balance (`B`), profit
    * and loss (`P`) or mixed (`M`), so a balance account is an asset and a
@@ -72,9 +81,10 @@ const SPEC: WalkSpec = {
         "dateCreated",
         "softwareDesc",
         "softwareVersion",
+        "RGSVersion",
       ),
     ],
-    [LEDGER_ACCOUNT, set("accID", "accDesc", "accTp")],
+    [LEDGER_ACCOUNT, set("accID", "accDesc", "accTp", "RGScode")],
     [
       PARTY,
       set(
@@ -143,6 +153,7 @@ const SPEC: WalkSpec = {
   ),
   leaves: set(
     `${COMPANY}/companyIdent`,
+    `${COMPANY}/Commercenr`,
     `${COMPANY}/companyName`,
     `${COMPANY}/taxRegistrationCountry`,
     `${COMPANY}/taxRegIdent`,
@@ -253,10 +264,12 @@ async function* parse(
     const stated = childText(node, "fiscalYear");
     const name = childText(node, "softwareDesc");
     const version = childText(node, "softwareVersion");
+    const rgsVersion = childText(node, "RGSVersion");
 
     return {
       fiscalYear:
-        stated === undefined ? Number(start.slice(0, 4)) : Number(stated),
+        // A year that is not a calendar year reads `2025-2026`.
+        Number((stated ?? start).slice(0, 4)),
       startDate: start,
       endDate: end,
       currency: childText(node, "curCode") ?? "EUR",
@@ -276,6 +289,7 @@ async function* parse(
               ...(version === undefined ? {} : { version }),
             },
           }),
+      ...(rgsVersion === undefined ? {} : { rgsVersion }),
     };
   };
 
@@ -347,7 +361,7 @@ async function* parse(
       ) {
         if (name === "companyName") {
           company.name = event.text;
-        } else if (name === "companyIdent") {
+        } else if (name === "companyIdent" || name === "Commercenr") {
           company.ident = event.text;
         } else if (name === "taxRegistrationCountry") {
           company.country = event.text;
@@ -407,6 +421,7 @@ async function* parse(
       }
 
       const mapped = options.accountType?.({ code, name, kind });
+      const rgsCode = childText(node, "RGScode");
 
       if (mapped === undefined) {
         log.add(
@@ -422,6 +437,7 @@ async function* parse(
           name,
           type: mapped ?? (kind === "profit_loss" ? "expense" : "asset"),
           ...(mapped === undefined ? { typeAssumed: true } : {}),
+          ...(rgsCode === undefined ? {} : { rgsCode }),
         },
       };
     } else if (event.path === PARTY) {
@@ -430,16 +446,21 @@ async function* parse(
       const country = childText(node, "taxRegistrationCountry");
       const taxId = childText(node, "taxRegIdent");
 
-      yield {
-        kind: "party",
-        party: {
-          kind: type === "S" ? "supplier" : "customer",
-          code,
-          name: childText(node, "custSupName") ?? code,
-          ...(taxId === undefined ? {} : { taxId }),
-          ...(country === undefined ? {} : { country }),
-        },
+      const party = {
+        code,
+        name: childText(node, "custSupName") ?? code,
+        ...(taxId === undefined ? {} : { taxId }),
+        ...(country === undefined ? {} : { country }),
       };
+
+      if (type !== "S") {
+        yield { kind: "party", party: { kind: "customer", ...party } };
+      }
+
+      // `B` is both, so it is a customer and a supplier.
+      if (type === "S" || type === "B") {
+        yield { kind: "party", party: { kind: "supplier", ...party } };
+      }
     } else if (event.path === VAT) {
       const code = requiredText(node, "vatID", "a vatCode");
 
@@ -568,9 +589,8 @@ const JOURNAL_CODES: Readonly<Record<AuditJournalType, string>> = {
   general: "M",
 };
 
-function exportBooks(options: XafOptions, books: AuditBooks): Iterable<string> {
+function exportBooks(created: string, books: AuditBooks): Iterable<string> {
   const { header } = books;
-  const created = options.createdOn ?? new Date().toISOString().slice(0, 10);
 
   const amount = (value: bigint): string =>
     formatAmount(value < 0n ? -value : value, 2);
@@ -743,18 +763,38 @@ function exportBooks(options: XafOptions, books: AuditBooks): Iterable<string> {
 }
 
 /**
- * The Dutch audit file (XAF) 3.2 adapter. It reads and writes the header,
- * ledger accounts, customers and suppliers, VAT codes, the opening balance and
- * the journals with transactions. Everything else is reported as an unmapped
- * element.
+ * The Dutch audit file (XAF) adapter. It writes XAF 4.0, or 3.2 with `version:
+ * "3.2"`, and reads both. It reads and writes the header, ledger accounts with
+ * their RGS code (4.0), customers and suppliers, VAT codes, the opening balance
+ * and the journals with transactions. Everything else is reported as an
+ * unmapped element.
  */
 export function xafAdapter(options: XafOptions = {}): AuditFileAdapter {
+  const version = options.version ?? SPEC_PINS.xaf4;
+
   return defineAuditFileAdapter({
     apiVersion: 1,
-    key: `xaf-${SPEC_PINS.xaf}`,
+    key: `xaf-${version}`,
     format: "XAF",
-    version: SPEC_PINS.xaf,
+    version,
     parse: (source, parseOptions) => parse(options, source, parseOptions),
-    export: (books) => exportBooks(options, books),
+    export: (books) => {
+      const created =
+        options.createdOn ?? new Date().toISOString().slice(0, 10);
+
+      switch (version) {
+        case SPEC_PINS.xaf: {
+          return exportBooks(created, books);
+        }
+
+        case SPEC_PINS.xaf4: {
+          return exportXaf4(books, created);
+        }
+
+        default: {
+          return version satisfies never;
+        }
+      }
+    },
   });
 }

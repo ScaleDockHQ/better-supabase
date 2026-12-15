@@ -32,6 +32,8 @@ export interface AuditHeader {
     readonly country?: string;
   };
   readonly software?: { readonly name?: string; readonly version?: string };
+  /** The release of the Dutch reference chart (RGS) the accounts map to. */
+  readonly rgsVersion?: string;
 }
 
 export interface AuditAccount {
@@ -40,6 +42,8 @@ export interface AuditAccount {
   readonly type: AuditAccountType;
   /** Set when the file does not say and the adapter assumed `type`. */
   readonly typeAssumed?: boolean;
+  /** The account's code in the Dutch reference chart of accounts (RGS). */
+  readonly rgsCode?: string;
 }
 
 /** A customer or a supplier. */
@@ -108,6 +112,7 @@ export interface AuditWarning {
     | "AUDIT_PARTY_LINK_DROPPED"
     | "AUDIT_TAX_CODE_NOT_IMPORTED"
     | "AUDIT_OPENING_PARTY_MERGED"
+    | "AUDIT_RGS_NOT_IMPORTED"
     | "AUDIT_EXPORT_OMITTED"
     | "AUDIT_DATABASE_WARNING";
   readonly message: string;

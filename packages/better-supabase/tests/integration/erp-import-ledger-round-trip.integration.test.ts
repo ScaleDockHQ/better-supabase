@@ -195,6 +195,7 @@ describe.skipIf(!live)("ERP import: ledger and audit file round trip", () => {
     [
       "XAF",
       xafAdapter({
+        version: "3.2",
         accountType: ({ code }) =>
           code.startsWith("1")
             ? "asset"

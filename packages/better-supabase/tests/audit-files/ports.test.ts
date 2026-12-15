@@ -270,7 +270,7 @@ describe("importAuditFile", () => {
   });
 
   it("adds up opening balances kept per party and says so", async () => {
-    const xaf = xafAdapter({ accountType: () => "asset" });
+    const xaf = xafAdapter({ version: "3.2", accountType: () => "asset" });
     const { xml } = await exportAuditFile(xaf, source(), options);
     const { calls, port } = recording();
     const result = await importAuditFile(xaf, xml, { run: "r", imports: port });

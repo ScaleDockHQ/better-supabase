@@ -13,8 +13,10 @@ import type {
   AuditWarning,
 } from "./model.ts";
 
+import { SPEC_PINS } from "../core/spec-pins.ts";
 import { temporal } from "../core/temporal-required.ts";
 import { AuditFileError } from "./model.ts";
+import { xafVatRate } from "./xaf4.ts";
 
 type Outcome<T> = PromiseLike<
   | { readonly ok: true; readonly data: T }
@@ -37,6 +39,23 @@ interface AuditLedgerPage {
   readonly nextCursor: string | null;
 }
 
+/** One posted entry of the journal listing, as an export reads it. */
+interface AuditLedgerEntry {
+  readonly id: string;
+  readonly number?: string | undefined;
+  readonly entryDate: Temporal.PlainDate;
+  readonly reference?: string | undefined;
+  readonly memo?: string | undefined;
+  readonly lines: readonly {
+    readonly accountCode: string;
+    readonly debit: bigint;
+    readonly credit: bigint;
+    readonly taxAmount: bigint;
+    readonly partyId?: string | undefined;
+    readonly description?: string | undefined;
+  }[];
+}
+
 /**
  * The ledger reads an export needs. The `accounting` client fits as is:
  * `accountPage`, `journalListing` and `openingBalances`.
@@ -56,21 +75,7 @@ export interface AuditLedgerSource {
       readonly code: string;
       readonly name: string;
       readonly type: string;
-      readonly entries: readonly {
-        readonly id: string;
-        readonly number?: string | undefined;
-        readonly entryDate: Temporal.PlainDate;
-        readonly reference?: string | undefined;
-        readonly memo?: string | undefined;
-        readonly lines: readonly {
-          readonly accountCode: string;
-          readonly debit: bigint;
-          readonly credit: bigint;
-          readonly taxAmount: bigint;
-          readonly partyId?: string | undefined;
-          readonly description?: string | undefined;
-        }[];
-      }[];
+      readonly entries: readonly AuditLedgerEntry[];
     }[];
   }>;
   openingBalances(input: {
@@ -82,8 +87,16 @@ export interface AuditLedgerSource {
       readonly accountId: string;
       readonly partyId?: string | undefined;
       readonly amount: bigint;
+      /** `imported` rows are the ones the opening entry posts. */
+      readonly source?: string | undefined;
     }[];
   }>;
+  /** The RGS code per account, which an XAF 4.0 file carries when it is known. */
+  rgsMappings?(
+    organizationId: string,
+  ): Outcome<
+    readonly { readonly accountCode: string; readonly rgsCode: string }[]
+  >;
 }
 
 /**
@@ -111,6 +124,11 @@ export interface ExportAuditFileOptions {
   readonly parties?: readonly AuditParty[];
   readonly taxCodes?: readonly AuditTaxCode[];
   readonly software?: AuditHeader["software"];
+  /**
+   * The release of the Dutch reference chart (RGS) the accounts map to, such as
+   * `3.7`; the ledger holds the codes but not their release.
+   */
+  readonly rgsVersion?: string;
 }
 
 export interface ExportAuditFileResult {
@@ -169,14 +187,47 @@ async function readAccounts(
   return accounts;
 }
 
-/** Reads a fiscal year of the ledger as the books an adapter writes. */
-export async function booksFromLedger(
-  source: AuditLedgerSource,
-  options: ExportAuditFileOptions,
-): Promise<{
+const balanceKey = (
+  account: string | undefined,
+  party: string | undefined,
+  amount: bigint,
+): string => `${account ?? ""}/${party ?? ""}/${String(amount)}`;
+
+/**
+ * Whether an entry is the posted opening entry of the year: dated on its first
+ * day, with a line for every saved opening balance and no other.
+ */
+function isOpeningEntry(
+  entry: AuditLedgerEntry,
+  firstDay: string,
+  balances: readonly string[],
+): boolean {
+  return (
+    entry.entryDate.toString() === firstDay &&
+    entry.lines.length === balances.length &&
+    entry.lines
+      .map((line) =>
+        balanceKey(line.accountCode, line.partyId, line.debit - line.credit),
+      )
+      .toSorted()
+      .every((key, index) => key === balances[index])
+  );
+}
+
+interface LedgerBooks {
   readonly books: AuditBooks;
   readonly warnings: readonly AuditWarning[];
-}> {
+}
+
+/**
+ * Reads the books. With `separateOpening`, a posted opening entry leaves its
+ * journal and comes back as opening balances.
+ */
+async function readBooks(
+  source: AuditLedgerSource,
+  options: ExportAuditFileOptions,
+  separateOpening: boolean,
+): Promise<LedgerBooks> {
   const { PlainDate } = temporal();
   const { selection } = options;
   const warnings: AuditWarning[] = [];
@@ -189,7 +240,7 @@ export async function booksFromLedger(
     selection.to ??
     PlainDate.from({ year: selection.year, month: 12, day: 31 });
 
-  const [accounts, listing, opening] = await Promise.all([
+  const [accounts, listing, opening, mappings] = await Promise.all([
     readAccounts(source, options.organizationId),
     read(
       source.journalListing({
@@ -206,13 +257,42 @@ export async function booksFromLedger(
       }),
       "the opening balances",
     ),
+    source.rgsMappings === undefined
+      ? []
+      : read(source.rgsMappings(options.organizationId), "the RGS mapping"),
   ]);
 
   const codeOf = new Map(accounts.map((account) => [account.id, account.code]));
 
+  const rgsOf = new Map(
+    mappings.map((mapping) => [mapping.accountCode, mapping.rgsCode]),
+  );
+
   const openingBalances: AuditOpeningBalance[] = [];
 
-  if (opening.posted && opening.balances.length > 0) {
+  const posted = opening.balances
+    .filter((balance) => balance.source !== "carried")
+    .map((balance) =>
+      balanceKey(
+        codeOf.get(balance.accountId),
+        balance.partyId,
+        balance.amount,
+      ),
+    )
+    .toSorted();
+
+  const openingEntry =
+    separateOpening && opening.posted
+      ? listing.journals
+          .flatMap((journal) => journal.entries)
+          .find((entry) => isOpeningEntry(entry, from.toString(), posted))
+      : undefined;
+
+  if (
+    opening.posted &&
+    opening.balances.length > 0 &&
+    openingEntry === undefined
+  ) {
     warnings.push({
       code: "AUDIT_EXPORT_OMITTED",
       message:
@@ -252,6 +332,10 @@ export async function booksFromLedger(
     });
 
     for (const entry of journal.entries) {
+      if (entry === openingEntry) {
+        continue;
+      }
+
       entries.push({
         journalCode: journal.code,
         id: entry.number ?? entry.id,
@@ -282,14 +366,22 @@ export async function booksFromLedger(
       currency: options.currency,
       company: options.company,
       ...(options.software === undefined ? {} : { software: options.software }),
+      ...(options.rgsVersion === undefined
+        ? {}
+        : { rgsVersion: options.rgsVersion }),
     },
     accounts: accounts
       .filter((account) => account.active)
-      .map((account): AuditAccount => ({
-        code: account.code,
-        name: account.name,
-        type: account.type,
-      })),
+      .map((account): AuditAccount => {
+        const rgsCode = rgsOf.get(account.code);
+
+        return {
+          code: account.code,
+          name: account.name,
+          type: account.type,
+          ...(rgsCode === undefined ? {} : { rgsCode }),
+        };
+      }),
     parties: options.parties ?? [],
     taxCodes: options.taxCodes ?? [],
     journals,
@@ -300,17 +392,27 @@ export async function booksFromLedger(
   return { books, warnings };
 }
 
+/** Reads a fiscal year of the ledger as the books an adapter writes. */
+export function booksFromLedger(
+  source: AuditLedgerSource,
+  options: ExportAuditFileOptions,
+): Promise<LedgerBooks> {
+  return readBooks(source, options, false);
+}
+
 /**
  * Writes a fiscal year of the ledger as an audit file. The opening balances
  * that are not yet posted travel as opening balances; posted entries travel in
- * their journals.
+ * their journals. XAF 4.0 wants every opening balance in its own element, so
+ * there the posted opening entry leaves its journal.
  */
 export async function exportAuditFile(
   adapter: AuditFileAdapter,
   source: AuditLedgerSource,
   options: ExportAuditFileOptions,
 ): Promise<ExportAuditFileResult> {
-  const { books, warnings } = await booksFromLedger(source, options);
+  const xaf4 = adapter.format === "XAF" && adapter.version === SPEC_PINS.xaf4;
+  const { books, warnings } = await readBooks(source, options, xaf4);
 
   const merged = new Set(
     books.openingBalances
@@ -320,12 +422,31 @@ export async function exportAuditFile(
 
   const all = [...warnings];
 
-  if (merged.size > 0 && adapter.format === "SAF-T") {
+  if (merged.size > 0 && (adapter.format === "SAF-T" || xaf4)) {
     all.push({
       code: "AUDIT_OPENING_PARTY_MERGED",
       message: `opening balances of ${merged.size} accounts per customer or supplier were written per account`,
       count: merged.size,
     });
+  }
+
+  if (xaf4) {
+    const rates = new Map(books.taxCodes.map((code) => [code.code, code]));
+
+    const omitted = books.entries
+      .flatMap((entry) => entry.lines)
+      .filter(
+        (line) =>
+          line.taxAmount !== undefined && xafVatRate(line, rates) === undefined,
+      ).length;
+
+    if (omitted > 0) {
+      all.push({
+        code: "AUDIT_EXPORT_OMITTED",
+        message: `${omitted} lines have a VAT amount without a VAT code and rate, which XAF ${SPEC_PINS.xaf4} needs, so the file leaves their VAT details out`,
+        count: omitted,
+      });
+    }
   }
 
   return { xml: [...adapter.export(books)].join(""), books, warnings: all };
