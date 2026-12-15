@@ -57,7 +57,7 @@ export async function getClaimPage(
     items: result.data.items.map((claim): ClaimRow => ({
       id: claim.id,
       title: claim.title,
-      asset: names.get(claim.assetId) ?? claim.assetId.slice(0, 8),
+      asset: assetLabel(names, claim.assetId),
       status: claim.status,
       amount: moneyToJson(money(claim.amount, claim.currency)),
       claimant: claim.manufacturer ?? null,
@@ -113,7 +113,7 @@ export async function getClaim(id: string): Promise<ClaimDetailData | null> {
   return {
     id: claim.id,
     title: claim.title,
-    asset: names.get(claim.assetId) ?? claim.assetId.slice(0, 8),
+    asset: assetLabel(names, claim.assetId),
     status: claim.status,
     amount: moneyToJson(money(claim.amount, claim.currency)),
     claimant: claim.manufacturer ?? null,
@@ -147,4 +147,12 @@ export async function getClaimFormOptions(): Promise<ClaimFormOptions> {
       name: asset.name,
     })),
   };
+}
+
+/** The asset's name, its short id when the name is gone, or `null` without one. */
+function assetLabel(
+  names: ReadonlyMap<string, string>,
+  assetId: string | null,
+): string | null {
+  return assetId === null ? null : (names.get(assetId) ?? assetId.slice(0, 8));
 }
