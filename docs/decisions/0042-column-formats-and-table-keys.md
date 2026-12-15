@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-18
+- Summary: App table columns take a format, options, bounds, a comment and identity; tables take composite keys, an id type and a comment
 
 ## Context
 

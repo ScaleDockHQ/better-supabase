@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: Block SQL reads every action key through the module context, so the provider's `actionKeys` reach each check and BS251 lists key changes before gen
 
 ## Context
 

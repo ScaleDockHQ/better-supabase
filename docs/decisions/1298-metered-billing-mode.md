@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Summary: A yearly contract can bill metered usage monthly, in one flexible schedule or a separate subscription
 
 ## Context
 

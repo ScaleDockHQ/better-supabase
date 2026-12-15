@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Attendance, sick leave and public holidays are three blocks, and the older blocks keep their own holiday handling
 
 ## Context
 

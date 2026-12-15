@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-30
+- Summary: Imports run through an external record map with content hashes and an import mode that skips events and tags audit
 
 ## Context
 

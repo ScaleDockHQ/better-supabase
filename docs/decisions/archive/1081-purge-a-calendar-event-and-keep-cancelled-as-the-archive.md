@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Purge a calendar event and keep cancelled as the archive
 - Amends: 1041
 
 ## Context

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-24
+- Summary: Tenant isolation is one restrictive policy per tenant table, so an app's permissive policy can't widen it
 
 ## Context
 

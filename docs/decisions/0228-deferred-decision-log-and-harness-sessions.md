@@ -2,6 +2,7 @@
 
 - Status: superseded for harness sessions by [1157](1157-harness-route-and-steering.md); the decision log is rejected
 - Date: 2026-11-03
+- Summary: Decision log and harness session store: sessions superseded by ADR 1157, the decision log rejected
 - Decided: 2026-12-06
 
 ## Context

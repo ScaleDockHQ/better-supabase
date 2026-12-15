@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: `ai-evals` runs datasets against a prompt version and a model, scores with ports and compares runs
 
 ## Context
 

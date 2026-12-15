@@ -1,166 +1,17 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { BlockConfig } from "../../src/config/blocks.ts";
 
-import { BLOCK_MANIFESTS } from "../../src/blocks/registry.ts";
 import { apiWrappers } from "../../src/sql/api-schema.ts";
 import { clientFunctions } from "../../src/sql/client-functions.ts";
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
+import { schemaFileWith } from "../fixtures/schema-file-with.ts";
 
 const schemaFile = (name: string, api: NonNullable<BlockConfig["api"]>) =>
   renderBlocks([name], { modules: { [name]: { api } } }).find(
     (file) => file.module === name && file.kind === "schema",
   )!.contents;
-
-// list_roles and set_permission_override exist only under the catalog model,
-// the approval policy functions only with tenant policies, and the document
-// discount functions of promotions only once options.documents names a document type.
-const MODULE_OPTIONS: Readonly<Record<string, Record<string, unknown>>> = {
-  permissions: { model: "catalog" },
-  approvals: { options: { tenantPolicies: true } },
-  "legal-entities": { options: { on: ["invoices"] } },
-  profiles: { options: { emailReadPermission: "members.read_emails" } },
-  promotions: { options: { documents: ["quote", "invoice"] } },
-};
-
-// Record access requests exist only next to a subject with a team, project
-// costs only next to tasks, supplier statuses from qualifications only next
-// to qualifications, drop ship purchase orders only next to inventory, and
-// funding's time and invoice functions only next to those blocks, Intrastat
-// only next to inventory, and the legal-entities number check only once
-// options.on names a document kind.
-const MODULE_BLOCKS: Readonly<Record<string, readonly string[]>> = {
-  "access-requests": ["subjects"],
-  "billable-time": ["tasks"],
-  contacts: ["qualifications"],
-  funding: ["time-entries", "invoices"],
-  orders: ["catalog", "inventory"],
-  shipments: ["inventory"],
-  "legal-entities": ["invoices"],
-  promotions: ["quotes", "invoices"],
-};
-
-const TEAM_SUBJECT = {
-  record: { table: "public.records", team: { actions: ["read"] } },
-};
-
-/** The schema file, with `billing` for a module that needs its customer column. */
-const schemaFileWith = (
-  name: string,
-  api: NonNullable<BlockConfig["api"]>,
-): string => {
-  try {
-    return renderBlocks([...(MODULE_BLOCKS[name] ?? []), name], {
-      modules: { [name]: { ...MODULE_OPTIONS[name], api } },
-      ...(MODULE_BLOCKS[name] ? { subjects: TEAM_SUBJECT } : {}),
-    }).find((file) => file.module === name && file.kind === "schema")!.contents;
-  } catch {
-    return renderBlocks(["billing", name], {
-      modules: { [name]: { api } },
-    }).find((file) => file.module === name && file.kind === "schema")!.contents;
-  }
-};
-
-const SRC_DIR = join(import.meta.dirname, "../../src");
-const BLOCKS_DIR = join(SRC_DIR, "blocks");
-
-const withoutComments = (source: string): string =>
-  source.replaceAll(/\/\*[\s\S]*?\*\//g, "").replaceAll(/^\s*\/\/.*$/gm, "");
-
-const literals = (sources: readonly string[]): Set<string> =>
-  new Set(
-    sources.flatMap((source) =>
-      [...withoutComments(source).matchAll(/"([a-z_][a-z0-9_]*)"/g)].map(
-        (match) => match[1]!,
-      ),
-    ),
-  );
-
-const read = (dir: string, files: readonly string[]): string[] =>
-  files.map((file) => readFileSync(join(dir, file), "utf-8"));
-
-/**
- * The wrapped functions whose names the TypeScript side spells out: each
- * block's own files for its modules, and the transport code outside the blocks
- * (credentials, streams, the Chat SDK state) for every module.
- */
-function clientCalls(): Record<string, string[]> {
-  const shared = literals(
-    read(
-      SRC_DIR,
-      readdirSync(SRC_DIR, { recursive: true, encoding: "utf-8" }).filter(
-        (file) =>
-          file.endsWith(".ts") &&
-          !["blocks", "cli", "sql"].some((dir) => file.startsWith(`${dir}/`)),
-      ),
-    ).filter((source) =>
-      /\bBlock(?:Transport|Call)\b|\bblockCall\(/.test(source),
-    ),
-  );
-
-  const own = new Map<string, Set<string>>();
-
-  for (const dir of readdirSync(BLOCKS_DIR)) {
-    const path = join(BLOCKS_DIR, dir);
-
-    if (!existsSync(join(path, "manifest.ts"))) {
-      continue;
-    }
-
-    const names = literals(
-      read(
-        path,
-        readdirSync(path).filter((file) => file.endsWith(".ts")),
-      ),
-    );
-
-    for (const block of BLOCK_MANIFESTS) {
-      if (
-        readFileSync(join(path, "manifest.ts"), "utf-8").includes(
-          `name: "${block.name}"`,
-        )
-      ) {
-        for (const module of block.sql) {
-          own.set(module, names);
-        }
-      }
-    }
-  }
-
-  const calls: Record<string, string[]> = {};
-
-  for (const module of Object.values(SQL_MODULES)) {
-    if (module.target !== "schema") {
-      continue;
-    }
-
-    const file = schemaFileWith(module.name, "api");
-    const names = own.get(module.name) ?? new Set<string>();
-
-    const called = [
-      ...new Set(
-        [
-          ...file.matchAll(
-            /create or replace function "api"\."([a-z_0-9]+)"\(/g,
-          ),
-        ].map((match) => match[1]!),
-      ),
-    ]
-      .filter((name) => names.has(name) || shared.has(name))
-      .toSorted();
-
-    if (called.length > 0) {
-      calls[module.name] = called;
-    }
-  }
-
-  return Object.fromEntries(
-    Object.entries(calls).toSorted(([a], [b]) => a.localeCompare(b)),
-  );
-}
 
 describe("blocks.<module>.api", () => {
   // One test per module: rendering every module in one test grew with each
@@ -428,18 +279,6 @@ grant execute on function "api"."${name}"(${types}) to service_role;`,
       `create or replace function "api"."set_rate_limit"(`,
     );
   });
-
-  it("lists every function a client calls over a transport", () => {
-    const listed = Object.fromEntries(
-      Object.keys(SQL_MODULES)
-        .map((module) => [module, [...clientFunctions(module)]] as const)
-        .filter(([, names]) => names.length > 0)
-        .toSorted(([a], [b]) => a.localeCompare(b)),
-    );
-
-    expect(clientCalls()).toEqual(listed);
-    // clientCalls renders every module; a loaded CI shard passes the 20 second default.
-  }, 90_000);
 
   it("revokes execute from anon on every function it does not grant to anon", () => {
     const signature = (text: string) =>

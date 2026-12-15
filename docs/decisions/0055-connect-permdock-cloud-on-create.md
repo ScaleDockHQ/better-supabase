@@ -2,6 +2,7 @@
 
 - Status: accepted; hosting superseded by 0057
 - Date: 2026-11-24
+- Summary: The Create page connects a visitor's PermDock Cloud account through OAuth with PKCE
 
 ## Context
 

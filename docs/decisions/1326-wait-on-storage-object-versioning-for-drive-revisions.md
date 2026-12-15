@@ -2,6 +2,7 @@
 
 - Status: deferred
 - Date: 2026-12-09
+- Summary: Wait on Storage object versioning (public alpha) for drive revisions; the SQL revisions stay, with five conditions to adopt
 
 ## Context
 

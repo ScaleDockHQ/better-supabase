@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Preventive maintenance plans by time or meter open dispatch work orders with their parts; readings and calibrations are records
 
 ## Context
 

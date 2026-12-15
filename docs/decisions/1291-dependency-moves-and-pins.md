@@ -2,6 +2,7 @@
 
 - Status: accepted (living record)
 - Date: 2026-12-06
+- Summary: Dependency moves, pins and time-boxed release age exclusions (living record)
 - Absorbs: 0207, 0210, 0634, 1023, 1097, 1105, 1248, 1249
 - Summarizes, still active: 1022, 1106, 1177, 1270, 1273
 
@@ -108,6 +109,7 @@ remain.
 | `supabaseSubscriptions` relays eve channel subscriptions from the outbox through a consumer named `eve-subscriptions`, without importing eve. `sessionHistory` returns parts by default.                                                                                                                                                                                                                    | 1270        |
 | `.github/workflows/next-latest.yml` builds the example and runs the Next.js tests every night against the newest stable Next.js past `minimumReleaseAge` (`scripts/next-latest.ts`). The private `next/dist` imports stay, and the peer range stays `>=16.4.6 <17`.                                                                                                                                         | 1273        |
 | The World set (`workflow`, `eve`, which bundles its own core and world, `@workflow/world`, `world-postgres`, `world-testing`, `vitest`) stays on the world-postgres 5.5.0 line until the `workflow-sdk` module has an upgrade step for migration 0034 (world-postgres 5.5.3 alters timestamp columns, which the World's `if not exists` DDL cannot do). `dependabot.yml` ignores newer versions of the set. | this record |
+| The library's property tests use `fast-check`, a dev dependency of `packages/better-supabase` only, so no runtime entry or published manifest gains a dependency. Every property runs through `tests/fixtures/property.ts` with one fixed seed and a fixed run count, so CI repeats the local run and a failure replays.                                                                                    | this record |
 
 ### Current pins of the tracked lines
 
@@ -145,6 +147,7 @@ Checked against `pnpm-workspace.yaml` and the source on 2026-12-06.
 | [1270](1270-eve-1-6-and-outbox-subscriptions.md)                                      | 2026-11-29 | eve 1.6.0; subscriptions relayed from the outbox; trust exclusions                                          | done; three trust entries remain                               |
 | [1273](1273-move-to-next-16-5.md)                                                     | 2026-12-05 | Next.js 16.5.0; nightly job against the newest release                                                      | in force                                                       |
 | this record                                                                           | 2026-12-06 | turbo and `eslint-plugin-turbo` 2.11.14, with eight release age exclusions until 2026-12-07 08:17 UTC       | in force                                                       |
+| this record                                                                           | 2026-12-14 | `fast-check` 4.11.0 added as a dev dependency of the library for property tests                             | in force                                                       |
 
 ## Alternatives considered
 

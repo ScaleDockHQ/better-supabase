@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Appraisals run review cycles over enrollments, forms, goals and approvals, with calibration and sign-off
 
 ## Context
 

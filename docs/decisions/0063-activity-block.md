@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-21
+- Summary: The activity feed moves out of comments into its own `activity` block
 
 ## Context
 

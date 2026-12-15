@@ -6,6 +6,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { argv, cwd, exit } from "node:process";
 
+import {
+  ARTIFACTS,
+  commandLine,
+  HOOK_BUDGET_SECONDS,
+  isInputOf,
+  isOutputOf,
+} from "./artifact-registry.ts";
+import { blocksTouchedBy, readBlockMap } from "./block-map-data.ts";
 import { select } from "./select-tests.ts";
 
 /**
@@ -22,7 +30,11 @@ const SOURCE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const FORMATTED =
   /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc|md|mdx|css|yml|yaml)$/;
 
-const GENERATED =
+/**
+ * Files a generator writes in its own format; the hook neither formats nor
+ * lints them.
+ */
+export const GENERATED: RegExp =
   /(?:\.generated\.|\/generated\.|database\.types\.ts$|snapshot\.json$)/;
 
 const repoRoot = (() => {
@@ -151,6 +163,9 @@ interface Step {
   readonly command: string;
   readonly args: string[];
   readonly cwd: string;
+  readonly env?: Readonly<Record<string, string>>;
+  /** Printed when the step fails: what to run to fix it. */
+  readonly hint?: string;
 }
 
 const run = (step: Step): boolean => {
@@ -159,7 +174,7 @@ const run = (step: Step): boolean => {
   const result = spawnSync(step.command, step.args, {
     cwd: step.cwd,
     encoding: "utf-8",
-    env: { ...process.env, FORCE_COLOR: "0" },
+    env: { ...process.env, ...step.env, FORCE_COLOR: "0" },
   });
 
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
@@ -174,6 +189,10 @@ const run = (step: Step): boolean => {
   console.log(
     (result.stdout + result.stderr).trim().split("\n").slice(-40).join("\n"),
   );
+
+  if (step.hint !== undefined) {
+    console.log(step.hint);
+  }
 
   return false;
 };
@@ -200,6 +219,116 @@ const inVitestConfig = (workspace: string, file: string): boolean => {
     (existsSync(config) &&
       readFileSync(config, "utf-8").includes(`"./${path}"`))
   );
+};
+
+const describeNeeds = (needs: readonly string[]): string =>
+  needs
+    .map((need) =>
+      need === "ci" ? "numbers from the CI machine" : `the local ${need}`,
+    )
+    .join(" and ");
+
+/**
+ * The checks of the generated files a change reaches
+ * (scripts/artifact-registry.ts). A changed output always runs its check, so a
+ * hand edit fails here; a changed input runs it when it fits
+ * `HOOK_BUDGET_SECONDS`. Every entry it leaves to CI gets one note.
+ */
+/**
+ * Brings `dist` up to date for a check that reads it; a cache hit when nothing
+ * changed.
+ */
+const BUILD_STEP: Step = {
+  name: "build better-supabase",
+  command: join(repoRoot, "node_modules/.bin/turbo"),
+  args: [
+    "run",
+    "build",
+    "--filter=better-supabase",
+    "--output-logs=errors-only",
+  ],
+  cwd: repoRoot,
+};
+
+/**
+ * The artifact checks `pnpm check` runs, and the lines for those it leaves to
+ * CI.
+ */
+export interface ArtifactPlan {
+  readonly steps: Step[];
+  readonly notes: string[];
+}
+
+export const artifactSteps = (files: readonly string[]): ArtifactPlan => {
+  const steps: Step[] = [];
+  const notes: string[] = [];
+
+  for (const artifact of ARTIFACTS) {
+    const output = files.some((file) => isOutputOf(artifact, file));
+    const input = files.some((file) => isInputOf(artifact, file));
+    const regen = `pnpm regen ${artifact.name}`;
+
+    if (!output && !input) {
+      continue;
+    }
+
+    const blocked = artifact.needs.filter((need) => need !== "build");
+
+    if (blocked.length > 0) {
+      if (output || artifact.kind === "generated") {
+        notes.push(
+          `${artifact.name}: ${output ? "a generated file" : "an input"} changed, and its check needs ${describeNeeds(blocked)}, so CI runs it. \`${regen}\` rewrites it.`,
+        );
+      }
+
+      continue;
+    }
+
+    const seconds = artifact.checkSeconds;
+
+    if (!output && (seconds === undefined || seconds > HOOK_BUDGET_SECONDS)) {
+      if (artifact.kind === "generated") {
+        notes.push(
+          `${artifact.name}: an input changed; its check takes ${seconds === undefined ? "longer than the hook allows" : `about ${String(seconds)} s`}, so CI runs it. Run \`${regen}\` when the change can move it.`,
+        );
+      }
+
+      continue;
+    }
+
+    const [command, ...args] = artifact.check.run;
+
+    if (
+      artifact.needs.includes("build") &&
+      !steps.some((step) => step.name === BUILD_STEP.name)
+    ) {
+      steps.push(BUILD_STEP);
+    }
+
+    steps.push({
+      name: `fresh ${artifact.name}`,
+      command,
+      args,
+      cwd: join(repoRoot, artifact.check.cwd ?? "."),
+      env: artifact.check.env ?? {},
+      hint: `${artifact.name} is stale or was edited by hand (${commandLine(artifact.check)} failed). Run \`${regen}\` and commit what it writes.`,
+    });
+  }
+
+  if (
+    files.some((file) => file.startsWith("supabase/migrations/")) &&
+    existsSync(join(repoRoot, "scripts/check-migration-order.ts"))
+  ) {
+    steps.push({
+      name: "migration order",
+      command: "node",
+      args: ["scripts/check-migration-order.ts"],
+      cwd: repoRoot,
+      hint: "Rename the new migration so its version sorts after the newest one on origin/main.",
+    });
+  }
+
+  return { steps, notes };
 };
 
 export const planSteps = (files: string[]): Step[] => {
@@ -385,6 +514,31 @@ const fingerprint = (files: string[]): string => {
 
 const PASSED = join(repoRoot, "node_modules/.cache/check-changed-passed");
 
+/** One line naming `pnpm block:prove` when the change reaches a block. */
+const blockProofNote = (files: readonly string[]): string | undefined => {
+  try {
+    const map = readBlockMap(repoRoot);
+
+    const names =
+      map === undefined
+        ? []
+        : blocksTouchedBy(map, files).entries.map((entry) => entry.name);
+
+    if (names.length === 0) {
+      return undefined;
+    }
+
+    const shown =
+      names.length > 4
+        ? `${names.slice(0, 4).join(", ")} and ${String(names.length - 4)} more`
+        : names.join(", ");
+
+    return `this change reaches the ${shown} block${names.length === 1 ? "" : "s"}; \`pnpm block:prove --changed\` runs the unit, golden, pgTAP and integration tests of each.`;
+  } catch {
+    return undefined;
+  }
+};
+
 const main = (): void => {
   const given = argv
     .slice(2)
@@ -413,7 +567,19 @@ const main = (): void => {
     return;
   }
 
-  const steps = planSteps(files);
+  const artifacts = artifactSteps(files);
+
+  for (const note of artifacts.notes) {
+    console.log(`note ${note}`);
+  }
+
+  const proof = blockProofNote(files);
+
+  if (proof !== undefined) {
+    console.log(`note ${proof}`);
+  }
+
+  const steps = [...planSteps(files), ...artifacts.steps];
 
   // Apps and tests resolve `better-supabase` through its built `dist`, so a
   // fresh checkout builds it once (a Turbo cache hit afterwards).

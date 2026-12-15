@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Group two: where a lifecycle state already ends the record
 - Amends: 1041
 
 ## Context

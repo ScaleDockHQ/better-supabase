@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-11
+- Summary: One `ApiModel` renders every spec version and serves the routes; 3.3 is an opt-in preview
 
 ## Context
 

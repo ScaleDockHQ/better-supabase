@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Recurring bookings place every occurrence through place_booking; class credits are a ledger with a refund on an early cancellation
 
 ## Context
 

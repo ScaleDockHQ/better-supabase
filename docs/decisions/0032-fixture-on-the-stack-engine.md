@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-16
+- Summary: The fixture runs on the CLI's stack engine with per-checkout ports and the native runtime in CI
 
 ## Context
 

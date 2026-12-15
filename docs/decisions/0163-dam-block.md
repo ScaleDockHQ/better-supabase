@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Digital asset management is renditions made through the drive preview port and usage rights with territory, channel and expiry on drive files
 
 ## Context
 

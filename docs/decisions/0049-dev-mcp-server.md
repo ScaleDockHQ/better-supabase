@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
+- Summary: The CLI serves its commands as a stdio MCP server; tools that write files need a consent token
 
 ## Context
 

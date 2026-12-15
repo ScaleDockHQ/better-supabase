@@ -39,7 +39,7 @@ export const ignorePatterns: string[] = [
   // The block reads `gen` writes next to blocks.generated.ts.
   "**/*blocks.reads.ts",
   "**/database.types.ts",
-  "**/error-codes.data.ts",
+  "**/error-codes.generated.ts",
   "**/lib/supabase/records/**",
   "**/lib/supabase/tables/**",
   // The page modules `gen` writes for `gen.entityPages` (ADR 0859): list queries,

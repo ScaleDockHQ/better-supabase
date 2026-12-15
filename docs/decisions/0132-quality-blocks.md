@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-29
+- Summary: Quality management from five cross-cutting blocks: acknowledgements, cases, inspections, risks and qualifications
 
 ## Context
 

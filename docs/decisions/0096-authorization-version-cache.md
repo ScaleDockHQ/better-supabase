@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-23
+- Summary: Authorization libraries pass a version cache to `createServer`; a Realtime subscriber evicts users, and the browser refreshes on `authz:<uid>`
 
 ## Context
 

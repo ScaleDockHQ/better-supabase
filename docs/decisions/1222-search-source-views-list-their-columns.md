@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: A search source view lists the columns it reads, and the update trigger fires on a change
 
 ## Context
 

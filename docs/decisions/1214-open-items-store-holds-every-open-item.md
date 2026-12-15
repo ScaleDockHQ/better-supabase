@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: The open-item store holds unallocated payments and future-dated invoices, with a drift check
 - Replaces: the 3.1 line of ADR 0441
 
 ## Context

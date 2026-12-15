@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
+- Summary: The fixture's migrations are one pg-delta baseline, and its schema uses the per-schema layout
 - Supersedes: the "File layout" section of
   [0006](0006-pgdelta-and-native-stack.md)
 

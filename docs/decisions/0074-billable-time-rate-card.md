@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Billable time prices entries from an hourly rate card into draft invoice lines; billed entries lock until the invoice is voided
 
 ## Context
 

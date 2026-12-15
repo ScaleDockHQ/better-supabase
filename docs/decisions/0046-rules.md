@@ -2,6 +2,7 @@
 
 - Status: accepted, amended by 0093 (one action registry: `defineAction`, `createActionRegistry`)
 - Date: 2026-10-19
+- Summary: Tenant rules are `FilterQuery` trees with `{ kind, config }` action references, evaluated in TypeScript and in SQL
 
 ## Context
 

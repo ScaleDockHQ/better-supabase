@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Archive, restore and purge for product variants
 - Amends: 1041, 1048
 
 ## Context

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-20
+- Summary: A Vercel Marketplace block and a Vercel Queues jobs backend, both without a `@vercel/*` runtime dependency
 - Amended 2026-10-21: the Partner API, a sealed access token and usage per period.
 
 ## Context

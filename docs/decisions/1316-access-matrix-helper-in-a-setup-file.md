@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: The access matrix helper is defined once, in a committed 000_ setup file the matrix files rely on
 - Amends: 0105
 
 ## Context

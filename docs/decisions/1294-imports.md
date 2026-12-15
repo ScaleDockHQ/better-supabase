@@ -2,6 +2,7 @@
 
 - Status: accepted (living record)
 - Date: 2026-12-06
+- Summary: The import pipeline: record map, import mode, chunks, triggers and targets (living record)
 - Absorbs: 0141, 0421, 0422, 0423, 0428, 0429, 0432, 0435, 0436, 0437, 0439,
   0441, 0599, 0612, 0613, 0667, 0669, 0671, 0844, 0856, 1217, 1223
 

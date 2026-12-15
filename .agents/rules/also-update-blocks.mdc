@@ -13,8 +13,8 @@ paths:
 
 | Change | Also update |
 | --- | --- |
-| A SQL module | `src/sql/registry.ts` registry (module code in `src/sql/modules`, the `BlockSql` type in `src/sql/module-types.ts`), its block's manifest (`sql` and `options`), `pnpm catalog`, `sql-modules.integration.test.ts`, `blocks/sql.mdx`, the fixture's copy when the Next.js example uses it (`docs/agents/database.md`) |
-| A preset | `PRESETS`, `PresetName` and `PRESET_NAMES` in `src/preset/presets.ts`, then `pnpm catalog`; the preset's page under `apps/docs/content/docs/(blocks)/presets` |
+| A SQL module | `src/sql/registry.ts` registry (module code in `src/sql/modules`, the `BlockSql` type in `src/sql/module-types.ts`), its block's manifest (`sql` and `options`), `pnpm regen`, `sql-modules.integration.test.ts`, `blocks/sql.mdx`, the fixture's copy when the Next.js example uses it (`docs/agents/database.md`) |
+| A preset | `PRESETS`, `PresetName` and `PRESET_NAMES` in `src/preset/presets.ts`, then `pnpm regen`; the preset's page under `apps/docs/content/docs/(blocks)/presets` |
 | A preset convention field or value | `CONVENTION_FIELDS` in `src/preset/fields.ts`, the Conventions table on `presets/designs.mdx` |
 | A permission a module checks | its row in `OPERATIONS` (`src/sql/modules/permissions-model.ts`), keyed `<area>.<verb>` by the Naming section of `docs/agents/blocks.md`, and the module's permissions table in its docs page |
 | A block's methods, hooks or fields | its `BlockHooks` typing and `withBlockHooks` wrap, its SQL `before_`/`after_` hooks (`tests/sql/block-hooks.test.ts`), `extending/blocks.mdx` and the block's page |

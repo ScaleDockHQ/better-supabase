@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-29
+- Summary: One naming convention for block entities, tables, permission keys, events, hints, functions and docs pages
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-03
+- Summary: Approvals take items with their own permission, dependencies and created records
 
 ## Context
 

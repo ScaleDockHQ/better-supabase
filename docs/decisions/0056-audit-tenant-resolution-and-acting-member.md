@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-20
+- Summary: Audit resolves tenants through a path or function and names the acting member
 
 ## Context
 

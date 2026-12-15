@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: Verify user access tokens through `@supabase/server` again; the speed comes from upstream
 - Supersedes: 1313
 
 ## Context

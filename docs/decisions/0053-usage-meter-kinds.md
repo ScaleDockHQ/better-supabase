@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-20
+- Summary: Usage meters can count distinct values or compute a value on a schedule
 
 ## Context
 

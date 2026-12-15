@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: A WOPI host on the check-out lock lets office editors open and save drive files.
 
 ## Context
 

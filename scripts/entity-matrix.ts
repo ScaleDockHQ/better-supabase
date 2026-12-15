@@ -1,5 +1,5 @@
 // The declared entity surface in docs/agents/entity-matrix.md, built from the
-// `entities` of every block manifest (ADR 0689). `pnpm catalog` writes it
+// `entities` of every block manifest (ADR 0689). `pnpm regen catalog` writes it
 // between its markers, and `pnpm catalog:check` and the drift test fail when it
 // is stale.
 import { join } from "node:path";
@@ -19,7 +19,7 @@ export const ENTITY_MATRIX_PAGE: string = join(
 );
 
 const START =
-  "<!-- entity-matrix:start, written by `pnpm catalog`; do not edit by hand -->";
+  "<!-- entity-matrix:start, written by `pnpm regen catalog`; do not edit by hand -->";
 
 const END = "<!-- entity-matrix:end -->";
 

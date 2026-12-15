@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-16
+- Summary: Retention policies and legal holds in data-lifecycle; a hash-chained, partitionable audit log
 
 ## Context
 

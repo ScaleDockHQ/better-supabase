@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-09
+- Summary: A versioned bank feed provider port links accounts, renews consents and pages transactions; the dedupe also spans files and feeds
 
 ## Context
 

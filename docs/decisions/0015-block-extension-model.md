@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
+- Summary: Blocks extend through `fields`, `hooks`, transport middleware and `extendBlock`
 
 ## Context
 

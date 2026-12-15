@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Forecast snapshots copy the deals behind each number; field history is a trigger per tracked table
 
 ## Context
 

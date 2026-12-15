@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-26
+- Summary: App-declared tables and functions join the provider's tenant shares
 
 ## Context
 

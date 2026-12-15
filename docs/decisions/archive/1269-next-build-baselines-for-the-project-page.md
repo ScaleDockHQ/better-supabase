@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-27
+- Summary: The project page raises the Next.js example's First Load JS and server baselines
 
 ## Context
 

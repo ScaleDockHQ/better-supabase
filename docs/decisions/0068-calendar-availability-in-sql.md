@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Calendar free/busy runs in SQL; appointment schedules are bookings resources with a host
 
 ## Context
 

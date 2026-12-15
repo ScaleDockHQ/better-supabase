@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-26
+- Summary: Static statement audit triggers for app tables, and one chain link per tenant
 
 ## Context
 

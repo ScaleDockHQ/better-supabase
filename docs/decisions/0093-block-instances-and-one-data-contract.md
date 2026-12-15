@@ -2,6 +2,7 @@
 
 - Status: accepted; the frozen table names, permission keys, event types and hint codes are superseded by 0130
 - Date: 2026-10-22
+- Summary: Blocks install as named instances behind one data contract; plugins, sections, preset codes and duplicate layers go (supersedes 0064)
 
 ## Context
 

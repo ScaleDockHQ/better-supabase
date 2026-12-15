@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: The public status page is one security definer function anon may call; it builds every public field by name
 
 ## Context
 

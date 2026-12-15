@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-09
+- Summary: Ship eConnect as the first Peppol access point adapter, in `better-supabase/e-invoicing/econnect`, behind the versioned `EInvoiceChannel`
 
 ## Context
 

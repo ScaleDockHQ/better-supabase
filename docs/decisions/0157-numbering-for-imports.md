@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Numbers are scoped per legal entity, an import keeps its historical numbers and the sync reports what does not match the format
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-26
+- Summary: The projects composite requires the page parts and ships the first glue SQL module
 
 ## Context
 

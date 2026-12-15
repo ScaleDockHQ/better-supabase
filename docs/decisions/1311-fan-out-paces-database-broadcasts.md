@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: `fanOut` with a transport sends through `broadcast_many` at 40 messages a second, under the project message rate
 
 ## Context
 

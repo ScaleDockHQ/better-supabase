@@ -21,11 +21,33 @@ export interface PermissionCatalog {
  * the database and the app is noticed instead of misread.
  */
 export function permissionCatalog(keys: Iterable<string>): PermissionCatalog {
-  const sorted = [...new Set(keys)].toSorted((a, b) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  );
+  const sorted = [...new Set(keys)].toSorted(byCodePoint);
 
   return { keys: sorted, hash: md5Hex(sorted.join("\n")).slice(0, 8) };
+}
+
+/**
+ * Code point order, which is the byte order of UTF-8 and so of `collate "C"`.
+ * JavaScript's `<` compares UTF-16 units, which puts a character outside the
+ * Basic Multilingual Plane (a surrogate pair) before U+E000 to U+FFFF.
+ * `codePointAt` reads a whole pair at its first unit, so the loop compares code
+ * points without allocating.
+ */
+function byCodePoint(a: string, b: string): number {
+  const length = Math.min(a.length, b.length);
+
+  for (let index = 0; index < length;) {
+    const left = a.codePointAt(index) ?? 0;
+    const right = b.codePointAt(index) ?? 0;
+
+    if (left !== right) {
+      return left - right;
+    }
+
+    index += left > 0xff_ff ? 2 : 1;
+  }
+
+  return a.length - b.length;
 }
 
 /**

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-26
+- Summary: A project is a subject, and milestones stay in the tasks module
 
 ## Context
 

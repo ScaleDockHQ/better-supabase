@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-17
+- Summary: Every amount with a currency is `Money`; block SQL functions return int8 as text, decoded strictly
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted; preset codes superseded by 0093
 - Date: 2026-10-15
+- Summary: Presets install blocks, a shadcn registry ships glue only, and UI is a recipe
 
 ## Context
 

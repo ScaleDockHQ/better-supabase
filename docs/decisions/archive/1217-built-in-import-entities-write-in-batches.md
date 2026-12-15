@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: Party, product, stock allocation and stock count imports write new rows in one statement
 - Amends: 0436
 
 ## Context

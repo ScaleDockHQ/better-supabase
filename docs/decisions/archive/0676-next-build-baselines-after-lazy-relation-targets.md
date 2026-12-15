@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-11
+- Summary: Raise the next-build baselines after lazy server tables load their relation targets
 - Amends: 0674
 
 ## Context

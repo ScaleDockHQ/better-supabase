@@ -2,6 +2,7 @@
 
 - Status: accepted; the optional peers are superseded by 1171
 - Date: 2026-10-26
+- Summary: db diff plans with pg-delta's library on the stack's postgres role; renames and data loss are gated
 
 ## Context
 

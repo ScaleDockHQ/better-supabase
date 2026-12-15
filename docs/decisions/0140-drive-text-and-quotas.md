@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-30
+- Summary: Drive keeps extracted text beside the node for search, filled by a TextExtractor from the outbox, and checks upload quotas in SQL
 
 ## Context
 

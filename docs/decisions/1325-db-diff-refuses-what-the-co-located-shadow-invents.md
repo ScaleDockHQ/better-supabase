@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-09
+- Summary: `db diff` refuses default privilege changes, extension drops and grants in `public` that the co-located shadow invents, and `--prove` fails when the stack cannot be cloned
 - Amends: [1317](1317-cache-the-in-stack-plan-on-a-catalog-row-version-fingerprint.md),
   [1318](1318-scope-the-in-stack-plan-with-assumed-schemas-and-queues.md)
 

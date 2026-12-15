@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-03
+- Summary: The CLI ships inside `better-supabase` with its dependencies inlined
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-21
+- Summary: One messaging core; channels first, then comments and the inbox move onto it (breaking)
 
 ## Context
 

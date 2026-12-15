@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Assets store coordinates as numbers; PostGIS geography points, areas and GiST indexes are an option
 
 ## Context
 

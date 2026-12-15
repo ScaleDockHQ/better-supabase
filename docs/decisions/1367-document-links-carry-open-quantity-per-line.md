@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Document links carry the open quantity of every line, copy through app build functions and close apart from cancel
 
 ## Context
 

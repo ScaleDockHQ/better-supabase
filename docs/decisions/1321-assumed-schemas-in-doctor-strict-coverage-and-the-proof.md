@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: Doctor, strict coverage and `db diff --prove` treat `sql.assumed` schemas as not the app's; the proof's pools survive the clone
 - Amends: [1318](1318-scope-the-in-stack-plan-with-assumed-schemas-and-queues.md)
 
 ## Context

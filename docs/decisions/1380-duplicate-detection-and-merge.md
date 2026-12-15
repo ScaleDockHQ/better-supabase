@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Duplicate detection and merge is a block over subject types: match keys queue candidate pairs, and a merge moves every reference to the survivor and leaves a redirect
 
 ## Context
 

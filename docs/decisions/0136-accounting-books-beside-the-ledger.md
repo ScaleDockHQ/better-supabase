@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-29
+- Summary: Double-entry books in an `accounting` block beside the operational ledger, with account roles, periods and reports
 
 ## Context
 

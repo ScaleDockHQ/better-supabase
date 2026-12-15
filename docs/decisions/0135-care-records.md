@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-30
+- Summary: Care records as domain-neutral blocks keyed on any subject, with FHIR R4 mappers and ports for national formats
 
 ## Context
 

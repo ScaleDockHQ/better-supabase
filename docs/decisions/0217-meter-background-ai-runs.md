@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-03
+- Summary: Meter background AI runs with a source, an idempotency key and per-organization rate limits
 
 ## Context
 
