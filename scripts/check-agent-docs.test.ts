@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   AGENTS_BUDGET_BYTES,
   localLinks,
+  pnpmCommands,
   pnpmScripts,
   problemsFor,
   regenNames,
@@ -64,5 +65,29 @@ describe("regenNames", () => {
         "`pnpm regen exports bundle`, `pnpm regen --all`, `pnpm regen <name>`",
       ),
     ).toEqual(["exports", "bundle"]);
+  });
+});
+
+describe("pnpmCommands", () => {
+  it("reads the commands section and keeps those that run a script", () => {
+    expect(
+      pnpmCommands(
+        "Usage: pnpm\n\nCommands:\n  catalog   Manage catalogs\n  test      Runs the test script\n  doctor    Diagnose\n\nOptions:\n  -C, --dir  Dir\n",
+      ),
+    ).toEqual(new Set(["catalog", "doctor"]));
+  });
+
+  it("reports a script that a pnpm command shadows", () => {
+    expect(
+      problemsFor(
+        { "AGENTS.md": "`pnpm catalog`" },
+        new Set(["catalog"]),
+        () => true,
+        new Set(),
+        new Set(["catalog"]),
+      ),
+    ).toEqual([
+      "AGENTS.md names `pnpm catalog`, which runs pnpm's own command; write `pnpm run catalog` or `pnpm regen`",
+    ]);
   });
 });

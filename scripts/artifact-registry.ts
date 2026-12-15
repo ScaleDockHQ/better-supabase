@@ -52,7 +52,11 @@ export const HOOK_BUDGET_SECONDS = 20;
 
 const LIB = "packages/better-supabase";
 
-const pnpm = (...run: string[]): Command => ({ run: ["pnpm", ...run] });
+/**
+ * A root script. `run` is spelled out because pnpm runs its own command of the
+ * same name first: `pnpm catalog` manages dependency catalogs.
+ */
+const pnpm = (...run: string[]): Command => ({ run: ["pnpm", "run", ...run] });
 
 const lib = (...run: string[]): Command => ({
   run: ["pnpm", "--filter", "better-supabase", ...run],
@@ -178,6 +182,7 @@ export const ARTIFACTS: readonly Artifact[] = [
       "docs/agents/entity-matrix.md",
       "apps/docs/content/docs/(blocks)/blocks/(using)/own-schemas.mdx",
       "apps/docs/content/docs/(blocks)/blocks/index.mdx",
+      "apps/docs/content/docs/(blocks)/blocks/(automation)/automations.mdx",
     ],
     write: pnpm("catalog"),
     check: pnpm("catalog:check"),

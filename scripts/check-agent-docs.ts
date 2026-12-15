@@ -3,6 +3,7 @@
 // `pnpm <script>` that package.json does not define or a `pnpm regen <name>`
 // that scripts/artifact-registry.ts lacks. Run with
 // `node scripts/check-agent-docs.ts`.
+import { spawnSync } from "node:child_process";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { exit } from "node:process";
@@ -42,6 +43,24 @@ export const pnpmScripts = (text: string): string[] => {
   ];
 };
 
+/** Pnpm commands that run the package script of the same name. */
+const RUNS_SCRIPT = new Set(["run", "start", "stop", "restart", "test"]);
+
+/**
+ * The commands pnpm runs itself, read from `pnpm help`: a root script with one
+ * of these names runs only as `pnpm run <name>` (`pnpm catalog` manages
+ * dependency catalogs).
+ */
+export const pnpmCommands = (help: string): Set<string> => {
+  const section = help.split(/^Commands:$/m)[1]?.split(/^Options:$/m)[0] ?? "";
+
+  return new Set(
+    [...section.matchAll(/^ {2}([a-z][\w-]*)\s/gm)]
+      .map((match) => match[1] ?? "")
+      .filter((name) => !RUNS_SCRIPT.has(name)),
+  );
+};
+
 /** The entry names a document passes to `pnpm regen`. */
 export const regenNames = (text: string): string[] => [
   ...new Set(
@@ -62,6 +81,7 @@ export function problemsFor(
   scripts: ReadonlySet<string>,
   exists: (path: string) => boolean,
   entries: ReadonlySet<string> = new Set(),
+  commands: ReadonlySet<string> = new Set(),
 ): string[] {
   const problems: string[] = [];
   const agents = files["AGENTS.md"] ?? "";
@@ -83,7 +103,11 @@ export function problemsFor(
     }
 
     for (const name of pnpmScripts(text)) {
-      if (!scripts.has(name)) {
+      if (commands.has(name)) {
+        problems.push(
+          `${path} names \`pnpm ${name}\`, which runs pnpm's own command; write \`pnpm run ${name}\` or \`pnpm regen\``,
+        );
+      } else if (!scripts.has(name)) {
         problems.push(
           `${path} names \`pnpm ${name}\`, which package.json lacks`,
         );
@@ -120,11 +144,22 @@ function main(): void {
     JSON.parse(readFileSync("package.json", "utf-8")),
   );
 
+  const help = spawnSync("pnpm", ["help"], { encoding: "utf-8" }).stdout;
+  const commands = pnpmCommands(help);
+
+  if (commands.size === 0) {
+    console.error(
+      "check-agent-docs: `pnpm help` listed no commands; update pnpmCommands.",
+    );
+    exit(1);
+  }
+
   const problems = problemsFor(
     files,
     new Set(Object.keys(manifest.scripts)),
     existsSync,
     new Set(ARTIFACTS.map((artifact) => artifact.name)),
+    commands,
   );
 
   if (problems.length > 0) {

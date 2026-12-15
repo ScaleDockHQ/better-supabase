@@ -71,10 +71,14 @@ const brokenCommand = (command: Command): string | undefined => {
     return `unknown program ${program}`;
   }
 
-  if (args[0] !== "--filter") {
-    return ROOT_SCRIPTS[args[0] ?? ""] === undefined
-      ? `no root script ${args[0] ?? ""}`
+  if (args[0] === "run") {
+    return ROOT_SCRIPTS[args[1] ?? ""] === undefined
+      ? `no root script ${args[1] ?? ""}`
       : undefined;
+  }
+
+  if (args[0] !== "--filter") {
+    return `pnpm ${args[0] ?? ""}: name a root script with \`run\`, since pnpm runs its own command of the same name first`;
   }
 
   const dir = WORKSPACES.get(args[1] ?? "");
@@ -126,9 +130,7 @@ describe("the generated artifact registry", () => {
 
     const covered = new Set(
       ARTIFACTS.flatMap((artifact) =>
-        artifact.check.run[0] === "pnpm" && artifact.check.run[1] !== "--filter"
-          ? [artifact.check.run[1]]
-          : [],
+        artifact.check.run[1] === "run" ? [artifact.check.run[2]] : [],
       ),
     );
 
