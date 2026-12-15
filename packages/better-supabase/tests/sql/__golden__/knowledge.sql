@@ -5547,7 +5547,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@8 managed
--- @bsb-hash sha256:6ae1d8eced440140c94b53ef7cb6098b71a43893cb9258c53e018d99c8fa41c3
+-- @bsb-hash sha256:e97e65f630fc7053172f25f23a89e000f017cc08e4a0ddf3f0ce9302c7f47c2d
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5565,6 +5565,7 @@ alter table "better_supabase"."knowledge_collections" add column if not exists "
 alter table "better_supabase"."knowledge_collections" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."knowledge_collections" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."knowledge_collections" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "knowledge_collections_id_idx" on "better_supabase"."knowledge_collections" ("id");
 create unique index if not exists knowledge_collections_name_key on "better_supabase"."knowledge_collections" ("tenant_id", "name") nulls not distinct;
 create index if not exists knowledge_collections_created_by_idx on "better_supabase"."knowledge_collections" ("created_by");
 alter table "better_supabase"."knowledge_collections" enable row level security;
@@ -6069,6 +6070,7 @@ alter table "better_supabase"."knowledge_documents" add column if not exists "ch
 alter table "better_supabase"."knowledge_documents" add column if not exists "embedding_model" text;
 alter table "better_supabase"."knowledge_documents" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."knowledge_documents" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "knowledge_documents_id_idx" on "better_supabase"."knowledge_documents" ("id");
 create index if not exists knowledge_documents_tenant_idx on "better_supabase"."knowledge_documents" ("tenant_id", "scope", "scope_id");
 create index if not exists knowledge_documents_owner_idx on "better_supabase"."knowledge_documents" ("owner_id") where "owner_id" is not null;
 create index if not exists knowledge_documents_collection_idx on "better_supabase"."knowledge_documents" ("collection_id") where "collection_id" is not null;

@@ -71,7 +71,7 @@ describe("overAppTables", () => {
     );
   });
 
-  it("turns the create table of an app table into the columns it lacks", () => {
+  it("turns the create table of an app table into the columns it lacks, with their key indexes", () => {
     expect(
       overAppTables(SQL, new Set(["public.invoices"]), {
         "public.invoices": ["id", "status"],
@@ -80,6 +80,8 @@ describe("overAppTables", () => {
       .toBe(`-- public.invoices is the app's table: this block adds only the columns it needs.
 alter table public.invoices add column if not exists organization_id uuid references public.organizations (id);
 alter table public.invoices add column if not exists code text;
+create index if not exists "invoices_organization_id_idx" on public.invoices (organization_id);
+create index if not exists "invoices_code_idx" on public.invoices (code);
 
 create index invoices_status on public.invoices (status);
 `);

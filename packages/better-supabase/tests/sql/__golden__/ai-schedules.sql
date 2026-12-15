@@ -3259,7 +3259,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:62a7d75bc06eeaeaabf5ebe791bc70a15a56d38fff72061d13bfa086f8e1c8a3
+-- @bsb-hash sha256:4a84241d990979aa92ee2540951e29975ee1e1a858b5fc9e1c97cd97e09f5bfe
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3285,6 +3285,7 @@ alter table "better_supabase"."ai_scheduled_tasks" add column if not exists "ext
 alter table "better_supabase"."ai_scheduled_tasks" add column if not exists "delegation" jsonb;
 alter table "better_supabase"."ai_scheduled_tasks" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ai_scheduled_tasks" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "ai_scheduled_tasks_id_idx" on "better_supabase"."ai_scheduled_tasks" ("id");
 create index if not exists ai_scheduled_tasks_due_idx on "better_supabase"."ai_scheduled_tasks" ("next_run_at") where "enabled";
 create index if not exists ai_scheduled_tasks_user_idx on "better_supabase"."ai_scheduled_tasks" ("user_id", "tenant_id");
 create index if not exists ai_scheduled_tasks_agent_idx on "better_supabase"."ai_scheduled_tasks" ("agent_id");
@@ -3308,6 +3309,7 @@ alter table "better_supabase"."ai_task_runs" add column if not exists "error" te
 alter table "better_supabase"."ai_task_runs" add column if not exists "started_at" timestamptz;
 alter table "better_supabase"."ai_task_runs" add column if not exists "finished_at" timestamptz;
 alter table "better_supabase"."ai_task_runs" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "ai_task_runs_id_idx" on "better_supabase"."ai_task_runs" ("id");
 create index if not exists ai_task_runs_task_idx on "better_supabase"."ai_task_runs" ("task_id", "created_at" desc);
 create index if not exists ai_task_runs_user_idx on "better_supabase"."ai_task_runs" ("user_id");
 create index if not exists ai_task_runs_open_idx on "better_supabase"."ai_task_runs" ("status", "started_at") where "status" in ('queued', 'running');

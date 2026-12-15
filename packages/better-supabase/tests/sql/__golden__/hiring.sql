@@ -2364,7 +2364,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:fd03113a75135945c03d6e1b891d14f66f5be22d66a13c0d0746d2196f86466f
+-- @bsb-hash sha256:f3790ab2af089e4e130c1f01e9fc1ea87e653f3003a2fdcc3908215804916276
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2386,6 +2386,7 @@ alter table "better_supabase"."job_openings" add column if not exists "opened_at
 alter table "better_supabase"."job_openings" add column if not exists "closed_at" timestamptz;
 alter table "better_supabase"."job_openings" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."job_openings" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "job_openings_id_idx" on "better_supabase"."job_openings" ("id");
 create index if not exists jobs_tenant_status_idx on "better_supabase"."job_openings" ("tenant_id", "status");
 alter table "better_supabase"."job_openings" enable row level security;
 grant select on "better_supabase"."job_openings" to authenticated;
@@ -2411,6 +2412,8 @@ alter table "better_supabase"."applications" add column if not exists "hired_at"
 alter table "better_supabase"."applications" add column if not exists "rank" text collate "C" not null default 'V';
 alter table "better_supabase"."applications" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."applications" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "applications_id_idx" on "better_supabase"."applications" ("id");
+create index if not exists "applications_job_id_idx" on "better_supabase"."applications" ("job_id");
 create index if not exists applications_board_idx on "better_supabase"."applications" ("pipeline_id", "stage_id", "rank");
 create index if not exists applications_tenant_idx on "better_supabase"."applications" ("tenant_id", "stage_id");
 create index if not exists applications_candidate_idx on "better_supabase"."applications" ("candidate_type", "candidate_id");
@@ -2431,6 +2434,7 @@ alter table "better_supabase"."application_scorecards" add column if not exists 
 alter table "better_supabase"."application_scorecards" add column if not exists "recommendation" text constraint bsb_application_scorecards_recommendation_check check ("recommendation" in ('strong_no', 'no', 'yes', 'strong_yes'));
 alter table "better_supabase"."application_scorecards" add column if not exists "notes" text;
 alter table "better_supabase"."application_scorecards" add column if not exists "submitted_at" timestamptz not null default now();
+create index if not exists "application_scorecards_id_idx" on "better_supabase"."application_scorecards" ("id");
 create unique index if not exists "application_scorecards_application_id_stage_id_reviewer_id_key" on "better_supabase"."application_scorecards" ("application_id", "stage_id", "reviewer_id") nulls not distinct;
 create index if not exists application_scorecards_reviewer_idx on "better_supabase"."application_scorecards" ("reviewer_id");
 alter table "better_supabase"."application_scorecards" enable row level security;
@@ -2451,6 +2455,7 @@ alter table "better_supabase"."interviews" add column if not exists "location" t
 alter table "better_supabase"."interviews" add column if not exists "interviewer_user_ids" uuid[] not null default '{}';
 alter table "better_supabase"."interviews" add column if not exists "created_by" uuid;
 alter table "better_supabase"."interviews" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "interviews_id_idx" on "better_supabase"."interviews" ("id");
 create index if not exists interviews_application_idx on "better_supabase"."interviews" ("application_id", "starts_at");
 alter table "better_supabase"."interviews" enable row level security;
 grant select on "better_supabase"."interviews" to authenticated;

@@ -1,6 +1,6 @@
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:052bbe7445b0c5ecf8f6657a382fab0ab99511aa6e1ffd202d8239ca44c9ae56
+-- @bsb-hash sha256:50e93fc869eeb753d669cbde39e18fb3ca92fba7ba8a18919766b3164f2128df
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -40,7 +40,6 @@ create index if not exists "reminders_user_idx" on "large_app"."reminders" ("ten
 -- A negative offset fires after the occurrence; a year either way bounds it.
 -- large_app.reminder_deliveries is the app's table, and it has every column this block needs.
 alter table "large_app"."reminder_deliveries" enable row level security;
-grant select on "large_app"."reminder_deliveries" to authenticated;
 grant all on "large_app"."reminder_deliveries" to service_role;
 create or replace function "better_supabase"."upsert_reminder"(tenant uuid, subject_type text, subject_id text, offset_minutes integer, remind_at timestamptz default null)
 returns jsonb

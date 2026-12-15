@@ -11287,7 +11287,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@10 managed
--- @bsb-hash sha256:ad4d607e26bd315d914cd4727bc8895379705dc2e99c130a5e9defd63fde7481
+-- @bsb-hash sha256:23e93c944788a94e934e82adc952ac811751e4e91e6c10391806dd9f715fcf65
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11307,6 +11307,7 @@ alter table "better_supabase"."data_exports" add column if not exists "requested
 alter table "better_supabase"."data_exports" add column if not exists "requested_at" timestamptz not null default now();
 alter table "better_supabase"."data_exports" add column if not exists "completed_at" timestamptz;
 alter table "better_supabase"."data_exports" add column if not exists "expires_at" timestamptz;
+create index if not exists "data_exports_id_idx" on "better_supabase"."data_exports" ("id");
 create unique index if not exists data_exports_open_user_idx on "better_supabase"."data_exports" ("user_id") where "status" in ('pending', 'running') and "subject" = 'user';
 create unique index if not exists data_exports_open_tenant_idx on "better_supabase"."data_exports" ("tenant_id") where "status" in ('pending', 'running') and "subject" = 'organization';
 create index if not exists data_exports_requested_by_idx on "better_supabase"."data_exports" ("requested_by");
@@ -11345,6 +11346,7 @@ alter table "better_supabase"."retention_policies" add column if not exists "pla
 alter table "better_supabase"."retention_policies" add column if not exists "kind" text constraint bsb_retention_policies_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$');
 alter table "better_supabase"."retention_policies" add column if not exists "keep" interval constraint bsb_retention_policies_keep_check check ("keep" > interval '0');
 alter table "better_supabase"."retention_policies" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "retention_policies_id_idx" on "better_supabase"."retention_policies" ("id");
 create unique index if not exists "bsb_retention_policies_kind_key" on "better_supabase"."retention_policies" ("kind", "tenant_id", "plan") nulls not distinct;
 create index if not exists retention_policies_tenant_idx on "better_supabase"."retention_policies" ("tenant_id") where "tenant_id" is not null;
 alter table "better_supabase"."retention_policies" enable row level security;
@@ -11362,6 +11364,7 @@ alter table "better_supabase"."legal_holds" add column if not exists "placed_by"
 alter table "better_supabase"."legal_holds" add column if not exists "placed_at" timestamptz not null default now();
 alter table "better_supabase"."legal_holds" add column if not exists "released_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."legal_holds" add column if not exists "released_at" timestamptz;
+create index if not exists "legal_holds_id_idx" on "better_supabase"."legal_holds" ("id");
 create index if not exists legal_holds_active_idx on "better_supabase"."legal_holds" ("tenant_id", "kind") where "released_at" is null;
 create index if not exists legal_holds_placed_by_idx on "better_supabase"."legal_holds" ("placed_by") where "placed_by" is not null;
 create index if not exists legal_holds_released_by_idx on "better_supabase"."legal_holds" ("released_by") where "released_by" is not null;
@@ -11686,6 +11689,7 @@ alter table "better_supabase"."fiscal_archive" add column if not exists "row_key
 alter table "better_supabase"."fiscal_archive" add column if not exists "row_data" jsonb;
 alter table "better_supabase"."fiscal_archive" add column if not exists "retain_until" date;
 alter table "better_supabase"."fiscal_archive" add column if not exists "archived_at" timestamptz not null default now();
+create index if not exists "fiscal_archive_id_idx" on "better_supabase"."fiscal_archive" ("id");
 create index if not exists fiscal_archive_tenant_idx on "better_supabase"."fiscal_archive" ("tenant_id", "id");
 create index if not exists fiscal_archive_retain_idx on "better_supabase"."fiscal_archive" ("retain_until");
 create unique index if not exists "bsb_fiscal_archive_row_key" on "better_supabase"."fiscal_archive" ("table_name", "row_key");
@@ -11920,6 +11924,7 @@ alter table "better_supabase"."data_subject_requests" add column if not exists "
 alter table "better_supabase"."data_subject_requests" add column if not exists "lifted_by" uuid;
 alter table "better_supabase"."data_subject_requests" add column if not exists "subject_notified_at" timestamptz;
 alter table "better_supabase"."data_subject_requests" add column if not exists "lift_reason" text constraint bsb_data_subject_requests_lift_reason_check check ("lift_reason" is null or length("lift_reason") <= 2000);
+create index if not exists "data_subject_requests_id_idx" on "better_supabase"."data_subject_requests" ("id");
 create index if not exists data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
 create index if not exists data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
@@ -12884,6 +12889,7 @@ $$;
 -- better_supabase.data_export_contents is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."data_export_contents" add column if not exists "export_id" uuid references "better_supabase"."data_exports" ("id") on delete cascade;
 alter table "better_supabase"."data_export_contents" add column if not exists "parts" jsonb not null default '{}'::jsonb;
+create index if not exists "data_export_contents_export_id_idx" on "better_supabase"."data_export_contents" ("export_id");
 alter table "better_supabase"."data_export_contents" enable row level security;
 grant all on "better_supabase"."data_export_contents" to service_role;
 
@@ -13435,6 +13441,7 @@ alter table "better_supabase"."retention_log" add column if not exists "referenc
 alter table "better_supabase"."retention_log" add column if not exists "keep" interval;
 alter table "better_supabase"."retention_log" add column if not exists "details" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."retention_log" add column if not exists "applied_at" timestamptz not null default now();
+create index if not exists "retention_log_id_idx" on "better_supabase"."retention_log" ("id");
 create unique index if not exists retention_log_subject_idx on "better_supabase"."retention_log" ("tenant_id", "subject_type", "subject_id", "kind");
 alter table "better_supabase"."retention_log" enable row level security;
 grant all on "better_supabase"."retention_log" to service_role;

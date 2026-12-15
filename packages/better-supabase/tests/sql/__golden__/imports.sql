@@ -10230,7 +10230,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:ea2f26465af6c3bec90aceae7e4df0ded6928334da7b2118a4ca3151844cb07b
+-- @bsb-hash sha256:a9d731a6fc355e29db9855c2a093ba3f40ea41f1f1a0434a6b0fba68065ece5e
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10245,6 +10245,7 @@ alter table "better_supabase"."import_runs" add column if not exists "counts" js
 alter table "better_supabase"."import_runs" add column if not exists "errors" jsonb not null default '[]'::jsonb;
 alter table "better_supabase"."import_runs" add column if not exists "created_by" uuid;
 alter table "better_supabase"."import_runs" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "import_runs_id_idx" on "better_supabase"."import_runs" ("id");
 alter table "better_supabase"."import_runs" add column if not exists "dry_run" boolean not null default false;
 alter table "better_supabase"."import_runs" add column if not exists "diff" jsonb not null default '[]'::jsonb;
 alter table "better_supabase"."import_runs" add column if not exists "full" boolean not null default false;
@@ -10283,6 +10284,7 @@ alter table "better_supabase"."import_records" add column if not exists "subject
 alter table "better_supabase"."import_records" add column if not exists "source_updated_at" timestamptz;
 alter table "better_supabase"."import_records" add column if not exists "owned_hash" text;
 alter table "better_supabase"."import_records" add column if not exists "went_missing_at" timestamptz;
+create index if not exists "import_records_id_idx" on "better_supabase"."import_records" ("id");
 create index if not exists "import_records_subject_idx" on "better_supabase"."import_records" ("tenant_id", "subject_type", "subject_id");
 alter table "better_supabase"."import_records" add column if not exists "owned_hash" text;
 alter table "better_supabase"."import_records" add column if not exists "source_updated_at" timestamptz;
@@ -10296,6 +10298,7 @@ alter table "better_supabase".import_refs add column if not exists "kind" text;
 alter table "better_supabase".import_refs add column if not exists "key" text;
 alter table "better_supabase".import_refs add column if not exists "payload" jsonb not null default '{}'::jsonb;
 alter table "better_supabase".import_refs add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "import_refs_id_idx" on "better_supabase".import_refs ("id");
 alter table "better_supabase".import_refs enable row level security;
 grant all on "better_supabase".import_refs to service_role;
 
@@ -10310,6 +10313,7 @@ alter table "better_supabase"."import_chunks" add column if not exists "result" 
 alter table "better_supabase"."import_chunks" add column if not exists "claimed_at" timestamptz;
 alter table "better_supabase"."import_chunks" add column if not exists "done_at" timestamptz;
 alter table "better_supabase"."import_chunks" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "import_chunks_run_id_idx" on "better_supabase"."import_chunks" ("run_id");
 -- A done chunk keeps its result and drops its items (ADR 1223).
 alter table "better_supabase"."import_chunks" enable row level security;
 grant all on "better_supabase"."import_chunks" to service_role;
@@ -10328,6 +10332,7 @@ alter table "better_supabase".import_run_issues add column if not exists "code" 
 alter table "better_supabase".import_run_issues add column if not exists "message" text;
 alter table "better_supabase".import_run_issues add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase".import_run_issues add column if not exists "resolved_at" timestamptz;
+create index if not exists "import_run_issues_id_idx" on "better_supabase".import_run_issues ("id");
 create index if not exists import_run_issues_open_idx
   on "better_supabase".import_run_issues ("tenant_id", "source", "entity", "key")
   where "resolved_at" is null;
@@ -11150,6 +11155,7 @@ alter table "better_supabase".import_sources add column if not exists "descripti
 alter table "better_supabase".import_sources add column if not exists "file_types" text[] not null default '{}';
 alter table "better_supabase".import_sources add column if not exists "entities" text[] not null default '{}';
 alter table "better_supabase".import_sources add column if not exists "docs_link" text;
+create index if not exists "import_sources_id_idx" on "better_supabase".import_sources ("id");
 alter table "better_supabase".import_sources enable row level security;
 grant all on "better_supabase".import_sources to service_role;
 

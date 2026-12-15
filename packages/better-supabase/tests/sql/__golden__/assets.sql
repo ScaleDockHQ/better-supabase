@@ -8927,7 +8927,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@3 managed
--- @bsb-hash sha256:e10aa41eb5bd758ff6017c0fb37d1dd67a063834e2d6619c2af502049210e095
+-- @bsb-hash sha256:1637f0707216e4fe42e0debcab8de7ddc7d00e1471e673bf983020a00b6e987c
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8946,6 +8946,7 @@ alter table "better_supabase"."asset_locations" add column if not exists "metada
 alter table "better_supabase"."asset_locations" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."asset_locations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."asset_locations" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "asset_locations_id_idx" on "better_supabase"."asset_locations" ("id");
 create index if not exists "asset_locations_parent_idx" on "better_supabase"."asset_locations" ("parent_id", "tenant_id");
 create index if not exists "asset_locations_coordinates_idx" on "better_supabase"."asset_locations" ("tenant_id", "latitude", "longitude") where "latitude" is not null;
 
@@ -8973,6 +8974,7 @@ alter table "better_supabase"."assets" add column if not exists "retired_at" tim
 alter table "better_supabase"."assets" add column if not exists "created_by" uuid;
 alter table "better_supabase"."assets" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."assets" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "assets_id_idx" on "better_supabase"."assets" ("id");
 create index if not exists "assets_location_idx" on "better_supabase"."assets" ("location_id", "tenant_id");
 create index if not exists "assets_assignee_idx" on "better_supabase"."assets" ("tenant_id", "assignee_type", "assignee_id") where "assignee_type" is not null;
 create index if not exists "assets_kind_idx" on "better_supabase"."assets" ("tenant_id", "kind", "status");
@@ -8995,6 +8997,7 @@ alter table "better_supabase"."asset_assignments" add column if not exists "expe
 alter table "better_supabase"."asset_assignments" add column if not exists "condition_out" text constraint bsb_asset_assignments_condition_out_check check ("condition_out" is null or length("condition_out") <= 2000);
 alter table "better_supabase"."asset_assignments" add column if not exists "condition_in" text constraint bsb_asset_assignments_condition_in_check check ("condition_in" is null or length("condition_in") <= 2000);
 alter table "better_supabase"."asset_assignments" add column if not exists "acknowledged_at" timestamptz;
+create index if not exists "asset_assignments_id_idx" on "better_supabase"."asset_assignments" ("id");
 create unique index if not exists "asset_assignments_open_idx" on "better_supabase"."asset_assignments" ("asset_id") where "released_at" is null;
 create index if not exists "asset_assignments_history_idx" on "better_supabase"."asset_assignments" ("asset_id", "assigned_at" desc);
 create index if not exists "asset_assignments_assignee_idx" on "better_supabase"."asset_assignments" ("assignee_type", "assignee_id", "assigned_at" desc);
@@ -9105,6 +9108,8 @@ alter table "better_supabase"."asset_depreciations" add column if not exists "pe
 alter table "better_supabase"."asset_depreciations" add column if not exists "amount" bigint constraint bsb_asset_depreciations_amount_check check ("amount" > 0);
 alter table "better_supabase"."asset_depreciations" add column if not exists "entry_id" uuid;
 alter table "better_supabase"."asset_depreciations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "asset_depreciations_id_idx" on "better_supabase"."asset_depreciations" ("id");
+create index if not exists "asset_depreciations_asset_id_idx" on "better_supabase"."asset_depreciations" ("asset_id");
 create index if not exists "asset_depreciations_tenant_idx" on "better_supabase"."asset_depreciations" ("tenant_id", "period_start");
 alter table "better_supabase"."asset_depreciations" enable row level security;
 grant select on "better_supabase"."asset_depreciations" to authenticated;
@@ -10416,6 +10421,7 @@ alter table "better_supabase".asset_meter_readings add column if not exists "val
 alter table "better_supabase".asset_meter_readings add column if not exists "read_at" timestamptz;
 alter table "better_supabase".asset_meter_readings add column if not exists "reason" text;
 alter table "better_supabase".asset_meter_readings add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "asset_meter_readings_id_idx" on "better_supabase".asset_meter_readings ("id");
 create index if not exists asset_meter_readings_asset_idx on "better_supabase".asset_meter_readings ("asset_id");
 create index if not exists asset_meter_readings_series_idx
   on "better_supabase".asset_meter_readings ("tenant_id", "asset_id", "unit", "read_at");
@@ -10521,6 +10527,7 @@ alter table "better_supabase".asset_due_checks add column if not exists "last_do
 alter table "better_supabase".asset_due_checks add column if not exists "next_due_at" timestamptz;
 alter table "better_supabase".asset_due_checks add column if not exists "result" text;
 alter table "better_supabase".asset_due_checks add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "asset_due_checks_id_idx" on "better_supabase".asset_due_checks ("id");
 create unique index if not exists asset_due_checks_key on "better_supabase".asset_due_checks ("tenant_id", "asset_id", "check_type");
 create index if not exists asset_due_checks_asset_idx on "better_supabase".asset_due_checks ("asset_id");
 create index if not exists asset_due_checks_due_idx
@@ -10803,6 +10810,7 @@ alter table "better_supabase".asset_identifiers add column if not exists "asset_
 alter table "better_supabase".asset_identifiers add column if not exists "type" text;
 alter table "better_supabase".asset_identifiers add column if not exists "value" text;
 alter table "better_supabase".asset_identifiers add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "asset_identifiers_id_idx" on "better_supabase".asset_identifiers ("id");
 create index if not exists asset_identifiers_asset_idx on "better_supabase".asset_identifiers ("asset_id");
 alter table "better_supabase".asset_identifiers enable row level security;
 grant all on "better_supabase".asset_identifiers to service_role;

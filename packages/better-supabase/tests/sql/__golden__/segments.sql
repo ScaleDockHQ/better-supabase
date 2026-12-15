@@ -2838,7 +2838,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
--- @bsb-hash sha256:50e4e374c6c950f0c9198ad2e8be982e7179386c299ea618bc1fa4f676b01890
+-- @bsb-hash sha256:4e7a0e6e3a93dc60a56b0d92e4f1f9ac923aa0e4ac781b4b86f2a824a917b1ec
 -- Saved filters over a subject type, such as companies in a region or deals over a size: the matching records materialized as members, refreshed on demand or from a cron, with an event when a record enters or leaves.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2857,6 +2857,7 @@ alter table "better_supabase"."segments" add column if not exists "refreshed_at"
 alter table "better_supabase"."segments" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."segments" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."segments" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "segments_id_idx" on "better_supabase"."segments" ("id");
 create index if not exists segments_due_idx on "better_supabase"."segments" ("refreshed_at" nulls first);
 create index if not exists segments_created_by_idx on "better_supabase"."segments" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."segments" enable row level security;

@@ -1932,7 +1932,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:5b469c0932e123bf19a9310e098ccee08d17f34b703aa7807f2d7d8eb1a94449
+-- @bsb-hash sha256:66583c4bbaf16e8f588ecc9ec48f4239952b70f55d7e0e733904c4b09dff650e
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1948,6 +1948,7 @@ alter table "better_supabase"."relations" add column if not exists "target_id" t
 alter table "better_supabase"."relations" add column if not exists "data" jsonb not null default '{}'::jsonb constraint bsb_relations_data_check check (jsonb_typeof("data") = 'object' and pg_column_size("data") <= 8192);
 alter table "better_supabase"."relations" add column if not exists "created_by" uuid;
 alter table "better_supabase"."relations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "relations_id_idx" on "better_supabase"."relations" ("id");
 create index if not exists relations_target_idx on "better_supabase"."relations" ("tenant_id", "target_type", "target_id", "kind");
 create index if not exists relations_source_idx on "better_supabase"."relations" ("tenant_id", "source_type", "source_id", "kind");
 create index if not exists relations_source_lookup_idx on "better_supabase"."relations" ("source_type", "source_id", "kind");

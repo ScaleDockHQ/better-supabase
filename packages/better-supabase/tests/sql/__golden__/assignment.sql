@@ -2281,7 +2281,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:1a7781979013117097357f7eed63fb3230e0bf833d5f908bc86139496df030e5
+-- @bsb-hash sha256:b8c70a72c0d93e0a15a8b81ff5528d89c496427419ef0c98a8d0fd9a9c909a42
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2304,6 +2304,7 @@ alter table "better_supabase"."assignment_queues" add column if not exists "rank
 alter table "better_supabase"."assignment_queues" add column if not exists "enabled" boolean not null default true;
 alter table "better_supabase"."assignment_queues" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."assignment_queues" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "assignment_queues_id_idx" on "better_supabase"."assignment_queues" ("id");
 create index if not exists assignment_queues_order_idx on "better_supabase"."assignment_queues" ("tenant_id", "subject_type", "rank") where "enabled";
 alter table "better_supabase"."assignment_queues" enable row level security;
 grant select on "better_supabase"."assignment_queues" to authenticated;
@@ -2330,6 +2331,7 @@ alter table "better_supabase"."assignments" add column if not exists "subject_ty
 alter table "better_supabase"."assignments" add column if not exists "subject_id" text;
 alter table "better_supabase"."assignments" add column if not exists "user_id" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."assignments" add column if not exists "assigned_at" timestamptz not null default now();
+create index if not exists "assignments_id_idx" on "better_supabase"."assignments" ("id");
 create index if not exists assignments_subject_idx on "better_supabase"."assignments" ("tenant_id", "subject_type", "subject_id", "assigned_at" desc);
 create index if not exists assignments_queue_idx on "better_supabase"."assignments" ("queue_id") where "queue_id" is not null;
 create index if not exists assignments_user_idx on "better_supabase"."assignments" ("user_id") where "user_id" is not null;

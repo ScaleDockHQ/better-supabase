@@ -1545,7 +1545,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@2 managed
--- @bsb-hash sha256:dc9717b58bb318f7efe52a918b6437ed732581f3acfa066df9a811f9d395ca40
+-- @bsb-hash sha256:9bd25d00fe7f270ff08ccadf8176e069edbe9c2d372d1262e84eca4b36749fbb
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1570,6 +1570,7 @@ alter table "better_supabase"."sick_leave_cases" add column if not exists "note"
 alter table "better_supabase"."sick_leave_cases" add column if not exists "reported_by" uuid;
 alter table "better_supabase"."sick_leave_cases" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."sick_leave_cases" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "sick_leave_cases_id_idx" on "better_supabase"."sick_leave_cases" ("id");
 create unique index if not exists "sick_leave_cases_open_key" on "better_supabase"."sick_leave_cases" ("tenant_id", "user_id") where "status" = 'open';
 create index if not exists "sick_leave_cases_user_idx" on "better_supabase"."sick_leave_cases" ("tenant_id", "user_id", "started_on" desc);
 alter table "better_supabase"."sick_leave_cases" enable row level security;
@@ -1591,6 +1592,7 @@ alter table "better_supabase"."sick_leave_updates" add column if not exists "exp
 alter table "better_supabase"."sick_leave_updates" add column if not exists "note" text constraint bsb_sick_leave_updates_note_check check ("note" is null or length("note") <= 500);
 alter table "better_supabase"."sick_leave_updates" add column if not exists "created_by" uuid;
 alter table "better_supabase"."sick_leave_updates" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "sick_leave_updates_id_idx" on "better_supabase"."sick_leave_updates" ("id");
 create index if not exists "sick_leave_updates_case_idx" on "better_supabase"."sick_leave_updates" ("case_id", "on_date", "created_at");
 alter table "better_supabase"."sick_leave_updates" enable row level security;
 grant select on "better_supabase"."sick_leave_updates" to authenticated;

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:99f1cadb924e75d4e34d0c2f34995533df97120a3522a2c493e29c4d8042c404
+-- @bsb-hash sha256:5c843b3a6912567705ab51a2ca8ea592e2c0ef141edb072387e42e126b75d194
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -46,7 +46,6 @@ create table "better_supabase"."subject_views" (
 );
 alter table "better_supabase"."subject_views" enable row level security;
 revoke all on "better_supabase"."subject_views" from public, anon, authenticated;
-grant select on "better_supabase"."subject_views" to authenticated;
 grant all on "better_supabase"."subject_views" to service_role;
 
 create table "better_supabase"."subject_user_state" (
@@ -60,7 +59,6 @@ create table "better_supabase"."subject_user_state" (
 create index "subject_user_state_user_idx" on "better_supabase"."subject_user_state" ("user_id", "subject_type");
 alter table "better_supabase"."subject_user_state" enable row level security;
 revoke all on "better_supabase"."subject_user_state" from public, anon, authenticated;
-grant select on "better_supabase"."subject_user_state" to authenticated;
 grant all on "better_supabase"."subject_user_state" to service_role;
 -- fields: the extra columns (columns your schema files add) to set.
 
@@ -294,7 +292,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:1d6610af59f99171fd17557c0cc1cfe46232d21ab1d279ecf9d43ff0883c48d4
+-- @bsb-hash sha256:eeece2af8cb115261b4663c2fa3318c55c861448b11328963c93f307744641bf
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -339,7 +337,6 @@ create table "better_supabase"."subject_views" (
 );
 alter table "better_supabase"."subject_views" enable row level security;
 revoke all on "better_supabase"."subject_views" from public, anon, authenticated;
-grant select on "better_supabase"."subject_views" to authenticated;
 grant all on "better_supabase"."subject_views" to service_role;
 
 create table "better_supabase"."subject_user_state" (
@@ -353,7 +350,6 @@ create table "better_supabase"."subject_user_state" (
 create index "subject_user_state_user_idx" on "better_supabase"."subject_user_state" ("user_id", "subject_type");
 alter table "better_supabase"."subject_user_state" enable row level security;
 revoke all on "better_supabase"."subject_user_state" from public, anon, authenticated;
-grant select on "better_supabase"."subject_user_state" to authenticated;
 grant all on "better_supabase"."subject_user_state" to service_role;
 -- fields: the extra columns (columns your schema files add) to set.
 
@@ -758,7 +754,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:feb842a05e83c88e325812faa3813e86f460e77ff2b92d161db21a5ced769393
+-- @bsb-hash sha256:6f72771b397de02d7168607d995b7985dc40585f95a9996384aeb8db63eec36f
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -808,7 +804,6 @@ create table "app_private"."subject_views" (
 );
 alter table "app_private"."subject_views" enable row level security;
 revoke all on "app_private"."subject_views" from public, anon, authenticated;
-grant select on "app_private"."subject_views" to authenticated;
 grant all on "app_private"."subject_views" to service_role;
 
 create table "app_private"."subject_user_state" (
@@ -822,7 +817,6 @@ create table "app_private"."subject_user_state" (
 create index "subject_user_state_user_idx" on "app_private"."subject_user_state" ("user_id", "subject_type");
 alter table "app_private"."subject_user_state" enable row level security;
 revoke all on "app_private"."subject_user_state" from public, anon, authenticated;
-grant select on "app_private"."subject_user_state" to authenticated;
 grant all on "app_private"."subject_user_state" to service_role;
 -- fields: the extra columns (columns your schema files add) to set.
 
@@ -1056,7 +1050,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:f80b69d41db513e91416a32c11f1e6f207ea43fc090b43a227fb43d4b4285e7d
+-- @bsb-hash sha256:6d833834a6766f597cd9d4bab2d13d3f6dbacc8f00123348ccd5658a8d860acb
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1101,7 +1095,6 @@ create table "better_supabase"."subject_views" (
 );
 alter table "better_supabase"."subject_views" enable row level security;
 revoke all on "better_supabase"."subject_views" from public, anon, authenticated;
-grant select on "better_supabase"."subject_views" to authenticated;
 grant all on "better_supabase"."subject_views" to service_role;
 
 create table "better_supabase"."subject_user_state" (
@@ -1115,7 +1108,6 @@ create table "better_supabase"."subject_user_state" (
 create index "subject_user_state_user_idx" on "better_supabase"."subject_user_state" ("user_id", "subject_type");
 alter table "better_supabase"."subject_user_state" enable row level security;
 revoke all on "better_supabase"."subject_user_state" from public, anon, authenticated;
-grant select on "better_supabase"."subject_user_state" to authenticated;
 grant all on "better_supabase"."subject_user_state" to service_role;
 -- fields: the extra columns (columns your schema files add) to set.
 
@@ -1408,7 +1400,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:ef6151c37a1f1ef2ddad974d0624193a66ac0775cad6c46139b438ddae4ecd4e
+-- @bsb-hash sha256:73c05af2b567ae345b9f380ac5797455906476e343daf2b64d45d96f90620cbe
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1426,6 +1418,8 @@ alter table "better_supabase"."share_links" add column if not exists "revoked_at
 alter table "better_supabase"."share_links" add column if not exists "max_uses" integer;
 alter table "better_supabase"."share_links" add column if not exists "created_by" uuid;
 alter table "better_supabase"."share_links" add column if not exists "leaf_id" text;
+create index if not exists "share_links_id_idx" on "better_supabase"."share_links" ("id");
+create index if not exists "share_links_token_hash_idx" on "better_supabase"."share_links" ("token_hash");
 alter table "better_supabase"."share_links" add column if not exists "version_id" uuid;
 alter table "better_supabase"."share_links" add column if not exists "use_count" integer not null default 0;
 alter table "better_supabase"."share_links" add column if not exists "last_used_at" timestamptz;
@@ -1447,8 +1441,8 @@ alter table "better_supabase"."subject_views" add column if not exists "viewer" 
 alter table "better_supabase"."subject_views" add column if not exists "first_viewed_at" timestamptz not null default now();
 alter table "better_supabase"."subject_views" add column if not exists "last_viewed_at" timestamptz not null default now();
 alter table "better_supabase"."subject_views" add column if not exists "view_count" integer not null default 1;
+create index if not exists "subject_views_id_idx" on "better_supabase"."subject_views" ("id");
 alter table "better_supabase"."subject_views" enable row level security;
-grant select on "better_supabase"."subject_views" to authenticated;
 grant all on "better_supabase"."subject_views" to service_role;
 
 -- better_supabase.subject_user_state is the app's table: this block adds only the columns it needs.
@@ -1459,7 +1453,6 @@ alter table "better_supabase"."subject_user_state" add column if not exists "sta
 alter table "better_supabase"."subject_user_state" add column if not exists "last_opened_at" timestamptz;
 create index if not exists "subject_user_state_user_idx" on "better_supabase"."subject_user_state" ("user_id", "subject_type");
 alter table "better_supabase"."subject_user_state" enable row level security;
-grant select on "better_supabase"."subject_user_state" to authenticated;
 grant all on "better_supabase"."subject_user_state" to service_role;
 -- fields: the extra columns (columns your schema files add) to set.
 
@@ -1693,7 +1686,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:8839272a1d6a687e2bc068b85cdad7c68dd20ecc7f83c72ff475d22af7e4d428
+-- @bsb-hash sha256:9f815eca575c955af9b75fd319ff1c81ba478ff98e0719291bd37ce608aed1f4
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1738,7 +1731,6 @@ create table "better_supabase"."subject_views" (
 );
 alter table "better_supabase"."subject_views" enable row level security;
 revoke all on "better_supabase"."subject_views" from public, anon, authenticated;
-grant select on "better_supabase"."subject_views" to authenticated;
 grant all on "better_supabase"."subject_views" to service_role;
 
 create table "better_supabase"."subject_user_state" (
@@ -1752,7 +1744,6 @@ create table "better_supabase"."subject_user_state" (
 create index "subject_user_state_user_idx" on "better_supabase"."subject_user_state" ("user_id", "subject_type");
 alter table "better_supabase"."subject_user_state" enable row level security;
 revoke all on "better_supabase"."subject_user_state" from public, anon, authenticated;
-grant select on "better_supabase"."subject_user_state" to authenticated;
 grant all on "better_supabase"."subject_user_state" to service_role;
 -- fields: the extra columns (columns your schema files add) to set.
 

@@ -3283,7 +3283,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
--- @bsb-hash sha256:f660ec29d18c0db3e7e92f1c09e5b1e186d1c75885e886cb0338d72d7ace6b9b
+-- @bsb-hash sha256:49ff1e443bff7268c2082353995c49f6c2a585b5ca3440da6c26d4bc47d7fbee
 -- Accounts at external providers per tenant or member, with the token held through a credential_ref and a lease so one worker refreshes it; the sync state of each resource with its cursor or sync token, a full resync flag, health, backoff and a disable after repeated failures; and a map from external ids to local records with the etag each was written from, so a sync applies only what changed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3317,6 +3317,7 @@ alter table "better_supabase"."connections" add column if not exists "metadata" 
 alter table "better_supabase"."connections" add column if not exists "created_by" uuid;
 alter table "better_supabase"."connections" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."connections" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "connections_id_idx" on "better_supabase"."connections" ("id");
 create index if not exists "connections_user_idx" on "better_supabase"."connections" ("user_id") where "user_id" is not null;
 create index if not exists "connections_expiry_idx" on "better_supabase"."connections" ("expires_at") where "status" = 'active';
 alter table "better_supabase"."connections" enable row level security;
@@ -3351,6 +3352,8 @@ alter table "better_supabase"."connection_syncs" add column if not exists "next_
 alter table "better_supabase"."connection_syncs" add column if not exists "disabled_at" timestamptz;
 alter table "better_supabase"."connection_syncs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."connection_syncs" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "connection_syncs_id_idx" on "better_supabase"."connection_syncs" ("id");
+create index if not exists "connection_syncs_connection_id_idx" on "better_supabase"."connection_syncs" ("connection_id");
 create index if not exists "connection_syncs_due_idx" on "better_supabase"."connection_syncs" ("next_attempt_at") where "status" <> 'disabled';
 create index if not exists "connection_syncs_tenant_idx" on "better_supabase"."connection_syncs" ("tenant_id");
 alter table "better_supabase"."connection_syncs" enable row level security;
@@ -3376,6 +3379,8 @@ alter table "better_supabase"."connection_mappings" add column if not exists "la
 alter table "better_supabase"."connection_mappings" add column if not exists "removed_at" timestamptz;
 alter table "better_supabase"."connection_mappings" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."connection_mappings" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "connection_mappings_id_idx" on "better_supabase"."connection_mappings" ("id");
+create index if not exists "connection_mappings_connection_id_idx" on "better_supabase"."connection_mappings" ("connection_id");
 create index if not exists "connection_mappings_subject_idx" on "better_supabase"."connection_mappings" ("tenant_id", "subject_type", "subject_id") where "subject_id" is not null;
 alter table "better_supabase"."connection_mappings" enable row level security;
 grant select on "better_supabase"."connection_mappings" to authenticated;

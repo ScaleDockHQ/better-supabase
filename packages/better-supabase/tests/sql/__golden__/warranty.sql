@@ -3838,7 +3838,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:cee23a02b953b1fd5f3c5e652062fa5eca36d377af8c35493e13bccd1769169d
+-- @bsb-hash sha256:749c72d62c058d6deb664c48cb3cb550d52e2a40cbb5a5bea8ee7e5b923addee
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3867,6 +3867,7 @@ alter table "better_supabase"."warranty_claims" add column if not exists "receiv
 alter table "better_supabase"."warranty_claims" add column if not exists "created_by" uuid;
 alter table "better_supabase"."warranty_claims" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."warranty_claims" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "warranty_claims_id_idx" on "better_supabase"."warranty_claims" ("id");
 create index if not exists "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id") where "asset_id" is not null;
 create index if not exists "bsb_warranty_claims_status_idx" on "better_supabase"."warranty_claims" ("tenant_id", "status");
 create index if not exists "bsb_warranty_claims_source_idx" on "better_supabase"."warranty_claims" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
@@ -3889,6 +3890,7 @@ alter table "better_supabase"."warranty_claim_lines" add column if not exists "d
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "quantity" numeric not null default 1 constraint bsb_warranty_claim_lines_quantity_check check ("quantity" > 0);
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "amount" bigint constraint bsb_warranty_claim_lines_amount_check check ("amount" >= 0);
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "serial" text constraint bsb_warranty_claim_lines_serial_check check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120);
+create index if not exists "warranty_claim_lines_id_idx" on "better_supabase"."warranty_claim_lines" ("id");
 create index if not exists "bsb_warranty_claims_lines_claim_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position");
 create index if not exists "bsb_warranty_claims_lines_serial_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "serial") where "serial" is not null;
 alter table "better_supabase"."warranty_claim_lines" enable row level security;

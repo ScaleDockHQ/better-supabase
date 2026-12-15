@@ -5966,7 +5966,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
--- @bsb-hash sha256:eb86c98f37c0ea128414e9e6e275f70a8f977ed188ddd34101b42d1eadab5485
+-- @bsb-hash sha256:0b879ee87cce7b08cd958a0cf36bf04fb08db797d9df3f3b6554aeffe39637c8
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5987,6 +5987,7 @@ alter table "better_supabase"."mail_accounts" add column if not exists "last_syn
 alter table "better_supabase"."mail_accounts" add column if not exists "last_error" text;
 alter table "better_supabase"."mail_accounts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."mail_accounts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "mail_accounts_id_idx" on "better_supabase"."mail_accounts" ("id");
 create unique index if not exists "bsb_mail_accounts_address_key" on "better_supabase"."mail_accounts" ("tenant_id", "user_id", "address");
 create index if not exists mail_accounts_user_idx on "better_supabase"."mail_accounts" ("user_id");
 create index if not exists mail_accounts_due_idx on "better_supabase"."mail_accounts" ("last_synced_at" nulls first) where "status" = 'active';
@@ -6005,6 +6006,7 @@ alter table "better_supabase"."mail_threads" add column if not exists "message_c
 alter table "better_supabase"."mail_threads" add column if not exists "activity_id" uuid;
 alter table "better_supabase"."mail_threads" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."mail_threads" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "mail_threads_id_idx" on "better_supabase"."mail_threads" ("id");
 create unique index if not exists "bsb_mail_threads_external_key" on "better_supabase"."mail_threads" ("account_id", "external_id");
 create index if not exists mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc, "id" desc);
 create index if not exists mail_threads_activity_idx on "better_supabase"."mail_threads" ("activity_id") where "activity_id" is not null;
@@ -6035,6 +6037,7 @@ alter table "better_supabase"."mail_messages" add column if not exists "open_cou
 alter table "better_supabase"."mail_messages" add column if not exists "clicked_at" timestamptz;
 alter table "better_supabase"."mail_messages" add column if not exists "click_count" integer not null default 0;
 alter table "better_supabase"."mail_messages" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "mail_messages_id_idx" on "better_supabase"."mail_messages" ("id");
 create index if not exists mail_messages_thread_idx on "better_supabase"."mail_messages" ("thread_id", "sent_at");
 create index if not exists mail_messages_rfc_idx on "better_supabase"."mail_messages" ("account_id", "rfc_message_id") where "rfc_message_id" is not null;
 create unique index if not exists mail_messages_tracking_idx on "better_supabase"."mail_messages" ("tracking_hash") where "tracking_hash" is not null;
@@ -6049,6 +6052,7 @@ alter table "better_supabase"."mail_tracked_links" add column if not exists "pos
 alter table "better_supabase"."mail_tracked_links" add column if not exists "url" text constraint bsb_mail_tracked_links_url_check check ("url" ~* '^https?://' and length("url") <= 2048);
 alter table "better_supabase"."mail_tracked_links" add column if not exists "click_count" integer not null default 0;
 alter table "better_supabase"."mail_tracked_links" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "mail_tracked_links_message_id_idx" on "better_supabase"."mail_tracked_links" ("message_id");
 alter table "better_supabase"."mail_tracked_links" enable row level security;
 grant select on "better_supabase"."mail_tracked_links" to authenticated;
 grant all on "better_supabase"."mail_tracked_links" to service_role;
@@ -6060,6 +6064,7 @@ alter table "better_supabase"."mail_tracking_events" add column if not exists "k
 alter table "better_supabase"."mail_tracking_events" add column if not exists "position" integer;
 alter table "better_supabase"."mail_tracking_events" add column if not exists "user_agent" text constraint bsb_mail_tracking_events_user_agent_check check (length("user_agent") <= 300);
 alter table "better_supabase"."mail_tracking_events" add column if not exists "occurred_at" timestamptz not null default now();
+create index if not exists "mail_tracking_events_id_idx" on "better_supabase"."mail_tracking_events" ("id");
 create index if not exists mail_tracking_events_message_idx on "better_supabase"."mail_tracking_events" ("message_id", "occurred_at");
 alter table "better_supabase"."mail_tracking_events" enable row level security;
 grant select on "better_supabase"."mail_tracking_events" to authenticated;

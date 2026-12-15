@@ -8525,7 +8525,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:6cb19e43168b115d6e9177ae2d97579f026611132abe9639ad7f2206e613f98f
+-- @bsb-hash sha256:4f4ba339224513f8eb9778acc8b2b0103c2fdb2351da262c21b37b7ec71e105e
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8548,6 +8548,7 @@ alter table "better_supabase"."bank_accounts" add column if not exists "journal_
 alter table "better_supabase"."bank_accounts" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."bank_accounts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."bank_accounts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "bank_accounts_id_idx" on "better_supabase"."bank_accounts" ("id");
 create unique index if not exists "bsb_bank_accounts_tenant_id_key" on "better_supabase"."bank_accounts" ("tenant_id", "id");
 create unique index if not exists "bank_accounts_iban_key" on "better_supabase"."bank_accounts" ("tenant_id", "iban") where "iban" is not null;
 create unique index if not exists "bank_accounts_primary_key" on "better_supabase"."bank_accounts" ("tenant_id", "currency") where "is_primary" and "archived_at" is null;
@@ -8572,6 +8573,7 @@ alter table "better_supabase"."bank_rules" add column if not exists "priority" i
 alter table "better_supabase"."bank_rules" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."bank_rules" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."bank_rules" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "bank_rules_id_idx" on "better_supabase"."bank_rules" ("id");
 create unique index if not exists "bsb_bank_rules_tenant_id_key" on "better_supabase"."bank_rules" ("tenant_id", "id");
 create index if not exists "bank_rules_tenant_idx" on "better_supabase"."bank_rules" ("tenant_id", "priority") where "active";
 create index if not exists "bank_rules_account_idx" on "better_supabase"."bank_rules" ("account_id") where "account_id" is not null;
@@ -8595,6 +8597,7 @@ alter table "better_supabase"."bank_statements" add column if not exists "format
 alter table "better_supabase"."bank_statements" add column if not exists "attachment_id" uuid;
 alter table "better_supabase"."bank_statements" add column if not exists "imported_by" uuid;
 alter table "better_supabase"."bank_statements" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "bank_statements_id_idx" on "better_supabase"."bank_statements" ("id");
 create unique index if not exists "bsb_bank_statements_tenant_id_key" on "better_supabase"."bank_statements" ("tenant_id", "id");
 create unique index if not exists "bank_statements_reference_key" on "better_supabase"."bank_statements" ("account_id", "reference") where "reference" is not null;
 create index if not exists "bank_statements_parent_idx" on "better_supabase"."bank_statements" ("tenant_id", "account_id", "until_on");
@@ -8627,6 +8630,7 @@ alter table "better_supabase"."bank_transactions" add column if not exists "matc
 alter table "better_supabase"."bank_transactions" add column if not exists "matched_by" uuid;
 alter table "better_supabase"."bank_transactions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."bank_transactions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "bank_transactions_id_idx" on "better_supabase"."bank_transactions" ("id");
 create unique index if not exists "bsb_bank_transactions_tenant_id_key" on "better_supabase"."bank_transactions" ("tenant_id", "id");
 create unique index if not exists "bsb_bank_transactions_account_external_key" on "better_supabase"."bank_transactions" ("account_id", "external_id");
 create index if not exists "bank_transactions_parent_idx" on "better_supabase"."bank_transactions" ("tenant_id", "account_id", "booked_on");
@@ -8650,6 +8654,7 @@ alter table "better_supabase"."bank_matches" add column if not exists "target_id
 alter table "better_supabase"."bank_matches" add column if not exists "amount" bigint constraint bsb_bank_matches_amount_check check ("amount" <> 0);
 alter table "better_supabase"."bank_matches" add column if not exists "created_by" uuid;
 alter table "better_supabase"."bank_matches" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "bank_matches_id_idx" on "better_supabase"."bank_matches" ("id");
 create index if not exists "bank_matches_parent_idx" on "better_supabase"."bank_matches" ("tenant_id", "transaction_id");
 create index if not exists "bank_matches_transaction_idx" on "better_supabase"."bank_matches" ("transaction_id");
 create index if not exists "bank_matches_target_idx" on "better_supabase"."bank_matches" ("target_type", "target_id");
@@ -8676,6 +8681,7 @@ alter table "better_supabase"."bank_connections" add column if not exists "last_
 alter table "better_supabase"."bank_connections" add column if not exists "status" text not null default 'active' constraint bsb_bank_connections_status_check check ("status" in ('active', 'expired', 'revoked'));
 alter table "better_supabase"."bank_connections" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."bank_connections" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "bank_connections_id_idx" on "better_supabase"."bank_connections" ("id");
 create unique index if not exists "bsb_bank_connections_tenant_id_key" on "better_supabase"."bank_connections" ("tenant_id", "id");
 create index if not exists "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
 create index if not exists "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;

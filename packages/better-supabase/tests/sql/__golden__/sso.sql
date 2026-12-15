@@ -6326,7 +6326,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:4767f4aabdc05195e2c0993c8e7d1e2a8510cae5fed251f2288a099014463ab4
+-- @bsb-hash sha256:f58235131c217f8c44c424920b1793a820b43a68c197c67bd274931cbbd93b9a
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6346,6 +6346,7 @@ alter table "better_supabase"."sso_domains" add column if not exists "auto_join_
 alter table "better_supabase"."sso_domains" add column if not exists "enforce_sso" boolean not null default false;
 alter table "better_supabase"."sso_domains" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."sso_domains" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "sso_domains_id_idx" on "better_supabase"."sso_domains" ("id");
 create unique index if not exists "sso_domains_verified_idx" on "better_supabase"."sso_domains" ("domain") where "verified_at" is not null;
 create index if not exists "sso_domains_created_by_idx" on "better_supabase"."sso_domains" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."sso_domains" enable row level security;
@@ -6384,6 +6385,7 @@ alter table "better_supabase"."scim_users" add column if not exists "active" boo
 alter table "better_supabase"."scim_users" add column if not exists "version" integer not null default 1;
 alter table "better_supabase"."scim_users" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."scim_users" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "scim_users_id_idx" on "better_supabase"."scim_users" ("id");
 create unique index if not exists scim_users_user_name_idx on "better_supabase"."scim_users" ("tenant_id", lower("user_name"));
 create unique index if not exists scim_users_external_id_idx on "better_supabase"."scim_users" ("tenant_id", "external_id") where "external_id" is not null;
 create unique index if not exists scim_users_user_idx on "better_supabase"."scim_users" ("tenant_id", "user_id") where "user_id" is not null;
@@ -6401,6 +6403,7 @@ alter table "better_supabase"."scim_groups" add column if not exists "role" text
 alter table "better_supabase"."scim_groups" add column if not exists "version" integer not null default 1;
 alter table "better_supabase"."scim_groups" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."scim_groups" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "scim_groups_id_idx" on "better_supabase"."scim_groups" ("id");
 create unique index if not exists scim_groups_display_name_idx on "better_supabase"."scim_groups" ("tenant_id", lower("display_name"));
 create unique index if not exists scim_groups_external_id_idx on "better_supabase"."scim_groups" ("tenant_id", "external_id") where "external_id" is not null;
 alter table "better_supabase"."scim_groups" enable row level security;

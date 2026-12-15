@@ -3018,7 +3018,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:bc2a1e4d0a7436103c2f20dd99112424650d4ea213028030fb9d23aa87f21fa4
+-- @bsb-hash sha256:77b71ca4837c4fe7cd0553431813c2c1129ae5cffd12b1ee9ba7c4a0c00195cc
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3039,6 +3039,7 @@ alter table "better_supabase"."phone_numbers" add column if not exists "recordin
 alter table "better_supabase"."phone_numbers" add column if not exists "status" text not null default 'active' constraint bsb_phone_numbers_status_check check ("status" in ('active', 'disabled'));
 alter table "better_supabase"."phone_numbers" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."phone_numbers" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "phone_numbers_id_idx" on "better_supabase"."phone_numbers" ("id");
 create index if not exists phone_numbers_tenant_idx on "better_supabase"."phone_numbers" ("tenant_id", "id");
 alter table "better_supabase"."phone_numbers" enable row level security;
 grant select on "better_supabase"."phone_numbers" to authenticated;
@@ -3066,6 +3067,7 @@ alter table "better_supabase"."calls" add column if not exists "provider" text c
 alter table "better_supabase"."calls" add column if not exists "provider_call_id" text constraint bsb_calls_provider_call_id_check check (length("provider_call_id") >= 1 and length("provider_call_id") <= 200);
 alter table "better_supabase"."calls" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."calls" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "calls_id_idx" on "better_supabase"."calls" ("id");
 create index if not exists calls_started_idx on "better_supabase"."calls" ("tenant_id", "started_at" desc, "id" desc);
 create index if not exists calls_subject_idx on "better_supabase"."calls" ("tenant_id", "subject_type", "subject_id", "started_at" desc) where "subject_id" is not null;
 create index if not exists calls_number_idx on "better_supabase"."calls" ("number_id") where "number_id" is not null;

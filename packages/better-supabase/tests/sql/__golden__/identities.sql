@@ -1191,7 +1191,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_089_identities.sql
 -- better-supabase module: identities
 -- @bsb-block identities@1 managed
--- @bsb-hash sha256:8fe53c15cdd88a0e4088d5a022085b0216df150a525f39e82f54ea3ff56974ea
+-- @bsb-hash sha256:24b21add7b00166964f256ea1bc854fb80dc5a8cb0d7eefba4d59164c1e97bea
 -- Links an email address or a chat user to an app user or a contact. Rows come only from a one-time code the signed-in user issues and the service redeems, or from a confirmed address in auth.users.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1211,6 +1211,7 @@ alter table "better_supabase"."identity_links" add column if not exists "user_id
 alter table "better_supabase"."identity_links" add column if not exists "contact_id" uuid;
 alter table "better_supabase"."identity_links" add column if not exists "source" text constraint bsb_identity_links_source_check check ("source" in ('link', 'verified_email'));
 alter table "better_supabase"."identity_links" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "identity_links_id_idx" on "better_supabase"."identity_links" ("id");
 create index if not exists identity_links_user_idx on "better_supabase"."identity_links" ("user_id");
 create index if not exists identity_links_contact_idx on "better_supabase"."identity_links" ("contact_id");
 create unique index if not exists "bsb_identity_links_identity_key" on "better_supabase"."identity_links" ("kind", "provider", "value", "workspace") nulls not distinct;
@@ -1234,6 +1235,8 @@ alter table "better_supabase"."identity_link_codes" add column if not exists "co
 alter table "better_supabase"."identity_link_codes" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."identity_link_codes" add column if not exists "used_at" timestamptz;
 alter table "better_supabase"."identity_link_codes" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "identity_link_codes_id_idx" on "better_supabase"."identity_link_codes" ("id");
+create index if not exists "identity_link_codes_code_hash_idx" on "better_supabase"."identity_link_codes" ("code_hash");
 create index if not exists identity_link_codes_user_idx on "better_supabase"."identity_link_codes" ("user_id");
 alter table "better_supabase"."identity_link_codes" enable row level security;
 grant all on "better_supabase"."identity_link_codes" to service_role;

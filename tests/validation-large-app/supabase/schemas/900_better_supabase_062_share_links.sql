@@ -1,6 +1,6 @@
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:fa3a951889edabaa59684496d9863a2090d385b449cdb973c4e2fd04e60b5626
+-- @bsb-hash sha256:dc9b823d20a326eb06ee39ce1e361f09d8bca33223fa2cde46bb98d08d7a62e7
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17,13 +17,11 @@ create index if not exists "share_links_subject_idx" on "large_app"."share_links
 create index if not exists "share_links_subject_lookup_idx" on "large_app"."share_links" ("subject_type", "subject_id");
 -- large_app.subject_views is the app's table, and it has every column this block needs.
 alter table "large_app"."subject_views" enable row level security;
-grant select on "large_app"."subject_views" to authenticated;
 grant all on "large_app"."subject_views" to service_role;
 
 -- large_app.subject_user_state is the app's table, and it has every column this block needs.
 create index if not exists "subject_user_state_user_idx" on "large_app"."subject_user_state" ("user_id", "subject_type");
 alter table "large_app"."subject_user_state" enable row level security;
-grant select on "large_app"."subject_user_state" to authenticated;
 grant all on "large_app"."subject_user_state" to service_role;
 -- fields: the extra columns (columns your schema files add) to set.
 

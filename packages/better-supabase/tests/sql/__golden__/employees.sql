@@ -4722,7 +4722,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:27c797e045391c11f8679357ae95240185d29bcc27f9401dd29eccc88816e3ce
+-- @bsb-hash sha256:9ac23e22b87b348e37b9f4d125e926337ee03caf4fde5dda62767d9bdbe91d64
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4750,6 +4750,7 @@ alter table "better_supabase"."employees" add column if not exists "origin_id" t
 alter table "better_supabase"."employees" add column if not exists "created_by" uuid;
 alter table "better_supabase"."employees" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."employees" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "employees_id_idx" on "better_supabase"."employees" ("id");
 create unique index if not exists employees_user_idx on "better_supabase"."employees" ("tenant_id", "user_id") where "user_id" is not null;
 create index if not exists employees_account_idx on "better_supabase"."employees" ("user_id") where "user_id" is not null;
 create unique index if not exists employees_origin_idx on "better_supabase"."employees" ("tenant_id", "origin_type", "origin_id") where "origin_id" is not null;
@@ -4779,6 +4780,7 @@ alter table "better_supabase"."employee_private_details" add column if not exist
 alter table "better_supabase"."employee_private_details" add column if not exists "anonymized_at" timestamptz;
 alter table "better_supabase"."employee_private_details" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."employee_private_details" add column if not exists "updated_by" uuid;
+create index if not exists "employee_private_details_employee_id_idx" on "better_supabase"."employee_private_details" ("employee_id");
 create index if not exists employee_private_details_user_idx on "better_supabase"."employee_private_details" ("user_id") where "user_id" is not null;
 alter table "better_supabase"."employee_private_details" enable row level security;
 grant select on "better_supabase"."employee_private_details" to authenticated;
@@ -4802,6 +4804,7 @@ alter table "better_supabase"."employee_contracts" add column if not exists "sal
 alter table "better_supabase"."employee_contracts" add column if not exists "note" text;
 alter table "better_supabase"."employee_contracts" add column if not exists "created_by" uuid;
 alter table "better_supabase"."employee_contracts" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "employee_contracts_id_idx" on "better_supabase"."employee_contracts" ("id");
 create index if not exists employee_contracts_employee_idx on "better_supabase"."employee_contracts" ("employee_id", "starts_on" desc);
 alter table "better_supabase"."employee_contracts" enable row level security;
 grant select on "better_supabase"."employee_contracts" to authenticated;

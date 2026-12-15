@@ -6218,7 +6218,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:08d8d31e4c19defb1aff2cd415fa2e07f67cba9788165885140ac79e8a46d307
+-- @bsb-hash sha256:14372e360f70f3b7e739fe03c90ba6c91ee297aa4f2def5b27424059a8b8a865
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6237,6 +6237,7 @@ alter table "better_supabase"."courses" add column if not exists "valid_for_mont
 alter table "better_supabase"."courses" add column if not exists "created_by" uuid;
 alter table "better_supabase"."courses" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."courses" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "courses_id_idx" on "better_supabase"."courses" ("id");
 create unique index if not exists "bsb_courses_key_key" on "better_supabase"."courses" ("tenant_id", "key");
 alter table "better_supabase"."courses" add column if not exists "valid_for_months" integer constraint bsb_courses_valid_for_months_check1 check ("valid_for_months" is null or "valid_for_months" >= 1 and "valid_for_months" <= 240);
 
@@ -6248,6 +6249,7 @@ alter table "better_supabase"."course_modules" add column if not exists "title" 
 alter table "better_supabase"."course_modules" add column if not exists "rank" text collate "C";
 alter table "better_supabase"."course_modules" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."course_modules" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "course_modules_id_idx" on "better_supabase"."course_modules" ("id");
 create index if not exists "course_modules_parent_idx" on "better_supabase"."course_modules" ("course_id", "rank");
 
 -- better_supabase.course_lessons is the app's table: this block adds only the columns it needs.
@@ -6265,6 +6267,7 @@ alter table "better_supabase"."course_lessons" add column if not exists "duratio
 alter table "better_supabase"."course_lessons" add column if not exists "rank" text collate "C";
 alter table "better_supabase"."course_lessons" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."course_lessons" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "course_lessons_id_idx" on "better_supabase"."course_lessons" ("id");
 create index if not exists "course_lessons_module_idx" on "better_supabase"."course_lessons" ("module_id", "rank");
 create index if not exists "course_lessons_parent_idx" on "better_supabase"."course_lessons" ("course_id");
 create index if not exists "course_lessons_form_idx" on "better_supabase"."course_lessons" ("form_id") where "form_id" is not null;
@@ -6303,6 +6306,8 @@ alter table "better_supabase"."course_certificates" add column if not exists "co
 alter table "better_supabase"."course_certificates" add column if not exists "issued_at" timestamptz not null default now();
 alter table "better_supabase"."course_certificates" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."course_certificates" add column if not exists "revoked_at" timestamptz;
+create index if not exists "course_certificates_id_idx" on "better_supabase"."course_certificates" ("id");
+create index if not exists "course_certificates_code_idx" on "better_supabase"."course_certificates" ("code");
 create unique index if not exists "bsb_course_certificates_enrollment_key" on "better_supabase"."course_certificates" ("enrollment_id");
 alter table "better_supabase"."course_certificates" add column if not exists "expires_at" timestamptz;
 create index if not exists "course_certificates_parent_idx" on "better_supabase"."course_certificates" ("course_id");

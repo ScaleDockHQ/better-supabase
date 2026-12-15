@@ -1034,7 +1034,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block push@3 managed
--- @bsb-hash sha256:2c73e4dc65e8107797087df7b529ed98803ee947c88fbcecddb443dba608f28d
+-- @bsb-hash sha256:b1eb527b08433f05d0ffd5402fd7d83b47ef447eacd62eaad771ac21a2cdf47d
 -- The push tokens of each user's devices (Expo, FCM, APNs or Web Push) with RLS, behind register_push_device and unregister_push_device for the user and push_tokens_for and prune_push_tokens for the service role. With notifications, push_tickets keeps Expo's tickets per delivery for the receipt check. better-supabase/blocks/push registers Expo devices and sends through the Expo Push API.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1054,6 +1054,7 @@ alter table "better_supabase"."push_devices" add column if not exists "device_na
 alter table "better_supabase"."push_devices" add column if not exists "app_version" text constraint bsb_push_devices_app_version_check check (length("app_version") <= 50);
 alter table "better_supabase"."push_devices" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."push_devices" add column if not exists "last_seen_at" timestamptz not null default now();
+create index if not exists "push_devices_id_idx" on "better_supabase"."push_devices" ("id");
 create index if not exists push_devices_user_idx on "better_supabase"."push_devices" ("user_id");
 create unique index if not exists "bsb_push_devices_token_key" on "better_supabase"."push_devices" ("token");
 alter table "better_supabase"."push_devices" enable row level security;

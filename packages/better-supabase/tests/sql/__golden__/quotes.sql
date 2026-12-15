@@ -11047,7 +11047,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:03c8c60c62fc76647d09fd4328a8e4dc46647344ea18502a37940119d916c6fd
+-- @bsb-hash sha256:ac75bf7f13c0f9b8733d191e110ab7c9e2fa9cefb37ab1898514879d1cdae08c
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11104,6 +11104,7 @@ alter table "better_supabase"."quotes" add column if not exists "discount_total"
 alter table "better_supabase"."quotes" add column if not exists "subtotal" bigint not null default 0;
 alter table "better_supabase"."quotes" add column if not exists "tax_total" bigint not null default 0;
 alter table "better_supabase"."quotes" add column if not exists "total" bigint not null default 0;
+create index if not exists "quotes_id_idx" on "better_supabase"."quotes" ("id");
 alter table "better_supabase"."quotes" add column if not exists "deposit_amount" bigint constraint bsb_quotes_deposit_amount_check1 check ("deposit_amount" > 0);
 alter table "better_supabase"."quotes" add column if not exists "deposit_required" boolean not null default false;
 alter table "better_supabase"."quotes" add column if not exists "unpublished_changes" boolean not null default false;
@@ -11133,6 +11134,8 @@ alter table "better_supabase"."quote_versions" add column if not exists "total" 
 alter table "better_supabase"."quote_versions" add column if not exists "currency" char(3);
 alter table "better_supabase"."quote_versions" add column if not exists "published_by" uuid;
 alter table "better_supabase"."quote_versions" add column if not exists "published_at" timestamptz not null default now();
+create index if not exists "quote_versions_id_idx" on "better_supabase"."quote_versions" ("id");
+create index if not exists "quote_versions_quote_id_idx" on "better_supabase"."quote_versions" ("quote_id");
 alter table "better_supabase"."quote_versions" enable row level security;
 grant select on "better_supabase"."quote_versions" to authenticated;
 grant all on "better_supabase"."quote_versions" to service_role;
@@ -11162,6 +11165,7 @@ alter table "better_supabase"."quote_tax_lines" add column if not exists "net" b
 alter table "better_supabase"."quote_tax_lines" add column if not exists "tax" bigint;
 alter table "better_supabase"."quote_tax_lines" add column if not exists "gross" bigint;
 alter table "better_supabase"."quote_tax_lines" add column if not exists "discount" bigint not null default 0;
+create index if not exists "quote_tax_lines_id_idx" on "better_supabase"."quote_tax_lines" ("id");
 create index if not exists quote_tax_lines_parent_idx on "better_supabase"."quote_tax_lines" ("parent_id");
 alter table "better_supabase"."quote_tax_lines" enable row level security;
 grant select on "better_supabase"."quote_tax_lines" to authenticated;
@@ -11375,6 +11379,7 @@ alter table "better_supabase"."quote_lines" add column if not exists "selected" 
 alter table "better_supabase"."quote_lines" add column if not exists "periods" integer default 1 constraint bsb_quote_lines_periods_check check ("periods" > 0);
 alter table "better_supabase"."quote_lines" add column if not exists "position" integer;
 alter table "better_supabase"."quote_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "quote_lines_id_idx" on "better_supabase"."quote_lines" ("id");
 alter table "better_supabase"."quote_lines" add column if not exists "periods" integer default 1 constraint bsb_quote_lines_periods_check1 check ("periods" > 0);
 alter table "better_supabase"."quote_lines" add column if not exists "unit" text constraint "bsb_quote_lines_unit" check (length("unit") >= 1 and length("unit") <= 40);
 alter table "better_supabase"."quote_lines" add column if not exists "discount_kind" text constraint "bsb_quote_lines_discount_kind" check ("discount_kind" in ('percentage', 'fixed'));
@@ -12699,6 +12704,7 @@ alter table "better_supabase"."quote_line_groups" add column if not exists "key"
 alter table "better_supabase"."quote_line_groups" add column if not exists "title" text constraint bsb_quote_line_groups_title_check check (length("title") >= 1 and length("title") <= 200);
 alter table "better_supabase"."quote_line_groups" add column if not exists "hide_detail" boolean not null default false;
 alter table "better_supabase"."quote_line_groups" add column if not exists "position" integer not null default 0;
+create index if not exists "quote_line_groups_id_idx" on "better_supabase"."quote_line_groups" ("id");
 create index if not exists "quote_line_groups_tenant_idx" on "better_supabase"."quote_line_groups" ("tenant_id", "quote_id");
 create unique index if not exists "bsb_quote_line_groups_key_key" on "better_supabase"."quote_line_groups" ("quote_id", "key");
 alter table "better_supabase"."quote_line_groups" enable row level security;
@@ -13031,6 +13037,7 @@ alter table "better_supabase"."quote_alternative_sets" add column if not exists 
 alter table "better_supabase"."quote_alternative_sets" add column if not exists "deal_id" uuid;
 alter table "better_supabase"."quote_alternative_sets" add column if not exists "accepted_quote_id" uuid;
 alter table "better_supabase"."quote_alternative_sets" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "quote_alternative_sets_id_idx" on "better_supabase"."quote_alternative_sets" ("id");
 create index if not exists "quote_alternative_sets_deal_idx" on "better_supabase"."quote_alternative_sets" ("deal_id");
 alter table "better_supabase"."quote_alternative_sets" enable row level security;
 grant select on "better_supabase"."quote_alternative_sets" to authenticated;
@@ -13044,6 +13051,7 @@ alter table "better_supabase"."quote_alternatives" add column if not exists "quo
 alter table "better_supabase"."quote_alternatives" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."quote_alternatives" add column if not exists "set_id" uuid references "better_supabase"."quote_alternative_sets" ("id") on delete cascade;
 alter table "better_supabase"."quote_alternatives" add column if not exists "label" text constraint bsb_quote_alternatives_label_check check ("label" is null or length("label") >= 1 and length("label") <= 120);
+create index if not exists "quote_alternatives_quote_id_idx" on "better_supabase"."quote_alternatives" ("quote_id");
 create index if not exists "quote_alternatives_set_idx" on "better_supabase"."quote_alternatives" ("set_id");
 create index if not exists "quote_alternatives_tenant_idx" on "better_supabase"."quote_alternatives" ("tenant_id");
 alter table "better_supabase"."quote_alternatives" enable row level security;

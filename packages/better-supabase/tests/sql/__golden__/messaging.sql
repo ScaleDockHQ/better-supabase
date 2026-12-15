@@ -8696,7 +8696,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:00b2edb1e414477da19b52dd952cf9fe6133963e355a60d5b465b77d85a20841
+-- @bsb-hash sha256:c9900be15830673b8e5368c56b69b4eeeafbd171a7ecd7cd0d0feddbb1b7b207
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8720,6 +8720,7 @@ alter table "better_supabase"."conversations" add column if not exists "last_mes
 alter table "better_supabase"."conversations" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."conversations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."conversations" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "conversations_id_idx" on "better_supabase"."conversations" ("id");
 create unique index if not exists messaging_conversations_subject_idx on "better_supabase"."conversations" ("tenant_id", "subject_type", "subject_id") where "kind" = 'subject';
 create index if not exists messaging_conversations_subject_lookup_idx on "better_supabase"."conversations" ("subject_type", "subject_id") where "kind" = 'subject';
 create unique index if not exists messaging_conversations_member_key_idx on "better_supabase"."conversations" ("tenant_id", "kind", "member_key") where "member_key" is not null;
@@ -8800,6 +8801,7 @@ alter table "better_supabase"."messages" add column if not exists "sent_at" time
 alter table "better_supabase"."messages" add column if not exists "edited_at" timestamptz;
 alter table "better_supabase"."messages" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."messages" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "messages_id_idx" on "better_supabase"."messages" ("id");
 alter table "better_supabase"."messages" add column if not exists "author_kind" text;
 alter table "better_supabase"."messages" add column if not exists "author_name" text;
 create index if not exists messaging_messages_conversation_idx on "better_supabase"."messages" ("conversation_id", "sent_at", "id") where "thread_id" is null or "broadcast";
@@ -8830,6 +8832,7 @@ alter table "better_supabase"."message_edits" add column if not exists "body" te
 alter table "better_supabase"."message_edits" add column if not exists "document" jsonb;
 alter table "better_supabase"."message_edits" add column if not exists "edited_by" uuid;
 alter table "better_supabase"."message_edits" add column if not exists "edited_at" timestamptz not null default now();
+create index if not exists "message_edits_id_idx" on "better_supabase"."message_edits" ("id");
 create index if not exists messaging_edits_message_idx on "better_supabase"."message_edits" ("message_id", "edited_at");
 alter table "better_supabase"."message_edits" enable row level security;
 grant select on "better_supabase"."message_edits" to authenticated;
@@ -8889,6 +8892,7 @@ alter table "better_supabase"."thread_summaries" add column if not exists "messa
 alter table "better_supabase"."thread_summaries" add column if not exists "through_at" timestamptz;
 alter table "better_supabase"."thread_summaries" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."thread_summaries" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "thread_summaries_id_idx" on "better_supabase"."thread_summaries" ("id");
 create unique index if not exists "thread_summaries_conversation_id_thread_id_key" on "better_supabase"."thread_summaries" ("conversation_id", "thread_id") nulls not distinct;
 create index if not exists messaging_thread_summaries_thread_idx on "better_supabase"."thread_summaries" ("thread_id");
 alter table "better_supabase"."thread_summaries" enable row level security;

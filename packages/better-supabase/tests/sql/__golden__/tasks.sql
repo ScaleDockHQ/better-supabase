@@ -15360,7 +15360,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:8d7fafb895b6a424bcd8157a9ec1622cf49749843111478f949b70fcd6fa4211
+-- @bsb-hash sha256:6b549177908a215fd0dd506296e1029a70cdbd939f55f91edefc5acd522b9b31
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15392,6 +15392,7 @@ alter table "better_supabase"."projects" add column if not exists "canceled_at" 
 alter table "better_supabase"."projects" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."projects" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."projects" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "projects_id_idx" on "better_supabase"."projects" ("id");
 create unique index if not exists "projects_tenant_id_key_key" on "better_supabase"."projects" ("tenant_id", "key");
 alter table "better_supabase"."projects" add column if not exists "budget_amount" bigint constraint bsb_projects_budget_amount_check check ("budget_amount" >= 0);
 alter table "better_supabase"."projects" add column if not exists "budget_currency" text constraint bsb_projects_budget_currency_check check ("budget_currency" ~ '^[A-Z]{3}$');
@@ -15411,6 +15412,7 @@ alter table "better_supabase"."iterations" add column if not exists "name" text 
 alter table "better_supabase"."iterations" add column if not exists "starts_on" date;
 alter table "better_supabase"."iterations" add column if not exists "ends_on" date;
 alter table "better_supabase"."iterations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "iterations_id_idx" on "better_supabase"."iterations" ("id");
 create index if not exists iterations_tenant_idx on "better_supabase"."iterations" ("tenant_id", "team_id", "starts_on");
 alter table "better_supabase"."iterations" enable row level security;
 grant select on "better_supabase"."iterations" to authenticated;
@@ -15450,6 +15452,7 @@ alter table "better_supabase"."tasks" add column if not exists "archived_at" tim
 alter table "better_supabase"."tasks" add column if not exists "created_by" uuid;
 alter table "better_supabase"."tasks" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."tasks" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "tasks_id_idx" on "better_supabase"."tasks" ("id");
 create unique index if not exists "tasks_tenant_id_number_key" on "better_supabase"."tasks" ("tenant_id", "number");
 create index if not exists "tasks_board_idx" on "better_supabase"."tasks" ("pipeline_id", "stage_id", "rank");
 create index if not exists "tasks_parent_idx" on "better_supabase"."tasks" ("parent_id");
@@ -15491,6 +15494,7 @@ alter table "better_supabase"."task_checklist_items" add column if not exists "d
 alter table "better_supabase"."task_checklist_items" add column if not exists "rank" text collate "C" constraint bsb_task_checklist_items_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$');
 alter table "better_supabase"."task_checklist_items" add column if not exists "created_by" uuid;
 alter table "better_supabase"."task_checklist_items" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "task_checklist_items_id_idx" on "better_supabase"."task_checklist_items" ("id");
 create index if not exists "task_checklist_item_idx" on "better_supabase"."task_checklist_items" ("task_id", "rank");
 alter table "better_supabase"."task_checklist_items" enable row level security;
 grant select on "better_supabase"."task_checklist_items" to authenticated;
@@ -15510,6 +15514,7 @@ alter table "better_supabase"."task_specification_lines" add column if not exist
 alter table "better_supabase"."task_specification_lines" add column if not exists "estimate" numeric(10, 2) constraint bsb_task_specification_lines_estimate_check check ("estimate" >= 0);
 alter table "better_supabase"."task_specification_lines" add column if not exists "rank" text collate "C" constraint bsb_task_specification_lines_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$');
 alter table "better_supabase"."task_specification_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "task_specification_lines_id_idx" on "better_supabase"."task_specification_lines" ("id");
 create index if not exists "bsb_task_specification_lines_item_idx" on "better_supabase"."task_specification_lines" ("task_id", "rank");
 alter table "better_supabase"."task_specification_lines" enable row level security;
 grant select on "better_supabase"."task_specification_lines" to authenticated;
@@ -15534,6 +15539,7 @@ alter table "better_supabase"."task_material_lines" add column if not exists "in
 alter table "better_supabase"."task_material_lines" add column if not exists "invoice_ref" text constraint bsb_task_material_lines_invoice_ref_check check (char_length("invoice_ref") >= 1 and char_length("invoice_ref") <= 200);
 alter table "better_supabase"."task_material_lines" add column if not exists "rank" text collate "C" constraint bsb_task_material_lines_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$');
 alter table "better_supabase"."task_material_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "task_material_lines_id_idx" on "better_supabase"."task_material_lines" ("id");
 create index if not exists "bsb_task_material_lines_item_idx" on "better_supabase"."task_material_lines" ("task_id", "rank");
 create index if not exists "bsb_task_material_lines_variant_idx" on "better_supabase"."task_material_lines" ("variant_id") where "variant_id" is not null;
 alter table "better_supabase"."task_material_lines" enable row level security;
@@ -15766,6 +15772,7 @@ alter table "better_supabase"."milestones" add column if not exists "target_on" 
 alter table "better_supabase"."milestones" add column if not exists "rank" text collate "C" not null default 'V';
 alter table "better_supabase"."milestones" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."milestones" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "milestones_id_idx" on "better_supabase"."milestones" ("id");
 create index if not exists milestones_project_idx on "better_supabase"."milestones" ("project_id", "rank");
 alter table "better_supabase"."milestones" enable row level security;
 
@@ -15779,6 +15786,7 @@ alter table "better_supabase"."iteration_cadences" add column if not exists "sta
 alter table "better_supabase"."iteration_cadences" add column if not exists "upcoming" smallint not null default 2 constraint bsb_iteration_cadences_upcoming_check check ("upcoming" >= 0 and "upcoming" <= 12);
 alter table "better_supabase"."iteration_cadences" add column if not exists "rollover" boolean not null default true;
 alter table "better_supabase"."iteration_cadences" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "iteration_cadences_id_idx" on "better_supabase"."iteration_cadences" ("id");
 create unique index if not exists iteration_cadences_team_idx on "better_supabase"."iteration_cadences" ("tenant_id", "team_id");
 alter table "better_supabase"."iteration_cadences" enable row level security;
 
@@ -15790,6 +15798,7 @@ alter table "better_supabase"."iteration_snapshots" add column if not exists "da
 alter table "better_supabase"."iteration_snapshots" add column if not exists "scope" integer;
 alter table "better_supabase"."iteration_snapshots" add column if not exists "started" integer;
 alter table "better_supabase"."iteration_snapshots" add column if not exists "completed" integer;
+create index if not exists "iteration_snapshots_id_idx" on "better_supabase"."iteration_snapshots" ("id");
 create unique index if not exists iteration_snapshots_day_idx on "better_supabase"."iteration_snapshots" ("iteration_id", "day");
 alter table "better_supabase"."iteration_snapshots" enable row level security;
 alter table "better_supabase"."tasks" add column if not exists "waiting_on" integer not null default 0 constraint bsb_tasks_waiting_on_check check ("waiting_on" >= 0);

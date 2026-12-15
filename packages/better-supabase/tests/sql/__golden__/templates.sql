@@ -6256,7 +6256,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:d27a46d87833d108baa924bb920a20436210cee7a8b1b4ed0686e5563fc2e9aa
+-- @bsb-hash sha256:e30779965e6b0c4e5b8eea2615e77e878b6774a4c7fad058c3edbe182284da6c
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6281,6 +6281,7 @@ alter table "better_supabase"."templates" add column if not exists "forked_from_
 alter table "better_supabase"."templates" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."templates" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."templates" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "templates_id_idx" on "better_supabase"."templates" ("id");
 create unique index if not exists templates_key_idx on "better_supabase"."templates" ("tenant_id", "key") nulls not distinct where "key" is not null;
 create unique index if not exists templates_default_idx on "better_supabase"."templates" ("tenant_id", "type", "language") nulls not distinct where "is_default";
 create index if not exists templates_type_idx on "better_supabase"."templates" ("tenant_id", "type");
@@ -6305,6 +6306,7 @@ alter table "better_supabase"."template_versions" add column if not exists "hash
 alter table "better_supabase"."template_versions" add column if not exists "published_at" timestamptz;
 alter table "better_supabase"."template_versions" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."template_versions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "template_versions_id_idx" on "better_supabase"."template_versions" ("id");
 create unique index if not exists template_versions_one_draft_idx on "better_supabase"."template_versions" ("template_id") where "published_at" is null;
 create unique index if not exists "template_versions_template_id_version_key" on "better_supabase"."template_versions" ("template_id", "version");
 create index if not exists template_versions_created_by_idx on "better_supabase"."template_versions" ("created_by");
@@ -6325,6 +6327,7 @@ alter table "better_supabase"."template_applications" add column if not exists "
 alter table "better_supabase"."template_applications" add column if not exists "subject_id" text constraint bsb_template_applications_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200);
 alter table "better_supabase"."template_applications" add column if not exists "applied_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."template_applications" add column if not exists "applied_at" timestamptz not null default now();
+create index if not exists "template_applications_id_idx" on "better_supabase"."template_applications" ("id");
 create index if not exists template_applications_tenant_idx on "better_supabase"."template_applications" ("tenant_id", "applied_at" desc);
 create index if not exists template_applications_template_idx on "better_supabase"."template_applications" ("template_id");
 create index if not exists template_applications_version_idx on "better_supabase"."template_applications" ("version_id");

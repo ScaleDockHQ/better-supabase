@@ -6544,7 +6544,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@6 managed
--- @bsb-hash sha256:08c3b74711f2b0f70eaeb9b763914c402395fbd591bd7c4856e2e1d91bd31a7c
+-- @bsb-hash sha256:327a5a9dbd210a56c03a79696ab7675c4de8c0355f7f3ec920f64dfe716078cc
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6583,6 +6583,7 @@ alter table "better_supabase"."memories" add column if not exists "created_by" u
 alter table "better_supabase"."memories" add column if not exists "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored;
 alter table "better_supabase"."memories" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."memories" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "memories_id_idx" on "better_supabase"."memories" ("id");
 create unique index if not exists memories_path_idx on "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "path") nulls not distinct
   where "path" is not null and "superseded_by" is null and "archived_at" is null;
 create index if not exists memories_owner_idx on "better_supabase"."memories" ("owner_id", "tenant_id") where "owner_id" is not null;

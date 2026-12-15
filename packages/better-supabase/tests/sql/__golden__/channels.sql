@@ -2907,7 +2907,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:ab335209ba3a029ef083751220d0a34584ebf0c01dfe95040c9ab35ddd98500f
+-- @bsb-hash sha256:8304705d5c5b3a7d8a12da05f4bf3a974373d5700570de2bfd04dfe103111cf1
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2929,6 +2929,7 @@ alter table "better_supabase"."channels" add column if not exists "subject_id" t
 alter table "better_supabase"."channels" add column if not exists "created_by" uuid;
 alter table "better_supabase"."channels" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."channels" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "channels_id_idx" on "better_supabase"."channels" ("id");
 create unique index if not exists channels_name_idx on "better_supabase"."channels" ("tenant_id", "name");
 create index if not exists channels_subject_idx on "better_supabase"."channels" ("tenant_id", "subject_type", "subject_id") where "subject_type" is not null;
 alter table "better_supabase"."channels" enable row level security;

@@ -3624,7 +3624,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:e9abeccbe95a1877eec01406fa71b17d4eff90e2d5dc16629bc780e446fd726f
+-- @bsb-hash sha256:4037d28be1026b80a431754a3d257601799c9b7bde70de3a678ff4998b7e50fb
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3638,6 +3638,8 @@ alter table "better_supabase"."billing_customers" add column if not exists "tena
 alter table "better_supabase"."billing_customers" add column if not exists "stripe_customer_id" text constraint bsb_billing_customers_stripe_customer_id_check check ("stripe_customer_id" ~ '^cus_');
 alter table "better_supabase"."billing_customers" add column if not exists "stripe_customer_account_id" text constraint bsb_billing_customers_stripe_customer_account_id_check check ("stripe_customer_account_id" ~ '^acct_');
 alter table "better_supabase"."billing_customers" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "billing_customers_stripe_customer_id_idx" on "better_supabase"."billing_customers" ("stripe_customer_id");
+create index if not exists "billing_customers_stripe_customer_account_id_idx" on "better_supabase"."billing_customers" ("stripe_customer_account_id");
 create unique index if not exists "bsb_billing_customers_tenant_key" on "better_supabase"."billing_customers" ("tenant_id");
 alter table "better_supabase"."billing_customers" enable row level security;
 grant select on "better_supabase"."billing_customers" to authenticated;
@@ -4297,6 +4299,7 @@ alter table "better_supabase"."billing_native_subscriptions" add column if not e
 alter table "better_supabase"."billing_native_subscriptions" add column if not exists "period_ends_at" timestamptz;
 alter table "better_supabase"."billing_native_subscriptions" add column if not exists "canceled_at" timestamptz;
 alter table "better_supabase"."billing_native_subscriptions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "billing_native_subscriptions_id_idx" on "better_supabase"."billing_native_subscriptions" ("id");
 create index if not exists "billing_native_subscriptions_tenant_idx" on "better_supabase"."billing_native_subscriptions" ("tenant_id", "status");
 alter table "better_supabase"."billing_native_subscriptions" enable row level security;
 grant all on "better_supabase"."billing_native_subscriptions" to service_role;

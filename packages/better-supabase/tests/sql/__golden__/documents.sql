@@ -2430,7 +2430,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:90eaef04d87ce7a344b152e8c5f67910230c2e300f229fe8c1b3ca679332aa61
+-- @bsb-hash sha256:655f4eaca65ccc741ec10def1f81d5e4ad69ae74b511e4b8bf03e46ab8bb4e59
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2444,6 +2444,7 @@ alter table "better_supabase"."documents" add column if not exists "name" text n
 alter table "better_supabase"."documents" add column if not exists "created_by" uuid;
 alter table "better_supabase"."documents" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."documents" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "documents_id_idx" on "better_supabase"."documents" ("id");
 create unique index if not exists "bsb_documents_subject_key" on "better_supabase"."documents" ("subject_type", "subject_id", "name");
 create index if not exists "documents_tenant_idx" on "better_supabase"."documents" ("tenant_id", "updated_at" desc);
 alter table "better_supabase"."documents" enable row level security;
@@ -2460,6 +2461,7 @@ alter table "better_supabase"."document_updates" add column if not exists "tenan
 alter table "better_supabase"."document_updates" add column if not exists "payload" bytea;
 alter table "better_supabase"."document_updates" add column if not exists "actor" uuid;
 alter table "better_supabase"."document_updates" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "document_updates_seq_idx" on "better_supabase"."document_updates" ("seq");
 create index if not exists "document_updates_document_idx" on "better_supabase"."document_updates" ("document_id", "seq");
 alter table "better_supabase"."document_updates" enable row level security;
 grant all on "better_supabase"."document_updates" to service_role;
@@ -2486,6 +2488,7 @@ alter table "better_supabase"."document_suggestions" add column if not exists "c
 alter table "better_supabase"."document_suggestions" add column if not exists "decided_by" uuid;
 alter table "better_supabase"."document_suggestions" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."document_suggestions" add column if not exists "note" text constraint bsb_document_suggestions_note_check check (length("note") >= 1 and length("note") <= 500);
+create index if not exists "document_suggestions_id_idx" on "better_supabase"."document_suggestions" ("id");
 create index if not exists "document_suggestions_document_idx" on "better_supabase"."document_suggestions" ("document_id", "status", "created_at");
 alter table "better_supabase"."document_suggestions" enable row level security;
 grant all on "better_supabase"."document_suggestions" to service_role;

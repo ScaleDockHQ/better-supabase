@@ -3454,7 +3454,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_074_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
--- @bsb-hash sha256:04cd25d46a0ddc2a16ccbb8e5f79cb4566efb08bd56fd8a473e651c4722e00d4
+-- @bsb-hash sha256:f479b0bd10cc3769f0f6b0284ef6f704a63cec9b18aa6e330fe0212af48ec525
 -- Numbered snapshots of a subject's content: manual, debounced auto and frozen snapshots, restore through columns or an apply function, and retention.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3475,6 +3475,7 @@ alter table "better_supabase"."versions" add column if not exists "source" text 
 alter table "better_supabase"."versions" add column if not exists "frozen" boolean not null default false;
 alter table "better_supabase"."versions" add column if not exists "created_by" uuid;
 alter table "better_supabase"."versions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "versions_id_idx" on "better_supabase"."versions" ("id");
 -- A hash_version 1 version hashes its content's jsonb text and storage path;
 -- version 2 its content's jsonb text and the SHA-256 of the file's bytes
 -- (file_hash); version 3 the RFC 8785 canonical JSON of its content and the

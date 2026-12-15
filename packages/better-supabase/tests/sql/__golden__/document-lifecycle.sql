@@ -2688,7 +2688,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
--- @bsb-hash sha256:ebe220bbae1234cceaf5d8f761e014844794a0715cae2ff44bb6a36b7a2e468d
+-- @bsb-hash sha256:1192682b67070b71e699d3a115899e171ac20b7942268ccf98fb897f81a9522c
 -- Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2719,6 +2719,7 @@ alter table "better_supabase"."lifecycle_documents" add column if not exists "ca
 alter table "better_supabase"."lifecycle_documents" add column if not exists "cancel_reason" text constraint bsb_lifecycle_documents_cancel_reason_check check ("cancel_reason" is null or length("cancel_reason") <= 2000);
 alter table "better_supabase"."lifecycle_documents" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."lifecycle_documents" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "lifecycle_documents_id_idx" on "better_supabase"."lifecycle_documents" ("id");
 create unique index if not exists "bsb_lifecycle_documents_document_key" on "better_supabase"."lifecycle_documents" ("document_type", "document_id");
 create index if not exists "lifecycle_documents_tenant_idx" on "better_supabase"."lifecycle_documents" ("tenant_id", "document_type", "docstatus");
 -- A cancelled document is amended once at a time: only one live amendment.

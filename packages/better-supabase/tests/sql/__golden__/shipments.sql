@@ -4879,7 +4879,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:bb953c85ea01441b438f22eebf1fb66ca7c728cfd4b03200820b34cbc0073096
+-- @bsb-hash sha256:7df0a00a2363716734b06e0f24f97ec5ebfe435eb17e535c5b169fd14772437c
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4916,6 +4916,7 @@ alter table "better_supabase"."shipments" add column if not exists "archived_at"
 alter table "better_supabase"."shipments" add column if not exists "created_by" uuid;
 alter table "better_supabase"."shipments" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."shipments" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "shipments_id_idx" on "better_supabase"."shipments" ("id");
 create index if not exists "shipments_tenant_idx" on "better_supabase"."shipments" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "shipments_status_idx" on "better_supabase"."shipments" ("tenant_id", "status");
 create unique index if not exists "shipments_tracking_key" on "better_supabase"."shipments" ("carrier", "tracking_number") where "tracking_number" is not null;
@@ -4937,6 +4938,8 @@ alter table "better_supabase"."shipment_packages" add column if not exists "leng
 alter table "better_supabase"."shipment_packages" add column if not exists "width_mm" integer constraint bsb_shipment_packages_width_mm_check check ("width_mm" is null or "width_mm" > 0);
 alter table "better_supabase"."shipment_packages" add column if not exists "height_mm" integer constraint bsb_shipment_packages_height_mm_check check ("height_mm" is null or "height_mm" > 0);
 alter table "better_supabase"."shipment_packages" add column if not exists "reference" text constraint bsb_shipment_packages_reference_check check ("reference" is null or length("reference") <= 100);
+create index if not exists "shipment_packages_id_idx" on "better_supabase"."shipment_packages" ("id");
+create index if not exists "shipment_packages_shipment_id_idx" on "better_supabase"."shipment_packages" ("shipment_id");
 alter table "better_supabase"."shipment_packages" enable row level security;
 grant select on "better_supabase"."shipment_packages" to authenticated;
 grant all on "better_supabase"."shipment_packages" to service_role;
@@ -4961,6 +4964,7 @@ alter table "better_supabase"."shipment_tracking_events" add column if not exist
 alter table "better_supabase"."shipment_tracking_events" add column if not exists "location" text constraint bsb_shipment_tracking_events_location_check check ("location" is null or length("location") <= 200);
 alter table "better_supabase"."shipment_tracking_events" add column if not exists "source" text constraint bsb_shipment_tracking_events_source_check check ("source" in ('carrier', 'webhook', 'manual'));
 alter table "better_supabase"."shipment_tracking_events" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "shipment_tracking_events_id_idx" on "better_supabase"."shipment_tracking_events" ("id");
 create unique index if not exists "shipment_tracking_events_shipment_id_external_id_key" on "better_supabase"."shipment_tracking_events" ("shipment_id", "external_id");
 create index if not exists "shipment_tracking_events_timeline_idx" on "better_supabase"."shipment_tracking_events" ("shipment_id", "occurred_at");
 alter table "better_supabase"."shipment_tracking_events" enable row level security;
@@ -5001,6 +5005,8 @@ alter table "better_supabase"."shipment_lines" add column if not exists "disposi
 alter table "better_supabase"."shipment_lines" add column if not exists "movement_id" uuid;
 alter table "better_supabase"."shipment_lines" add column if not exists "moved_at" timestamptz;
 alter table "better_supabase"."shipment_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "shipment_lines_id_idx" on "better_supabase"."shipment_lines" ("id");
+create index if not exists "shipment_lines_shipment_id_idx" on "better_supabase"."shipment_lines" ("shipment_id");
 create index if not exists "shipment_lines_variant_idx" on "better_supabase"."shipment_lines" ("variant_id", "location_id");
 create index if not exists "shipment_lines_location_idx" on "better_supabase"."shipment_lines" ("location_id");
 create index if not exists "shipment_lines_allocation_idx" on "better_supabase"."shipment_lines" ("allocation_id");

@@ -22165,7 +22165,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:1975245b48491ff01caac463c55ba5d89b9004393722f1a320b49073c35f638e
+-- @bsb-hash sha256:05c359ddad9b08a8d5cf3b656be10e2aaaeef6e612290d0845a742e7e102f1e9
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22226,6 +22226,7 @@ alter table "better_supabase"."invoices" add column if not exists "discount_tota
 alter table "better_supabase"."invoices" add column if not exists "subtotal" bigint not null default 0;
 alter table "better_supabase"."invoices" add column if not exists "tax_total" bigint not null default 0;
 alter table "better_supabase"."invoices" add column if not exists "total" bigint not null default 0;
+create index if not exists "invoices_id_idx" on "better_supabase"."invoices" ("id");
 create index if not exists invoices_tenant_status_idx on "better_supabase"."invoices" ("tenant_id", "status", "due_on");
 create index if not exists invoices_origin_idx on "better_supabase"."invoices" ("origin_type", "origin_id");
 create index if not exists invoices_original_idx on "better_supabase"."invoices" ("original_id");
@@ -22248,6 +22249,7 @@ alter table "better_supabase"."invoice_charges" add column if not exists "curren
 alter table "better_supabase"."invoice_charges" add column if not exists "description" text constraint bsb_invoice_charges_description_check check (length("description") <= 2000);
 alter table "better_supabase"."invoice_charges" add column if not exists "created_by" uuid;
 alter table "better_supabase"."invoice_charges" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_charges_id_idx" on "better_supabase"."invoice_charges" ("id");
 create index if not exists invoice_charges_invoice_idx on "better_supabase"."invoice_charges" ("invoice_id");
 alter table "better_supabase"."invoice_charges" enable row level security;
 grant select on "better_supabase"."invoice_charges" to authenticated;
@@ -22267,6 +22269,7 @@ alter table "better_supabase"."invoice_dunning_levels" add column if not exists 
 alter table "better_supabase"."invoice_dunning_levels" add column if not exists "final" boolean not null default false;
 alter table "better_supabase"."invoice_dunning_levels" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."invoice_dunning_levels" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "invoice_dunning_levels_id_idx" on "better_supabase"."invoice_dunning_levels" ("id");
 alter table "better_supabase"."invoice_dunning_levels" enable row level security;
 grant select on "better_supabase"."invoice_dunning_levels" to authenticated;
 grant all on "better_supabase"."invoice_dunning_levels" to service_role;
@@ -22280,6 +22283,7 @@ alter table "better_supabase"."invoice_dunning_runs" add column if not exists "t
 alter table "better_supabase"."invoice_dunning_runs" add column if not exists "as_of" date;
 alter table "better_supabase"."invoice_dunning_runs" add column if not exists "created_by" uuid;
 alter table "better_supabase"."invoice_dunning_runs" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_dunning_runs_id_idx" on "better_supabase"."invoice_dunning_runs" ("id");
 create index if not exists invoice_dunning_runs_tenant_idx on "better_supabase"."invoice_dunning_runs" ("tenant_id", "created_at" desc, "id" desc);
 alter table "better_supabase"."invoice_dunning_runs" enable row level security;
 grant select on "better_supabase"."invoice_dunning_runs" to authenticated;
@@ -22301,6 +22305,7 @@ alter table "better_supabase"."invoice_dunning_run_items" add column if not exis
 alter table "better_supabase"."invoice_dunning_run_items" add column if not exists "balance" bigint;
 alter table "better_supabase"."invoice_dunning_run_items" add column if not exists "due_on" date;
 alter table "better_supabase"."invoice_dunning_run_items" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_dunning_run_items_id_idx" on "better_supabase"."invoice_dunning_run_items" ("id");
 create index if not exists invoice_dunning_run_items_run_idx on "better_supabase"."invoice_dunning_run_items" ("run_id", "party_id");
 create index if not exists invoice_dunning_run_items_invoice_idx on "better_supabase"."invoice_dunning_run_items" ("invoice_id");
 alter table "better_supabase"."invoice_dunning_run_items" enable row level security;
@@ -22323,6 +22328,7 @@ alter table "better_supabase"."invoice_dunning_history" add column if not exists
 alter table "better_supabase"."invoice_dunning_history" add column if not exists "balance" bigint not null default 0;
 alter table "better_supabase"."invoice_dunning_history" add column if not exists "note" text;
 alter table "better_supabase"."invoice_dunning_history" add column if not exists "created_at" timestamptz not null default clock_timestamp();
+create index if not exists "invoice_dunning_history_id_idx" on "better_supabase"."invoice_dunning_history" ("id");
 create index if not exists invoice_dunning_history_invoice_idx on "better_supabase"."invoice_dunning_history" ("invoice_id", "created_at");
 create index if not exists invoice_dunning_history_run_idx on "better_supabase"."invoice_dunning_history" ("run_id") where "run_id" is not null;
 alter table "better_supabase"."invoice_dunning_history" enable row level security;
@@ -22347,6 +22353,7 @@ alter table "better_supabase"."invoice_allocations" add column if not exists "al
 alter table "better_supabase"."invoice_allocations" add column if not exists "unallocated_at" timestamptz;
 alter table "better_supabase"."invoice_allocations" add column if not exists "created_by" uuid;
 alter table "better_supabase"."invoice_allocations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_allocations_id_idx" on "better_supabase"."invoice_allocations" ("id");
 create index if not exists invoice_allocations_invoice_idx on "better_supabase"."invoice_allocations" ("invoice_id");
 create index if not exists invoice_allocations_party_idx on "better_supabase"."invoice_allocations" ("tenant_id", "party_id", "created_at" desc);
 alter table "better_supabase"."invoice_allocations" enable row level security;
@@ -22365,6 +22372,7 @@ alter table "better_supabase"."invoice_approval_levels" add column if not exists
 alter table "better_supabase"."invoice_approval_levels" add column if not exists "currency" text constraint bsb_invoice_approval_levels_currency_check check ("currency" is null or "currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."invoice_approval_levels" add column if not exists "approver_id" uuid;
 alter table "better_supabase"."invoice_approval_levels" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_approval_levels_id_idx" on "better_supabase"."invoice_approval_levels" ("id");
 create unique index if not exists invoice_approval_levels_level_key on "better_supabase"."invoice_approval_levels" ("tenant_id", coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid), "level");
 alter table "better_supabase"."invoice_approval_levels" enable row level security;
 grant select on "better_supabase"."invoice_approval_levels" to authenticated;
@@ -22381,6 +22389,8 @@ alter table "better_supabase"."invoice_approvals" add column if not exists "leve
 alter table "better_supabase"."invoice_approvals" add column if not exists "approver_id" uuid;
 alter table "better_supabase"."invoice_approvals" add column if not exists "comment" text constraint bsb_invoice_approvals_comment_check check ("comment" is null or length("comment") <= 2000);
 alter table "better_supabase"."invoice_approvals" add column if not exists "decided_at" timestamptz not null default now();
+create index if not exists "invoice_approvals_id_idx" on "better_supabase"."invoice_approvals" ("id");
+create index if not exists "invoice_approvals_invoice_id_idx" on "better_supabase"."invoice_approvals" ("invoice_id");
 create index if not exists invoice_approvals_tenant_idx on "better_supabase"."invoice_approvals" ("tenant_id", "invoice_id");
 alter table "better_supabase"."invoice_approvals" enable row level security;
 grant select on "better_supabase"."invoice_approvals" to authenticated;
@@ -22401,6 +22411,7 @@ alter table "better_supabase"."e_invoice_endpoints" add column if not exists "re
 alter table "better_supabase"."e_invoice_endpoints" add column if not exists "registration_reason" text constraint bsb_e_invoice_endpoints_registration_reason_check check ("registration_reason" is null or length("registration_reason") <= 2000);
 alter table "better_supabase"."e_invoice_endpoints" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."e_invoice_endpoints" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "e_invoice_endpoints_id_idx" on "better_supabase"."e_invoice_endpoints" ("id");
 create unique index if not exists e_invoice_endpoints_party_key on "better_supabase"."e_invoice_endpoints" ("tenant_id", "party_kind", "party_id");
 create index if not exists e_invoice_endpoints_lookup_idx on "better_supabase"."e_invoice_endpoints" ("tenant_id", "scheme", "endpoint_id");
 alter table "better_supabase"."e_invoice_endpoints" enable row level security;
@@ -22424,6 +22435,7 @@ alter table "better_supabase"."e_invoice_deliveries" add column if not exists "d
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "retention_required" boolean not null default false;
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "e_invoice_deliveries_id_idx" on "better_supabase"."e_invoice_deliveries" ("id");
 create unique index if not exists e_invoice_deliveries_message_key on "better_supabase"."e_invoice_deliveries" ("tenant_id", "channel", "message_id");
 create index if not exists e_invoice_deliveries_invoice_idx on "better_supabase"."e_invoice_deliveries" ("invoice_id", "tenant_id");
 create index if not exists e_invoice_deliveries_state_idx on "better_supabase"."e_invoice_deliveries" ("tenant_id", "direction", "state");
@@ -22718,6 +22730,7 @@ alter table "better_supabase"."invoice_lines" add column if not exists "billing_
 alter table "better_supabase"."invoice_lines" add column if not exists "dimensions" jsonb not null default '{}'::jsonb constraint bsb_invoice_lines_dimensions_check check (jsonb_typeof("dimensions") = 'object');
 alter table "better_supabase"."invoice_lines" add column if not exists "position" integer;
 alter table "better_supabase"."invoice_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_lines_id_idx" on "better_supabase"."invoice_lines" ("id");
 alter table "better_supabase"."invoice_lines" add column if not exists "unit" text constraint "bsb_invoice_lines_unit" check (length("unit") >= 1 and length("unit") <= 40);
 alter table "better_supabase"."invoice_lines" add column if not exists "dimensions" jsonb not null default '{}'::jsonb constraint bsb_invoice_lines_dimensions_check1 check (jsonb_typeof("dimensions") = 'object');
 create index if not exists "invoice_lines_parent_idx" on "better_supabase"."invoice_lines" ("parent_id", "position");

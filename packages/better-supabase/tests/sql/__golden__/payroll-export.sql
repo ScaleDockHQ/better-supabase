@@ -2406,7 +2406,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:4dcde2f49ed5b71c0af321ec1d77fbe696ec879504419ebf55fb0ebf718443eb
+-- @bsb-hash sha256:f24052cc543e14c5dffb820580fe110e7a95431fda321ea9584393a2c6f86f7d
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2429,6 +2429,7 @@ alter table "better_supabase"."payroll_runs" add column if not exists "exported_
 alter table "better_supabase"."payroll_runs" add column if not exists "created_by" uuid;
 alter table "better_supabase"."payroll_runs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."payroll_runs" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "payroll_runs_id_idx" on "better_supabase"."payroll_runs" ("id");
 create index if not exists "payroll_runs_tenant_idx" on "better_supabase"."payroll_runs" ("tenant_id", "period_from" desc);
 alter table "better_supabase"."payroll_runs" enable row level security;
 grant select on "better_supabase"."payroll_runs" to authenticated;
@@ -2451,6 +2452,7 @@ alter table "better_supabase"."payroll_lines" add column if not exists "unit" te
 alter table "better_supabase"."payroll_lines" add column if not exists "quantity" numeric(12, 2) constraint bsb_payroll_lines_quantity_check check ("quantity" >= 0);
 alter table "better_supabase"."payroll_lines" add column if not exists "source_count" integer not null default 1 constraint bsb_payroll_lines_source_count_check check ("source_count" >= 0);
 alter table "better_supabase"."payroll_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "payroll_lines_id_idx" on "better_supabase"."payroll_lines" ("id");
 create unique index if not exists "payroll_lines_person_key" on "better_supabase"."payroll_lines" ("run_id", coalesce("user_id", "employee_id"), "kind", coalesce("code", ''));
 create index if not exists "payroll_lines_run_idx" on "better_supabase"."payroll_lines" ("tenant_id", "run_id");
 alter table "better_supabase"."payroll_lines" enable row level security;

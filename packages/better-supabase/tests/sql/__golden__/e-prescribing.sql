@@ -2662,7 +2662,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:88089584003c944dcc32bd97ea4f4959c82c535be2c396be8452167eedb3001b
+-- @bsb-hash sha256:535e536d006b744f62f4530d091a9eaf4801fcf294374e0ba01e7c98ab83b56e
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2697,6 +2697,7 @@ alter table "better_supabase"."prescriptions" add column if not exists "cancelle
 alter table "better_supabase"."prescriptions" add column if not exists "cancel_reason" text constraint bsb_prescriptions_cancel_reason_check check ("cancel_reason" is null or length("cancel_reason") <= 1000);
 alter table "better_supabase"."prescriptions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."prescriptions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "prescriptions_id_idx" on "better_supabase"."prescriptions" ("id");
 create unique index if not exists "bsb_prescriptions_tenant_id_key" on "better_supabase"."prescriptions" ("tenant_id", "id");
 create unique index if not exists "prescriptions_live_order_key" on "better_supabase"."prescriptions" ("tenant_id", "order_id") where "status" <> 'cancelled';
 create index if not exists "prescriptions_order_idx" on "better_supabase"."prescriptions" ("tenant_id", "order_id");

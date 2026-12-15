@@ -8783,7 +8783,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:ac6a83738a9a26b643d32c134ece3f6e95e64885b8e4d2301a2b1edd162b53cf
+-- @bsb-hash sha256:0fd340c77af0915df39a082d6baaa16ed3a813d39ad6d4bed747bbd4b305ceee
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8820,6 +8820,7 @@ alter table "better_supabase"."work_orders" add column if not exists "completion
 alter table "better_supabase"."work_orders" add column if not exists "created_by" uuid;
 alter table "better_supabase"."work_orders" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."work_orders" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "work_orders_id_idx" on "better_supabase"."work_orders" ("id");
 create index if not exists "work_orders_tenant_idx" on "better_supabase"."work_orders" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "work_orders_slot_idx" on "better_supabase"."work_orders" ("technician_id", "starts_at") where "starts_at" is not null;
 create index if not exists "work_orders_board_idx" on "better_supabase"."work_orders" ("tenant_id", "starts_at") where "starts_at" is not null;
@@ -8847,6 +8848,7 @@ alter table "better_supabase"."dispatch_routes" add column if not exists "update
 alter table "better_supabase"."dispatch_routes" add column if not exists "source" text not null default 'manual' constraint bsb_dispatch_routes_source_check check ("source" in ('manual', 'optimizer'));
 alter table "better_supabase"."dispatch_routes" add column if not exists "optimizer" text constraint bsb_dispatch_routes_optimizer_check check ("optimizer" is null or length("optimizer") <= 100);
 alter table "better_supabase"."dispatch_routes" add column if not exists "optimized_at" timestamptz;
+create index if not exists "dispatch_routes_id_idx" on "better_supabase"."dispatch_routes" ("id");
 -- A route is manual until an optimizer plans it; a manual plan wins over the
 -- optimizer until it is re-run on purpose.
 alter table "better_supabase"."dispatch_routes" add column if not exists "source" text not null default 'manual' constraint bsb_dispatch_routes_source_check1 check ("source" in ('manual', 'optimizer'));
@@ -8869,6 +8871,8 @@ alter table "better_supabase"."dispatch_route_stops" add column if not exists "p
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "travel_seconds" integer constraint bsb_dispatch_route_stops_travel_seconds_check check ("travel_seconds" is null or "travel_seconds" >= 0);
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "travel_meters" integer constraint bsb_dispatch_route_stops_travel_meters_check check ("travel_meters" is null or "travel_meters" >= 0);
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "arrive_at" timestamptz;
+create index if not exists "dispatch_route_stops_id_idx" on "better_supabase"."dispatch_route_stops" ("id");
+create index if not exists "dispatch_route_stops_route_id_idx" on "better_supabase"."dispatch_route_stops" ("route_id");
 -- The planned travel into each stop, and when the technician gets there.
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "travel_seconds" integer constraint bsb_dispatch_route_stops_travel_seconds_check1 check ("travel_seconds" is null or "travel_seconds" >= 0);
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "travel_meters" integer constraint bsb_dispatch_route_stops_travel_meters_check1 check ("travel_meters" is null or "travel_meters" >= 0);
@@ -8894,6 +8898,7 @@ alter table "better_supabase"."work_order_parts" add column if not exists "varia
 alter table "better_supabase"."work_order_parts" add column if not exists "location_id" uuid;
 alter table "better_supabase"."work_order_parts" add column if not exists "recorded_by" uuid;
 alter table "better_supabase"."work_order_parts" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "work_order_parts_id_idx" on "better_supabase"."work_order_parts" ("id");
 create index if not exists "work_order_parts_job_idx" on "better_supabase"."work_order_parts" ("work_order_id", "created_at");
 create index if not exists "work_order_parts_asset_idx" on "better_supabase"."work_order_parts" ("asset_id");
 create index if not exists "work_order_parts_variant_idx" on "better_supabase"."work_order_parts" ("variant_id");
@@ -8928,6 +8933,7 @@ alter table "better_supabase"."dispatch_bookings" add column if not exists "note
 alter table "better_supabase"."dispatch_bookings" add column if not exists "created_by" uuid;
 alter table "better_supabase"."dispatch_bookings" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."dispatch_bookings" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "dispatch_bookings_id_idx" on "better_supabase"."dispatch_bookings" ("id");
 create index if not exists "dispatch_bookings_order_idx" on "better_supabase"."dispatch_bookings" ("work_order_id", "starts_at");
 create index if not exists "dispatch_bookings_slot_idx" on "better_supabase"."dispatch_bookings" ("technician_id", "starts_at") where "status" in ('scheduled', 'en_route', 'on_site');
 create index if not exists "dispatch_bookings_technician_idx" on "better_supabase"."dispatch_bookings" ("technician_id") where "technician_id" is not null;
@@ -8949,6 +8955,7 @@ alter table "better_supabase"."dispatch_booking_journals" add column if not exis
 alter table "better_supabase"."dispatch_booking_journals" add column if not exists "billable" boolean;
 alter table "better_supabase"."dispatch_booking_journals" add column if not exists "recorded_by" uuid;
 alter table "better_supabase"."dispatch_booking_journals" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "dispatch_booking_journals_id_idx" on "better_supabase"."dispatch_booking_journals" ("id");
 create index if not exists "dispatch_booking_journals_booking_idx" on "better_supabase"."dispatch_booking_journals" ("booking_id", "started_at");
 create index if not exists "dispatch_booking_journals_tenant_idx" on "better_supabase"."dispatch_booking_journals" ("tenant_id");
 alter table "better_supabase"."dispatch_booking_journals" enable row level security;
@@ -8967,6 +8974,7 @@ alter table "better_supabase"."work_order_postings" add column if not exists "li
 alter table "better_supabase"."work_order_postings" add column if not exists "billable_seconds" integer not null default 0 constraint bsb_work_order_postings_billable_seconds_check check ("billable_seconds" >= 0);
 alter table "better_supabase"."work_order_postings" add column if not exists "posted_by" uuid;
 alter table "better_supabase"."work_order_postings" add column if not exists "posted_at" timestamptz not null default now();
+create index if not exists "work_order_postings_id_idx" on "better_supabase"."work_order_postings" ("id");
 create unique index if not exists "bsb_work_order_postings_work_order_id_key" on "better_supabase"."work_order_postings" ("work_order_id");
 create index if not exists "work_order_postings_tenant_idx" on "better_supabase"."work_order_postings" ("tenant_id", "posted_at" desc);
 alter table "better_supabase"."work_order_postings" enable row level security;
@@ -8985,6 +8993,8 @@ alter table "better_supabase"."work_order_phases" add column if not exists "posi
 alter table "better_supabase"."work_order_phases" add column if not exists "label" text constraint bsb_work_order_phases_label_check check (length("label") >= 1 and length("label") <= 200);
 alter table "better_supabase"."work_order_phases" add column if not exists "hours" numeric(8, 2) constraint bsb_work_order_phases_hours_check check ("hours" > 0);
 alter table "better_supabase"."work_order_phases" add column if not exists "resource_id" uuid;
+create index if not exists "work_order_phases_id_idx" on "better_supabase"."work_order_phases" ("id");
+create index if not exists "work_order_phases_work_order_id_idx" on "better_supabase"."work_order_phases" ("work_order_id");
 alter table "better_supabase"."work_order_phases" enable row level security;
 grant select on "better_supabase"."work_order_phases" to authenticated;
 grant all on "better_supabase"."work_order_phases" to service_role;
