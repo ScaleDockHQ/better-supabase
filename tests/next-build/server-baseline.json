@@ -15,7 +15,7 @@
     "raw": 1389930
   },
   "/.well-known/workflow/v1/flow/route": {
-    "raw": 5398744
+    "raw": 5399984
   },
   "/.well-known/workflow/v1/webhook/[token]/route": {
     "raw": 1630587
@@ -162,7 +162,7 @@
     "raw": 4392204
   },
   "/[locale]/(app)/change-requests/page": {
-    "raw": 5858991
+    "raw": 5859920
   },
   "/[locale]/(app)/chat/page": {
     "raw": 4319862
@@ -819,22 +819,22 @@
     "raw": 4336414
   },
   "/[locale]/(app)/workflows/[definition]/page": {
-    "raw": 5859285
+    "raw": 5860214
   },
   "/[locale]/(app)/workflows/builder/[definition]/page": {
-    "raw": 5858030
+    "raw": 5858959
   },
   "/[locale]/(app)/workflows/page": {
-    "raw": 5862386
+    "raw": 5863315
   },
   "/[locale]/(app)/workflows/runs/[run]/page": {
-    "raw": 5863440
+    "raw": 5864365
   },
   "/[locale]/(app)/workflows/runs/page": {
-    "raw": 5859727
+    "raw": 5860652
   },
   "/[locale]/(app)/workflows/templates/page": {
-    "raw": 5855890
+    "raw": 5856819
   },
   "/[locale]/(auth)/book/[token]/page": {
     "raw": 3541692
@@ -1149,7 +1149,7 @@
     "raw": 3329231
   },
   "/api/outbox/route": {
-    "raw": 5428059
+    "raw": 5428573
   },
   "/api/passes/list/route": {
     "raw": 3327153
@@ -1278,13 +1278,13 @@
     "raw": 3327918
   },
   "/api/workflows/definitions/list/route": {
-    "raw": 5449364
+    "raw": 5449884
   },
   "/api/workflows/hooks/[token]/route": {
-    "raw": 3606172
+    "raw": 3606686
   },
   "/api/workflows/runs/list/route": {
-    "raw": 5449346
+    "raw": 5449866
   },
   "/api/workflows/tick/route": {
     "raw": 5443755
