@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:45a1674dc63acb43ee0384da91959b2d8858ecea587c018d032f043508e44dac
+-- @bsb-hash sha256:b59df4d9ebddcb5105762f43fabca5817aaf651ee022d8b6e3b0248d82bc14b3
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -471,6 +471,7 @@ begin
     exception when exclusion_violation then
       raise exception 'an assigned member has another shift at the new time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
+    null;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_shift_save"(uuid)');
@@ -1291,7 +1292,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:274c530a0f8ae976ff309f8bd0125e64122dcf506fb468f013b91fd26a53d583
+-- @bsb-hash sha256:163fa2784669d1f3ee2793a5fa70c948d3f4fe88a169e450482e6f2b44be4314
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1814,6 +1815,16 @@ begin
     exception when exclusion_violation then
       raise exception 'an assigned member has another shift at the new time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
+    perform "better_supabase".emit_event('shift.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+  perform better_supabase.audit_event(
+    event_type => 'shift.updated',
+    category => 'data',
+    target_type => 'shift',
+    record_id => v_row."id"::text,
+    summary => 'Shift updated',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status")
+  );
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_shift_save"(uuid)');
@@ -2949,7 +2960,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:2839a4879a1907b26ea5885e94cc3092b46c96c122759c277c394a6eab1d2912
+-- @bsb-hash sha256:98b66596ac5d6bbf779e9eb71c65b8f38dab58a1e3d57c36422fd4f532cd3d69
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3424,6 +3435,7 @@ begin
     exception when exclusion_violation then
       raise exception 'an assigned member has another shift at the new time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
+    null;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_shift_save"(uuid)');
@@ -4244,7 +4256,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:3bbe20509eca744a4ab4ccebf5f6abd9c61d9ab6235bd4c9532589c955608612
+-- @bsb-hash sha256:2f9293ab3d9c84848f4ff2ce2bbd1dbb004a35408d44bd9a22e8dc320abc300a
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4714,6 +4726,7 @@ begin
     exception when exclusion_violation then
       raise exception 'an assigned member has another shift at the new time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
+    null;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_shift_save"(uuid)');
@@ -5714,7 +5727,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:b0c59edd5f9104d5cbcbe9cdf5d2c10196c5a6f8c67107a05ef9ef56bdf9238e
+-- @bsb-hash sha256:3915a9c1883419c448a87b3b26fce6f953cb529d9a9657c036fa7de2ca0bf678
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6154,6 +6167,7 @@ begin
     exception when exclusion_violation then
       raise exception 'an assigned member has another shift at the new time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
+    null;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_shift_save"(uuid)');
@@ -6974,7 +6988,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:1dc9df2b681361977ab386f9f6d4ab146d23c8312ae2ca224d7911be55a05e9a
+-- @bsb-hash sha256:91444257913a1962c5c645d8b15ea576c88879754d933509f57683f853e40675
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7444,6 +7458,7 @@ begin
     exception when exclusion_violation then
       raise exception 'an assigned member has another shift at the new time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
+    null;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_shift_save"(uuid)');

@@ -1,6 +1,6 @@
 -- better-supabase module: outbox
--- @bsb-block outbox@7 managed
--- @bsb-hash sha256:3d4f1d00e714945cefbd7d1bb06b5df3a3fc455bb000d4273231daae1fe14874
+-- @bsb-block outbox@8 managed
+-- @bsb-hash sha256:ed84d3b51915d16f55b0d310adc2371d136b59943006bceaa80b9a5a377d621d
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -53,6 +53,12 @@ grant all on "better_supabase"."outbox_dead_letters" to service_role;
 -- returns the first event's id. The payload is at most 65536 bytes as JSON.
 -- traceparent and tracestate (W3C Trace Context) default to the request
 -- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
+-- causation_id is the id of the event that caused this one and correlation_id
+-- the id of the chain both belong to. They default to the transaction settings
+-- better_supabase.causation_id and better_supabase.correlation_id, then, for the
+-- service role only, to the request headers x-bsb-causation-id and
+-- x-bsb-correlation-id. Without a correlation_id an event joins its
+-- cause's chain. schema_version is null for version 1 of the event's schema.
 create or replace function "better_supabase"."emit_event"(
   event_type text,
   payload jsonb default '{}',
@@ -61,7 +67,10 @@ create or replace function "better_supabase"."emit_event"(
   key text default null,
   source text default null,
   traceparent text default null,
-  tracestate text default null
+  tracestate text default null,
+  schema_version integer default null,
+  causation_id text default null,
+  correlation_id text default null
 )
 returns text
 language plpgsql
@@ -73,11 +82,20 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
-  v_headers jsonb := case
-    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
-  end;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
-  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
+  v_tracestate text := coalesce(tracestate, case when traceparent is null then v_headers ->> 'tracestate' end);
+  v_service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
+  v_causation text := left(coalesce(
+    nullif(btrim(causation_id), ''),
+    nullif(current_setting('better_supabase.causation_id', true), ''),
+    case when v_service then nullif(btrim(v_headers ->> 'x-bsb-causation-id'), '') end
+  ), 200);
+  v_correlation text := left(coalesce(
+    nullif(btrim(correlation_id), ''),
+    nullif(current_setting('better_supabase.correlation_id', true), ''),
+    case when v_service then nullif(btrim(v_headers ->> 'x-bsb-correlation-id'), '') end
+  ), 200);
 begin
   if event_type is null or btrim(event_type) = '' then
     raise exception 'An event needs a type' using errcode = '22023', hint = 'OUTBOX_TYPE_REQUIRED';
@@ -130,8 +148,8 @@ begin
   return found_id;
 end;
 $$;
-revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
+revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text, text) to service_role;
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -240,6 +258,7 @@ begin
         select 1 from unnest(c."types") p
         where p = '*' or p = e."kind"
           or (right(p, 2) = '.*' and starts_with(e."kind", left(p, -1)))
+          or (left(p, 2) = '*.' and right(e."kind", length(p) - 1) = substr(p, 2))
       ))
     order by e."position"
     limit case when c."attempts" > 0 then 1 else max_events end

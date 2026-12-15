@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:6806c4090f455eaef997918fb4ebf22e856d510f298dbdc5fc2328689143bb95
+-- @bsb-hash sha256:01a1a25273c3ce55b67cc20c0e5620471143ac3e4c66df61cc1385968d4f1c9d
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3363,6 +3363,11 @@ begin
   ) g
   where g.rate > 0
   group by g.code, g.rate;
+  if upsert_purchase_order.purchase_order is null then
+    null;
+  else
+    null;
+  end if;
   return jsonb_build_object('id', v_id, 'status', 'draft', 'number', (select x."number" from "better_supabase"."purchase_orders" x where x."id" = v_id));
 exception when unique_violation then
   raise exception 'another purchase order has this number' using errcode = '23505', hint = 'INVENTORY_PURCHASE_ORDER_NUMBER_TAKEN';
@@ -6211,7 +6216,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:fd7aaa839d597b7863974628177f6b99129273545b1a1a5d188b148b96d5c279
+-- @bsb-hash sha256:52118a61355002ff83e7a2132349e99de406f9f536d7649c5f54522a077b7859
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9586,6 +9591,11 @@ begin
   ) g
   where g.rate > 0
   group by g.code, g.rate;
+  if upsert_purchase_order.purchase_order is null then
+    perform "better_supabase".emit_event('purchase_order.created', jsonb_build_object('organizationId', upsert_purchase_order.tenant, 'id', v_id, 'locationId', upsert_purchase_order.location, 'status', 'draft', 'supplierType', upsert_purchase_order.supplier_type, 'supplierId', upsert_purchase_order.supplier_id), 'purchase-orders/' || v_id::text, (upsert_purchase_order.tenant)::text, null, 'better-supabase/inventory');
+  else
+    perform "better_supabase".emit_event('purchase_order.updated', jsonb_build_object('organizationId', upsert_purchase_order.tenant, 'id', v_id, 'locationId', upsert_purchase_order.location, 'status', 'draft', 'supplierType', upsert_purchase_order.supplier_type, 'supplierId', upsert_purchase_order.supplier_id), 'purchase-orders/' || v_id::text, (upsert_purchase_order.tenant)::text, null, 'better-supabase/inventory');
+  end if;
   return jsonb_build_object('id', v_id, 'status', 'draft', 'number', (select x."number" from "better_supabase"."purchase_orders" x where x."id" = v_id));
 exception when unique_violation then
   raise exception 'another purchase order has this number' using errcode = '23505', hint = 'INVENTORY_PURCHASE_ORDER_NUMBER_TAKEN';
@@ -12496,7 +12506,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:9f454b43b666e1dad36b27cb80705ae4f084e607d2bbbdee19fa15ee41eeac12
+-- @bsb-hash sha256:898b3554a7aa259eda2220744accc001b76496cfc5d72c3424fdfb6e324dbb02
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15863,6 +15873,11 @@ begin
   ) g
   where g.rate > 0
   group by g.code, g.rate;
+  if upsert_purchase_order.purchase_order is null then
+    null;
+  else
+    null;
+  end if;
   return jsonb_build_object('id', v_id, 'status', 'draft', 'number', (select x."number" from "app_private"."purchase_orders" x where x."id" = v_id));
 exception when unique_violation then
   raise exception 'another purchase order has this number' using errcode = '23505', hint = 'INVENTORY_PURCHASE_ORDER_NUMBER_TAKEN';
@@ -18711,7 +18726,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:36d0c24c6b020d4fc1fb9066f2e1a6177a8b8c9cfd479f9f35f98f621f0929a6
+-- @bsb-hash sha256:a89fa65c55ac43873718918bb3711c801645e2e2372cff065cd6f9fa29a9cb92
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22073,6 +22088,11 @@ begin
   ) g
   where g.rate > 0
   group by g.code, g.rate;
+  if upsert_purchase_order.purchase_order is null then
+    null;
+  else
+    null;
+  end if;
   return jsonb_build_object('id', v_id, 'status', 'draft', 'number', (select x."number" from "better_supabase"."purchase_orders" x where x."id" = v_id));
 exception when unique_violation then
   raise exception 'another purchase order has this number' using errcode = '23505', hint = 'INVENTORY_PURCHASE_ORDER_NUMBER_TAKEN';
@@ -25572,7 +25592,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:d3bc1e76b03c9286b4b839e10bd2b9d33998140a7c9a05915139dabdd5146b89
+-- @bsb-hash sha256:0434ba9592a1e8bf43ab47c920090add6e46e2e2c83a170fcc950fd97bd65a8b
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28871,6 +28891,11 @@ begin
   ) g
   where g.rate > 0
   group by g.code, g.rate;
+  if upsert_purchase_order.purchase_order is null then
+    null;
+  else
+    null;
+  end if;
   return jsonb_build_object('id', v_id, 'status', 'draft', 'number', (select x."number" from "better_supabase"."purchase_orders" x where x."id" = v_id));
 exception when unique_violation then
   raise exception 'another purchase order has this number' using errcode = '23505', hint = 'INVENTORY_PURCHASE_ORDER_NUMBER_TAKEN';
@@ -31719,7 +31744,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:3e243ffa65eeac36d6e775054ae516e38fbaa6a227abb09421400bf5c27047ee
+-- @bsb-hash sha256:cbffba48db153a8a56e640c72cf101c204ebc41e0e79d34ab9a485d4fc876e50
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -35081,6 +35106,11 @@ begin
   ) g
   where g.rate > 0
   group by g.code, g.rate;
+  if upsert_purchase_order.purchase_order is null then
+    null;
+  else
+    null;
+  end if;
   return jsonb_build_object('id', v_id, 'status', 'draft', 'number', (select x."number" from "better_supabase"."purchase_orders" x where x."id" = v_id));
 exception when unique_violation then
   raise exception 'another purchase order has this number' using errcode = '23505', hint = 'INVENTORY_PURCHASE_ORDER_NUMBER_TAKEN';
