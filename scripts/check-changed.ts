@@ -27,6 +27,8 @@ export const RELATED_IMPORTER_CAP = 3;
 
 const SOURCE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
+const INTEGRATION_TEST = /\.integration\.test\.(?:ts|tsx)$/;
+
 const FORMATTED =
   /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc|md|mdx|css|yml|yaml)$/;
 
@@ -412,7 +414,9 @@ export const planSteps = (files: string[]): Step[] => {
 
     const set = tests.get(workspace) ?? new Set<string>();
 
-    if (/\.test\.(?:ts|tsx)$/.test(file)) {
+    if (INTEGRATION_TEST.test(file)) {
+      // It needs the local stack; `pnpm test:integration` and CI run it.
+    } else if (/\.test\.(?:ts|tsx)$/.test(file)) {
       set.add(relative(workspace, file));
     } else if (SOURCE.test(file)) {
       const mirror = mirrorTest(file);

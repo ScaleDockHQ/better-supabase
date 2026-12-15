@@ -41,3 +41,14 @@ export const FIXTURE_TENANT_SQL: string =
 // needs none of the module's helpers. Later suites check the seed's
 // `public.memberships` through these.
 export const FIXTURE_HELPERS_SQL: string = FIXTURE_FUNCTIONS.join("\n;\n");
+
+/**
+ * Every function of the fixture's own render of `modules` (file names under
+ * `supabase/schemas/_better_supabase`), as one script. A suite that relies on
+ * the fixture's options runs it and commits first: files such as
+ * `sql-modules.integration.test.ts` commit default renders over the same
+ * functions, so the shape they find depends on which file ran before them.
+ */
+export function fixtureFunctionsSql(modules: readonly string[]): string {
+  return modules.flatMap(functionsOf).join("\n;\n");
+}
