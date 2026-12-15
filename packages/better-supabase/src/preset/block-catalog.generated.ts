@@ -1478,7 +1478,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "state-machine",
       "title": "State machine",
       "category": "Work management",
-      "description": "Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.",
+      "description": "Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.",
       "requires": [
         "memberships",
         "permissions"
@@ -2143,9 +2143,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "allocation.transferred",
         "inventory_receipt.created",
         "purchase_order.cancelled",
+        "purchase_order.created",
         "purchase_order.line_cancelled",
         "purchase_order.placed",
         "purchase_order.received",
+        "purchase_order.updated",
         "purchase_requisition.approved",
         "purchase_requisition.created",
         "reservation.committed",
@@ -4307,6 +4309,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "shift.cancelled",
         "shift.created",
         "shift.published",
+        "shift.updated",
         "shift_assignment.created",
         "shift_assignment.released",
         "shift_swap.decided",
@@ -5148,6 +5151,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rfq.closed",
         "rfq.created",
         "rfq.opened",
+        "rfq.updated",
         "rfq_quote.submitted",
         "rfq_quote.withdrawn"
       ],

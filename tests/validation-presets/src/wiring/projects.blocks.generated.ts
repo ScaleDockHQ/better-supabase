@@ -15,7 +15,6 @@ import type { NotificationsEvents } from "better-supabase/blocks/notifications";
 import type { OrganizationsEvents } from "better-supabase/blocks/organizations";
 import type { RemindersEvents } from "better-supabase/blocks/reminders";
 import type { SettingsEvents } from "better-supabase/blocks/settings";
-import type { StateMachineEvents } from "better-supabase/blocks/state-machine";
 import type { SubjectsEvents } from "better-supabase/blocks/subjects";
 import type { TagsEvents } from "better-supabase/blocks/tags";
 import type { TeamsEvents } from "better-supabase/blocks/teams";
@@ -91,7 +90,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & EnrollmentsEvents & MessagingEvents & NotificationsEvents & OrganizationsEvents & RemindersEvents & SettingsEvents & StateMachineEvents & SubjectsEvents & TagsEvents & TeamsEvents & TimeEntriesEvents;
+export type BlockEvents = ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & EnrollmentsEvents & MessagingEvents & NotificationsEvents & OrganizationsEvents & RemindersEvents & SettingsEvents & SubjectsEvents & TagsEvents & TeamsEvents & TimeEntriesEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -180,10 +179,6 @@ export const blockEvents: Events<BlockEvents> = {
     "platform_setting.reset",
     "platform_setting.updated",
     "reminder.sent",
-    "status.changed",
-    "status.flagged",
-    "status.paused",
-    "status.resumed",
     "subject.accessed",
     "subject.tagged",
     "subject.untagged",
@@ -212,123 +207,6 @@ export const blockEvents: Events<BlockEvents> = {
     "timesheet.withdrawn",
   ],
 };
-
-/**
- * The block events with an open payload, for AsyncAPI's `cloudEvents.blocks`.
- * @public
- */
-export const blockEventSchemas = {
-  "api_key.created": true,
-  "api_key.revoked": true,
-  "api_key.rotated": true,
-  "approval.approved": true,
-  "approval.cancelled": true,
-  "approval.consumed": true,
-  "approval.delegated": true,
-  "approval.escalated": true,
-  "approval.expired": true,
-  "approval.rejected": true,
-  "approval.requested": true,
-  "approval_policy.created": true,
-  "approval_policy.deleted": true,
-  "approval_policy.updated": true,
-  "attachment.replaced": true,
-  "attachment.restored": true,
-  "attachment.scanned": true,
-  "attachment.uploaded": true,
-  "audit.revealed": true,
-  "billing.account_linked": true,
-  "billing.checkout_completed": true,
-  "billing.customer_linked": true,
-  "billing.seats_synced": true,
-  "billing.subscription_created": true,
-  "billing.subscription_deleted": true,
-  "billing.subscription_updated": true,
-  "conversation.archived": true,
-  "conversation.created": true,
-  "conversation.member_added": true,
-  "conversation.member_removed": true,
-  "conversation.restored": true,
-  "enrollment.cancelled": true,
-  "enrollment.completed": true,
-  "enrollment.created": true,
-  "enrollment.paused": true,
-  "enrollment.resumed": true,
-  "enrollment.step_completed": true,
-  "enrollment_program.archived": true,
-  "enrollment_program.created": true,
-  "enrollment_program.purged": true,
-  "enrollment_program.restored": true,
-  "enrollment_program.updated": true,
-  "invitation.accepted": true,
-  "invitation.created": true,
-  "invitation.declined": true,
-  "invitation.resent": true,
-  "invitation.revoked": true,
-  "invitation.updated": true,
-  "message.deleted": true,
-  "message.pinned": true,
-  "message.resolved": true,
-  "message.sent": true,
-  "message.updated": true,
-  "notification.bounced": true,
-  "notification.clicked": true,
-  "notification.complained": true,
-  "notification.created": true,
-  "notification.delayed": true,
-  "notification.delivered": true,
-  "notification.failed": true,
-  "notification.opened": true,
-  "object.uploaded": true,
-  "organization.created": true,
-  "organization.deleted": true,
-  "organization.member_added": true,
-  "organization.member_left": true,
-  "organization.member_removed": true,
-  "organization.member_resumed": true,
-  "organization.member_suspended": true,
-  "organization.ownership_transferred": true,
-  "organization.role_added": true,
-  "organization.role_changed": true,
-  "organization.role_removed": true,
-  "organization.switched": true,
-  "organization.updated": true,
-  "organization_setting.reset": true,
-  "organization_setting.updated": true,
-  "platform_setting.reset": true,
-  "platform_setting.updated": true,
-  "reminder.sent": true,
-  "status.changed": true,
-  "status.flagged": true,
-  "status.paused": true,
-  "status.resumed": true,
-  "subject.accessed": true,
-  "subject.tagged": true,
-  "subject.untagged": true,
-  "subject_member.added": true,
-  "subject_member.ended": true,
-  "tag.created": true,
-  "tag.deleted": true,
-  "tag.updated": true,
-  "team.archived": true,
-  "team.created": true,
-  "team.purged": true,
-  "team.restored": true,
-  "team.updated": true,
-  "team_member.added": true,
-  "team_member.deleted": true,
-  "time_entry.archived": true,
-  "time_entry.purged": true,
-  "time_entry.recorded": true,
-  "time_entry.restored": true,
-  "time_entry.started": true,
-  "time_entry.updated": true,
-  "timesheet.approved": true,
-  "timesheet.rejected": true,
-  "timesheet.reopened": true,
-  "timesheet.submitted": true,
-  "timesheet.withdrawn": true,
-} as const;
 
 /** The realtime topics the blocks broadcast on, with their placeholders filled. @public */
 export const topics = {
