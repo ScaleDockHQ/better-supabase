@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:655c407ea3d8656aad22f90e32bb279fb0a09aaa4b3b7de4c0d5bf820a7e4fd8
+-- @bsb-hash sha256:aaf05ff85a6db03dd804dff0794b222e02c40a78e28304bf65ac24db84a7284e
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -195,6 +195,30 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_payroll_run"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_payroll_run"(uuid) to authenticated, service_role;
+
+-- The input check of a run: the time and leave of its period that the run
+-- leaves out (running entries, weeks not approved, pending leave), per person.
+-- An empty list means the run holds everything its period has.
+create or replace function "better_supabase"."check_payroll_run_input"(run_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."payroll_runs"%rowtype;
+begin
+  select * into v_run from "better_supabase"."payroll_runs" x where x."id" = check_payroll_run_input.run_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_run."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_run."tenant_id", 'payroll_export.read'), false))) then
+    raise exception 'no such payroll run' using errcode = 'P0002', hint = 'PAYROLL_RUN_NOT_FOUND';
+  end if;
+  return '[]'::jsonb;
+end;
+$$;
+revoke execute on function "better_supabase"."check_payroll_run_input"(uuid) from public, anon;
+grant execute on function "better_supabase"."check_payroll_run_input"(uuid) to authenticated, service_role;
 
 -- The organization's runs, newest period first, without their lines.
 create or replace function "better_supabase"."list_payroll_runs"(tenant uuid)
@@ -570,7 +594,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:a87d4ec653cd55d6ac4e0226f7c5127ab7aaec34e7121fbd1a0267401fe10d34
+-- @bsb-hash sha256:afc71bf9c2bf3c0c413348767e5c8446ef363c40451b2b2487543175c1406534
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -804,6 +828,50 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_payroll_run"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_payroll_run"(uuid) to authenticated, service_role;
+
+-- The input check of a run: the time and leave of its period that the run
+-- leaves out (running entries, weeks not approved, pending leave), per person.
+-- An empty list means the run holds everything its period has.
+create or replace function "better_supabase"."check_payroll_run_input"(run_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."payroll_runs"%rowtype;
+begin
+  select * into v_run from "better_supabase"."payroll_runs" x where x."id" = check_payroll_run_input.run_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_run."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_run."tenant_id", 'payroll_export.read'), false))) then
+    raise exception 'no such payroll run' using errcode = 'P0002', hint = 'PAYROLL_RUN_NOT_FOUND';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('source', o.source, 'userId', o.user_id, 'employeeId', o.employee_id, 'count', o.items)
+      order by o.source, coalesce(o.employee_id, o.user_id))
+    from (
+  select case when x."ended_at" is null then 'running_time' else 'unapproved_time' end as source,
+    x."user_id" as user_id, null::uuid as employee_id, count(*)::integer as items
+  from "better_supabase"."time_entries" x
+  where x."tenant_id" = v_run."tenant_id"
+    and x."archived_at" is null
+    and (x."started_at" at time zone 'UTC')::date between v_run."period_from" and v_run."period_to"
+    and (x."ended_at" is null or not "better_supabase"."time_week_approved"(x."tenant_id", x."user_id", x."started_at"))
+  group by 1, 2, 3
+  union all
+  select 'pending_leave', q."user_id", null::uuid, count(*)::integer
+  from "better_supabase"."leave_requests" q
+  where q."tenant_id" = v_run."tenant_id"
+    and q."approved_at" is null and q."cancelled_at" is null and q."rejected_at" is null
+    and q."starts_on" <= v_run."period_to" and q."ends_on" >= v_run."period_from"
+  group by 2, 3
+    ) o(source, user_id, employee_id, items)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."check_payroll_run_input"(uuid) from public, anon;
+grant execute on function "better_supabase"."check_payroll_run_input"(uuid) to authenticated, service_role;
 
 -- The organization's runs, newest period first, without their lines.
 create or replace function "better_supabase"."list_payroll_runs"(tenant uuid)
@@ -1193,7 +1261,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:3c4ef41d8bb4c67f8dac3fbacec610cacceadaa72f54ad656ea5184c83805e6b
+-- @bsb-hash sha256:dfa853a35d153cf3e418bddb272217b2edfad10a5a1085f46243065a530e36d2
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1392,6 +1460,30 @@ end;
 $$;
 revoke execute on function "app_private"."get_payroll_run"(uuid) from public, anon;
 grant execute on function "app_private"."get_payroll_run"(uuid) to authenticated, service_role;
+
+-- The input check of a run: the time and leave of its period that the run
+-- leaves out (running entries, weeks not approved, pending leave), per person.
+-- An empty list means the run holds everything its period has.
+create or replace function "app_private"."check_payroll_run_input"(run_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "app_private"."payroll_runs"%rowtype;
+begin
+  select * into v_run from "app_private"."payroll_runs" x where x."id" = check_payroll_run_input.run_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_run."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_run."tenant_id", 'payroll_export.read'), false))) then
+    raise exception 'no such payroll run' using errcode = 'P0002', hint = 'PAYROLL_RUN_NOT_FOUND';
+  end if;
+  return '[]'::jsonb;
+end;
+$$;
+revoke execute on function "app_private"."check_payroll_run_input"(uuid) from public, anon;
+grant execute on function "app_private"."check_payroll_run_input"(uuid) to authenticated, service_role;
 
 -- The organization's runs, newest period first, without their lines.
 create or replace function "app_private"."list_payroll_runs"(tenant uuid)
@@ -1767,7 +1859,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:0b2716a4216b0d35df154b90beef46bed7383142c0f6d558f74b91a9440efdbf
+-- @bsb-hash sha256:c796dc4ef2f31d64a74a5eb8561607fb4bd5315f9376f668348a97d050cb7430
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1961,6 +2053,30 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_payroll_run"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_payroll_run"(uuid) to authenticated, service_role;
+
+-- The input check of a run: the time and leave of its period that the run
+-- leaves out (running entries, weeks not approved, pending leave), per person.
+-- An empty list means the run holds everything its period has.
+create or replace function "better_supabase"."check_payroll_run_input"(run_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."payroll_runs"%rowtype;
+begin
+  select * into v_run from "better_supabase"."payroll_runs" x where x."id" = check_payroll_run_input.run_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_run."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_run."tenant_id", 'payroll_export.read'), false))) then
+    raise exception 'no such payroll run' using errcode = 'P0002', hint = 'PAYROLL_RUN_NOT_FOUND';
+  end if;
+  return '[]'::jsonb;
+end;
+$$;
+revoke execute on function "better_supabase"."check_payroll_run_input"(uuid) from public, anon;
+grant execute on function "better_supabase"."check_payroll_run_input"(uuid) to authenticated, service_role;
 
 -- The organization's runs, newest period first, without their lines.
 create or replace function "better_supabase"."list_payroll_runs"(tenant uuid)
@@ -2351,6 +2467,16 @@ as $$ select "better_supabase"."get_payroll_run"($1) $$;
 revoke execute on function "api"."get_payroll_run"(uuid) from public, anon;
 grant execute on function "api"."get_payroll_run"(uuid) to authenticated, service_role;
 
+create or replace function "api"."check_payroll_run_input"(run_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."check_payroll_run_input"($1) $$;
+revoke execute on function "api"."check_payroll_run_input"(uuid) from public, anon;
+grant execute on function "api"."check_payroll_run_input"(uuid) to authenticated, service_role;
+
 create or replace function "api"."list_payroll_runs"(tenant uuid)
 returns jsonb
 language sql
@@ -2406,7 +2532,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:4dcde2f49ed5b71c0af321ec1d77fbe696ec879504419ebf55fb0ebf718443eb
+-- @bsb-hash sha256:f15e0316a866386740abf050b64dec3694f3dd201ef18289eb3b636589b92c2d
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2586,6 +2712,30 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_payroll_run"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_payroll_run"(uuid) to authenticated, service_role;
+
+-- The input check of a run: the time and leave of its period that the run
+-- leaves out (running entries, weeks not approved, pending leave), per person.
+-- An empty list means the run holds everything its period has.
+create or replace function "better_supabase"."check_payroll_run_input"(run_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."payroll_runs"%rowtype;
+begin
+  select * into v_run from "better_supabase"."payroll_runs" x where x."id" = check_payroll_run_input.run_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_run."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_run."tenant_id", 'payroll_export.read'), false))) then
+    raise exception 'no such payroll run' using errcode = 'P0002', hint = 'PAYROLL_RUN_NOT_FOUND';
+  end if;
+  return '[]'::jsonb;
+end;
+$$;
+revoke execute on function "better_supabase"."check_payroll_run_input"(uuid) from public, anon;
+grant execute on function "better_supabase"."check_payroll_run_input"(uuid) to authenticated, service_role;
 
 -- The organization's runs, newest period first, without their lines.
 create or replace function "better_supabase"."list_payroll_runs"(tenant uuid)
@@ -2961,7 +3111,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:15a7f07a0b8fbda76bd9695531af89ed27136f2414c7c8995d6857d82724ad1a
+-- @bsb-hash sha256:4d73edbb2d0672f06507ce2f9828d0918f784a7acb48e4cce9268152efa99983
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3155,6 +3305,30 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_payroll_run"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_payroll_run"(uuid) to authenticated, service_role;
+
+-- The input check of a run: the time and leave of its period that the run
+-- leaves out (running entries, weeks not approved, pending leave), per person.
+-- An empty list means the run holds everything its period has.
+create or replace function "better_supabase"."check_payroll_run_input"(run_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."payroll_runs"%rowtype;
+begin
+  select * into v_run from "better_supabase"."payroll_runs" x where x."id" = check_payroll_run_input.run_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_run."org_id" is not null and coalesce(better_supabase.can('tenant', v_run."org_id", 'payroll_export.read'), false))) then
+    raise exception 'no such payroll run' using errcode = 'P0002', hint = 'PAYROLL_RUN_NOT_FOUND';
+  end if;
+  return '[]'::jsonb;
+end;
+$$;
+revoke execute on function "better_supabase"."check_payroll_run_input"(uuid) from public, anon;
+grant execute on function "better_supabase"."check_payroll_run_input"(uuid) to authenticated, service_role;
 
 -- The organization's runs, newest period first, without their lines.
 create or replace function "better_supabase"."list_payroll_runs"(tenant uuid)

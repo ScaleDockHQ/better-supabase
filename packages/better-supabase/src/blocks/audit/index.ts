@@ -24,6 +24,10 @@ export { auditEventOf, auditSink } from "./sink.ts";
 
 export type { AuditSinkOptions } from "./sink.ts";
 
+export { auditDecisionOf, decisionAuditSink } from "./decision-sink.ts";
+
+export type { DecisionAuditOptions } from "./decision-sink.ts";
+
 export {
   auditListQuery,
   exportAuditLog,

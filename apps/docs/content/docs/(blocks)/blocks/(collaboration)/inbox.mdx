@@ -240,6 +240,12 @@ a model proposes a reply and a person decides. A draft holds a message
 or an internal note (`kind: "note"`), its format, attachments, mentions
 and the message it replies to.
 
+This is the supervised mode for AI replies: the customer sees the reply
+under the name of the staff member who sent it, and sending an AI draft
+records `approvedBy`, `approvedAt` and `edited` (whether `send` changed any
+field) in the draft's `metadata`. Count the drafts each person approved, or
+edited before sending, to see how far the model can be trusted.
+
 ## Snooze and scheduled replies
 
 Snooze a conversation until a time in the future, or schedule a staff reply

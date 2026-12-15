@@ -501,6 +501,9 @@ may be your own enum or domain.
   - `better_supabase.interviews`: `id`, `tenant_id`, `application_id`, `starts_at`, `ends_at`, `created_at`; typed with values: `kind`
   - `better_supabase.interview_interviewers`, once mapped: `interview_id`, `user_id`
   - `better_supabase.application_scorecard_scores`, once mapped: `scorecard_id`, `criterion_key`, `score`
+  - `better_supabase.job_knockout_questions`: `id`, `tenant_id`, `job_id`, `position`, `question`, `accepted`, `created_at`
+  - `better_supabase.application_knockout_answers`: `tenant_id`, `application_id`, `question_id`, `answer`, `passed`, `recorded_at`
+  - `better_supabase.application_retention`: `application_id`, `tenant_id`, `retain_until`, `consent_at`, `asked_at`, `created_at`
 - `housekeeping`
   - `better_supabase.maintenance_state`: `job`, `last_run_at`, `last_status`, `last_result`, `last_error`, `runs`
 - `idempotency`
@@ -597,6 +600,8 @@ may be your own enum or domain.
   - `better_supabase.purchase_order_lines`, once mapped: `purchase_order_id`, `variant_id`, `quantity_ordered`, `quantity_received`, `unit_cost`
 - `knowledge`
   - `better_supabase.knowledge_documents`: `id`, `tenant_id`, `owner_id`, `scope`, `scope_id`, `title`, `status`, `embedding_model`, `updated_at`; typed: `scope`, `status`
+  - `better_supabase.knowledge_document_reviews`: `document_id`, `tenant_id`, `reviewed_at`, `reviewed_by`, `review_every_days`, `created_at`
+  - `better_supabase.knowledge_feedback`: `document_id`, `tenant_id`, `user_id`, `helpful`, `reason`, `comment`, `created_at`
   - `better_supabase.knowledge_collections`: `id`, `tenant_id`, `name`, `description`, `visibility`, `priority`, `created_by`, `created_at`, `updated_at`; typed: `visibility`
   - `better_supabase.knowledge_collection_grants`: `collection_id`, `tenant_id`, `user_id`, `team_id`, `created_at`
   - `better_supabase.knowledge_chunks`: `document_id`, `idx`, `content`, `embedding`

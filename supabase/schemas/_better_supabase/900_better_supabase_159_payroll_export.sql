@@ -1,6 +1,6 @@
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:1771433cee76df5922bb6c6b1c3aadf6db7874704c6b86a581e2408069aed0e6
+-- @bsb-hash sha256:66221edcddcda62108dbcfa94d7d71c5942618756365a4cf0128e17a0a7ed3ec
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -234,6 +234,50 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_payroll_run"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_payroll_run"(uuid) to authenticated, service_role;
+
+-- The input check of a run: the time and leave of its period that the run
+-- leaves out (running entries, weeks not approved, pending leave), per person.
+-- An empty list means the run holds everything its period has.
+create or replace function "better_supabase"."check_payroll_run_input"(run_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."payroll_runs"%rowtype;
+begin
+  select * into v_run from "better_supabase"."payroll_runs" x where x."id" = check_payroll_run_input.run_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_run."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_run."tenant_id", 'payroll_export.read'), false))) then
+    raise exception 'no such payroll run' using errcode = 'P0002', hint = 'PAYROLL_RUN_NOT_FOUND';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('source', o.source, 'userId', o.user_id, 'employeeId', o.employee_id, 'count', o.items)
+      order by o.source, coalesce(o.employee_id, o.user_id))
+    from (
+  select case when x."ended_at" is null then 'running_time' else 'unapproved_time' end as source,
+    x."user_id" as user_id, null::uuid as employee_id, count(*)::integer as items
+  from "better_supabase"."time_entries" x
+  where x."tenant_id" = v_run."tenant_id"
+    and x."archived_at" is null
+    and (x."started_at" at time zone 'UTC')::date between v_run."period_from" and v_run."period_to"
+    and (x."ended_at" is null or not "better_supabase"."time_week_approved"(x."tenant_id", x."user_id", x."started_at"))
+  group by 1, 2, 3
+  union all
+  select 'pending_leave', q."user_id", null::uuid, count(*)::integer
+  from "better_supabase"."leave_requests" q
+  where q."tenant_id" = v_run."tenant_id"
+    and q."approved_at" is null and q."cancelled_at" is null and q."rejected_at" is null
+    and q."starts_on" <= v_run."period_to" and q."ends_on" >= v_run."period_from"
+  group by 2, 3
+    ) o(source, user_id, employee_id, items)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."check_payroll_run_input"(uuid) from public, anon;
+grant execute on function "better_supabase"."check_payroll_run_input"(uuid) to authenticated, service_role;
 
 -- The organization's runs, newest period first, without their lines.
 create or replace function "better_supabase"."list_payroll_runs"(tenant uuid)
@@ -637,6 +681,16 @@ set search_path = ''
 as $$ select "better_supabase"."get_payroll_run"($1) $$;
 revoke execute on function "api"."get_payroll_run"(uuid) from public, anon;
 grant execute on function "api"."get_payroll_run"(uuid) to authenticated, service_role;
+
+create or replace function "api"."check_payroll_run_input"(run_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."check_payroll_run_input"($1) $$;
+revoke execute on function "api"."check_payroll_run_input"(uuid) from public, anon;
+grant execute on function "api"."check_payroll_run_input"(uuid) to authenticated, service_role;
 
 create or replace function "api"."list_payroll_runs"(tenant uuid)
 returns jsonb
