@@ -20,6 +20,11 @@ export interface WarrantyLineSql {
   readonly missing: string;
   readonly transition: string;
   readonly claim: (row: string) => string;
+  /** The feedback and credit tables, with their column helpers. */
+  readonly feedback: string;
+  readonly credits: string;
+  readonly f: (column: string) => string;
+  readonly r: (column: string) => string;
 }
 
 const KINDS = WARRANTY_LINE_KINDS.map((kind) => `'${kind}'`).join(", ");
@@ -30,7 +35,7 @@ export function linesJson(
   claim: string,
 ): string {
   return `coalesce((
-    select jsonb_agg(jsonb_build_object('id', l.${q.l("id")}, 'kind', l.${q.l("kind")}, 'description', l.${q.l("description")}, 'quantity', l.${q.l("quantity")}::text, 'amount', l.${q.l("amount")}::text, 'serial', l.${q.l("serial")}) order by l.${q.l("position")}, l.${q.l("id")})
+    select jsonb_agg(jsonb_build_object('id', l.${q.l("id")}, 'kind', l.${q.l("kind")}, 'description', l.${q.l("description")}, 'quantity', l.${q.l("quantity")}::text, 'amount', l.${q.l("amount")}::text, 'serial', l.${q.l("serial")}, 'labourCode', l.${q.l("labourCode")}, 'labourMinutes', l.${q.l("labourMinutes")}) order by l.${q.l("position")}, l.${q.l("id")})
     from ${q.lines} l where l.${q.l("claim")} = ${claim}
   ), '[]'::jsonb)`;
 }
@@ -58,8 +63,14 @@ create table if not exists ${q.lines} (
   ${q.l("quantity")} numeric not null default 1 check (${q.l("quantity")} > 0),
   ${q.l("amount")} bigint not null check (${q.l("amount")} >= 0),
   ${q.l("serial")} text check (${q.l("serial")} is null or char_length(${q.l("serial")}) between 1 and 120),
+  -- A labour line names the manufacturer's labour-time code and the minutes it allows.
+  ${q.l("labourCode")} text check (${q.l("labourCode")} is null or char_length(${q.l("labourCode")}) between 1 and 40),
+  ${q.l("labourMinutes")} integer check (${q.l("labourMinutes")} is null or ${q.l("labourMinutes")} >= 0),
+  check (${q.l("kind")} = 'labour' or (${q.l("labourCode")} is null and ${q.l("labourMinutes")} is null)),
   foreign key (${q.l("tenant")}, ${q.l("claim")}) references ${q.claims} (${q.c("tenant")}, ${q.c("id")}) on delete cascade
 );
+alter table ${q.lines} add column if not exists ${q.l("labourCode")} text check (${q.l("labourCode")} is null or char_length(${q.l("labourCode")}) between 1 and 40);
+alter table ${q.lines} add column if not exists ${q.l("labourMinutes")} integer check (${q.l("labourMinutes")} is null or ${q.l("labourMinutes")} >= 0);
 create index if not exists ${index("claim_idx")} on ${q.lines} (${q.l("tenant")}, ${q.l("claim")}, ${q.l("position")});
 create index if not exists ${index("serial_idx")} on ${q.lines} (${q.l("tenant")}, ${q.l("serial")}) where ${q.l("serial")} is not null;
 ${lockTable(q.lines, { read: true })}
@@ -87,12 +98,13 @@ export function insertLines(
   end if;
   delete from ${q.lines} l where l.${q.l("claim")} = ${claim};
   begin
-    insert into ${q.lines} (${q.l("tenant")}, ${q.l("claim")}, ${q.l("position")}, ${q.l("kind")}, ${q.l("description")}, ${q.l("quantity")}, ${q.l("amount")}, ${q.l("serial")})
+    insert into ${q.lines} (${q.l("tenant")}, ${q.l("claim")}, ${q.l("position")}, ${q.l("kind")}, ${q.l("description")}, ${q.l("quantity")}, ${q.l("amount")}, ${q.l("serial")}, ${q.l("labourCode")}, ${q.l("labourMinutes")})
     select ${tenant}, ${claim}, e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(${src}) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    ${q.invalid(`a line has a kind (${WARRANTY_LINE_KINDS.join(", ")}), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units`)}
+    ${q.invalid(`a line has a kind (${WARRANTY_LINE_KINDS.join(", ")}), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes`)}
   end;`;
 }
 

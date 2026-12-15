@@ -22,6 +22,7 @@ import {
 import { warehousePicking } from "./warehouse-picking.ts";
 import { warehousePutaway } from "./warehouse-putaway.ts";
 import { warehouseSql } from "./warehouse-sql.ts";
+import { warehouseTyres } from "./warehouse-tyres.ts";
 import {
   PICK_LINE_STATUSES,
   PICK_LIST_STATUSES,
@@ -67,6 +68,7 @@ const NAMES: BlockSqlNames = {
     putaway_rule: { table: "rules", singular: "putaway_rule" },
     bin_slot: { table: "slots", singular: "bin_slot" },
     variant_size: { table: "sizes", singular: "variant_size" },
+    tyre_set: { table: "tyreSets", singular: "tyre_set" },
   },
   events: EVENTS,
   hooks: ["before_pick_list_create", "after_pick_list_create"],
@@ -173,6 +175,30 @@ const NAMES: BlockSqlNames = {
         bin: "bin_id",
         walkRank: "walk_rank",
         capacity: "capacity",
+        updatedAt: "updated_at",
+      },
+    },
+    tyreSets: {
+      name: "tyre_sets",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "createdBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        asset: "asset_id",
+        label: "label",
+        season: "season",
+        brand: "brand",
+        size: "size",
+        treadDepth: "tread_depth_tenths_mm",
+        measuredOn: "measured_on",
+        stored: "stored",
+        storageLabel: "storage_label",
+        storedOn: "stored_on",
+        swapDueOn: "swap_due_on",
+        note: "note",
+        createdBy: "created_by",
+        createdAt: "created_at",
         updatedAt: "updated_at",
       },
     },
@@ -391,7 +417,8 @@ function build(ctx: BlockSqlContext): string {
 ${tables(ctx)}
 ${warehousePicking(ctx)}
 ${warehouseCounting(ctx)}
-${warehousePutaway(ctx)}`;
+${warehousePutaway(ctx)}
+${warehouseTyres(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -425,6 +452,14 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "suggest_putaway", args: ["{id}", "jsonb"], returns: "jsonb" },
     { name: "suggest_slotting", args: ["{id}", "jsonb"], returns: "jsonb" },
     { name: "set_pick_route", args: ["uuid", "uuid[]"], returns: "jsonb" },
+    { name: "save_tyre_set", args: ["{id}", "jsonb"], returns: "jsonb" },
+    { name: "delete_tyre_set", args: ["uuid"], returns: "boolean" },
+    { name: "list_tyre_sets", args: ["{id}", "jsonb"], returns: "jsonb" },
+    {
+      name: "list_tyre_swaps_due",
+      args: ["{id}", "integer"],
+      returns: "jsonb",
+    },
     ...(ctx.of("inventory").hasTable("receipts")
       ? [{ name: "suggest_receipt_putaway", args: ["uuid"], returns: "jsonb" }]
       : []),

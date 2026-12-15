@@ -13,6 +13,7 @@ import type {
   RoutePoint,
 } from "../../core/route-optimizer.ts";
 import type { BlockOptions } from "../shared.ts";
+import type { WarehouseTyres } from "./tyres.ts";
 
 import { foundRow } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -42,6 +43,7 @@ import {
   pickWaveListSurface,
   putawayRuleListSurface,
 } from "./lists.ts";
+import { tyreClient } from "./tyres.ts";
 
 /** Where a pick wave stands. */
 export type PickWaveStatus = (typeof PICK_WAVE_STATUSES)[number];
@@ -327,7 +329,7 @@ export interface OptimizedPickRoute {
   readonly optimization: OptimizedStops;
 }
 
-export interface Warehouse {
+export interface Warehouse extends WarehouseTyres {
   /** Creates a draft wave; needs `warehouse.manage`. */
   createPickWave(input: PickWaveInput): AsyncResult<PickWave>;
   /**
@@ -736,6 +738,7 @@ export function createWarehouse(options: WarehouseOptions): Warehouse {
   });
 
   const client: Warehouse = {
+    ...tyreClient(call, tenant),
     createPickWave: (input) =>
       tenant().andThen((organizationId) =>
         call(

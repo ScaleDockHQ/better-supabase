@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:cb62ba9f10a08166b345e762c19945bad41c00f0ef279038acfb5c0a88e904ff
+-- @bsb-hash sha256:05f9741f912157ca34deb80a486d483595e5023d346bfc1f96b8d957cd0db8fd
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1698,6 +1698,315 @@ revoke execute on function "better_supabase"."due_check_updated_at"(text) from p
 grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
 
 
+-- The registration of an asset that is a vehicle: its plate (upper case, no
+-- dashes), make, model, colour and the date its APK runs out. The vehicle
+-- registry port fills it. One row per asset and one per plate.
+create table "better_supabase".asset_vehicles (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
+  "plate" text not null constraint bsb_asset_vehicles_plate_check check ("plate" ~ '^[A-Z0-9]{1,8}$'),
+  "make" text constraint bsb_asset_vehicles_make_check check ("make" is null or char_length("make") >= 1 and char_length("make") <= 100),
+  "model" text constraint bsb_asset_vehicles_model_check check ("model" is null or char_length("model") >= 1 and char_length("model") <= 100),
+  "colour" text constraint bsb_asset_vehicles_colour_check check ("colour" is null or char_length("colour") >= 1 and char_length("colour") <= 60),
+  "vin" text constraint bsb_asset_vehicles_vin_check check ("vin" is null or char_length("vin") >= 1 and char_length("vin") <= 40),
+  "first_registered_on" date,
+  "apk_expires_on" date,
+  "synced_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "plate"),
+  unique ("asset_id")
+);
+create index asset_vehicles_apk_idx on "better_supabase".asset_vehicles ("tenant_id", "apk_expires_on") where "apk_expires_on" is not null;
+alter table "better_supabase".asset_vehicles enable row level security;
+revoke all on "better_supabase".asset_vehicles from public, anon, authenticated;
+grant select on "better_supabase".asset_vehicles to authenticated;
+grant all on "better_supabase".asset_vehicles to service_role;
+create policy bsb_asset_vehicles_read on "better_supabase".asset_vehicles
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- An APK inspection the garage did or an OKR registration it has to make, and
+-- whether it was reported to the registry yet: pending until a provider
+-- accepts it (reported) or refuses it (rejected). The pending rows are the
+-- APKs not yet reported.
+create table "better_supabase".asset_vehicle_reports (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
+  "kind" text not null constraint bsb_asset_vehicle_reports_kind_check check ("kind" in ('apk', 'okr')),
+  "performed_on" date not null,
+  "status" text not null default 'pending' constraint bsb_asset_vehicle_reports_status_check check ("status" in ('pending', 'reported', 'rejected')),
+  "reference" text constraint bsb_asset_vehicle_reports_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "message" text constraint bsb_asset_vehicle_reports_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 1000),
+  "reported_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_asset_vehicle_reports_check check (("status" = 'reported') = ("reported_at" is not null)),
+  unique ("tenant_id", "asset_id", "kind", "performed_on")
+);
+create index asset_vehicle_reports_status_idx on "better_supabase".asset_vehicle_reports ("tenant_id", "status", "performed_on");
+alter table "better_supabase".asset_vehicle_reports enable row level security;
+revoke all on "better_supabase".asset_vehicle_reports from public, anon, authenticated;
+grant select on "better_supabase".asset_vehicle_reports to authenticated;
+grant all on "better_supabase".asset_vehicle_reports to service_role;
+create policy bsb_asset_vehicle_reports_read on "better_supabase".asset_vehicle_reports
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- Registers a vehicle for an asset, or refreshes it: input is { assetId,
+-- plate, make, model, colour, vin, firstRegisteredOn, apkExpiresOn, syncedAt }
+-- with the dates as YYYY-MM-DD. The plate is upper-cased and stripped of
+-- dashes and spaces. Needs assets.manage.
+create or replace function "better_supabase"."save_asset_vehicle"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := save_asset_vehicle.input;
+  v_asset uuid;
+  v_plate text;
+  v_row "better_supabase".asset_vehicles;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_asset_vehicle.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_plate := upper(regexp_replace(coalesce(v_in ->> 'plate', ''), '[\s-]', '', 'g'));
+    perform (v_in ->> 'firstRegisteredOn')::date, (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, the dates are YYYY-MM-DD and syncedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_plate !~ '^[A-Z0-9]{1,8}$' then
+    raise exception 'a vehicle needs an assetId and a plate of 1 to 8 letters and digits' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = save_asset_vehicle.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase".asset_vehicles ("tenant_id", "asset_id", "plate", "make", "model", "colour", "vin", "first_registered_on", "apk_expires_on", "synced_at")
+    values (save_asset_vehicle.tenant, v_asset, v_plate, nullif(btrim(v_in ->> 'make'), ''), nullif(btrim(v_in ->> 'model'), ''),
+      nullif(btrim(v_in ->> 'colour'), ''), nullif(btrim(v_in ->> 'vin'), ''), (v_in ->> 'firstRegisteredOn')::date,
+      (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz)
+    on conflict ("asset_id") do update set
+      "plate" = excluded."plate",
+      "make" = case when v_in ? 'make' then excluded."make" else "better_supabase".asset_vehicles."make" end,
+      "model" = case when v_in ? 'model' then excluded."model" else "better_supabase".asset_vehicles."model" end,
+      "colour" = case when v_in ? 'colour' then excluded."colour" else "better_supabase".asset_vehicles."colour" end,
+      "vin" = case when v_in ? 'vin' then excluded."vin" else "better_supabase".asset_vehicles."vin" end,
+      "first_registered_on" = case when v_in ? 'firstRegisteredOn' then excluded."first_registered_on" else "better_supabase".asset_vehicles."first_registered_on" end,
+      "apk_expires_on" = case when v_in ? 'apkExpiresOn' then excluded."apk_expires_on" else "better_supabase".asset_vehicles."apk_expires_on" end,
+      "synced_at" = case when v_in ? 'syncedAt' then excluded."synced_at" else "better_supabase".asset_vehicles."synced_at" end,
+      "updated_at" = now()
+    where "better_supabase".asset_vehicles."tenant_id" = save_asset_vehicle.tenant
+    returning * into v_row;
+  exception when unique_violation then
+    raise exception 'another vehicle of this organization has this plate' using errcode = '23505', hint = 'ASSETS_VEHICLE_PLATE_TAKEN';
+  end;
+  if v_row."id" is null then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) to authenticated, service_role;
+
+-- The vehicle with a plate (in any notation), or null. Needs assets.read.
+create or replace function "better_supabase"."get_asset_vehicle"(tenant uuid, plate text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase".asset_vehicles;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_asset_vehicle.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase".asset_vehicles x
+  where x."tenant_id" = get_asset_vehicle.tenant
+    and x."plate" = upper(regexp_replace(coalesce(get_asset_vehicle.plate, ''), '[\s-]', '', 'g'));
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_asset_vehicle"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_asset_vehicle"(uuid, text) to authenticated, service_role;
+
+-- The vehicles of an organization by plate. filters may hold apkBefore (a
+-- date): only the vehicles whose APK runs out before it. Needs assets.read.
+create or replace function "better_supabase"."list_asset_vehicles"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_asset_vehicles.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_asset_vehicles.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'plate', x."plate", 'make', x."make", 'model', x."model", 'colour', x."colour",
+    'vin', x."vin", 'firstRegisteredOn', x."first_registered_on", 'apkExpiresOn', x."apk_expires_on",
+    'syncedAt', x."synced_at", 'updatedAt', x."updated_at") order by x."plate", x."id")
+      from "better_supabase".asset_vehicles x
+      where x."tenant_id" = list_asset_vehicles.tenant
+        and (v_filters ->> 'apkBefore' is null or x."apk_expires_on" < (v_filters ->> 'apkBefore')::date)
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'apkBefore is a date, YYYY-MM-DD' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) to authenticated, service_role;
+
+-- Records an APK inspection or an OKR registration of an asset, and the state
+-- of its report to the registry: input is { assetId, kind (apk or okr),
+-- performedOn, status (pending, reported or rejected; pending by default),
+-- reference, message, reportedAt, apkExpiresOn }. The same asset, kind and
+-- date update one row. A reported APK with apkExpiresOn moves the vehicle's
+-- expiry date. Needs assets.manage.
+create or replace function "better_supabase"."record_vehicle_report"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := record_vehicle_report.input;
+  v_asset uuid;
+  v_kind text;
+  v_on date;
+  v_status text;
+  v_row "better_supabase".asset_vehicle_reports;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', record_vehicle_report.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_kind := v_in ->> 'kind';
+    v_on := (v_in ->> 'performedOn')::date;
+    v_status := coalesce(v_in ->> 'status', 'pending');
+    perform (v_in ->> 'reportedAt')::timestamptz, (v_in ->> 'apkExpiresOn')::date;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, performedOn and apkExpiresOn are YYYY-MM-DD and reportedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_on is null or v_kind is null or v_kind not in ('apk', 'okr')
+      or v_status not in ('pending', 'reported', 'rejected') then
+    raise exception 'a report needs an assetId, a kind (apk or okr), a performedOn and a status of pending, reported or rejected' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = record_vehicle_report.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase".asset_vehicle_reports ("tenant_id", "asset_id", "kind", "performed_on", "status", "reference", "message", "reported_at", "created_by")
+    values (record_vehicle_report.tenant, v_asset, v_kind, v_on, v_status, nullif(btrim(v_in ->> 'reference'), ''), nullif(btrim(v_in ->> 'message'), ''),
+      case when v_status = 'reported' then coalesce((v_in ->> 'reportedAt')::timestamptz, now()) end, auth.uid())
+    on conflict ("tenant_id", "asset_id", "kind", "performed_on") do update set
+      "status" = excluded."status",
+      "reference" = coalesce(excluded."reference", "better_supabase".asset_vehicle_reports."reference"),
+      "message" = excluded."message",
+      "reported_at" = excluded."reported_at",
+      "updated_at" = now()
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a reference is 1 to 120 characters and a message 1 to 1000' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_kind = 'apk' and v_status = 'reported' and (v_in ->> 'apkExpiresOn') is not null then
+    update "better_supabase".asset_vehicles x set "apk_expires_on" = (v_in ->> 'apkExpiresOn')::date, "updated_at" = now()
+    where x."asset_id" = v_asset and x."tenant_id" = record_vehicle_report.tenant;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'kind', v_row."kind", 'performedOn', v_row."performed_on", 'status', v_row."status",
+    'reference', v_row."reference", 'message', v_row."message", 'reportedAt', v_row."reported_at",
+    'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) to authenticated, service_role;
+
+-- The reports of an organization, oldest inspection first. filters may hold
+-- status, kind and assetId. The pending ones are the APKs not yet reported.
+-- Needs assets.read.
+create or replace function "better_supabase"."list_vehicle_reports"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_vehicle_reports.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_vehicle_reports.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'kind', x."kind", 'performedOn', x."performed_on", 'status', x."status",
+    'reference', x."reference", 'message', x."message", 'reportedAt', x."reported_at",
+    'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."performed_on", x."id")
+      from "better_supabase".asset_vehicle_reports x
+      where x."tenant_id" = list_vehicle_reports.tenant
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_filters ->> 'kind' is null or x."kind" = v_filters ->> 'kind')
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) to authenticated, service_role;
+
+
 -- Books an asset's depreciation for every month that ended on or before
 -- until, from the month it was acquired in and stopping at the month it was
 -- disposed of in. Straight line spreads the cost less the residual value over
@@ -2060,6 +2369,12 @@ create trigger bsb_updated_at before update on "better_supabase"."assets"
 create trigger bsb_updated_at before update on "better_supabase"."asset_due_checks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."asset_vehicles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."asset_vehicle_reports"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."asset_identifiers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -2081,7 +2396,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:f8836a0cab720be20fa007cae115970a86a63160f0c9d78cd6826ace7e6f6e8d
+-- @bsb-hash sha256:8d72db4eab813650d0535a9acbf5cac5ecf2bd1f8d568ae9f08db43003f19757
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3953,6 +4268,315 @@ revoke execute on function "better_supabase"."due_check_updated_at"(text) from p
 grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
 
 
+-- The registration of an asset that is a vehicle: its plate (upper case, no
+-- dashes), make, model, colour and the date its APK runs out. The vehicle
+-- registry port fills it. One row per asset and one per plate.
+create table "better_supabase".asset_vehicles (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
+  "plate" text not null constraint bsb_asset_vehicles_plate_check check ("plate" ~ '^[A-Z0-9]{1,8}$'),
+  "make" text constraint bsb_asset_vehicles_make_check check ("make" is null or char_length("make") >= 1 and char_length("make") <= 100),
+  "model" text constraint bsb_asset_vehicles_model_check check ("model" is null or char_length("model") >= 1 and char_length("model") <= 100),
+  "colour" text constraint bsb_asset_vehicles_colour_check check ("colour" is null or char_length("colour") >= 1 and char_length("colour") <= 60),
+  "vin" text constraint bsb_asset_vehicles_vin_check check ("vin" is null or char_length("vin") >= 1 and char_length("vin") <= 40),
+  "first_registered_on" date,
+  "apk_expires_on" date,
+  "synced_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "plate"),
+  unique ("asset_id")
+);
+create index asset_vehicles_apk_idx on "better_supabase".asset_vehicles ("tenant_id", "apk_expires_on") where "apk_expires_on" is not null;
+alter table "better_supabase".asset_vehicles enable row level security;
+revoke all on "better_supabase".asset_vehicles from public, anon, authenticated;
+grant select on "better_supabase".asset_vehicles to authenticated;
+grant all on "better_supabase".asset_vehicles to service_role;
+create policy bsb_asset_vehicles_read on "better_supabase".asset_vehicles
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- An APK inspection the garage did or an OKR registration it has to make, and
+-- whether it was reported to the registry yet: pending until a provider
+-- accepts it (reported) or refuses it (rejected). The pending rows are the
+-- APKs not yet reported.
+create table "better_supabase".asset_vehicle_reports (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
+  "kind" text not null constraint bsb_asset_vehicle_reports_kind_check check ("kind" in ('apk', 'okr')),
+  "performed_on" date not null,
+  "status" text not null default 'pending' constraint bsb_asset_vehicle_reports_status_check check ("status" in ('pending', 'reported', 'rejected')),
+  "reference" text constraint bsb_asset_vehicle_reports_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "message" text constraint bsb_asset_vehicle_reports_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 1000),
+  "reported_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_asset_vehicle_reports_check check (("status" = 'reported') = ("reported_at" is not null)),
+  unique ("tenant_id", "asset_id", "kind", "performed_on")
+);
+create index asset_vehicle_reports_status_idx on "better_supabase".asset_vehicle_reports ("tenant_id", "status", "performed_on");
+alter table "better_supabase".asset_vehicle_reports enable row level security;
+revoke all on "better_supabase".asset_vehicle_reports from public, anon, authenticated;
+grant select on "better_supabase".asset_vehicle_reports to authenticated;
+grant all on "better_supabase".asset_vehicle_reports to service_role;
+create policy bsb_asset_vehicle_reports_read on "better_supabase".asset_vehicle_reports
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- Registers a vehicle for an asset, or refreshes it: input is { assetId,
+-- plate, make, model, colour, vin, firstRegisteredOn, apkExpiresOn, syncedAt }
+-- with the dates as YYYY-MM-DD. The plate is upper-cased and stripped of
+-- dashes and spaces. Needs assets.manage.
+create or replace function "better_supabase"."save_asset_vehicle"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := save_asset_vehicle.input;
+  v_asset uuid;
+  v_plate text;
+  v_row "better_supabase".asset_vehicles;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_asset_vehicle.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_plate := upper(regexp_replace(coalesce(v_in ->> 'plate', ''), '[\s-]', '', 'g'));
+    perform (v_in ->> 'firstRegisteredOn')::date, (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, the dates are YYYY-MM-DD and syncedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_plate !~ '^[A-Z0-9]{1,8}$' then
+    raise exception 'a vehicle needs an assetId and a plate of 1 to 8 letters and digits' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = save_asset_vehicle.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase".asset_vehicles ("tenant_id", "asset_id", "plate", "make", "model", "colour", "vin", "first_registered_on", "apk_expires_on", "synced_at")
+    values (save_asset_vehicle.tenant, v_asset, v_plate, nullif(btrim(v_in ->> 'make'), ''), nullif(btrim(v_in ->> 'model'), ''),
+      nullif(btrim(v_in ->> 'colour'), ''), nullif(btrim(v_in ->> 'vin'), ''), (v_in ->> 'firstRegisteredOn')::date,
+      (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz)
+    on conflict ("asset_id") do update set
+      "plate" = excluded."plate",
+      "make" = case when v_in ? 'make' then excluded."make" else "better_supabase".asset_vehicles."make" end,
+      "model" = case when v_in ? 'model' then excluded."model" else "better_supabase".asset_vehicles."model" end,
+      "colour" = case when v_in ? 'colour' then excluded."colour" else "better_supabase".asset_vehicles."colour" end,
+      "vin" = case when v_in ? 'vin' then excluded."vin" else "better_supabase".asset_vehicles."vin" end,
+      "first_registered_on" = case when v_in ? 'firstRegisteredOn' then excluded."first_registered_on" else "better_supabase".asset_vehicles."first_registered_on" end,
+      "apk_expires_on" = case when v_in ? 'apkExpiresOn' then excluded."apk_expires_on" else "better_supabase".asset_vehicles."apk_expires_on" end,
+      "synced_at" = case when v_in ? 'syncedAt' then excluded."synced_at" else "better_supabase".asset_vehicles."synced_at" end,
+      "updated_at" = now()
+    where "better_supabase".asset_vehicles."tenant_id" = save_asset_vehicle.tenant
+    returning * into v_row;
+  exception when unique_violation then
+    raise exception 'another vehicle of this organization has this plate' using errcode = '23505', hint = 'ASSETS_VEHICLE_PLATE_TAKEN';
+  end;
+  if v_row."id" is null then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) to authenticated, service_role;
+
+-- The vehicle with a plate (in any notation), or null. Needs assets.read.
+create or replace function "better_supabase"."get_asset_vehicle"(tenant uuid, plate text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase".asset_vehicles;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_asset_vehicle.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase".asset_vehicles x
+  where x."tenant_id" = get_asset_vehicle.tenant
+    and x."plate" = upper(regexp_replace(coalesce(get_asset_vehicle.plate, ''), '[\s-]', '', 'g'));
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_asset_vehicle"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_asset_vehicle"(uuid, text) to authenticated, service_role;
+
+-- The vehicles of an organization by plate. filters may hold apkBefore (a
+-- date): only the vehicles whose APK runs out before it. Needs assets.read.
+create or replace function "better_supabase"."list_asset_vehicles"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_asset_vehicles.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_asset_vehicles.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'plate', x."plate", 'make', x."make", 'model', x."model", 'colour', x."colour",
+    'vin', x."vin", 'firstRegisteredOn', x."first_registered_on", 'apkExpiresOn', x."apk_expires_on",
+    'syncedAt', x."synced_at", 'updatedAt', x."updated_at") order by x."plate", x."id")
+      from "better_supabase".asset_vehicles x
+      where x."tenant_id" = list_asset_vehicles.tenant
+        and (v_filters ->> 'apkBefore' is null or x."apk_expires_on" < (v_filters ->> 'apkBefore')::date)
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'apkBefore is a date, YYYY-MM-DD' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) to authenticated, service_role;
+
+-- Records an APK inspection or an OKR registration of an asset, and the state
+-- of its report to the registry: input is { assetId, kind (apk or okr),
+-- performedOn, status (pending, reported or rejected; pending by default),
+-- reference, message, reportedAt, apkExpiresOn }. The same asset, kind and
+-- date update one row. A reported APK with apkExpiresOn moves the vehicle's
+-- expiry date. Needs assets.manage.
+create or replace function "better_supabase"."record_vehicle_report"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := record_vehicle_report.input;
+  v_asset uuid;
+  v_kind text;
+  v_on date;
+  v_status text;
+  v_row "better_supabase".asset_vehicle_reports;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', record_vehicle_report.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_kind := v_in ->> 'kind';
+    v_on := (v_in ->> 'performedOn')::date;
+    v_status := coalesce(v_in ->> 'status', 'pending');
+    perform (v_in ->> 'reportedAt')::timestamptz, (v_in ->> 'apkExpiresOn')::date;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, performedOn and apkExpiresOn are YYYY-MM-DD and reportedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_on is null or v_kind is null or v_kind not in ('apk', 'okr')
+      or v_status not in ('pending', 'reported', 'rejected') then
+    raise exception 'a report needs an assetId, a kind (apk or okr), a performedOn and a status of pending, reported or rejected' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = record_vehicle_report.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase".asset_vehicle_reports ("tenant_id", "asset_id", "kind", "performed_on", "status", "reference", "message", "reported_at", "created_by")
+    values (record_vehicle_report.tenant, v_asset, v_kind, v_on, v_status, nullif(btrim(v_in ->> 'reference'), ''), nullif(btrim(v_in ->> 'message'), ''),
+      case when v_status = 'reported' then coalesce((v_in ->> 'reportedAt')::timestamptz, now()) end, auth.uid())
+    on conflict ("tenant_id", "asset_id", "kind", "performed_on") do update set
+      "status" = excluded."status",
+      "reference" = coalesce(excluded."reference", "better_supabase".asset_vehicle_reports."reference"),
+      "message" = excluded."message",
+      "reported_at" = excluded."reported_at",
+      "updated_at" = now()
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a reference is 1 to 120 characters and a message 1 to 1000' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_kind = 'apk' and v_status = 'reported' and (v_in ->> 'apkExpiresOn') is not null then
+    update "better_supabase".asset_vehicles x set "apk_expires_on" = (v_in ->> 'apkExpiresOn')::date, "updated_at" = now()
+    where x."asset_id" = v_asset and x."tenant_id" = record_vehicle_report.tenant;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'kind', v_row."kind", 'performedOn', v_row."performed_on", 'status', v_row."status",
+    'reference', v_row."reference", 'message', v_row."message", 'reportedAt', v_row."reported_at",
+    'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) to authenticated, service_role;
+
+-- The reports of an organization, oldest inspection first. filters may hold
+-- status, kind and assetId. The pending ones are the APKs not yet reported.
+-- Needs assets.read.
+create or replace function "better_supabase"."list_vehicle_reports"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_vehicle_reports.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_vehicle_reports.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'kind', x."kind", 'performedOn', x."performed_on", 'status', x."status",
+    'reference', x."reference", 'message', x."message", 'reportedAt', x."reported_at",
+    'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."performed_on", x."id")
+      from "better_supabase".asset_vehicle_reports x
+      where x."tenant_id" = list_vehicle_reports.tenant
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_filters ->> 'kind' is null or x."kind" = v_filters ->> 'kind')
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) to authenticated, service_role;
+
+
 -- Books an asset's depreciation for every month that ended on or before
 -- until, from the month it was acquired in and stopping at the month it was
 -- disposed of in. Straight line spreads the cost less the residual value over
@@ -4390,6 +5014,12 @@ create trigger bsb_updated_at before update on "better_supabase"."assets"
 create trigger bsb_updated_at before update on "better_supabase"."asset_due_checks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."asset_vehicles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."asset_vehicle_reports"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."asset_identifiers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -4415,7 +5045,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:7d71dd26be6dc08d34dcf2b1d3aec1b2cdfe5aad1014516f51edd5e8a0a68c7d
+-- @bsb-hash sha256:1a30869a8b69ad45c24a8eea09dd406194bf2160f7d3420f30baa96db0a51f4a
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6117,6 +6747,315 @@ revoke execute on function "app_private"."due_check_updated_at"(text) from publi
 grant execute on function "app_private"."due_check_updated_at"(text) to service_role;
 
 
+-- The registration of an asset that is a vehicle: its plate (upper case, no
+-- dashes), make, model, colour and the date its APK runs out. The vehicle
+-- registry port fills it. One row per asset and one per plate.
+create table "app_private".asset_vehicles (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null references "app_private"."assets" ("id") on delete cascade,
+  "plate" text not null constraint bsb_asset_vehicles_plate_check check ("plate" ~ '^[A-Z0-9]{1,8}$'),
+  "make" text constraint bsb_asset_vehicles_make_check check ("make" is null or char_length("make") >= 1 and char_length("make") <= 100),
+  "model" text constraint bsb_asset_vehicles_model_check check ("model" is null or char_length("model") >= 1 and char_length("model") <= 100),
+  "colour" text constraint bsb_asset_vehicles_colour_check check ("colour" is null or char_length("colour") >= 1 and char_length("colour") <= 60),
+  "vin" text constraint bsb_asset_vehicles_vin_check check ("vin" is null or char_length("vin") >= 1 and char_length("vin") <= 40),
+  "first_registered_on" date,
+  "apk_expires_on" date,
+  "synced_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "plate"),
+  unique ("asset_id")
+);
+create index asset_vehicles_apk_idx on "app_private".asset_vehicles ("tenant_id", "apk_expires_on") where "apk_expires_on" is not null;
+alter table "app_private".asset_vehicles enable row level security;
+revoke all on "app_private".asset_vehicles from public, anon, authenticated;
+grant select on "app_private".asset_vehicles to authenticated;
+grant all on "app_private".asset_vehicles to service_role;
+create policy bsb_asset_vehicles_read on "app_private".asset_vehicles
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- An APK inspection the garage did or an OKR registration it has to make, and
+-- whether it was reported to the registry yet: pending until a provider
+-- accepts it (reported) or refuses it (rejected). The pending rows are the
+-- APKs not yet reported.
+create table "app_private".asset_vehicle_reports (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null references "app_private"."assets" ("id") on delete cascade,
+  "kind" text not null constraint bsb_asset_vehicle_reports_kind_check check ("kind" in ('apk', 'okr')),
+  "performed_on" date not null,
+  "status" text not null default 'pending' constraint bsb_asset_vehicle_reports_status_check check ("status" in ('pending', 'reported', 'rejected')),
+  "reference" text constraint bsb_asset_vehicle_reports_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "message" text constraint bsb_asset_vehicle_reports_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 1000),
+  "reported_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_asset_vehicle_reports_check check (("status" = 'reported') = ("reported_at" is not null)),
+  unique ("tenant_id", "asset_id", "kind", "performed_on")
+);
+create index asset_vehicle_reports_status_idx on "app_private".asset_vehicle_reports ("tenant_id", "status", "performed_on");
+alter table "app_private".asset_vehicle_reports enable row level security;
+revoke all on "app_private".asset_vehicle_reports from public, anon, authenticated;
+grant select on "app_private".asset_vehicle_reports to authenticated;
+grant all on "app_private".asset_vehicle_reports to service_role;
+create policy bsb_asset_vehicle_reports_read on "app_private".asset_vehicle_reports
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- Registers a vehicle for an asset, or refreshes it: input is { assetId,
+-- plate, make, model, colour, vin, firstRegisteredOn, apkExpiresOn, syncedAt }
+-- with the dates as YYYY-MM-DD. The plate is upper-cased and stripped of
+-- dashes and spaces. Needs assets.manage.
+create or replace function "app_private"."save_asset_vehicle"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := save_asset_vehicle.input;
+  v_asset uuid;
+  v_plate text;
+  v_row "app_private".asset_vehicles;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_asset_vehicle.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_plate := upper(regexp_replace(coalesce(v_in ->> 'plate', ''), '[\s-]', '', 'g'));
+    perform (v_in ->> 'firstRegisteredOn')::date, (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, the dates are YYYY-MM-DD and syncedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_plate !~ '^[A-Z0-9]{1,8}$' then
+    raise exception 'a vehicle needs an assetId and a plate of 1 to 8 letters and digits' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "app_private"."assets" a where a."id" = v_asset and a."tenant_id" = save_asset_vehicle.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "app_private".asset_vehicles ("tenant_id", "asset_id", "plate", "make", "model", "colour", "vin", "first_registered_on", "apk_expires_on", "synced_at")
+    values (save_asset_vehicle.tenant, v_asset, v_plate, nullif(btrim(v_in ->> 'make'), ''), nullif(btrim(v_in ->> 'model'), ''),
+      nullif(btrim(v_in ->> 'colour'), ''), nullif(btrim(v_in ->> 'vin'), ''), (v_in ->> 'firstRegisteredOn')::date,
+      (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz)
+    on conflict ("asset_id") do update set
+      "plate" = excluded."plate",
+      "make" = case when v_in ? 'make' then excluded."make" else "app_private".asset_vehicles."make" end,
+      "model" = case when v_in ? 'model' then excluded."model" else "app_private".asset_vehicles."model" end,
+      "colour" = case when v_in ? 'colour' then excluded."colour" else "app_private".asset_vehicles."colour" end,
+      "vin" = case when v_in ? 'vin' then excluded."vin" else "app_private".asset_vehicles."vin" end,
+      "first_registered_on" = case when v_in ? 'firstRegisteredOn' then excluded."first_registered_on" else "app_private".asset_vehicles."first_registered_on" end,
+      "apk_expires_on" = case when v_in ? 'apkExpiresOn' then excluded."apk_expires_on" else "app_private".asset_vehicles."apk_expires_on" end,
+      "synced_at" = case when v_in ? 'syncedAt' then excluded."synced_at" else "app_private".asset_vehicles."synced_at" end,
+      "updated_at" = now()
+    where "app_private".asset_vehicles."tenant_id" = save_asset_vehicle.tenant
+    returning * into v_row;
+  exception when unique_violation then
+    raise exception 'another vehicle of this organization has this plate' using errcode = '23505', hint = 'ASSETS_VEHICLE_PLATE_TAKEN';
+  end;
+  if v_row."id" is null then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."save_asset_vehicle"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."save_asset_vehicle"(uuid, jsonb) to authenticated, service_role;
+
+-- The vehicle with a plate (in any notation), or null. Needs assets.read.
+create or replace function "app_private"."get_asset_vehicle"(tenant uuid, plate text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private".asset_vehicles;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_asset_vehicle.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  select * into v_row from "app_private".asset_vehicles x
+  where x."tenant_id" = get_asset_vehicle.tenant
+    and x."plate" = upper(regexp_replace(coalesce(get_asset_vehicle.plate, ''), '[\s-]', '', 'g'));
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."get_asset_vehicle"(uuid, text) from public, anon;
+grant execute on function "app_private"."get_asset_vehicle"(uuid, text) to authenticated, service_role;
+
+-- The vehicles of an organization by plate. filters may hold apkBefore (a
+-- date): only the vehicles whose APK runs out before it. Needs assets.read.
+create or replace function "app_private"."list_asset_vehicles"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_asset_vehicles.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_asset_vehicles.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'plate', x."plate", 'make', x."make", 'model', x."model", 'colour', x."colour",
+    'vin', x."vin", 'firstRegisteredOn', x."first_registered_on", 'apkExpiresOn', x."apk_expires_on",
+    'syncedAt', x."synced_at", 'updatedAt', x."updated_at") order by x."plate", x."id")
+      from "app_private".asset_vehicles x
+      where x."tenant_id" = list_asset_vehicles.tenant
+        and (v_filters ->> 'apkBefore' is null or x."apk_expires_on" < (v_filters ->> 'apkBefore')::date)
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'apkBefore is a date, YYYY-MM-DD' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "app_private"."list_asset_vehicles"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."list_asset_vehicles"(uuid, jsonb) to authenticated, service_role;
+
+-- Records an APK inspection or an OKR registration of an asset, and the state
+-- of its report to the registry: input is { assetId, kind (apk or okr),
+-- performedOn, status (pending, reported or rejected; pending by default),
+-- reference, message, reportedAt, apkExpiresOn }. The same asset, kind and
+-- date update one row. A reported APK with apkExpiresOn moves the vehicle's
+-- expiry date. Needs assets.manage.
+create or replace function "app_private"."record_vehicle_report"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := record_vehicle_report.input;
+  v_asset uuid;
+  v_kind text;
+  v_on date;
+  v_status text;
+  v_row "app_private".asset_vehicle_reports;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', record_vehicle_report.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_kind := v_in ->> 'kind';
+    v_on := (v_in ->> 'performedOn')::date;
+    v_status := coalesce(v_in ->> 'status', 'pending');
+    perform (v_in ->> 'reportedAt')::timestamptz, (v_in ->> 'apkExpiresOn')::date;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, performedOn and apkExpiresOn are YYYY-MM-DD and reportedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_on is null or v_kind is null or v_kind not in ('apk', 'okr')
+      or v_status not in ('pending', 'reported', 'rejected') then
+    raise exception 'a report needs an assetId, a kind (apk or okr), a performedOn and a status of pending, reported or rejected' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "app_private"."assets" a where a."id" = v_asset and a."tenant_id" = record_vehicle_report.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "app_private".asset_vehicle_reports ("tenant_id", "asset_id", "kind", "performed_on", "status", "reference", "message", "reported_at", "created_by")
+    values (record_vehicle_report.tenant, v_asset, v_kind, v_on, v_status, nullif(btrim(v_in ->> 'reference'), ''), nullif(btrim(v_in ->> 'message'), ''),
+      case when v_status = 'reported' then coalesce((v_in ->> 'reportedAt')::timestamptz, now()) end, auth.uid())
+    on conflict ("tenant_id", "asset_id", "kind", "performed_on") do update set
+      "status" = excluded."status",
+      "reference" = coalesce(excluded."reference", "app_private".asset_vehicle_reports."reference"),
+      "message" = excluded."message",
+      "reported_at" = excluded."reported_at",
+      "updated_at" = now()
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a reference is 1 to 120 characters and a message 1 to 1000' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_kind = 'apk' and v_status = 'reported' and (v_in ->> 'apkExpiresOn') is not null then
+    update "app_private".asset_vehicles x set "apk_expires_on" = (v_in ->> 'apkExpiresOn')::date, "updated_at" = now()
+    where x."asset_id" = v_asset and x."tenant_id" = record_vehicle_report.tenant;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'kind', v_row."kind", 'performedOn', v_row."performed_on", 'status', v_row."status",
+    'reference', v_row."reference", 'message', v_row."message", 'reportedAt', v_row."reported_at",
+    'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."record_vehicle_report"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."record_vehicle_report"(uuid, jsonb) to authenticated, service_role;
+
+-- The reports of an organization, oldest inspection first. filters may hold
+-- status, kind and assetId. The pending ones are the APKs not yet reported.
+-- Needs assets.read.
+create or replace function "app_private"."list_vehicle_reports"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_vehicle_reports.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_vehicle_reports.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'kind', x."kind", 'performedOn', x."performed_on", 'status', x."status",
+    'reference', x."reference", 'message', x."message", 'reportedAt', x."reported_at",
+    'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."performed_on", x."id")
+      from "app_private".asset_vehicle_reports x
+      where x."tenant_id" = list_vehicle_reports.tenant
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_filters ->> 'kind' is null or x."kind" = v_filters ->> 'kind')
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "app_private"."list_vehicle_reports"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."list_vehicle_reports"(uuid, jsonb) to authenticated, service_role;
+
+
 -- Books an asset's depreciation for every month that ended on or before
 -- until, from the month it was acquired in and stopping at the month it was
 -- disposed of in. Straight line spreads the cost less the residual value over
@@ -6479,6 +7418,12 @@ create trigger bsb_updated_at before update on "app_private"."assets"
 create trigger bsb_updated_at before update on "app_private"."asset_due_checks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."asset_vehicles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."asset_vehicle_reports"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "app_private"."asset_identifiers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -6500,7 +7445,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:95f766c1a027eb5a0d83128fb7d19d3eb241d2a1cf07822adbec786564bcb1c8
+-- @bsb-hash sha256:fa2df77ca77bed20cc1da879d9078c3f7aaf443ec4f732007a9fd074ba5ea415
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8197,6 +9142,315 @@ revoke execute on function "better_supabase"."due_check_updated_at"(text) from p
 grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
 
 
+-- The registration of an asset that is a vehicle: its plate (upper case, no
+-- dashes), make, model, colour and the date its APK runs out. The vehicle
+-- registry port fills it. One row per asset and one per plate.
+create table "better_supabase".asset_vehicles (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
+  "plate" text not null constraint bsb_asset_vehicles_plate_check check ("plate" ~ '^[A-Z0-9]{1,8}$'),
+  "make" text constraint bsb_asset_vehicles_make_check check ("make" is null or char_length("make") >= 1 and char_length("make") <= 100),
+  "model" text constraint bsb_asset_vehicles_model_check check ("model" is null or char_length("model") >= 1 and char_length("model") <= 100),
+  "colour" text constraint bsb_asset_vehicles_colour_check check ("colour" is null or char_length("colour") >= 1 and char_length("colour") <= 60),
+  "vin" text constraint bsb_asset_vehicles_vin_check check ("vin" is null or char_length("vin") >= 1 and char_length("vin") <= 40),
+  "first_registered_on" date,
+  "apk_expires_on" date,
+  "synced_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "plate"),
+  unique ("asset_id")
+);
+create index asset_vehicles_apk_idx on "better_supabase".asset_vehicles ("tenant_id", "apk_expires_on") where "apk_expires_on" is not null;
+alter table "better_supabase".asset_vehicles enable row level security;
+revoke all on "better_supabase".asset_vehicles from public, anon, authenticated;
+grant select on "better_supabase".asset_vehicles to authenticated;
+grant all on "better_supabase".asset_vehicles to service_role;
+create policy bsb_asset_vehicles_read on "better_supabase".asset_vehicles
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- An APK inspection the garage did or an OKR registration it has to make, and
+-- whether it was reported to the registry yet: pending until a provider
+-- accepts it (reported) or refuses it (rejected). The pending rows are the
+-- APKs not yet reported.
+create table "better_supabase".asset_vehicle_reports (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
+  "kind" text not null constraint bsb_asset_vehicle_reports_kind_check check ("kind" in ('apk', 'okr')),
+  "performed_on" date not null,
+  "status" text not null default 'pending' constraint bsb_asset_vehicle_reports_status_check check ("status" in ('pending', 'reported', 'rejected')),
+  "reference" text constraint bsb_asset_vehicle_reports_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "message" text constraint bsb_asset_vehicle_reports_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 1000),
+  "reported_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_asset_vehicle_reports_check check (("status" = 'reported') = ("reported_at" is not null)),
+  unique ("tenant_id", "asset_id", "kind", "performed_on")
+);
+create index asset_vehicle_reports_status_idx on "better_supabase".asset_vehicle_reports ("tenant_id", "status", "performed_on");
+alter table "better_supabase".asset_vehicle_reports enable row level security;
+revoke all on "better_supabase".asset_vehicle_reports from public, anon, authenticated;
+grant select on "better_supabase".asset_vehicle_reports to authenticated;
+grant all on "better_supabase".asset_vehicle_reports to service_role;
+create policy bsb_asset_vehicle_reports_read on "better_supabase".asset_vehicle_reports
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- Registers a vehicle for an asset, or refreshes it: input is { assetId,
+-- plate, make, model, colour, vin, firstRegisteredOn, apkExpiresOn, syncedAt }
+-- with the dates as YYYY-MM-DD. The plate is upper-cased and stripped of
+-- dashes and spaces. Needs assets.manage.
+create or replace function "better_supabase"."save_asset_vehicle"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := save_asset_vehicle.input;
+  v_asset uuid;
+  v_plate text;
+  v_row "better_supabase".asset_vehicles;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_asset_vehicle.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_plate := upper(regexp_replace(coalesce(v_in ->> 'plate', ''), '[\s-]', '', 'g'));
+    perform (v_in ->> 'firstRegisteredOn')::date, (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, the dates are YYYY-MM-DD and syncedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_plate !~ '^[A-Z0-9]{1,8}$' then
+    raise exception 'a vehicle needs an assetId and a plate of 1 to 8 letters and digits' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = save_asset_vehicle.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase".asset_vehicles ("tenant_id", "asset_id", "plate", "make", "model", "colour", "vin", "first_registered_on", "apk_expires_on", "synced_at")
+    values (save_asset_vehicle.tenant, v_asset, v_plate, nullif(btrim(v_in ->> 'make'), ''), nullif(btrim(v_in ->> 'model'), ''),
+      nullif(btrim(v_in ->> 'colour'), ''), nullif(btrim(v_in ->> 'vin'), ''), (v_in ->> 'firstRegisteredOn')::date,
+      (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz)
+    on conflict ("asset_id") do update set
+      "plate" = excluded."plate",
+      "make" = case when v_in ? 'make' then excluded."make" else "better_supabase".asset_vehicles."make" end,
+      "model" = case when v_in ? 'model' then excluded."model" else "better_supabase".asset_vehicles."model" end,
+      "colour" = case when v_in ? 'colour' then excluded."colour" else "better_supabase".asset_vehicles."colour" end,
+      "vin" = case when v_in ? 'vin' then excluded."vin" else "better_supabase".asset_vehicles."vin" end,
+      "first_registered_on" = case when v_in ? 'firstRegisteredOn' then excluded."first_registered_on" else "better_supabase".asset_vehicles."first_registered_on" end,
+      "apk_expires_on" = case when v_in ? 'apkExpiresOn' then excluded."apk_expires_on" else "better_supabase".asset_vehicles."apk_expires_on" end,
+      "synced_at" = case when v_in ? 'syncedAt' then excluded."synced_at" else "better_supabase".asset_vehicles."synced_at" end,
+      "updated_at" = now()
+    where "better_supabase".asset_vehicles."tenant_id" = save_asset_vehicle.tenant
+    returning * into v_row;
+  exception when unique_violation then
+    raise exception 'another vehicle of this organization has this plate' using errcode = '23505', hint = 'ASSETS_VEHICLE_PLATE_TAKEN';
+  end;
+  if v_row."id" is null then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) to authenticated, service_role;
+
+-- The vehicle with a plate (in any notation), or null. Needs assets.read.
+create or replace function "better_supabase"."get_asset_vehicle"(tenant uuid, plate text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase".asset_vehicles;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_asset_vehicle.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase".asset_vehicles x
+  where x."tenant_id" = get_asset_vehicle.tenant
+    and x."plate" = upper(regexp_replace(coalesce(get_asset_vehicle.plate, ''), '[\s-]', '', 'g'));
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_asset_vehicle"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_asset_vehicle"(uuid, text) to authenticated, service_role;
+
+-- The vehicles of an organization by plate. filters may hold apkBefore (a
+-- date): only the vehicles whose APK runs out before it. Needs assets.read.
+create or replace function "better_supabase"."list_asset_vehicles"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_asset_vehicles.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_asset_vehicles.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'plate', x."plate", 'make', x."make", 'model', x."model", 'colour', x."colour",
+    'vin', x."vin", 'firstRegisteredOn', x."first_registered_on", 'apkExpiresOn', x."apk_expires_on",
+    'syncedAt', x."synced_at", 'updatedAt', x."updated_at") order by x."plate", x."id")
+      from "better_supabase".asset_vehicles x
+      where x."tenant_id" = list_asset_vehicles.tenant
+        and (v_filters ->> 'apkBefore' is null or x."apk_expires_on" < (v_filters ->> 'apkBefore')::date)
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'apkBefore is a date, YYYY-MM-DD' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) to authenticated, service_role;
+
+-- Records an APK inspection or an OKR registration of an asset, and the state
+-- of its report to the registry: input is { assetId, kind (apk or okr),
+-- performedOn, status (pending, reported or rejected; pending by default),
+-- reference, message, reportedAt, apkExpiresOn }. The same asset, kind and
+-- date update one row. A reported APK with apkExpiresOn moves the vehicle's
+-- expiry date. Needs assets.manage.
+create or replace function "better_supabase"."record_vehicle_report"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := record_vehicle_report.input;
+  v_asset uuid;
+  v_kind text;
+  v_on date;
+  v_status text;
+  v_row "better_supabase".asset_vehicle_reports;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', record_vehicle_report.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_kind := v_in ->> 'kind';
+    v_on := (v_in ->> 'performedOn')::date;
+    v_status := coalesce(v_in ->> 'status', 'pending');
+    perform (v_in ->> 'reportedAt')::timestamptz, (v_in ->> 'apkExpiresOn')::date;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, performedOn and apkExpiresOn are YYYY-MM-DD and reportedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_on is null or v_kind is null or v_kind not in ('apk', 'okr')
+      or v_status not in ('pending', 'reported', 'rejected') then
+    raise exception 'a report needs an assetId, a kind (apk or okr), a performedOn and a status of pending, reported or rejected' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = record_vehicle_report.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase".asset_vehicle_reports ("tenant_id", "asset_id", "kind", "performed_on", "status", "reference", "message", "reported_at", "created_by")
+    values (record_vehicle_report.tenant, v_asset, v_kind, v_on, v_status, nullif(btrim(v_in ->> 'reference'), ''), nullif(btrim(v_in ->> 'message'), ''),
+      case when v_status = 'reported' then coalesce((v_in ->> 'reportedAt')::timestamptz, now()) end, auth.uid())
+    on conflict ("tenant_id", "asset_id", "kind", "performed_on") do update set
+      "status" = excluded."status",
+      "reference" = coalesce(excluded."reference", "better_supabase".asset_vehicle_reports."reference"),
+      "message" = excluded."message",
+      "reported_at" = excluded."reported_at",
+      "updated_at" = now()
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a reference is 1 to 120 characters and a message 1 to 1000' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_kind = 'apk' and v_status = 'reported' and (v_in ->> 'apkExpiresOn') is not null then
+    update "better_supabase".asset_vehicles x set "apk_expires_on" = (v_in ->> 'apkExpiresOn')::date, "updated_at" = now()
+    where x."asset_id" = v_asset and x."tenant_id" = record_vehicle_report.tenant;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'kind', v_row."kind", 'performedOn', v_row."performed_on", 'status', v_row."status",
+    'reference', v_row."reference", 'message', v_row."message", 'reportedAt', v_row."reported_at",
+    'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) to authenticated, service_role;
+
+-- The reports of an organization, oldest inspection first. filters may hold
+-- status, kind and assetId. The pending ones are the APKs not yet reported.
+-- Needs assets.read.
+create or replace function "better_supabase"."list_vehicle_reports"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_vehicle_reports.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_vehicle_reports.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'kind', x."kind", 'performedOn', x."performed_on", 'status', x."status",
+    'reference', x."reference", 'message', x."message", 'reportedAt', x."reported_at",
+    'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."performed_on", x."id")
+      from "better_supabase".asset_vehicle_reports x
+      where x."tenant_id" = list_vehicle_reports.tenant
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_filters ->> 'kind' is null or x."kind" = v_filters ->> 'kind')
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) to authenticated, service_role;
+
+
 -- Books an asset's depreciation for every month that ended on or before
 -- until, from the month it was acquired in and stopping at the month it was
 -- disposed of in. Straight line spreads the cost less the residual value over
@@ -8559,6 +9813,12 @@ create trigger bsb_updated_at before update on "better_supabase"."assets"
 create trigger bsb_updated_at before update on "better_supabase"."asset_due_checks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."asset_vehicles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."asset_vehicle_reports"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."asset_identifiers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -8812,6 +10072,54 @@ as $$ select "better_supabase"."due_check_updated_at"($1) $$;
 revoke execute on function "api"."due_check_updated_at"(text) from public, anon, authenticated;
 grant execute on function "api"."due_check_updated_at"(text) to service_role;
 
+create or replace function "api"."save_asset_vehicle"(tenant uuid, input jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_asset_vehicle"($1, $2) $$;
+revoke execute on function "api"."save_asset_vehicle"(uuid, jsonb) from public, anon;
+grant execute on function "api"."save_asset_vehicle"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."get_asset_vehicle"(tenant uuid, plate text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_asset_vehicle"($1, $2) $$;
+revoke execute on function "api"."get_asset_vehicle"(uuid, text) from public, anon;
+grant execute on function "api"."get_asset_vehicle"(uuid, text) to authenticated, service_role;
+
+create or replace function "api"."list_asset_vehicles"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_asset_vehicles"($1, $2) $$;
+revoke execute on function "api"."list_asset_vehicles"(uuid, jsonb) from public, anon;
+grant execute on function "api"."list_asset_vehicles"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."record_vehicle_report"(tenant uuid, input jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_vehicle_report"($1, $2) $$;
+revoke execute on function "api"."record_vehicle_report"(uuid, jsonb) from public, anon;
+grant execute on function "api"."record_vehicle_report"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."list_vehicle_reports"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_vehicle_reports"($1, $2) $$;
+revoke execute on function "api"."list_vehicle_reports"(uuid, jsonb) from public, anon;
+grant execute on function "api"."list_vehicle_reports"(uuid, jsonb) to authenticated, service_role;
+
 create or replace function "api"."run_asset_depreciation"(tenant uuid default null, until date default null)
 returns jsonb
 language sql
@@ -8895,7 +10203,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:22a4876ce88624d407bd0881c9d9da4ef4a3baff11558b8f2c505cd4654ed004
+-- @bsb-hash sha256:031cc2920f2384b06dbd0d79f88fbdbf32b398445adc5e253514d753e18b85ea
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10569,6 +11877,307 @@ revoke execute on function "better_supabase"."due_check_updated_at"(text) from p
 grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
 
 
+-- The registration of an asset that is a vehicle: its plate (upper case, no
+-- dashes), make, model, colour and the date its APK runs out. The vehicle
+-- registry port fills it. One row per asset and one per plate.
+-- better_supabase.asset_vehicles is the app's table: this block adds only the columns it needs.
+alter table "better_supabase".asset_vehicles add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase".asset_vehicles add column if not exists "tenant_id" uuid;
+alter table "better_supabase".asset_vehicles add column if not exists "asset_id" uuid references "better_supabase"."assets" ("id") on delete cascade;
+alter table "better_supabase".asset_vehicles add column if not exists "plate" text constraint bsb_asset_vehicles_plate_check check ("plate" ~ '^[A-Z0-9]{1,8}$');
+alter table "better_supabase".asset_vehicles add column if not exists "make" text constraint bsb_asset_vehicles_make_check check ("make" is null or char_length("make") >= 1 and char_length("make") <= 100);
+alter table "better_supabase".asset_vehicles add column if not exists "model" text constraint bsb_asset_vehicles_model_check check ("model" is null or char_length("model") >= 1 and char_length("model") <= 100);
+alter table "better_supabase".asset_vehicles add column if not exists "colour" text constraint bsb_asset_vehicles_colour_check check ("colour" is null or char_length("colour") >= 1 and char_length("colour") <= 60);
+alter table "better_supabase".asset_vehicles add column if not exists "vin" text constraint bsb_asset_vehicles_vin_check check ("vin" is null or char_length("vin") >= 1 and char_length("vin") <= 40);
+alter table "better_supabase".asset_vehicles add column if not exists "first_registered_on" date;
+alter table "better_supabase".asset_vehicles add column if not exists "apk_expires_on" date;
+alter table "better_supabase".asset_vehicles add column if not exists "synced_at" timestamptz;
+alter table "better_supabase".asset_vehicles add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase".asset_vehicles add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists asset_vehicles_apk_idx on "better_supabase".asset_vehicles ("tenant_id", "apk_expires_on") where "apk_expires_on" is not null;
+alter table "better_supabase".asset_vehicles enable row level security;
+grant select on "better_supabase".asset_vehicles to authenticated;
+grant all on "better_supabase".asset_vehicles to service_role;
+create policy bsb_asset_vehicles_read on "better_supabase".asset_vehicles
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- An APK inspection the garage did or an OKR registration it has to make, and
+-- whether it was reported to the registry yet: pending until a provider
+-- accepts it (reported) or refuses it (rejected). The pending rows are the
+-- APKs not yet reported.
+-- better_supabase.asset_vehicle_reports is the app's table: this block adds only the columns it needs.
+alter table "better_supabase".asset_vehicle_reports add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase".asset_vehicle_reports add column if not exists "tenant_id" uuid;
+alter table "better_supabase".asset_vehicle_reports add column if not exists "asset_id" uuid references "better_supabase"."assets" ("id") on delete cascade;
+alter table "better_supabase".asset_vehicle_reports add column if not exists "kind" text constraint bsb_asset_vehicle_reports_kind_check check ("kind" in ('apk', 'okr'));
+alter table "better_supabase".asset_vehicle_reports add column if not exists "performed_on" date;
+alter table "better_supabase".asset_vehicle_reports add column if not exists "status" text not null default 'pending' constraint bsb_asset_vehicle_reports_status_check check ("status" in ('pending', 'reported', 'rejected'));
+alter table "better_supabase".asset_vehicle_reports add column if not exists "reference" text constraint bsb_asset_vehicle_reports_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120);
+alter table "better_supabase".asset_vehicle_reports add column if not exists "message" text constraint bsb_asset_vehicle_reports_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 1000);
+alter table "better_supabase".asset_vehicle_reports add column if not exists "reported_at" timestamptz;
+alter table "better_supabase".asset_vehicle_reports add column if not exists "created_by" uuid;
+alter table "better_supabase".asset_vehicle_reports add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase".asset_vehicle_reports add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists asset_vehicle_reports_status_idx on "better_supabase".asset_vehicle_reports ("tenant_id", "status", "performed_on");
+alter table "better_supabase".asset_vehicle_reports enable row level security;
+grant select on "better_supabase".asset_vehicle_reports to authenticated;
+grant all on "better_supabase".asset_vehicle_reports to service_role;
+create policy bsb_asset_vehicle_reports_read on "better_supabase".asset_vehicle_reports
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- Registers a vehicle for an asset, or refreshes it: input is { assetId,
+-- plate, make, model, colour, vin, firstRegisteredOn, apkExpiresOn, syncedAt }
+-- with the dates as YYYY-MM-DD. The plate is upper-cased and stripped of
+-- dashes and spaces. Needs assets.manage.
+create or replace function "better_supabase"."save_asset_vehicle"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := save_asset_vehicle.input;
+  v_asset uuid;
+  v_plate text;
+  v_row "better_supabase".asset_vehicles;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_asset_vehicle.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_plate := upper(regexp_replace(coalesce(v_in ->> 'plate', ''), '[\s-]', '', 'g'));
+    perform (v_in ->> 'firstRegisteredOn')::date, (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, the dates are YYYY-MM-DD and syncedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_plate !~ '^[A-Z0-9]{1,8}$' then
+    raise exception 'a vehicle needs an assetId and a plate of 1 to 8 letters and digits' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = save_asset_vehicle.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase".asset_vehicles ("tenant_id", "asset_id", "plate", "make", "model", "colour", "vin", "first_registered_on", "apk_expires_on", "synced_at")
+    values (save_asset_vehicle.tenant, v_asset, v_plate, nullif(btrim(v_in ->> 'make'), ''), nullif(btrim(v_in ->> 'model'), ''),
+      nullif(btrim(v_in ->> 'colour'), ''), nullif(btrim(v_in ->> 'vin'), ''), (v_in ->> 'firstRegisteredOn')::date,
+      (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz)
+    on conflict ("asset_id") do update set
+      "plate" = excluded."plate",
+      "make" = case when v_in ? 'make' then excluded."make" else "better_supabase".asset_vehicles."make" end,
+      "model" = case when v_in ? 'model' then excluded."model" else "better_supabase".asset_vehicles."model" end,
+      "colour" = case when v_in ? 'colour' then excluded."colour" else "better_supabase".asset_vehicles."colour" end,
+      "vin" = case when v_in ? 'vin' then excluded."vin" else "better_supabase".asset_vehicles."vin" end,
+      "first_registered_on" = case when v_in ? 'firstRegisteredOn' then excluded."first_registered_on" else "better_supabase".asset_vehicles."first_registered_on" end,
+      "apk_expires_on" = case when v_in ? 'apkExpiresOn' then excluded."apk_expires_on" else "better_supabase".asset_vehicles."apk_expires_on" end,
+      "synced_at" = case when v_in ? 'syncedAt' then excluded."synced_at" else "better_supabase".asset_vehicles."synced_at" end,
+      "updated_at" = now()
+    where "better_supabase".asset_vehicles."tenant_id" = save_asset_vehicle.tenant
+    returning * into v_row;
+  exception when unique_violation then
+    raise exception 'another vehicle of this organization has this plate' using errcode = '23505', hint = 'ASSETS_VEHICLE_PLATE_TAKEN';
+  end;
+  if v_row."id" is null then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) to authenticated, service_role;
+
+-- The vehicle with a plate (in any notation), or null. Needs assets.read.
+create or replace function "better_supabase"."get_asset_vehicle"(tenant uuid, plate text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase".asset_vehicles;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_asset_vehicle.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase".asset_vehicles x
+  where x."tenant_id" = get_asset_vehicle.tenant
+    and x."plate" = upper(regexp_replace(coalesce(get_asset_vehicle.plate, ''), '[\s-]', '', 'g'));
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_asset_vehicle"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_asset_vehicle"(uuid, text) to authenticated, service_role;
+
+-- The vehicles of an organization by plate. filters may hold apkBefore (a
+-- date): only the vehicles whose APK runs out before it. Needs assets.read.
+create or replace function "better_supabase"."list_asset_vehicles"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_asset_vehicles.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_asset_vehicles.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'plate', x."plate", 'make', x."make", 'model', x."model", 'colour', x."colour",
+    'vin', x."vin", 'firstRegisteredOn', x."first_registered_on", 'apkExpiresOn', x."apk_expires_on",
+    'syncedAt', x."synced_at", 'updatedAt', x."updated_at") order by x."plate", x."id")
+      from "better_supabase".asset_vehicles x
+      where x."tenant_id" = list_asset_vehicles.tenant
+        and (v_filters ->> 'apkBefore' is null or x."apk_expires_on" < (v_filters ->> 'apkBefore')::date)
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'apkBefore is a date, YYYY-MM-DD' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) to authenticated, service_role;
+
+-- Records an APK inspection or an OKR registration of an asset, and the state
+-- of its report to the registry: input is { assetId, kind (apk or okr),
+-- performedOn, status (pending, reported or rejected; pending by default),
+-- reference, message, reportedAt, apkExpiresOn }. The same asset, kind and
+-- date update one row. A reported APK with apkExpiresOn moves the vehicle's
+-- expiry date. Needs assets.manage.
+create or replace function "better_supabase"."record_vehicle_report"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := record_vehicle_report.input;
+  v_asset uuid;
+  v_kind text;
+  v_on date;
+  v_status text;
+  v_row "better_supabase".asset_vehicle_reports;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', record_vehicle_report.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_kind := v_in ->> 'kind';
+    v_on := (v_in ->> 'performedOn')::date;
+    v_status := coalesce(v_in ->> 'status', 'pending');
+    perform (v_in ->> 'reportedAt')::timestamptz, (v_in ->> 'apkExpiresOn')::date;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, performedOn and apkExpiresOn are YYYY-MM-DD and reportedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_on is null or v_kind is null or v_kind not in ('apk', 'okr')
+      or v_status not in ('pending', 'reported', 'rejected') then
+    raise exception 'a report needs an assetId, a kind (apk or okr), a performedOn and a status of pending, reported or rejected' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = record_vehicle_report.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase".asset_vehicle_reports ("tenant_id", "asset_id", "kind", "performed_on", "status", "reference", "message", "reported_at", "created_by")
+    values (record_vehicle_report.tenant, v_asset, v_kind, v_on, v_status, nullif(btrim(v_in ->> 'reference'), ''), nullif(btrim(v_in ->> 'message'), ''),
+      case when v_status = 'reported' then coalesce((v_in ->> 'reportedAt')::timestamptz, now()) end, auth.uid())
+    on conflict ("tenant_id", "asset_id", "kind", "performed_on") do update set
+      "status" = excluded."status",
+      "reference" = coalesce(excluded."reference", "better_supabase".asset_vehicle_reports."reference"),
+      "message" = excluded."message",
+      "reported_at" = excluded."reported_at",
+      "updated_at" = now()
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a reference is 1 to 120 characters and a message 1 to 1000' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_kind = 'apk' and v_status = 'reported' and (v_in ->> 'apkExpiresOn') is not null then
+    update "better_supabase".asset_vehicles x set "apk_expires_on" = (v_in ->> 'apkExpiresOn')::date, "updated_at" = now()
+    where x."asset_id" = v_asset and x."tenant_id" = record_vehicle_report.tenant;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'kind', v_row."kind", 'performedOn', v_row."performed_on", 'status', v_row."status",
+    'reference', v_row."reference", 'message', v_row."message", 'reportedAt', v_row."reported_at",
+    'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) to authenticated, service_role;
+
+-- The reports of an organization, oldest inspection first. filters may hold
+-- status, kind and assetId. The pending ones are the APKs not yet reported.
+-- Needs assets.read.
+create or replace function "better_supabase"."list_vehicle_reports"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_vehicle_reports.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_vehicle_reports.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'kind', x."kind", 'performedOn', x."performed_on", 'status', x."status",
+    'reference', x."reference", 'message', x."message", 'reportedAt', x."reported_at",
+    'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."performed_on", x."id")
+      from "better_supabase".asset_vehicle_reports x
+      where x."tenant_id" = list_vehicle_reports.tenant
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_filters ->> 'kind' is null or x."kind" = v_filters ->> 'kind')
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) to authenticated, service_role;
+
+
 -- Books an asset's depreciation for every month that ended on or before
 -- until, from the month it was acquired in and stopping at the month it was
 -- disposed of in. Straight line spreads the cost less the residual value over
@@ -10929,6 +12538,12 @@ create trigger bsb_updated_at before update on "better_supabase"."assets"
 create trigger bsb_updated_at before update on "better_supabase"."asset_due_checks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."asset_vehicles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."asset_vehicle_reports"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."asset_identifiers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -10950,7 +12565,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:706a86b6ca92033a7e85ec04948418565a82c6129e05eec9e48d5eaa32bf98a1
+-- @bsb-hash sha256:87422a733cc20960e7b2d17533d5f3c6da21da09478b2d5b39f75dbd6db9d702
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12647,6 +14262,315 @@ revoke execute on function "better_supabase"."due_check_updated_at"(text) from p
 grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
 
 
+-- The registration of an asset that is a vehicle: its plate (upper case, no
+-- dashes), make, model, colour and the date its APK runs out. The vehicle
+-- registry port fills it. One row per asset and one per plate.
+create table "better_supabase".asset_vehicles (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
+  "plate" text not null constraint bsb_asset_vehicles_plate_check check ("plate" ~ '^[A-Z0-9]{1,8}$'),
+  "make" text constraint bsb_asset_vehicles_make_check check ("make" is null or char_length("make") >= 1 and char_length("make") <= 100),
+  "model" text constraint bsb_asset_vehicles_model_check check ("model" is null or char_length("model") >= 1 and char_length("model") <= 100),
+  "colour" text constraint bsb_asset_vehicles_colour_check check ("colour" is null or char_length("colour") >= 1 and char_length("colour") <= 60),
+  "vin" text constraint bsb_asset_vehicles_vin_check check ("vin" is null or char_length("vin") >= 1 and char_length("vin") <= 40),
+  "first_registered_on" date,
+  "apk_expires_on" date,
+  "synced_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("org_id", "plate"),
+  unique ("asset_id")
+);
+create index asset_vehicles_apk_idx on "better_supabase".asset_vehicles ("org_id", "apk_expires_on") where "apk_expires_on" is not null;
+alter table "better_supabase".asset_vehicles enable row level security;
+revoke all on "better_supabase".asset_vehicles from public, anon, authenticated;
+grant select on "better_supabase".asset_vehicles to authenticated;
+grant all on "better_supabase".asset_vehicles to service_role;
+create policy bsb_asset_vehicles_read on "better_supabase".asset_vehicles
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- An APK inspection the garage did or an OKR registration it has to make, and
+-- whether it was reported to the registry yet: pending until a provider
+-- accepts it (reported) or refuses it (rejected). The pending rows are the
+-- APKs not yet reported.
+create table "better_supabase".asset_vehicle_reports (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
+  "kind" text not null constraint bsb_asset_vehicle_reports_kind_check check ("kind" in ('apk', 'okr')),
+  "performed_on" date not null,
+  "status" text not null default 'pending' constraint bsb_asset_vehicle_reports_status_check check ("status" in ('pending', 'reported', 'rejected')),
+  "reference" text constraint bsb_asset_vehicle_reports_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "message" text constraint bsb_asset_vehicle_reports_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 1000),
+  "reported_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_asset_vehicle_reports_check check (("status" = 'reported') = ("reported_at" is not null)),
+  unique ("org_id", "asset_id", "kind", "performed_on")
+);
+create index asset_vehicle_reports_status_idx on "better_supabase".asset_vehicle_reports ("org_id", "status", "performed_on");
+alter table "better_supabase".asset_vehicle_reports enable row level security;
+revoke all on "better_supabase".asset_vehicle_reports from public, anon, authenticated;
+grant select on "better_supabase".asset_vehicle_reports to authenticated;
+grant all on "better_supabase".asset_vehicle_reports to service_role;
+create policy bsb_asset_vehicle_reports_read on "better_supabase".asset_vehicle_reports
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
+
+-- Registers a vehicle for an asset, or refreshes it: input is { assetId,
+-- plate, make, model, colour, vin, firstRegisteredOn, apkExpiresOn, syncedAt }
+-- with the dates as YYYY-MM-DD. The plate is upper-cased and stripped of
+-- dashes and spaces. Needs assets.manage.
+create or replace function "better_supabase"."save_asset_vehicle"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := save_asset_vehicle.input;
+  v_asset uuid;
+  v_plate text;
+  v_row "better_supabase".asset_vehicles;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_asset_vehicle.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_plate := upper(regexp_replace(coalesce(v_in ->> 'plate', ''), '[\s-]', '', 'g'));
+    perform (v_in ->> 'firstRegisteredOn')::date, (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, the dates are YYYY-MM-DD and syncedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_plate !~ '^[A-Z0-9]{1,8}$' then
+    raise exception 'a vehicle needs an assetId and a plate of 1 to 8 letters and digits' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."org_id" = save_asset_vehicle.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase".asset_vehicles ("org_id", "asset_id", "plate", "make", "model", "colour", "vin", "first_registered_on", "apk_expires_on", "synced_at")
+    values (save_asset_vehicle.tenant, v_asset, v_plate, nullif(btrim(v_in ->> 'make'), ''), nullif(btrim(v_in ->> 'model'), ''),
+      nullif(btrim(v_in ->> 'colour'), ''), nullif(btrim(v_in ->> 'vin'), ''), (v_in ->> 'firstRegisteredOn')::date,
+      (v_in ->> 'apkExpiresOn')::date, (v_in ->> 'syncedAt')::timestamptz)
+    on conflict ("asset_id") do update set
+      "plate" = excluded."plate",
+      "make" = case when v_in ? 'make' then excluded."make" else "better_supabase".asset_vehicles."make" end,
+      "model" = case when v_in ? 'model' then excluded."model" else "better_supabase".asset_vehicles."model" end,
+      "colour" = case when v_in ? 'colour' then excluded."colour" else "better_supabase".asset_vehicles."colour" end,
+      "vin" = case when v_in ? 'vin' then excluded."vin" else "better_supabase".asset_vehicles."vin" end,
+      "first_registered_on" = case when v_in ? 'firstRegisteredOn' then excluded."first_registered_on" else "better_supabase".asset_vehicles."first_registered_on" end,
+      "apk_expires_on" = case when v_in ? 'apkExpiresOn' then excluded."apk_expires_on" else "better_supabase".asset_vehicles."apk_expires_on" end,
+      "synced_at" = case when v_in ? 'syncedAt' then excluded."synced_at" else "better_supabase".asset_vehicles."synced_at" end,
+      "updated_at" = now()
+    where "better_supabase".asset_vehicles."org_id" = save_asset_vehicle.tenant
+    returning * into v_row;
+  exception when unique_violation then
+    raise exception 'another vehicle of this organization has this plate' using errcode = '23505', hint = 'ASSETS_VEHICLE_PLATE_TAKEN';
+  end;
+  if v_row."id" is null then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."org_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) to authenticated, service_role;
+
+-- The vehicle with a plate (in any notation), or null. Needs assets.read.
+create or replace function "better_supabase"."get_asset_vehicle"(tenant uuid, plate text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase".asset_vehicles;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_asset_vehicle.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase".asset_vehicles x
+  where x."org_id" = get_asset_vehicle.tenant
+    and x."plate" = upper(regexp_replace(coalesce(get_asset_vehicle.plate, ''), '[\s-]', '', 'g'));
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."org_id", 'assetId', v_row."asset_id",
+    'plate', v_row."plate", 'make', v_row."make", 'model', v_row."model", 'colour', v_row."colour",
+    'vin', v_row."vin", 'firstRegisteredOn', v_row."first_registered_on", 'apkExpiresOn', v_row."apk_expires_on",
+    'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_asset_vehicle"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."get_asset_vehicle"(uuid, text) to authenticated, service_role;
+
+-- The vehicles of an organization by plate. filters may hold apkBefore (a
+-- date): only the vehicles whose APK runs out before it. Needs assets.read.
+create or replace function "better_supabase"."list_asset_vehicles"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_asset_vehicles.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_asset_vehicles.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."org_id", 'assetId', x."asset_id",
+    'plate', x."plate", 'make', x."make", 'model', x."model", 'colour', x."colour",
+    'vin', x."vin", 'firstRegisteredOn', x."first_registered_on", 'apkExpiresOn', x."apk_expires_on",
+    'syncedAt', x."synced_at", 'updatedAt', x."updated_at") order by x."plate", x."id")
+      from "better_supabase".asset_vehicles x
+      where x."org_id" = list_asset_vehicles.tenant
+        and (v_filters ->> 'apkBefore' is null or x."apk_expires_on" < (v_filters ->> 'apkBefore')::date)
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'apkBefore is a date, YYYY-MM-DD' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) to authenticated, service_role;
+
+-- Records an APK inspection or an OKR registration of an asset, and the state
+-- of its report to the registry: input is { assetId, kind (apk or okr),
+-- performedOn, status (pending, reported or rejected; pending by default),
+-- reference, message, reportedAt, apkExpiresOn }. The same asset, kind and
+-- date update one row. A reported APK with apkExpiresOn moves the vehicle's
+-- expiry date. Needs assets.manage.
+create or replace function "better_supabase"."record_vehicle_report"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_in jsonb := record_vehicle_report.input;
+  v_asset uuid;
+  v_kind text;
+  v_on date;
+  v_status text;
+  v_row "better_supabase".asset_vehicle_reports;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', record_vehicle_report.tenant, 'assets.manage'), false)) then
+    raise exception 'not allowed to manage assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  begin
+    v_asset := (v_in ->> 'assetId')::uuid;
+    v_kind := v_in ->> 'kind';
+    v_on := (v_in ->> 'performedOn')::date;
+    v_status := coalesce(v_in ->> 'status', 'pending');
+    perform (v_in ->> 'reportedAt')::timestamptz, (v_in ->> 'apkExpiresOn')::date;
+  exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, performedOn and apkExpiresOn are YYYY-MM-DD and reportedAt a timestamp' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_asset is null or v_on is null or v_kind is null or v_kind not in ('apk', 'okr')
+      or v_status not in ('pending', 'reported', 'rejected') then
+    raise exception 'a report needs an assetId, a kind (apk or okr), a performedOn and a status of pending, reported or rejected' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end if;
+  if not exists (select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."org_id" = record_vehicle_report.tenant) then
+    raise exception 'no such asset' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase".asset_vehicle_reports ("org_id", "asset_id", "kind", "performed_on", "status", "reference", "message", "reported_at", "created_by")
+    values (record_vehicle_report.tenant, v_asset, v_kind, v_on, v_status, nullif(btrim(v_in ->> 'reference'), ''), nullif(btrim(v_in ->> 'message'), ''),
+      case when v_status = 'reported' then coalesce((v_in ->> 'reportedAt')::timestamptz, now()) end, auth.uid())
+    on conflict ("org_id", "asset_id", "kind", "performed_on") do update set
+      "status" = excluded."status",
+      "reference" = coalesce(excluded."reference", "better_supabase".asset_vehicle_reports."reference"),
+      "message" = excluded."message",
+      "reported_at" = excluded."reported_at",
+      "updated_at" = now()
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a reference is 1 to 120 characters and a message 1 to 1000' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+  if v_kind = 'apk' and v_status = 'reported' and (v_in ->> 'apkExpiresOn') is not null then
+    update "better_supabase".asset_vehicles x set "apk_expires_on" = (v_in ->> 'apkExpiresOn')::date, "updated_at" = now()
+    where x."asset_id" = v_asset and x."org_id" = record_vehicle_report.tenant;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."org_id", 'assetId', v_row."asset_id",
+    'kind', v_row."kind", 'performedOn', v_row."performed_on", 'status', v_row."status",
+    'reference', v_row."reference", 'message', v_row."message", 'reportedAt', v_row."reported_at",
+    'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) to authenticated, service_role;
+
+-- The reports of an organization, oldest inspection first. filters may hold
+-- status, kind and assetId. The pending ones are the APKs not yet reported.
+-- Needs assets.read.
+create or replace function "better_supabase"."list_vehicle_reports"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_vehicle_reports.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_vehicle_reports.tenant, 'assets.read'), false)) then
+    raise exception 'not allowed to read assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."org_id", 'assetId', x."asset_id",
+    'kind', x."kind", 'performedOn', x."performed_on", 'status', x."status",
+    'reference', x."reference", 'message', x."message", 'reportedAt', x."reported_at",
+    'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."performed_on", x."id")
+      from "better_supabase".asset_vehicle_reports x
+      where x."org_id" = list_vehicle_reports.tenant
+        and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+        and (v_filters ->> 'kind' is null or x."kind" = v_filters ->> 'kind')
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid' using errcode = '22023', hint = 'ASSETS_VEHICLE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) to authenticated, service_role;
+
+
 -- Books an asset's depreciation for every month that ended on or before
 -- until, from the month it was acquired in and stopping at the month it was
 -- disposed of in. Straight line spreads the cost less the residual value over
@@ -13007,6 +14931,12 @@ create trigger bsb_updated_at before update on "better_supabase"."assets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."asset_due_checks"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."asset_vehicles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."asset_vehicle_reports"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."asset_identifiers"

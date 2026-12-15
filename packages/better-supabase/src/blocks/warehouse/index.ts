@@ -31,6 +31,17 @@ export {
 } from "./warehouse.ts";
 
 export {
+  nextTyreSwapOn,
+  TYRE_MINIMUM_TREAD_MM,
+  TYRE_SEASONS,
+  type TyreSeason,
+  type TyreSet,
+  type TyreSetInput,
+  type TyreSwapCalendar,
+  type WarehouseTyres,
+} from "./tyres.ts";
+
+export {
   extendBlock,
   withBlockHooks,
   wrapTransport,

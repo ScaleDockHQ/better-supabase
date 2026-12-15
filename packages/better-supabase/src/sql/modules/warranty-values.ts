@@ -21,3 +21,20 @@ export const WARRANTY_LINE_KINDS = ["part", "labour", "other"] as const;
 
 /** A claim line's kind. */
 export type WarrantyLineKind = (typeof WARRANTY_LINE_KINDS)[number];
+
+/**
+ * What the manufacturer reported back on a submitted claim: received, being
+ * reviewed, waiting for more information, accepted, rejected or paid.
+ */
+export const WARRANTY_FEEDBACK_STATUSES = [
+  "received",
+  "in_review",
+  "more_information",
+  "accepted",
+  "rejected",
+  "paid",
+] as const;
+
+/** A manufacturer's feedback status. */
+export type WarrantyFeedbackStatus =
+  (typeof WARRANTY_FEEDBACK_STATUSES)[number];

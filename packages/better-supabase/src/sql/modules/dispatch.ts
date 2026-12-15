@@ -27,6 +27,7 @@ import { registeredSubjects } from "../subject-registry.ts";
 import { bookingTables } from "./dispatch-bookings-tables.ts";
 import { bookingFunctions } from "./dispatch-bookings.ts";
 import { DISPATCH_NAMES, dispatchContract } from "./dispatch-names.ts";
+import { proposalSql } from "./dispatch-proposals.ts";
 import { BUSY, dispatchTables, linked, list } from "./dispatch-tables.ts";
 import { locationsOf } from "./inventory-stock.ts";
 import { keysetBefore } from "./keyset.ts";
@@ -1033,7 +1034,7 @@ function build(ctx: BlockSqlContext): string {
 -- Dispatch: work orders at asset locations, scheduled into technicians'
 -- slots on a board, worked through a status lifecycle, with day routes and
 -- the parts each job used.
-${dispatchTables(ctx)}${bookingTables(ctx)}${functions(ctx, extras)}${bookingFunctions(ctx)}${workOrderMerges(ctx)}`;
+${dispatchTables(ctx)}${bookingTables(ctx)}${functions(ctx, extras)}${bookingFunctions(ctx)}${proposalSql(ctx)}${workOrderMerges(ctx)}`;
 }
 
 export const DISPATCH: BlockSqlDefinition = {

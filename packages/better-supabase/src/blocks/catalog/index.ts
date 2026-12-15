@@ -103,3 +103,14 @@ export type { CatalogEvents } from "./events.ts";
 export { productInputSchema } from "./schemas.ts";
 
 export type { CatalogRank, RankPosition } from "./rank.ts";
+
+export {
+  type FakeLabourTimesOptions,
+  fakeLabourTimes,
+  type LabourTime,
+  type LabourTimePort,
+  type LabourTimeQuery,
+  labourTimesOf,
+  schedulePlans,
+  type ServiceScheduleItem,
+} from "./labour-times.ts";

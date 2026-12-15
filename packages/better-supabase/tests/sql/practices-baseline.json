@@ -71,8 +71,8 @@
     "row-triggers": 6
   },
   "assets": {
-    "security-definer-functions": 218,
-    "row-triggers": 48,
+    "security-definer-functions": 248,
+    "row-triggers": 60,
     "fractional-number-column": 10
   },
   "assignment": {
@@ -222,7 +222,7 @@
     "fractional-number-column": 2
   },
   "dispatch": {
-    "security-definer-functions": 144,
+    "security-definer-functions": 168,
     "row-triggers": 18,
     "fractional-number-column": 2
   },
@@ -695,7 +695,7 @@
     "row-triggers": 5
   },
   "sla": {
-    "security-definer-functions": 55,
+    "security-definer-functions": 61,
     "row-triggers": 12,
     "percent-column": 4
   },
@@ -783,12 +783,12 @@
     "security-definer-functions": 60
   },
   "warehouse": {
-    "security-definer-functions": 210,
-    "row-triggers": 12,
+    "security-definer-functions": 234,
+    "row-triggers": 18,
     "fractional-number-column": 10
   },
   "warranty": {
-    "security-definer-functions": 42,
+    "security-definer-functions": 60,
     "row-triggers": 18,
     "fractional-number-column": 2
   },

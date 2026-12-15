@@ -22,6 +22,13 @@ export const maintenancePlanInputSchema: EntitySchema<MaintenancePlanInput> =
         minimum: 1,
         description: "A time plan falls due this many days after the last one.",
       },
+      leadDays: {
+        kind: "integer",
+        optional: true,
+        minimum: 0,
+        maximum: 365,
+        description: "Opens the work order this many days before the due date.",
+      },
       meterId: { kind: "uuid", optional: true },
       everyValue: {
         kind: "string",

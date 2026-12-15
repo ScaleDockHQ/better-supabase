@@ -107,4 +107,113 @@ describe("warranty client", () => {
 
     expect(result.ok ? undefined : result.error.hint).toBe("TENANT_REQUIRED");
   });
+
+  it("records manufacturer feedback, credits the work order and keeps labour codes", async () => {
+    const t = transport({
+      record_warranty_feedback: {
+        ...claim,
+        reference: "MFR-1",
+        feedback: [
+          {
+            id: "f1",
+            status: "in_review",
+            message: "Checking",
+            reference: "MFR-1",
+            createdAt: "2026-11-02T08:00:00Z",
+          },
+        ],
+        lines: [
+          {
+            id: "l1",
+            kind: "labour",
+            description: "Swap",
+            quantity: "1",
+            amount: "300",
+            labourCode: "T-21-04",
+            labourMinutes: 180,
+          },
+        ],
+      },
+      credit_warranty_claim: { ...claim, creditedAmount: "600" },
+      list_warranty_credits: [
+        {
+          id: "k1",
+          claimId: "c1",
+          sourceType: "work_order",
+          sourceId: "wo1",
+          amount: "600",
+          currency: "EUR",
+          note: "Parts",
+          createdAt: "2026-11-03T08:00:00Z",
+        },
+      ],
+    });
+
+    const warranty = createWarranty({ transport: t, tenant: "org-1" });
+
+    const reviewed = await warranty
+      .recordFeedback({
+        claimId: "c1",
+        status: "in_review",
+        message: "Checking",
+        reference: "MFR-1",
+      })
+      .orThrow();
+
+    const credited = await warranty
+      .credit({ claimId: "c1", amount: 600n, note: "Parts" })
+      .orThrow();
+
+    const credits = await warranty
+      .creditsOf({ type: "work_order", id: "wo1" })
+      .orThrow();
+
+    expect(reviewed.feedback).toEqual([
+      expect.objectContaining({ status: "in_review", message: "Checking" }),
+    ]);
+    expect(reviewed.lines[0]).toMatchObject({
+      labourCode: "T-21-04",
+      labourMinutes: 180,
+    });
+    expect(credited.creditedAmount).toBe(600n);
+    expect(credits).toEqual([
+      expect.objectContaining({
+        amount: 600n,
+        source: { type: "work_order", id: "wo1" },
+      }),
+    ]);
+    expect(t.calls[1]?.args).toMatchObject({ claim_id: "c1", amount: "600" });
+    expect(t.calls[2]?.args).toMatchObject({
+      tenant: "org-1",
+      source_type: "work_order",
+      source_id: "wo1",
+    });
+  });
+
+  it("sends labour codes with the lines", async () => {
+    const t = transport({ create_warranty_claim: claim });
+
+    await createWarranty({ transport: t, tenant: "org-1" })
+      .createClaim({
+        title: "Gearbox",
+        assetId: "a1",
+        currency: "EUR",
+        manufacturer: "Acme",
+        lines: [
+          {
+            kind: "labour",
+            description: "Swap",
+            amount: 300n,
+            labourCode: "T-21-04",
+            labourMinutes: 180,
+          },
+        ],
+      })
+      .orThrow();
+    expect(t.calls[0]?.args).toMatchObject({
+      input: {
+        lines: [{ labourCode: "T-21-04", labourMinutes: 180, amount: "300" }],
+      },
+    });
+  });
 });

@@ -46,6 +46,7 @@ import {
   holdsPair,
   nestsLocations,
 } from "./assets-shape.ts";
+import { vehiclesSql } from "./assets-vehicles.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -319,6 +320,43 @@ const NAMES: BlockSqlNames = {
         updatedAt: "updated_at",
       },
     },
+    vehicles: {
+      name: "asset_vehicles",
+      app: {},
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        asset: "asset_id",
+        plate: "plate",
+        make: "make",
+        model: "model",
+        colour: "colour",
+        vin: "vin",
+        firstRegisteredOn: "first_registered_on",
+        apkExpiresOn: "apk_expires_on",
+        syncedAt: "synced_at",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
+    },
+    vehicleReports: {
+      name: "asset_vehicle_reports",
+      app: {},
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        asset: "asset_id",
+        kind: "kind",
+        performedOn: "performed_on",
+        status: "status",
+        reference: "reference",
+        message: "message",
+        reportedAt: "reported_at",
+        createdBy: "created_by",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
+    },
     identifiers: {
       name: "asset_identifiers",
       app: {},
@@ -570,6 +608,7 @@ ${tables}
 ${assetsFunctions(ctx)}
 ${meterReadingsSql(ctx)}
 ${dueChecksSql(ctx)}
+${vehiclesSql(ctx)}
 ${depreciationFunctions(ctx)}
 ${assetImportSql(ctx)}
 ${accountingSourcesSql(ctx, assetAccountingSources(ctx))}
@@ -719,6 +758,11 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     { name: "page_assets", args: [id, "jsonb"], returns: "jsonb" },
+    { name: "save_asset_vehicle", args: [id, "jsonb"], returns: "jsonb" },
+    { name: "get_asset_vehicle", args: [id, "text"], returns: "jsonb" },
+    { name: "list_asset_vehicles", args: [id, "jsonb"], returns: "jsonb" },
+    { name: "record_vehicle_report", args: [id, "jsonb"], returns: "jsonb" },
+    { name: "list_vehicle_reports", args: [id, "jsonb"], returns: "jsonb" },
     { name: "get_asset", args: ["uuid"], returns: "jsonb" },
     {
       name: "assign_asset",

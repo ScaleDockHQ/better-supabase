@@ -60,3 +60,14 @@ export type {
   InspectionProgramEventData,
   InspectionsEvents,
 } from "./events.ts";
+
+export {
+  type WkbCompletionFile,
+  wkbCompletionFile,
+  type WkbDocument,
+  type WkbInput,
+  type WkbMissing,
+  type WkbMissingKind,
+  type WkbProduct,
+  type WkbProject,
+} from "./wkb.ts";
