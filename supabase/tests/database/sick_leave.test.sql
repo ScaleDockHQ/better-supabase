@@ -12,17 +12,17 @@ select set_config(
 
 set local role authenticated;
 
-select set_config('test.case', better_supabase.report_sick('00000000-0000-4000-8000-000000000001', null, '2026-12-14', null, 100, null) ->> 'id', true);
+select set_config('test.case', better_supabase.report_sick('00000000-0000-4000-8000-000000000001', null, '2026-12-14', null, 10000, null) ->> 'id', true);
 
 select throws_ok(
-  $$select better_supabase.report_sick('00000000-0000-4000-8000-000000000001', null, '2026-12-15', null, 100, null)$$,
+  $$select better_supabase.report_sick('00000000-0000-4000-8000-000000000001', null, '2026-12-15', null, 10000, null)$$,
   null,
   null,
   'a person has one open case'
 );
 select is(
-  better_supabase.update_sick_leave(current_setting('test.case')::uuid, 50, null, null, '2026-12-16') ->> 'percent',
-  '50',
+  better_supabase.update_sick_leave(current_setting('test.case')::uuid, 5000, null, null, '2026-12-16') ->> 'absenceBps',
+  '5000',
   'the share of work out changes'
 );
 select is(

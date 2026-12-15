@@ -1,6 +1,6 @@
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:d65a353641a691a3e7616f75e6b2af1a4f22771e631a2f6fb74e3f045b0703c6
+-- @bsb-hash sha256:fc21fa7783ad7b9e31dc61ea1d7b535f480758d802615c4721a32eaede4a73ca
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1008,6 +1008,7 @@ grant execute on function "better_supabase"."compare_rfq"(uuid) to authenticated
 -- supplier and prices is created and its id kept on the request; every line
 -- then needs a variantId. Needs rfqs.manage and, for the purchase order, the
 -- inventory purchase permission.
+-- @bsb-human-only
 create or replace function "better_supabase"."award_rfq"(rfq_id uuid, quote_id uuid, location uuid default null)
 returns jsonb
 language plpgsql
@@ -1021,6 +1022,9 @@ declare
   v_invitation "better_supabase"."rfq_suppliers";
   v_order uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

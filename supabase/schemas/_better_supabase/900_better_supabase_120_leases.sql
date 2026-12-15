@@ -1,6 +1,6 @@
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:f08d0e8a861e86dc40d22a161d28c9b85677e819b3311e6178d7b7d959594b59
+-- @bsb-hash sha256:a3f2cfd48c749169753caa415812a2a2e755b2a1c8214689b0cadf82f6bb810e
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -219,6 +219,7 @@ grant execute on function "better_supabase"."create_lease"(uuid, uuid, text, tex
 -- Starts a draft lease. Fails while another active lease of the unit
 -- overlaps it. A deposit is received on the lease's deposit account and
 -- held there until the lease ends.
+-- @bsb-human-only
 create or replace function "better_supabase"."activate_lease"(lease_id uuid)
 returns jsonb
 language plpgsql
@@ -230,6 +231,9 @@ declare
   v_account uuid;
   v_hold "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -348,6 +352,7 @@ grant execute on function "better_supabase"."renew_lease"(uuid, date, bigint) to
 -- terminated before. No rent posts for periods from that day. The deposit
 -- hold is captured for deposit_deduction (into rent income) and the rest
 -- goes back to the party. A draft is terminated without touching the ledger.
+-- @bsb-human-only
 create or replace function "better_supabase"."terminate_lease"(lease_id uuid, terminates_on date default null, reason text default null, deposit_deduction bigint default 0)
 returns jsonb
 language plpgsql
@@ -361,6 +366,9 @@ declare
   v_deduction bigint := coalesce(terminate_lease.deposit_deduction, 0);
   v_held bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -744,6 +752,7 @@ grant execute on function "better_supabase"."list_leases"(uuid, jsonb) to authen
 -- transaction carries the key lease:<id>:rent:<period start>. Without a
 -- tenant it runs for every organization and needs the service role, so a
 -- scheduled job can call it.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_due_rent"(tenant uuid default null, through date default null, max_rows integer default 500)
 returns integer
 language plpgsql
@@ -762,6 +771,9 @@ declare
   v_end date;
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

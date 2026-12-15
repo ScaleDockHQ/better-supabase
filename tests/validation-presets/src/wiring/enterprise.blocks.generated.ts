@@ -11,6 +11,7 @@ import type { AuditEvents } from "better-supabase/blocks/audit";
 import type { BillingEvents } from "better-supabase/blocks/billing";
 import type { DataLifecycleEvents } from "better-supabase/blocks/data-lifecycle";
 import type { EnrollmentsEvents } from "better-supabase/blocks/enrollments";
+import type { MfaEvents } from "better-supabase/blocks/mfa";
 import type { NotificationsEvents } from "better-supabase/blocks/notifications";
 import type { OrganizationsEvents } from "better-supabase/blocks/organizations";
 import type { SettingsEvents } from "better-supabase/blocks/settings";
@@ -28,6 +29,7 @@ import { dataLifecycleBlock as dataLifecycleBlockInstance } from "better-supabas
 import { enrollmentsBlock as enrollmentsBlockInstance } from "better-supabase/blocks/enrollments";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { queueBlock as queueBlockInstance } from "better-supabase/blocks/queue";
+import { mfaBlock as mfaBlockInstance } from "better-supabase/blocks/mfa";
 import { notificationsBlock as notificationsBlockInstance } from "better-supabase/blocks/notifications";
 import { onboardingBlock as onboardingBlockInstance } from "better-supabase/blocks/onboarding";
 import { organizationsBlock as organizationsBlockInstance } from "better-supabase/blocks/organizations";
@@ -62,6 +64,7 @@ export const blocks = {
   enrollments: enrollmentsBlockInstance,
   entitlements: entitlementsBlockInstance,
   queue: queueBlockInstance,
+  mfa: mfaBlockInstance,
   notifications: notificationsBlockInstance,
   onboarding: onboardingBlockInstance,
   organizations: organizationsBlockInstance,
@@ -78,7 +81,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = AccessRequestsEvents & ApiKeysEvents & ApprovalsEvents & AuditEvents & BillingEvents & DataLifecycleEvents & EnrollmentsEvents & NotificationsEvents & OrganizationsEvents & SettingsEvents & SsoEvents & ImpersonationEvents & TeamsEvents;
+export type BlockEvents = AccessRequestsEvents & ApiKeysEvents & ApprovalsEvents & AuditEvents & BillingEvents & DataLifecycleEvents & EnrollmentsEvents & MfaEvents & NotificationsEvents & OrganizationsEvents & SettingsEvents & SsoEvents & ImpersonationEvents & TeamsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -176,6 +179,7 @@ export const blockEvents: Events<BlockEvents> = {
     "scim_user.created",
     "scim_user.deleted",
     "scim_user.updated",
+    "sign_in_policy.updated",
     "sso_domain.created",
     "sso_domain.deleted",
     "sso_domain.updated",
@@ -289,6 +293,7 @@ export const blockEventSchemas = {
   "scim_user.created": true,
   "scim_user.deleted": true,
   "scim_user.updated": true,
+  "sign_in_policy.updated": true,
   "sso_domain.created": true,
   "sso_domain.deleted": true,
   "sso_domain.updated": true,

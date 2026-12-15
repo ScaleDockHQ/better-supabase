@@ -1,6 +1,6 @@
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
--- @bsb-hash sha256:3cf48c74a0e627eadadb9215128e9f5285cb3174bfe517a3756634c5fda95317
+-- @bsb-hash sha256:7031ffe7260dacc3dd16082bbbacb3c2a23e68cef56e6ff682fc7373c14b3757
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -207,6 +207,7 @@ grant execute on function "better_supabase"."attribute_referral"(uuid, text, uui
 -- debited and the referrer's payable rewards account credited, once per
 -- referral. source names what qualified it. Qualifying again returns the
 -- referral. Needs referrals.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."qualify_referral"(tenant uuid, referred_user uuid default null, referred_org uuid default null, source text default null)
 returns jsonb
 language plpgsql
@@ -218,6 +219,9 @@ declare
   v_ref "better_supabase"."referrals";
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -276,6 +280,7 @@ grant execute on function "better_supabase"."qualify_referral"(uuid, uuid, uuid,
 -- Voids a referral, for example after fraud or a refund. A reward already
 -- posted is reversed on the ledger. Voiding a void referral returns it. Needs
 -- referrals.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."void_referral"(referral_id uuid, reason text default null)
 returns jsonb
 language plpgsql
@@ -286,6 +291,9 @@ as $$
 declare
   v_ref "better_supabase"."referrals";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
