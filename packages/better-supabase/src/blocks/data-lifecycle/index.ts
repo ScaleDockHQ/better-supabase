@@ -5,6 +5,8 @@ export {
   type DataExportJob,
 } from "./exporter.ts";
 
+export type { ExportMetadataOptions } from "./metadata.ts";
+
 export {
   createDataImporter,
   RESTORE_SOURCE,

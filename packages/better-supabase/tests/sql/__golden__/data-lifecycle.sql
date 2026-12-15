@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@10 managed
--- @bsb-hash sha256:f6b06051db10cb0411874f8fddefbac68dbb34a21b50bec7937e05e252019240
+-- @bsb-block data-lifecycle@11 managed
+-- @bsb-hash sha256:1a945634c5b60427a24fc2c3a9b61e01aada35eb8e1e42808c5820b1d7d94414
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1822,6 +1822,85 @@ begin
 end;
 $$;
 
+
+-- The columns of a running export's tables (service role). Each entry: name,
+-- columns (name, type, nullable and the labels of an enum, without the omitted
+-- ones), keyColumns (the primary key) and references (its foreign keys to other
+-- exported tables). A record export has no tables of its own, so its list is
+-- empty.
+create or replace function "better_supabase"."data_export_columns"(id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."data_exports";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs exports' using errcode = '42501', hint = 'DATA_EXPORT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."data_exports" x where x."id" = data_export_columns.id and x."status" = 'running';
+  if v_row."id" is null then
+    raise exception 'No running export has this id' using errcode = 'P0002', hint = 'DATA_EXPORT_NOT_FOUND';
+  end if;
+  return (
+    with listed as (
+      select t.name, coalesce(t.omit, '{}') as omit, to_regclass(t.tbl) as oid
+      from "better_supabase"."data_lifecycle_tables"() t
+      where t.subject = v_row."subject" and t.exported and to_regclass(t.tbl) is not null
+    )
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'name', l.name,
+      'columns', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'name', a.attname,
+          'type', pg_catalog.format_type(b.oid, null),
+          'nullable', not (a.attnotnull or t.typnotnull),
+          'values', (
+            select jsonb_agg(v.enumlabel order by v.enumsortorder)
+            from pg_catalog.pg_enum v where v.enumtypid in (b.oid, b.typelem)
+          )
+        ) order by a.attnum), '[]'::jsonb)
+        from pg_catalog.pg_attribute a
+        join pg_catalog.pg_type t on t.oid = a.atttypid
+        join pg_catalog.pg_type b on b.oid = case when t.typtype = 'd' then t.typbasetype else t.oid end
+        where a.attrelid = l.oid and a.attnum > 0 and not a.attisdropped and a.attname <> all (l.omit)
+      ),
+      'keyColumns', (
+        select coalesce(jsonb_agg(a.attname order by k.ord), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        cross join lateral unnest(c.conkey) with ordinality as k(attnum, ord)
+        join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+        where c.conrelid = l.oid and c.contype = 'p'
+      ),
+      'references', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'table', o.name,
+          'columns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.conkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+          ),
+          'targetColumns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.confkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.attnum
+          )
+        ) order by c.conname), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        join listed o on o.oid = c.confrelid
+        where c.conrelid = l.oid and c.contype = 'f' and c.conparentid = 0
+      )
+    ) order by l.name), '[]'::jsonb)
+    from listed l
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."data_export_columns"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."data_export_columns"(uuid) to service_role;
+
 create or replace function "better_supabase"."complete_data_export"(id uuid, files text[])
 returns jsonb
 language plpgsql
@@ -2238,7 +2317,7 @@ create trigger bsb_updated_at before update on "better_supabase"."fiscal_retenti
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
+-- @bsb-hash sha256:4be7b562b329fb1dcc8c097c69ed02653d72ed28de7977837395eae08871c466
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2249,14 +2328,14 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 10, 'managed')
+values ('data-lifecycle', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@10 managed
--- @bsb-hash sha256:8df1f152c07dd996e9725d9841fe2719c46b620087c1bdbb9cace27b57474715
+-- @bsb-block data-lifecycle@11 managed
+-- @bsb-hash sha256:9222c052aaef511f907bf30cce630b44668899c7b7e007be0bcb3502ef053837
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5774,6 +5853,85 @@ begin
 end;
 $$;
 
+
+-- The columns of a running export's tables (service role). Each entry: name,
+-- columns (name, type, nullable and the labels of an enum, without the omitted
+-- ones), keyColumns (the primary key) and references (its foreign keys to other
+-- exported tables). A record export has no tables of its own, so its list is
+-- empty.
+create or replace function "better_supabase"."data_export_columns"(id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."data_exports";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs exports' using errcode = '42501', hint = 'DATA_EXPORT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."data_exports" x where x."id" = data_export_columns.id and x."status" = 'running';
+  if v_row."id" is null then
+    raise exception 'No running export has this id' using errcode = 'P0002', hint = 'DATA_EXPORT_NOT_FOUND';
+  end if;
+  return (
+    with listed as (
+      select t.name, coalesce(t.omit, '{}') as omit, to_regclass(t.tbl) as oid
+      from "better_supabase"."data_lifecycle_tables"() t
+      where t.subject = v_row."subject" and t.exported and to_regclass(t.tbl) is not null
+    )
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'name', l.name,
+      'columns', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'name', a.attname,
+          'type', pg_catalog.format_type(b.oid, null),
+          'nullable', not (a.attnotnull or t.typnotnull),
+          'values', (
+            select jsonb_agg(v.enumlabel order by v.enumsortorder)
+            from pg_catalog.pg_enum v where v.enumtypid in (b.oid, b.typelem)
+          )
+        ) order by a.attnum), '[]'::jsonb)
+        from pg_catalog.pg_attribute a
+        join pg_catalog.pg_type t on t.oid = a.atttypid
+        join pg_catalog.pg_type b on b.oid = case when t.typtype = 'd' then t.typbasetype else t.oid end
+        where a.attrelid = l.oid and a.attnum > 0 and not a.attisdropped and a.attname <> all (l.omit)
+      ),
+      'keyColumns', (
+        select coalesce(jsonb_agg(a.attname order by k.ord), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        cross join lateral unnest(c.conkey) with ordinality as k(attnum, ord)
+        join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+        where c.conrelid = l.oid and c.contype = 'p'
+      ),
+      'references', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'table', o.name,
+          'columns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.conkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+          ),
+          'targetColumns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.confkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.attnum
+          )
+        ) order by c.conname), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        join listed o on o.oid = c.confrelid
+        where c.conrelid = l.oid and c.contype = 'f' and c.conparentid = 0
+      )
+    ) order by l.name), '[]'::jsonb)
+    from listed l
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."data_export_columns"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."data_export_columns"(uuid) to service_role;
+
 create or replace function "better_supabase"."complete_data_export"(id uuid, files text[])
 returns jsonb
 language plpgsql
@@ -6241,7 +6399,7 @@ create trigger bsb_updated_at before update on "better_supabase"."fiscal_retenti
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
+-- @bsb-hash sha256:4be7b562b329fb1dcc8c097c69ed02653d72ed28de7977837395eae08871c466
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -6252,14 +6410,14 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 10, 'managed')
+values ('data-lifecycle', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@10 managed
--- @bsb-hash sha256:642fbcd4da827bd96490bd70bec0fbfc0b5ee101c489d2f938fd0641043f36a2
+-- @bsb-block data-lifecycle@11 managed
+-- @bsb-hash sha256:ade2d28470999e31b9b7ebe51251dbfffb8f781d2ba3f76dea558521eed42b1d
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8085,6 +8243,85 @@ begin
 end;
 $$;
 
+
+-- The columns of a running export's tables (service role). Each entry: name,
+-- columns (name, type, nullable and the labels of an enum, without the omitted
+-- ones), keyColumns (the primary key) and references (its foreign keys to other
+-- exported tables). A record export has no tables of its own, so its list is
+-- empty.
+create or replace function "app_private"."data_export_columns"(id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."data_exports";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs exports' using errcode = '42501', hint = 'DATA_EXPORT_FORBIDDEN';
+  end if;
+  select * into v_row from "app_private"."data_exports" x where x."id" = data_export_columns.id and x."status" = 'running';
+  if v_row."id" is null then
+    raise exception 'No running export has this id' using errcode = 'P0002', hint = 'DATA_EXPORT_NOT_FOUND';
+  end if;
+  return (
+    with listed as (
+      select t.name, coalesce(t.omit, '{}') as omit, to_regclass(t.tbl) as oid
+      from "app_private"."data_lifecycle_tables"() t
+      where t.subject = v_row."subject" and t.exported and to_regclass(t.tbl) is not null
+    )
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'name', l.name,
+      'columns', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'name', a.attname,
+          'type', pg_catalog.format_type(b.oid, null),
+          'nullable', not (a.attnotnull or t.typnotnull),
+          'values', (
+            select jsonb_agg(v.enumlabel order by v.enumsortorder)
+            from pg_catalog.pg_enum v where v.enumtypid in (b.oid, b.typelem)
+          )
+        ) order by a.attnum), '[]'::jsonb)
+        from pg_catalog.pg_attribute a
+        join pg_catalog.pg_type t on t.oid = a.atttypid
+        join pg_catalog.pg_type b on b.oid = case when t.typtype = 'd' then t.typbasetype else t.oid end
+        where a.attrelid = l.oid and a.attnum > 0 and not a.attisdropped and a.attname <> all (l.omit)
+      ),
+      'keyColumns', (
+        select coalesce(jsonb_agg(a.attname order by k.ord), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        cross join lateral unnest(c.conkey) with ordinality as k(attnum, ord)
+        join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+        where c.conrelid = l.oid and c.contype = 'p'
+      ),
+      'references', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'table', o.name,
+          'columns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.conkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+          ),
+          'targetColumns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.confkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.attnum
+          )
+        ) order by c.conname), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        join listed o on o.oid = c.confrelid
+        where c.conrelid = l.oid and c.contype = 'f' and c.conparentid = 0
+      )
+    ) order by l.name), '[]'::jsonb)
+    from listed l
+  );
+end;
+$$;
+revoke execute on function "app_private"."data_export_columns"(uuid) from public, anon, authenticated;
+grant execute on function "app_private"."data_export_columns"(uuid) to service_role;
+
 create or replace function "app_private"."complete_data_export"(id uuid, files text[])
 returns jsonb
 language plpgsql
@@ -8501,7 +8738,7 @@ create trigger bsb_updated_at before update on "app_private"."fiscal_retention_s
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
+-- @bsb-hash sha256:4be7b562b329fb1dcc8c097c69ed02653d72ed28de7977837395eae08871c466
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -8512,14 +8749,14 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 10, 'managed')
+values ('data-lifecycle', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@10 managed
--- @bsb-hash sha256:f3433ae5fc48070a69e946689efb52c264a5e441b1644376d11004556b7cef19
+-- @bsb-block data-lifecycle@11 managed
+-- @bsb-hash sha256:140d808558eedc57f2e942fda9ad9ca4a31655a6bcff3f78a02f71b4d16a8f36
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10340,6 +10577,85 @@ begin
 end;
 $$;
 
+
+-- The columns of a running export's tables (service role). Each entry: name,
+-- columns (name, type, nullable and the labels of an enum, without the omitted
+-- ones), keyColumns (the primary key) and references (its foreign keys to other
+-- exported tables). A record export has no tables of its own, so its list is
+-- empty.
+create or replace function "better_supabase"."data_export_columns"(id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."data_exports";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs exports' using errcode = '42501', hint = 'DATA_EXPORT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."data_exports" x where x."id" = data_export_columns.id and x."status" = 'running';
+  if v_row."id" is null then
+    raise exception 'No running export has this id' using errcode = 'P0002', hint = 'DATA_EXPORT_NOT_FOUND';
+  end if;
+  return (
+    with listed as (
+      select t.name, coalesce(t.omit, '{}') as omit, to_regclass(t.tbl) as oid
+      from "better_supabase"."data_lifecycle_tables"() t
+      where t.subject = v_row."subject" and t.exported and to_regclass(t.tbl) is not null
+    )
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'name', l.name,
+      'columns', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'name', a.attname,
+          'type', pg_catalog.format_type(b.oid, null),
+          'nullable', not (a.attnotnull or t.typnotnull),
+          'values', (
+            select jsonb_agg(v.enumlabel order by v.enumsortorder)
+            from pg_catalog.pg_enum v where v.enumtypid in (b.oid, b.typelem)
+          )
+        ) order by a.attnum), '[]'::jsonb)
+        from pg_catalog.pg_attribute a
+        join pg_catalog.pg_type t on t.oid = a.atttypid
+        join pg_catalog.pg_type b on b.oid = case when t.typtype = 'd' then t.typbasetype else t.oid end
+        where a.attrelid = l.oid and a.attnum > 0 and not a.attisdropped and a.attname <> all (l.omit)
+      ),
+      'keyColumns', (
+        select coalesce(jsonb_agg(a.attname order by k.ord), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        cross join lateral unnest(c.conkey) with ordinality as k(attnum, ord)
+        join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+        where c.conrelid = l.oid and c.contype = 'p'
+      ),
+      'references', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'table', o.name,
+          'columns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.conkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+          ),
+          'targetColumns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.confkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.attnum
+          )
+        ) order by c.conname), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        join listed o on o.oid = c.confrelid
+        where c.conrelid = l.oid and c.contype = 'f' and c.conparentid = 0
+      )
+    ) order by l.name), '[]'::jsonb)
+    from listed l
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."data_export_columns"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."data_export_columns"(uuid) to service_role;
+
 create or replace function "better_supabase"."complete_data_export"(id uuid, files text[])
 returns jsonb
 language plpgsql
@@ -11100,6 +11416,16 @@ as $$ select "better_supabase"."request_subject_export"($1, $2, $3) $$;
 revoke execute on function "api"."request_subject_export"(text, text, text) from public, anon;
 grant execute on function "api"."request_subject_export"(text, text, text) to authenticated, service_role;
 
+create or replace function "api"."data_export_columns"(id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."data_export_columns"($1) $$;
+revoke execute on function "api"."data_export_columns"(uuid) from public, anon, authenticated;
+grant execute on function "api"."data_export_columns"(uuid) to service_role;
+
 create or replace function "api"."expired_data_exports"(max_rows integer default 100)
 returns jsonb
 language sql
@@ -11272,7 +11598,7 @@ grant execute on function "api"."apply_record_retention"(integer) to service_rol
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
+-- @bsb-hash sha256:4be7b562b329fb1dcc8c097c69ed02653d72ed28de7977837395eae08871c466
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -11283,14 +11609,14 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 10, 'managed')
+values ('data-lifecycle', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@10 managed
--- @bsb-hash sha256:ad4d607e26bd315d914cd4727bc8895379705dc2e99c130a5e9defd63fde7481
+-- @bsb-block data-lifecycle@11 managed
+-- @bsb-hash sha256:f75283fbf8d63982c6fd47e2e7bcc4364a42096123617b81d91b2fb9cbad5043
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13080,6 +13406,85 @@ begin
 end;
 $$;
 
+
+-- The columns of a running export's tables (service role). Each entry: name,
+-- columns (name, type, nullable and the labels of an enum, without the omitted
+-- ones), keyColumns (the primary key) and references (its foreign keys to other
+-- exported tables). A record export has no tables of its own, so its list is
+-- empty.
+create or replace function "better_supabase"."data_export_columns"(id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."data_exports";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs exports' using errcode = '42501', hint = 'DATA_EXPORT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."data_exports" x where x."id" = data_export_columns.id and x."status" = 'running';
+  if v_row."id" is null then
+    raise exception 'No running export has this id' using errcode = 'P0002', hint = 'DATA_EXPORT_NOT_FOUND';
+  end if;
+  return (
+    with listed as (
+      select t.name, coalesce(t.omit, '{}') as omit, to_regclass(t.tbl) as oid
+      from "better_supabase"."data_lifecycle_tables"() t
+      where t.subject = v_row."subject"::text and t.exported and to_regclass(t.tbl) is not null
+    )
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'name', l.name,
+      'columns', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'name', a.attname,
+          'type', pg_catalog.format_type(b.oid, null),
+          'nullable', not (a.attnotnull or t.typnotnull),
+          'values', (
+            select jsonb_agg(v.enumlabel order by v.enumsortorder)
+            from pg_catalog.pg_enum v where v.enumtypid in (b.oid, b.typelem)
+          )
+        ) order by a.attnum), '[]'::jsonb)
+        from pg_catalog.pg_attribute a
+        join pg_catalog.pg_type t on t.oid = a.atttypid
+        join pg_catalog.pg_type b on b.oid = case when t.typtype = 'd' then t.typbasetype else t.oid end
+        where a.attrelid = l.oid and a.attnum > 0 and not a.attisdropped and a.attname <> all (l.omit)
+      ),
+      'keyColumns', (
+        select coalesce(jsonb_agg(a.attname order by k.ord), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        cross join lateral unnest(c.conkey) with ordinality as k(attnum, ord)
+        join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+        where c.conrelid = l.oid and c.contype = 'p'
+      ),
+      'references', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'table', o.name,
+          'columns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.conkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+          ),
+          'targetColumns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.confkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.attnum
+          )
+        ) order by c.conname), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        join listed o on o.oid = c.confrelid
+        where c.conrelid = l.oid and c.contype = 'f' and c.conparentid = 0
+      )
+    ) order by l.name), '[]'::jsonb)
+    from listed l
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."data_export_columns"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."data_export_columns"(uuid) to service_role;
+
 create or replace function "better_supabase"."complete_data_export"(id uuid, files text[])
 returns jsonb
 language plpgsql
@@ -13494,7 +13899,7 @@ create trigger bsb_updated_at before update on "better_supabase"."fiscal_retenti
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
+-- @bsb-hash sha256:4be7b562b329fb1dcc8c097c69ed02653d72ed28de7977837395eae08871c466
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -13505,14 +13910,14 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 10, 'managed')
+values ('data-lifecycle', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@10 managed
--- @bsb-hash sha256:1cbb7a0b8449da281af4262cccb41a8f2df80f6ef90abb441bc5e60f774436f7
+-- @bsb-block data-lifecycle@11 managed
+-- @bsb-hash sha256:979cb85f8868c58ab6825b026bcb306b42af7e1bf215cda6525a177a7b24642a
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15333,6 +15738,85 @@ begin
 end;
 $$;
 
+
+-- The columns of a running export's tables (service role). Each entry: name,
+-- columns (name, type, nullable and the labels of an enum, without the omitted
+-- ones), keyColumns (the primary key) and references (its foreign keys to other
+-- exported tables). A record export has no tables of its own, so its list is
+-- empty.
+create or replace function "better_supabase"."data_export_columns"(id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."data_exports";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs exports' using errcode = '42501', hint = 'DATA_EXPORT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."data_exports" x where x."id" = data_export_columns.id and x."status" = 'running';
+  if v_row."id" is null then
+    raise exception 'No running export has this id' using errcode = 'P0002', hint = 'DATA_EXPORT_NOT_FOUND';
+  end if;
+  return (
+    with listed as (
+      select t.name, coalesce(t.omit, '{}') as omit, to_regclass(t.tbl) as oid
+      from "better_supabase"."data_lifecycle_tables"() t
+      where t.subject = v_row."subject" and t.exported and to_regclass(t.tbl) is not null
+    )
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'name', l.name,
+      'columns', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'name', a.attname,
+          'type', pg_catalog.format_type(b.oid, null),
+          'nullable', not (a.attnotnull or t.typnotnull),
+          'values', (
+            select jsonb_agg(v.enumlabel order by v.enumsortorder)
+            from pg_catalog.pg_enum v where v.enumtypid in (b.oid, b.typelem)
+          )
+        ) order by a.attnum), '[]'::jsonb)
+        from pg_catalog.pg_attribute a
+        join pg_catalog.pg_type t on t.oid = a.atttypid
+        join pg_catalog.pg_type b on b.oid = case when t.typtype = 'd' then t.typbasetype else t.oid end
+        where a.attrelid = l.oid and a.attnum > 0 and not a.attisdropped and a.attname <> all (l.omit)
+      ),
+      'keyColumns', (
+        select coalesce(jsonb_agg(a.attname order by k.ord), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        cross join lateral unnest(c.conkey) with ordinality as k(attnum, ord)
+        join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+        where c.conrelid = l.oid and c.contype = 'p'
+      ),
+      'references', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'table', o.name,
+          'columns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.conkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+          ),
+          'targetColumns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.confkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.attnum
+          )
+        ) order by c.conname), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        join listed o on o.oid = c.confrelid
+        where c.conrelid = l.oid and c.contype = 'f' and c.conparentid = 0
+      )
+    ) order by l.name), '[]'::jsonb)
+    from listed l
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."data_export_columns"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."data_export_columns"(uuid) to service_role;
+
 create or replace function "better_supabase"."complete_data_export"(id uuid, files text[])
 returns jsonb
 language plpgsql
@@ -15749,7 +16233,7 @@ create trigger bsb_updated_at before update on "better_supabase"."fiscal_retenti
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
+-- @bsb-hash sha256:4be7b562b329fb1dcc8c097c69ed02653d72ed28de7977837395eae08871c466
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -15760,6 +16244,6 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 10, 'managed')
+values ('data-lifecycle', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

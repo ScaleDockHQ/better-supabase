@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@10 managed
--- @bsb-hash sha256:909f5244148df4168e4faddba7d0f15250c6e822f1f294bf808a2eae29c47a8b
+-- @bsb-block data-lifecycle@11 managed
+-- @bsb-hash sha256:9238307441c126836fd126382d488d70af3f39446d9cf4bfc76cc38687f56880
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3971,6 +3971,85 @@ begin
 end;
 $$;
 
+
+-- The columns of a running export's tables (service role). Each entry: name,
+-- columns (name, type, nullable and the labels of an enum, without the omitted
+-- ones), keyColumns (the primary key) and references (its foreign keys to other
+-- exported tables). A record export has no tables of its own, so its list is
+-- empty.
+create or replace function "better_supabase"."data_export_columns"(id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."data_exports";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role runs exports' using errcode = '42501', hint = 'DATA_EXPORT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."data_exports" x where x."id" = data_export_columns.id and x."status" = 'running';
+  if v_row."id" is null then
+    raise exception 'No running export has this id' using errcode = 'P0002', hint = 'DATA_EXPORT_NOT_FOUND';
+  end if;
+  return (
+    with listed as (
+      select t.name, coalesce(t.omit, '{}') as omit, to_regclass(t.tbl) as oid
+      from "better_supabase"."data_lifecycle_tables"() t
+      where t.subject = v_row."subject" and t.exported and to_regclass(t.tbl) is not null
+    )
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'name', l.name,
+      'columns', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'name', a.attname,
+          'type', pg_catalog.format_type(b.oid, null),
+          'nullable', not (a.attnotnull or t.typnotnull),
+          'values', (
+            select jsonb_agg(v.enumlabel order by v.enumsortorder)
+            from pg_catalog.pg_enum v where v.enumtypid in (b.oid, b.typelem)
+          )
+        ) order by a.attnum), '[]'::jsonb)
+        from pg_catalog.pg_attribute a
+        join pg_catalog.pg_type t on t.oid = a.atttypid
+        join pg_catalog.pg_type b on b.oid = case when t.typtype = 'd' then t.typbasetype else t.oid end
+        where a.attrelid = l.oid and a.attnum > 0 and not a.attisdropped and a.attname <> all (l.omit)
+      ),
+      'keyColumns', (
+        select coalesce(jsonb_agg(a.attname order by k.ord), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        cross join lateral unnest(c.conkey) with ordinality as k(attnum, ord)
+        join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+        where c.conrelid = l.oid and c.contype = 'p'
+      ),
+      'references', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'table', o.name,
+          'columns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.conkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+          ),
+          'targetColumns', (
+            select jsonb_agg(a.attname order by k.ord)
+            from unnest(c.confkey) with ordinality as k(attnum, ord)
+            join pg_catalog.pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.attnum
+          )
+        ) order by c.conname), '[]'::jsonb)
+        from pg_catalog.pg_constraint c
+        join listed o on o.oid = c.confrelid
+        where c.conrelid = l.oid and c.contype = 'f' and c.conparentid = 0
+      )
+    ) order by l.name), '[]'::jsonb)
+    from listed l
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."data_export_columns"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."data_export_columns"(uuid) to service_role;
+
 create or replace function "better_supabase"."complete_data_export"(id uuid, files text[])
 returns jsonb
 language plpgsql
@@ -4778,6 +4857,16 @@ set search_path = ''
 as $$ select "better_supabase"."request_subject_export"($1, $2, $3) $$;
 revoke execute on function "api"."request_subject_export"(text, text, text) from public, anon;
 grant execute on function "api"."request_subject_export"(text, text, text) to authenticated, service_role;
+
+create or replace function "api"."data_export_columns"(id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."data_export_columns"($1) $$;
+revoke execute on function "api"."data_export_columns"(uuid) from public, anon, authenticated;
+grant execute on function "api"."data_export_columns"(uuid) to service_role;
 
 create or replace function "api"."expired_data_exports"(max_rows integer default 100)
 returns jsonb
