@@ -1,8 +1,16 @@
-import type { BlockSqlContext } from "../context.ts";
+import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { TemplateType } from "./templates-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { fail, serviceGrant, triggerGrant, userGrant } from "../shared.ts";
+import {
+  fail,
+  SERVICE_CALLER,
+  serviceGrant,
+  triggerGrant,
+  userGrant,
+} from "../shared.ts";
+import { templateRowPolicies } from "../template-rows-sql.ts";
+import { OPERATIONS } from "./permissions-model.ts";
 import { templateTypes } from "./templates-types.ts";
 
 /**
@@ -16,7 +24,34 @@ export function templateRowsSql(ctx: BlockSqlContext): string {
   const types = templateTypes(ctx);
   const fn = (name: string): string => ctx.fn(name);
 
-  return `${cloneRowSql(fn)}${templateTableSql(ctx, fn)}${types.length === 0 ? "" : typedSql(ctx, types, fn)}`;
+  return `${cloneRowSql(fn)}${templateTableSql(ctx, fn)}${types.length === 0 ? "" : typedSql(ctx, types, fn)}${rowPoliciesSql(ctx, types)}`;
+}
+
+/** The restrictive template-row policies of the rows types with `policies`. */
+function rowPoliciesSql(
+  ctx: BlockSqlContext,
+  types: readonly TemplateType[],
+): string {
+  return types
+    .filter((item) => item.storage === "rows" && item.policies === true)
+    .map((item) => {
+      const table = item.table ?? "";
+
+      const [schema, name] = table.includes(".")
+        ? table.split(".")
+        : ["public", table];
+
+      return `
+${templateRowPolicies(ctx, {
+  table: `${schema ?? "public"}.${name ?? table}`,
+  target: quoted(table),
+  name: name ?? table,
+  tenant: sqlIdent(item.tenantColumn),
+  template: sqlIdent(item.templateColumn ?? "template_id"),
+})}
+`;
+    })
+    .join("");
 }
 
 /** The statement `upsert_template` runs to refuse an unregistered type. */
@@ -70,6 +105,19 @@ function settingsCheck(
   end if;`;
 }
 
+/**
+ * Refuses a caller who may not change the template in `row`: a system one is
+ * the service role's, a tenant's needs templates.manage there.
+ */
+function manageGuard(ctx: BlockSqlContext, row: string): string {
+  const manage = ctx.permission("manage", OPERATIONS["templates.manage"]);
+  const tenant = `${row}.${ctx.col("templates", "tenant")}`;
+
+  return `if not (${SERVICE_CALLER} or (${tenant} is not null and ${ctx.scope.can(tenant, manage)})) then
+    ${fail("TEMPLATE_FORBIDDEN", "You may not edit this template")}
+  end if;`;
+}
+
 function typedSql(
   ctx: BlockSqlContext,
   types: readonly TemplateType[],
@@ -91,17 +139,19 @@ function instantiateSql(
     .map((item) =>
       item.storage === "body"
         ? `when ${sqlString(item.type)} then
-    return ${fn("template_apply_target")}(instantiate_template.template, instantiate_template.tenant);`
+    return v_target;`
         : `when ${sqlString(item.type)} then
-    ${rowsBranch(ctx, item, fn)}`,
+    ${rowsBranch(ctx, item)}`,
     )
     .join("\n    ");
 
   return `
 -- Creates a record from a template: a body template returns its published
 -- version, a rows template clones its root row into a live record. Writes
--- template_applications either way. templates.apply in tenant, checked before
--- a rows template is copied, and the copy lands in tenant.
+-- template_applications either way. template_apply_target runs first, so the
+-- caller needs templates.apply and templates.read in tenant and the template
+-- must be visible there (its own, a system or brand starter) before anything
+-- else about it is read; the copy lands in tenant.
 create or replace function ${fn("instantiate_template")}(template uuid, tenant ${id}, overrides jsonb default null)
 returns jsonb
 language plpgsql
@@ -119,10 +169,12 @@ declare
   v_id text;
   v_key text;
   v_value text;
+  v_target jsonb;
 begin
   if instantiate_template.tenant is null then
     ${fail("TEMPLATE_INVALID", "Applying a template needs a tenant", "22023")}
   end if;
+  v_target := ${fn("template_apply_target")}(instantiate_template.template, instantiate_template.tenant);
   select * into v_tpl from ${ctx.table("templates")} x where x.${ctx.col("templates", "id")} = instantiate_template.template;
   if not found then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
@@ -148,18 +200,13 @@ ${userGrant(`${fn("instantiate_template")}(uuid, ${id}, jsonb)`)}
 `;
 }
 
-function rowsBranch(
-  ctx: BlockSqlContext,
-  item: TemplateType,
-  fn: (name: string) => string,
-): string {
+function rowsBranch(ctx: BlockSqlContext, item: TemplateType): string {
   const table = quoted(item.table ?? "");
   const id = sqlIdent(item.idColumn);
   const template = sqlIdent(item.templateColumn ?? "template_id");
   const templateId = `v_tpl.${ctx.col("templates", "id")}`;
 
-  return `perform ${fn("template_apply_target")}(instantiate_template.template, instantiate_template.tenant);
-    select ${id} into v_source from ${table} r where r.${template} = ${templateId};
+  return `select ${id} into v_source from ${table} r where r.${template} = ${templateId};
     if not found then
       ${fail("TEMPLATE_EMPTY", "This template has no record to copy", "P0002")}
     end if;
@@ -250,6 +297,7 @@ begin
   if not found then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
+  ${manageGuard(ctx, "v_tpl")}
   case v_tpl.${ctx.col("templates", "type")}
     ${branches}
     else
@@ -300,12 +348,16 @@ function unpackSql(
   const branches = rows
     .map(
       (item) => `when ${sqlString(item.type)} then
-      perform ${fn("clone_row")}(${sqlString(item.table ?? "")}::regclass, (v_body -> 'row' ->> 'id')::uuid, jsonb_build_object('template_id', unpack_template.template));`,
+      ${unpackBranch(item, fn)}`,
     )
     .join("\n    ");
 
   return `
--- Materializes a packed body back into tenant rows owned by template.
+-- Materializes a packed body into new rows of tenant that template owns: the
+-- root row from body.row, each child list of body.children under it and the
+-- extension, with fresh ids. The body alone is enough, so a system starter
+-- synced with a packed body forks without a stored row of its own. The
+-- template must be tenant's and the caller needs templates.manage there.
 create or replace function ${fn("unpack_template")}(template uuid, version uuid, tenant ${id})
 returns uuid
 language plpgsql
@@ -315,14 +367,19 @@ as $$
 declare
   v_tpl record;
   v_body jsonb;
+  v_root text;
 begin
   select * into v_tpl from ${ctx.table("templates")} x where x.${ctx.col("templates", "id")} = unpack_template.template;
   if not found then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
+  if v_tpl.${ctx.col("templates", "tenant")} is distinct from unpack_template.tenant then
+    ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
+  end if;
+  ${manageGuard(ctx, "v_tpl")}
   select y.${ctx.col("versions", "body")} into v_body from ${ctx.table("versions")} y
     where y.${ctx.col("versions", "id")} = unpack_template.version and y.${ctx.col("versions", "template")} = v_tpl.${ctx.col("templates", "id")};
-  if v_body is null or v_body -> 'row' is null then
+  if v_body is null or jsonb_typeof(v_body -> 'row') is distinct from 'object' then
     ${fail("TEMPLATE_NOT_PUBLISHED", "That version has no packed rows", "P0002")}
   end if;
   case v_tpl.${ctx.col("templates", "type")}
@@ -334,6 +391,82 @@ begin
 end;
 $$;
 ${userGrant(`${fn("unpack_template")}(uuid, uuid, ${id})`)}
+${insertPackedRowSql(fn)}`;
+}
+
+/** The statements of `unpack_template` for one rows type. */
+function unpackBranch(
+  item: TemplateType,
+  fn: (name: string) => string,
+): string {
+  const insert = fn("insert_packed_row");
+  const tenant = sqlString(item.tenantColumn);
+
+  const root = `v_root := ${insert}(${sqlString(item.table ?? "")}::regclass, v_body -> 'row', jsonb_build_object(${sqlString(item.templateColumn ?? "template_id")}, unpack_template.template, ${tenant}, unpack_template.tenant), ${sqlString(item.idColumn)});`;
+
+  const children = (item.children ?? []).map(
+    (child, index) =>
+      `perform ${insert}(${sqlString(child.table)}::regclass, c.value, jsonb_build_object(${sqlString(child.parent)}, v_root, ${tenant}, unpack_template.tenant), 'id')
+        from jsonb_array_elements(case when jsonb_typeof(v_body -> 'children' -> ${String(index)}) = 'array' then v_body -> 'children' -> ${String(index)} else '[]'::jsonb end) c;`,
+  );
+
+  const extension =
+    item.extension === undefined
+      ? []
+      : [
+          `if jsonb_typeof(v_body -> 'extension') = 'object' then
+        perform ${insert}(${sqlString(item.extension)}::regclass, v_body -> 'extension', jsonb_build_object('template_id', unpack_template.template), 'template_id');
+      end if;`,
+        ];
+
+  return [root, ...children, ...extension].join("\n      ");
+}
+
+/**
+ * Inserts one packed row into target: the keys of packed that name a column the
+ * table lets you write (not generated, not an always-identity), without key (so
+ * the table's default makes a fresh one) and with sets on top, so a column the
+ * row leaves out keeps its default. Returns the new row's key as text, null
+ * when the table has no such column. Service role only; unpack_template calls
+ * it as the owner.
+ */
+function insertPackedRowSql(fn: (name: string) => string): string {
+  return `
+create or replace function ${fn("insert_packed_row")}(target regclass, packed jsonb, sets jsonb, key text default 'id')
+returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row jsonb := (coalesce(insert_packed_row.packed, '{}'::jsonb) - insert_packed_row.key) || coalesce(insert_packed_row.sets, '{}'::jsonb);
+  v_cols text;
+  v_returning text;
+  v_sql text;
+  v_key text;
+begin
+  select string_agg(format('%I', a.attname), ', ' order by a.attnum)
+    into v_cols
+    from pg_catalog.pg_attribute a
+    where a.attrelid = insert_packed_row.target and a.attnum > 0 and not a.attisdropped
+      and a.attgenerated = '' and a.attidentity <> 'a' and v_row ? a.attname::text;
+  v_returning := case when exists (
+      select 1 from pg_catalog.pg_attribute a
+      where a.attrelid = insert_packed_row.target and a.attname = insert_packed_row.key and a.attnum > 0 and not a.attisdropped
+    ) then format(' returning %I::text', insert_packed_row.key) else '' end;
+  v_sql := case when v_cols is null
+    then format('insert into %s default values%s', insert_packed_row.target, v_returning)
+    else format('insert into %s (%s) select %s from jsonb_populate_record(null::%s, $1)%s',
+      insert_packed_row.target, v_cols, v_cols, insert_packed_row.target, v_returning) end;
+  if v_returning = '' then
+    execute v_sql using v_row;
+  else
+    execute v_sql into v_key using v_row;
+  end if;
+  return v_key;
+end;
+$$;
+${serviceGrant(`${fn("insert_packed_row")}(regclass, jsonb, jsonb, text)`)}
 `;
 }
 
@@ -456,4 +589,38 @@ function quoted(table: string): string {
     : ["public", table];
 
   return `${sqlIdent(schema ?? "public")}.${sqlIdent(name ?? table)}`;
+}
+
+/**
+ * The contract entries of templates that create records: the rows functions
+ * when a type keeps rows, else instantiate_template alone when any type
+ * exists.
+ */
+export function templateRowsContract(
+  ctx: BlockSqlContext,
+): readonly BlockSqlContractFunction[] {
+  const instantiate: BlockSqlContractFunction = {
+    name: "instantiate_template",
+    args: ["uuid", "{id}", "jsonb"],
+    returns: "jsonb",
+  };
+
+  if (templateTypes(ctx).some((item) => item.storage === "rows")) {
+    return [
+      instantiate,
+      { name: "pack_template", args: ["uuid"], returns: "jsonb" },
+      {
+        name: "unpack_template",
+        args: ["uuid", "uuid", "{id}"],
+        returns: "uuid",
+      },
+      {
+        name: "insert_packed_row",
+        args: ["regclass", "jsonb", "jsonb", "text"],
+        returns: "text",
+      },
+    ];
+  }
+
+  return templateTypes(ctx).length === 0 ? [] : [instantiate];
 }

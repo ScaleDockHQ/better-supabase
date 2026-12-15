@@ -25,6 +25,7 @@ import {
   sourceTemplateColumnSql,
   templateColumnSql,
   templateGuardSql,
+  templateRowPoliciesSql,
 } from "../template-rows-sql.ts";
 import { shippedAutomation } from "./automation-defaults.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
@@ -430,7 +431,7 @@ create table if not exists ${t("quotes")} (
 );
 ${added}create index if not exists ${ctx.naming.rename("quotes_tenant_status_idx")} on ${t("quotes")} (${q("tenant")}, ${q("status")}, ${q("createdAt")} desc);${ctx.has("quotes", "variantOf") ? `\ncreate index if not exists ${ctx.naming.rename("quotes_variant_idx")} on ${t("quotes")} (${q("variantOf")}) where ${q("variantOf")} is not null;` : ""}${origin ? `\ncreate index if not exists ${ctx.naming.rename("quotes_origin_idx")} on ${t("quotes")} (${q("originType")}, ${q("originId")});` : ""}
 ${appUniqueIndex(ctx, "quotes", ["tokenHash"])}
-${lockModuleTable(ctx, "quotes", { read: true })}${quoteTemplatesOn(ctx) ? `\n${templateGuardSql({ fn: ctx.fn("quote_template_guard"), trigger: ctx.trigger("quote_template"), table: t("quotes"), column: ctx.colName("quotes", "template"), hint: "QUOTE_TEMPLATE_IMMUTABLE" })}\n${triggerGrant(`${ctx.fn("quote_template_guard")}()`)}` : ""}
+${lockModuleTable(ctx, "quotes", { read: true })}${quoteTemplatesOn(ctx) ? `\n${templateGuardSql({ fn: ctx.fn("quote_template_guard"), trigger: ctx.trigger("quote_template"), table: t("quotes"), column: ctx.colName("quotes", "template"), hint: "QUOTE_TEMPLATE_IMMUTABLE" })}\n${triggerGrant(`${ctx.fn("quote_template_guard")}()`)}\n${templateRowPoliciesSql(ctx, "quotes", { tenant: "tenant", template: "template" })}` : ""}
 ${renderPolicy(makePolicy({ table: t("quotes"), name: ctx.naming.rename("quotes_read"), command: "select", roles: ["authenticated"], using: guestOr(ctx.scope.check(q("tenant"), n.read), [quoteGuest(ctx, n, "")]) }), { target: t("quotes") })}
 ${childTables(ctx, n)}`;
 }
@@ -894,6 +895,7 @@ export const QUOTES: BlockSqlDefinition = {
           table: `${schema}.${name}`,
           templateColumn: own.colName("quotes", "template"),
           idColumn: own.colName("quotes", "id"),
+          tenantColumn: own.colName("quotes", "tenant"),
           children: [
             {
               table: `${schema}.${own.tableName("lines").name}`,

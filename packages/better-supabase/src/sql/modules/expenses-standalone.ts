@@ -20,6 +20,7 @@ import {
   userGrant,
   updateExtraColumns,
 } from "../shared.ts";
+import { approverHolders } from "./approvals-holders.ts";
 import { hasActiveManager, otherDecider } from "./approvals-tenant.ts";
 import {
   appFunction,
@@ -358,7 +359,7 @@ export function expenseStandaloneSql(ctx: BlockSqlContext): string {
     managerDecides(ctx, "blocks.expenses.options", managerArgs("v_row")) !== "";
 
   // `also` is the creator to leave out, next to the owner.
-  const nobodyElse = (row: string, also: string): string => {
+  const nobodyElse = (row: string, also: string, holders?: string): string => {
     const other = answersForOthers
       ? otherDecider(ctx, {
           ...managerArgs(row),
@@ -369,6 +370,7 @@ export function expenseStandaloneSql(ctx: BlockSqlContext): string {
           // with nobody. An app's decider may accept the chain, as in leave.
           chain: deciderOn,
           also,
+          ...(holders === undefined ? {} : { holders }),
         })
       : undefined;
 
@@ -522,6 +524,16 @@ create index if not exists ${sqlIdent(`${ctx.tableName("expenses").name}_owner_i
 ${lockModuleTable(ctx, "expenses", { read: true })}
 ${renderPolicy(makePolicy({ table, name: ctx.naming.rename("expenses_read"), command: "select", roles: ["authenticated"], using: `${owner.mine} or ${ctx.scope.check(e("tenant"), read)}` }), { target: table })}
 `
+    : "";
+
+  // The members who hold the approve key in the expenses' tenants, read once
+  // per call: nobodyElse then looks them up instead of asking the access model
+  // for every member of every expense.
+  const holdersCte = answersForOthers
+    ? `with bsb_holders as materialized (
+    ${approverHolders(ctx, `select hx.${e("tenant")} from ${table} hx where hx.${e("id")} = any (expense_self_decides_many.expense_ids)`, approve)}
+  )
+  `
     : "";
 
   return `${owner.helper}${ownTable}
@@ -922,11 +934,11 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(array_agg(v_row.${e("id")}), '{}'::uuid[])
+  ${holdersCte}select coalesce(array_agg(v_row.${e("id")}), '{}'::uuid[])
   from ${table} v_row${deciderMany === undefined ? "" : `, (select ${deciderMany("expense_self_decides_many.expense_ids")} as bsb_ids) bsb_decided`}
   where v_row.${e("id")} = any (expense_self_decides_many.expense_ids)
     and auth.uid() is not null
-    and ((${selfOf("v_row", "auth.uid()")} and ${decides("v_row", deciderMany === undefined ? undefined : ` or coalesce(v_row.${e("id")} = any (bsb_decided.bsb_ids), false)`)} and ${nobodyElse("v_row", creatorOf("v_row"))}) or ${topSelf("v_row")})
+    and ((${selfOf("v_row", "auth.uid()")} and ${decides("v_row", deciderMany === undefined ? undefined : ` or coalesce(v_row.${e("id")} = any (bsb_decided.bsb_ids), false)`)} and ${nobodyElse("v_row", creatorOf("v_row"), answersForOthers ? "bsb_holders" : undefined)}) or ${topSelf("v_row")})
 $$;
 ${userGrant(`${fn("expense_self_decides_many")}(uuid[])`)}
 

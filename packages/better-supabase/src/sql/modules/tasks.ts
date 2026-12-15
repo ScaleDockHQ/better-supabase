@@ -22,6 +22,7 @@ import {
   sourceTemplateColumnSql,
   templateColumnSql,
   templateGuardSql,
+  templateRowPoliciesSql,
 } from "../template-rows-sql.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -612,7 +613,8 @@ ${templateGuardSql({
   column: ctx.colName("items", "template"),
   hint: "TASK_TEMPLATE_IMMUTABLE",
 })}
-${triggerGrant(`${ctx.fn("task_template_guard")}()`)}`;
+${triggerGrant(`${ctx.fn("task_template_guard")}()`)}
+${templateRowPoliciesSql(ctx, "items", { tenant: "tenant", template: "template" })}`;
 }
 
 function tables(ctx: BlockSqlContext, n: TaskNames): string {
@@ -1198,6 +1200,7 @@ const CONTRIBUTES: BlockContributes = {
         table: `${schema}.${name}`,
         templateColumn: own.colName("items", "template"),
         idColumn: own.colName("items", "id"),
+        tenantColumn: own.colName("items", "tenant"),
         children: [
           {
             table: `${schema}.${own.tableName("assignees").name}`,

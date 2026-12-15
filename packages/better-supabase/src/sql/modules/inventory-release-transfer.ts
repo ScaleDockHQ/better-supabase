@@ -317,7 +317,155 @@ ${checked ? userGrant(signature) : serviceGrant(signature)}
 }
 
 /**
- * `release_allocation` and `transfer_allocation`, and with
+ * The open allocations of one document line, as the `for v_row in` loops of the
+ * line-level functions read them. They run as the caller, so the allocations'
+ * read policy applies.
+ */
+function lineRows(
+  ctx: BlockSqlContext,
+  name: string,
+  documentType: string,
+  line: string,
+  order: "newest" | "oldest",
+  heldOnly: boolean,
+): string {
+  const a = columns(ctx, "allocations");
+  const direction = order === "newest" ? " desc" : "";
+
+  return `select x.${a("id")} as id, x.${a("quantity")} - x.${a("fulfilled")} as open_quantity, x.${a("allocated")} as allocated
+    from ${ctx.table("allocations")} x
+    where x.${a("tenant")} = ${name}.tenant and x.${a("documentType")} = ${name}.${documentType}
+      and x.${a("line")} = ${name}.${line} and x.${a("status")} = 'open'${heldOnly ? ` and x.${a("allocated")} > 0` : ""}
+    order by x.${a("createdAt")}${direction}, x.${a("id")}${direction}`;
+}
+
+function releaseLineFunction(
+  ctx: BlockSqlContext,
+  names: InventoryNames,
+  checked: boolean,
+): string {
+  const name = checked
+    ? "release_line_allocations"
+    : "release_line_allocations_unchecked";
+
+  const fn = names.fn(name);
+
+  const one = names.fn(
+    checked ? "release_allocation" : "release_allocation_unchecked",
+  );
+
+  const signature = `${fn}(${ctx.idType}, text, text, numeric)`;
+
+  const intro = checked
+    ? `-- Releases one document line across its open allocations, newest first,
+-- through release_allocation, which checks the reserve permission for each.
+-- Without a quantity every allocation of the line is released. With one, the
+-- line needs that much less: each allocation gives up to what it has left,
+-- backorder before held stock, as a partial release_allocation does. Returns
+-- how much it released.`
+    : `-- release_line_allocations through release_allocation_unchecked, for the
+-- app's own privileged functions. Service role only.`;
+
+  return `
+${intro}
+create or replace function ${fn}(tenant ${ctx.idType}, document_type text, line_id text, quantity numeric default null)
+returns numeric
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_left numeric := ${name}.quantity;
+  v_part numeric;
+  v_released numeric := 0;
+begin
+  if ${name}.quantity is not null and ${name}.quantity < 0 then
+    ${fail("INVENTORY_QUANTITY_INVALID", "the quantity can't be negative", "22023")}
+  end if;
+  for v_row in
+    ${lineRows(ctx, name, "document_type", "line_id", "newest", false)}
+  loop
+    exit when v_left is not null and v_left <= 0;
+    v_part := case when v_left is null then v_row.open_quantity else least(v_row.open_quantity, v_left) end;
+    continue when v_part <= 0;
+    perform ${one}(v_row.id, case when v_part = v_row.open_quantity then null else v_part end);
+    v_released := v_released + v_part;
+    v_left := v_left - v_part;
+  end loop;
+  return v_released;
+end;
+$$;
+${checked ? userGrant(signature) : serviceGrant(signature)}
+`;
+}
+
+function transferLineFunction(
+  ctx: BlockSqlContext,
+  names: InventoryNames,
+  checked: boolean,
+): string {
+  const name = checked
+    ? "transfer_line_allocations"
+    : "transfer_line_allocations_unchecked";
+
+  const fn = names.fn(name);
+
+  const one = names.fn(
+    checked ? "transfer_allocation" : "transfer_allocation_unchecked",
+  );
+
+  const signature = `${fn}(${ctx.idType}, text, text, text, text, text, numeric)`;
+
+  const intro = checked
+    ? `-- Moves up to quantity of the held stock of one document line to another line
+-- (a quote line that became an order line), oldest allocation first, through
+-- transfer_allocation, which checks the reserve permission for each. Each
+-- allocation gives at most what it holds, so backorders stay with the source.
+-- With mergeTransfers the stock joins the target line's open allocation.
+-- Returns how much it moved.`
+    : `-- transfer_line_allocations through transfer_allocation_unchecked, for the
+-- app's own privileged functions. Service role only.`;
+
+  return `
+${intro}
+create or replace function ${fn}(tenant ${ctx.idType}, from_document_type text, from_line_id text, to_document_type text, to_document_id text, to_line_id text, quantity numeric)
+returns numeric
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_left numeric := ${name}.quantity;
+  v_take numeric;
+  v_moved numeric := 0;
+begin
+  if ${name}.to_document_type is null or ${name}.to_document_id is null or ${name}.to_line_id is null then
+    ${fail("INVENTORY_DOCUMENT_INVALID", "a transfer names the target document type, id and line", "22023")}
+  end if;
+  if ${name}.quantity is null or ${name}.quantity <= 0 then
+    return 0;
+  end if;
+  for v_row in
+    ${lineRows(ctx, name, "from_document_type", "from_line_id", "oldest", true)}
+  loop
+    exit when v_left <= 0;
+    v_take := least(v_row.allocated, v_left);
+    perform ${one}(v_row.id, ${name}.to_document_type, ${name}.to_document_id, ${name}.to_line_id, v_take);
+    v_left := v_left - v_take;
+    v_moved := v_moved + v_take;
+  end loop;
+  return v_moved;
+end;
+$$;
+${checked ? userGrant(signature) : serviceGrant(signature)}
+`;
+}
+
+/**
+ * `release_allocation` and `transfer_allocation`, their line-level forms
+ * `release_line_allocations` and `transfer_line_allocations`, and with
  * `uncheckedAllocations` their `_unchecked` entry points for the app's own
  * security definer functions (ADR 1322).
  */
@@ -329,8 +477,8 @@ export function allocationMoveFunctions(
   const options = allocationMoveOptions(ctx);
 
   const unchecked = options.unchecked
-    ? `${releaseFunction(ctx, names, h, options, false)}${transferFunction(ctx, names, h, options, false)}`
+    ? `${releaseFunction(ctx, names, h, options, false)}${transferFunction(ctx, names, h, options, false)}${releaseLineFunction(ctx, names, false)}${transferLineFunction(ctx, names, false)}`
     : "";
 
-  return `${releaseFunction(ctx, names, h, options, true)}${transferFunction(ctx, names, h, options, true)}${unchecked}`;
+  return `${releaseFunction(ctx, names, h, options, true)}${transferFunction(ctx, names, h, options, true)}${releaseLineFunction(ctx, names, true)}${transferLineFunction(ctx, names, true)}${unchecked}`;
 }
