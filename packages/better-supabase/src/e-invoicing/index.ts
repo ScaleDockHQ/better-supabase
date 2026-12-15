@@ -24,6 +24,8 @@ export {
   PEPPOL_BIS_3_FORMAT,
   peppolBis3Format,
   type PeppolBis3FormatOptions,
+  XRECHNUNG_FORMAT,
+  xrechnungFormat,
 } from "./format.ts";
 
 export type {
@@ -73,6 +75,7 @@ export {
   type EInvoiceValidation,
   type EInvoiceValidator,
   eInvoiceValidatorOf,
+  xrechnungValidator,
 } from "./validate.ts";
 
 export {
@@ -108,4 +111,6 @@ export {
   NLCIUS_CUSTOMIZATION,
   PEPPOL_BIS_CUSTOMIZATION,
   PEPPOL_BIS_PROFILE,
+  type UblProfile,
+  XRECHNUNG_CUSTOMIZATION,
 } from "./profiles.ts";

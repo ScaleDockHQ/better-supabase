@@ -762,6 +762,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1407](1407-score-cvss-4-from-first-lookup-rows.md) | The advisories block carries 60 of the 270 MacroVector scores of CVSS 4.0, under their BSD-2 licence | accepted | 2026-12-15 |
 | [1408](1408-render-openapi-3-2-by-default.md) | OpenAPI documents are 3.2 when no version is given; `version: "3.1"` keeps the old output | accepted | 2026-12-15 |
 | [1409](1409-one-berlin-group-feed-with-a-version.md) | `berlinGroupFeed` takes `version: "2"` for the PSD2 Compliance V2 Suite and keeps 1.3.x as the default | accepted | 2026-12-15 |
+| [1410](1410-write-xrechnung-as-a-profile-of-the-ubl-writer.md) | `toUbl` takes `profile: "xrechnung-3.0"`; one writer, two specification identifiers | accepted | 2026-12-15 |
 
 ## Archive
 

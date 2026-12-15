@@ -8,3 +8,21 @@ export const PEPPOL_BIS_PROFILE = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
 
 /** The NLCIUS (SI-UBL 2.0) specification identifier. */
 export const NLCIUS_CUSTOMIZATION: `urn:cen.eu:en16931:2017#compliant#urn:fdc:nen.nl:nlcius:v${typeof SPEC_PINS.nlcius}` = `urn:cen.eu:en16931:2017#compliant#urn:fdc:nen.nl:nlcius:v${SPEC_PINS.nlcius}`;
+
+/** The XRechnung 3.0 (CIUS) specification identifier. */
+export const XRECHNUNG_CUSTOMIZATION: `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_${typeof SPEC_PINS.xrechnung}` = `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_${SPEC_PINS.xrechnung}`;
+
+/** The identifier of the XRechnung extension, which `xrechnungValidator` reads. */
+export const XRECHNUNG_EXTENSION: string = `${XRECHNUNG_CUSTOMIZATION}#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_${SPEC_PINS.xrechnung}`;
+
+/**
+ * The specification a UBL document follows: Peppol BIS Billing 3.0, or the
+ * German XRechnung 3.0.
+ */
+export type UblProfile = "peppol-bis-3" | "xrechnung-3.0";
+
+/** The specification identifier (BT-24) of each profile. */
+export const UBL_CUSTOMIZATIONS: Readonly<Record<UblProfile, string>> = {
+  "peppol-bis-3": PEPPOL_BIS_CUSTOMIZATION,
+  "xrechnung-3.0": XRECHNUNG_CUSTOMIZATION,
+};

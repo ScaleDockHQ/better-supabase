@@ -163,6 +163,18 @@ export const SPEC_PINS: {
    */
   readonly nlciusArtefacts: "2026-05";
   /**
+   * The XRechnung version in the specification identifier
+   * `XRECHNUNG_CUSTOMIZATION`. KoSIT's bundle for it is 3.0.2; the identifier
+   * names major and minor only.
+   */
+  readonly xrechnung: "3.0";
+  /**
+   * The KoSIT validator configuration release (XRechnung Schematron 2.6.0)
+   * whose `BR-DE-*` rules `xrechnungValidator` checks
+   * (`E_INVOICE_ARTEFACTS.xrechnung`).
+   */
+  readonly xrechnungArtefacts: "2026-08-31";
+  /**
    * OECD Standard Audit File for Tax (SAF-T) schema that
    * `better-supabase/audit-files` reads and writes.
    */
@@ -467,6 +479,8 @@ export const SPEC_PINS: {
   peppolBisArtefacts: "3.0.22-hotfix",
   nlcius: "1.0",
   nlciusArtefacts: "2026-05",
+  xrechnung: "3.0",
+  xrechnungArtefacts: "2026-08-31",
   saftOecd: "2.00",
   xaf: "3.2",
   xaf4: "4.0",

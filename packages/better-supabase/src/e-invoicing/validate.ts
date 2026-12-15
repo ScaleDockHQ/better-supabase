@@ -8,7 +8,12 @@ import type { Checker, Tree } from "./ubl-tree.ts";
 
 import { isRecord, portOf } from "../core/block-helpers.ts";
 import { getXmlParser } from "../core/xml.ts";
-import { NLCIUS_CUSTOMIZATION, PEPPOL_BIS_CUSTOMIZATION } from "./profiles.ts";
+import {
+  NLCIUS_CUSTOMIZATION,
+  PEPPOL_BIS_CUSTOMIZATION,
+  XRECHNUNG_CUSTOMIZATION,
+  XRECHNUNG_EXTENSION,
+} from "./profiles.ts";
 import {
   abs,
   attribute,
@@ -29,6 +34,11 @@ import {
   DECIMAL_RULE_TEXTS,
   VAT_CATEGORY_RULES,
 } from "./validate-rules.ts";
+import {
+  checkXrechnung,
+  XRECHNUNG_PEPPOL_RULES,
+  XRECHNUNG_RULES,
+} from "./xrechnung-rules.ts";
 
 export { decimalOf } from "./ubl-tree.ts";
 
@@ -36,9 +46,14 @@ export { decimalOf } from "./ubl-tree.ts";
  * A set of business rules: the EN 16931 core rules (`BR-*`, `BR-CO-*`), the
  * Peppol BIS Billing 3.0 rules (`PEPPOL-EN16931-*`) and the Dutch rules both
  * the BIS 3.0 and the NLCIUS (SI-UBL 2.0) artefacts apply to a supplier in the
- * Netherlands (`NL-R-*`).
+ * Netherlands (`NL-R-*`). `xrechnung` is the German XRechnung 3.0 (`BR-DE-*`),
+ * with the Peppol rules KoSIT copies into it.
  */
-export type EInvoiceRuleSet = "en16931" | "peppol-bis-3" | "nlcius";
+export type EInvoiceRuleSet =
+  | "en16931"
+  | "peppol-bis-3"
+  | "nlcius"
+  | "xrechnung";
 
 /** One finding of a validator. */
 export interface EInvoiceAssertion {
@@ -95,9 +110,9 @@ export interface EInvoiceRule {
 }
 
 /**
- * The rules `coreRulesValidator` checks: a subset of the official artefacts,
- * which have many more (code lists, every cardinality). The access point's
- * validator stays the authority (ADR 1337).
+ * The rules `coreRulesValidator` and `xrechnungValidator` check: a subset of
+ * the official artefacts, which have many more (code lists, every cardinality).
+ * The access point's validator stays the authority (ADR 1337).
  */
 export const E_INVOICE_RULES: readonly EInvoiceRule[] = [
   { id: "BR-01", ruleSet: "en16931", text: "has a specification identifier" },
@@ -265,6 +280,7 @@ export const E_INVOICE_RULES: readonly EInvoiceRule[] = [
     ruleSet: "nlcius",
     text: "a line order reference needs a document order reference",
   },
+  ...XRECHNUNG_RULES,
 ];
 
 const RULE_TEXT: ReadonlyMap<string, EInvoiceRule> = new Map(
@@ -482,7 +498,19 @@ function checkCore(root: Tree, credit: boolean, check: Checker): void {
     check.fatal("BR-CO-15", show(inclusive));
   }
 
-  const prepaid = decimalOf(text(totals, "PrepaidAmount")) ?? 0n;
+  // The XRechnung extension lets a third party pay part of it (BR-DEX-09).
+  const thirdParty = sum(
+    children(root, "PrepaidPayment").map(
+      (payment) => decimalOf(text(payment, "PaidAmount")) ?? 0n,
+    ),
+  );
+
+  const extended = text(root, "CustomizationID") === XRECHNUNG_EXTENSION;
+
+  const prepaid =
+    (decimalOf(text(totals, "PrepaidAmount")) ?? 0n) -
+    (extended ? thirdParty : 0n);
+
   const rounding = decimalOf(text(totals, "PayableRoundingAmount")) ?? 0n;
 
   if (
@@ -510,7 +538,7 @@ function checkCore(root: Tree, credit: boolean, check: Checker): void {
 function checkPeppol(
   root: Tree,
   credit: boolean,
-  nlcius: boolean,
+  customizations: ReadonlySet<string>,
   check: Checker,
 ): void {
   if (text(root, "ProfileID") === undefined) {
@@ -519,10 +547,7 @@ function checkPeppol(
 
   const customization = text(root, "CustomizationID");
 
-  if (
-    customization !== PEPPOL_BIS_CUSTOMIZATION &&
-    !(nlcius && customization === NLCIUS_CUSTOMIZATION)
-  ) {
+  if (customization === undefined || !customizations.has(customization)) {
     check.fatal("PEPPOL-EN16931-R004", customization ?? "none");
   }
 
@@ -672,7 +697,7 @@ function checkDutch(root: Tree, credit: boolean, check: Checker): void {
 }
 
 export interface CoreRulesValidatorOptions {
-  /** Defaults to all three. */
+  /** Defaults to `en16931`, `peppol-bis-3` and `nlcius`. */
   readonly ruleSets?: readonly EInvoiceRuleSet[];
   /** The `fast-xml-parser` module, instead of loading it on first use. */
   readonly xmlParser?: XmlParserModule;
@@ -693,14 +718,47 @@ export function coreRulesValidator(
     options.ruleSets ?? ["en16931", "peppol-bis-3", "nlcius"],
   );
 
+  return rulesValidator("core-rules", ruleSets, options.xmlParser);
+}
+
+/**
+ * Checks an XRechnung 3.0 document offline: the EN 16931 rules, the `BR-DE`
+ * rules of KoSIT's XRechnung Schematron and the Peppol rules that Schematron
+ * copies, with their official ids. A rule KoSIT flags as a warning doesn't
+ * refuse the document. Like `coreRulesValidator` it is a subset: run KoSIT's
+ * own validator, or the access point's, for the full set. Loads
+ * `fast-xml-parser` on first use.
+ */
+export function xrechnungValidator(
+  options: Pick<CoreRulesValidatorOptions, "xmlParser"> = {},
+): EInvoiceValidator {
+  return rulesValidator(
+    "xrechnung",
+    new Set<EInvoiceRuleSet>(["en16931", "xrechnung"]),
+    options.xmlParser,
+  );
+}
+
+function rulesValidator(
+  key: string,
+  ruleSets: ReadonlySet<EInvoiceRuleSet>,
+  xmlParser: XmlParserModule | undefined,
+): EInvoiceValidator {
+  // A document that follows several rule sets may name any of them.
+  const customizations = new Set([
+    PEPPOL_BIS_CUSTOMIZATION,
+    ...(ruleSets.has("nlcius") ? [NLCIUS_CUSTOMIZATION] : []),
+    ...(ruleSets.has("xrechnung") ? [XRECHNUNG_CUSTOMIZATION] : []),
+  ]);
+
   return {
     apiVersion: 1,
-    key: "core-rules",
+    key,
     async validate(document) {
       const parserModule =
-        options.xmlParser ??
+        xmlParser ??
         (await getXmlParser(
-          "coreRulesValidator",
+          key === "xrechnung" ? "xrechnungValidator" : "coreRulesValidator",
           ", or pass it as options.xmlParser",
         ));
 
@@ -715,18 +773,23 @@ export function coreRulesValidator(
 
       const assertions: EInvoiceAssertion[] = [];
 
-      const check: Checker = {
-        fatal(rule, detail) {
+      const report =
+        (flag: EInvoiceAssertion["flag"]) =>
+        (rule: string, detail?: string): void => {
           const known = RULE_TEXT.get(rule);
           const base = known?.text ?? rule;
 
           assertions.push({
             rule,
-            flag: "fatal",
+            flag,
             message: detail === undefined ? base : `${base}: ${detail}`,
             source: known?.ruleSet ?? "xml",
           });
-        },
+        };
+
+      const check: Checker = {
+        fatal: report("fatal"),
+        warning: report("warning"),
       };
 
       let parsed: unknown;
@@ -741,7 +804,7 @@ export function coreRulesValidator(
           source: "xml",
         });
 
-        return { valid: false, assertions, validator: "core-rules" };
+        return { valid: false, assertions, validator: key };
       }
 
       const invoice = child(parsed, "Invoice");
@@ -756,7 +819,7 @@ export function coreRulesValidator(
           source: "xml",
         });
 
-        return { valid: false, assertions, validator: "core-rules" };
+        return { valid: false, assertions, validator: key };
       }
 
       const credit = creditNote !== undefined;
@@ -766,17 +829,36 @@ export function coreRulesValidator(
       }
 
       if (ruleSets.has("peppol-bis-3")) {
-        checkPeppol(root, credit, ruleSets.has("nlcius"), check);
+        checkPeppol(root, credit, customizations, check);
+      } else if (ruleSets.has("xrechnung")) {
+        checkPeppol(root, credit, customizations, {
+          ...check,
+          fatal(rule, detail) {
+            if (!XRECHNUNG_PEPPOL_RULES.has(rule)) {
+              return;
+            }
+
+            // KoSIT flags the line amount check as a warning.
+            check[rule === "PEPPOL-EN16931-R120" ? "warning" : "fatal"](
+              rule,
+              detail,
+            );
+          },
+        });
       }
 
       if (ruleSets.has("nlcius")) {
         checkDutch(root, credit, check);
       }
 
+      if (ruleSets.has("xrechnung")) {
+        checkXrechnung(root, credit, check);
+      }
+
       return {
         valid: assertions.every((assertion) => assertion.flag !== "fatal"),
         assertions,
-        validator: "core-rules",
+        validator: key,
       };
     },
   };

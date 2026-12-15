@@ -6167,7 +6167,11 @@
       "toUbl",
       "UNCL5305_VAT_CATEGORIES",
       "vatCategoryOf",
-      "VATEX_CODES"
+      "VATEX_CODES",
+      "XRECHNUNG_CUSTOMIZATION",
+      "XRECHNUNG_FORMAT",
+      "xrechnungFormat",
+      "xrechnungValidator"
     ],
     "types": [
       "ApplicationResponse",
@@ -6214,6 +6218,7 @@
       "UblBill",
       "UblOptions",
       "UblPayee",
+      "UblProfile",
       "UblSource",
       "UblTaxCode",
       "VatCategory",
