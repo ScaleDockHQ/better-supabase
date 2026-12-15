@@ -3,11 +3,12 @@
  * a bare `create database` on the stack's cluster: it does not start from the
  * baseline a Supabase database starts with (the default privileges Supabase
  * sets and the extensions it preinstalls), so that baseline reads as a change
- * (ADR 1325). The upstream issues are supabase/pg-toolbelt#739 (the co-located
- * shadow can't reproduce the platform baseline) and supabase/cli#8041 (the
- * CLI's declarative shadow for pg-delta library callers). The refusal and
- * `--allow-platform-statements` can go once a library caller can get a shadow
- * with the platform baseline.
+ * (ADR 1325). Supabase closed supabase/pg-toolbelt#739 (the co-located shadow
+ * can't reproduce the platform baseline) and supabase/cli#8041 (the CLI's
+ * declarative shadow for pg-delta library callers) as not planned: the caller
+ * provides the shadow, a separate Postgres from the Supabase image. So the
+ * refusal and `--allow-platform-statements` stay while `db diff` uses a
+ * co-located shadow.
  */
 
 /** The part of a pg-delta `StableId` the check reads. */
@@ -133,17 +134,13 @@ export function platformSummary(
 
 const firstLine = (sql: string): string => sql.split("\n")[0] ?? "";
 
-/**
- * Where the limitation and the upstream issues are written down. The refusal
- * and `--allow-platform-statements` can go once a library caller can get a
- * shadow with the platform baseline.
- */
+/** Where the limitation and Supabase's answer to it are written down. */
 const BASELINE_DOCS =
-  "See https://bettersupabase.com/docs/cli/db#the-shadow-baseline and the upstream issues https://github.com/supabase/pg-toolbelt/issues/739 and https://github.com/supabase/cli/issues/8041.";
+  "See https://bettersupabase.com/docs/cli/db#the-shadow-baseline.";
 
 /** Why the statements appear, for the refusal and the failed shadow load. */
 export const BASELINE_REASON =
   "pg-delta builds the in-stack shadow with `create database ... template template0` on the stack's cluster, so it does not start from the baseline a Supabase database starts with: the default privileges Supabase sets and the extensions it preinstalls (uuid-ossp, pgcrypto and others) are missing there, and they read as changes.";
 
-/** What to use until the shadow starts from that baseline. */
-export const BASELINE_ADVICE: string = `Until it does, write migrations with \`supabase db schema declarative sync\` (or \`supabase db diff\`), whose shadow starts from the Supabase image. ${BASELINE_DOCS}`;
+/** What to use instead of a plan from that shadow. */
+export const BASELINE_ADVICE: string = `Write migrations with \`supabase db schema declarative sync\` (or \`supabase db diff\`), whose shadow starts from the Supabase image. ${BASELINE_DOCS}`;

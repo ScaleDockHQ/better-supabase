@@ -1,6 +1,7 @@
 import type { Node } from "oxc-parser";
 
 import type { Snapshot } from "../../config/index.ts";
+import type { ProjectViews, ViewCall, ViewModel } from "./client-views.ts";
 import type { DoctorContext, FindingInput, Rule, TextFile } from "./rules.ts";
 import type {
   CallSite,
@@ -9,7 +10,7 @@ import type {
   SourceModel,
 } from "./source-scan.ts";
 
-import { clientPatterns, viewNames } from "./client-patterns.ts";
+import { asClient, projectViews, viewModel } from "./client-views.ts";
 import { provablyNotClient } from "./receiver-types.ts";
 import {
   bindingNames,
@@ -72,6 +73,28 @@ interface Args {
   readonly props: readonly { readonly key: string; readonly value: string }[];
 }
 
+/**
+ * A receiver that names the better-supabase client: `db`, `ctx.db`, `tx`,
+ * `bsb.db()`.
+ */
+const DB = String.raw`(?<![\w$])(?:db|[a-z][\w$]*Db|tx|trx)(?:\(\))?`;
+
+/** Text a file that reads the database has, unless it reads through a view. */
+const READS = /\bdb\b|\$rpc|supabase|Db\b|blocks|Service/;
+
+/**
+ * The callee patterns match the callee path of a call (`db.customers.get`,
+ * `supabase.from(...).select`), so only a call can match and a string or a
+ * comment never does.
+ */
+const REPOSITORY_READ = new RegExp(
+  String.raw`${DB}\.([A-Za-z_][\w$]*)\.(get|list|page|count|counted|aggregate|first|find[A-Z]?[\w$]*)$`,
+);
+
+const BLOCK_CALL = new RegExp(
+  String.raw`(?:${DB}\.\$blocks|(?<![\w$])blocks)\.[\w$]+\.([\w$]+)$`,
+);
+
 const RPC_CALL = /\.\$(?:rpc|search|run|many)$/i;
 
 const SUPABASE_RPC = /(?<![\w$])[\w$]*supabase[\w$]*\.rpc$/i;
@@ -90,6 +113,10 @@ const SERVICE_FACTORY = /^create[\w$]*(?:Services?|Repositor(?:y|ies)|Repos?)$/;
 /** A block method or a local function whose name says it writes. */
 const WRITE_NAME =
   /^(?:create|insert|update|upsert|delete|remove|set|add|save|send|enqueue|record|mark|approve|reject|cancel|archive|restore|move|assign|unassign|post|submit|publish|attach|detach|link|unlink|invite|revoke|grant|start|stop|complete|close|open|lock|unlock|apply|import|sync|refresh|recompute|merge|reorder|rename|toggle|track|emit|notify|write|put|patch|claim|release|issue|void|pay|charge|refund|transfer|book|confirm|accept|decline|resolve|reopen|pin|unpin|join|leave|subscribe|unsubscribe|upload|clear|reset|seed|ensure|process|run|execute|handle|dispatch|schedule|retry|replace|increment|decrement|bump|touch|finalize|commit|enable|disable|activate|deactivate|generate|log|accrue|decide|escalate|expire|deliver|broadcast|transition|advance|convert|clone|duplicate|copy|share|sign|invalidate|revalidate)(?:[A-Z_\d]|$)/;
+
+const REPOSITORY_WRITE = new RegExp(
+  String.raw`${DB}\.[A-Za-z_][\w$]*\.(?:create|update|upsert|delete)$`,
+);
 
 /**
  * A call whose name says it has a side effect, such as `notifyAgendaUpdated(`
@@ -283,7 +310,6 @@ interface Writes {
  * too), and calls named for a side effect such as `notify...` or `publish...`.
  */
 function writesIn(model: SourceModel, services: ReadonlySet<string>): Writes {
-  const patterns = clientPatterns(viewNames(model));
   const all: number[] = [];
   const repository: number[] = [];
 
@@ -292,11 +318,11 @@ function writesIn(model: SourceModel, services: ReadonlySet<string>): Writes {
     const method = methodCall(call);
 
     if (path !== undefined) {
-      const write = patterns.write.exec(path);
+      const write = REPOSITORY_WRITE.exec(path);
       const from = FROM_CHAIN.exec(path);
       const rpc = RPC_CALL.exec(path);
       const supabase = SUPABASE_RPC.exec(path);
-      const block = patterns.block.exec(path);
+      const block = BLOCK_CALL.exec(path);
 
       if (write) {
         const start = call.names.get(write.index) ?? call.start;
@@ -355,13 +381,12 @@ function writesIn(model: SourceModel, services: ReadonlySet<string>): Writes {
 }
 
 /** Reads by the database client itself, before following local functions. */
-function directReads(model: SourceModel): Read[] {
+function directReads(model: ViewModel): Read[] {
   const { text } = model;
-  const patterns = clientPatterns(viewNames(model));
   const reads: Read[] = [];
 
   const add = (
-    call: CallSite,
+    call: ViewCall,
     start: number,
     kind: Read["kind"],
     table?: string,
@@ -385,7 +410,7 @@ function directReads(model: SourceModel): Read[] {
       close:
         kind === "table" && method === undefined ? call.chainClose : call.close,
       call: name,
-      callee: name,
+      callee: asClient(name, call.view),
       kind,
       ...(table === undefined ? {} : { table }),
       ...(method === undefined ? {} : { method }),
@@ -393,11 +418,11 @@ function directReads(model: SourceModel): Read[] {
   };
 
   const paths = model.calls.filter(
-    (call): call is CallSite & { path: string } => call.path !== undefined,
+    (call): call is ViewCall & { path: string } => call.path !== undefined,
   );
 
   for (const call of paths) {
-    const match = patterns.read.exec(call.path);
+    const match = REPOSITORY_READ.exec(call.path);
 
     if (match) {
       add(
@@ -411,7 +436,7 @@ function directReads(model: SourceModel): Read[] {
   }
 
   for (const call of paths) {
-    const match = patterns.block.exec(call.path);
+    const match = BLOCK_CALL.exec(call.path);
 
     if (match && !WRITE_NAME.test(match[1]!)) {
       add(call, call.names.get(match.index) ?? call.start, "other");
@@ -514,7 +539,7 @@ function readerFunctions(
 
 /** Every read in the file, including calls to readers and service reads. */
 function readsIn(
-  model: SourceModel,
+  model: ViewModel,
   services: ReadonlySet<string>,
   writes: Writes,
 ): Read[] {
@@ -1072,15 +1097,16 @@ function analyze(
   file: TextFile,
   snapshot: Snapshot,
   symbols: DoctorContext["symbols"],
+  project: ProjectViews,
 ): FileAnalysis {
   const perItem: FindingInput[] = [];
   const waterfalls: FindingInput[] = [];
 
-  if (!/\bdb\b|\$rpc|supabase|Db\b|blocks|Service/.test(file.text)) {
+  if (!READS.test(file.text) && !project.usedIn(file.text)) {
     return { perItem, waterfalls };
   }
 
-  const model = sourceModel(file.text);
+  const model = viewModel(sourceModel(file.text), project, DB);
   const { code } = model;
   const services = serviceNames(model);
   const writes = writesIn(model, services);
@@ -1238,8 +1264,10 @@ function analyzeAll(context: DoctorContext): FileAnalysis[] {
   let result = analyses.get(context.sources);
 
   if (!result) {
+    const project = projectViews(context.sources);
+
     result = context.sources.map((file) =>
-      analyze(file, context.snapshot, context.symbols),
+      analyze(file, context.snapshot, context.symbols, project),
     );
     analyses.set(context.sources, result);
   }

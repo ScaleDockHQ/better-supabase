@@ -788,92 +788,216 @@ describe("BS634 search filters", () => {
   });
 });
 
-describe("withBetterResult views", () => {
-  it("treats a withBetterResult view as the client for BS634", () => {
-    const findings = check(
+/** Runs `code` over several files, as a project with a wrapper module does. */
+function checkSources(
+  code: "BS634" | "BS635",
+  sources: readonly TextFile[],
+): readonly { message: string; target?: string }[] {
+  const rule = N_PLUS_ONE_RULES.find((candidate) => candidate.code === code);
+
+  // SAFETY: both rules read only `sources` and the snapshot's relationships.
+  const findings = rule?.check({
+    sources,
+    snapshot: {
+      generator: { relationships, views: [], materializedViews: [] },
+    },
+  } as unknown as DoctorContext);
+
+  if (!Array.isArray(findings)) {
+    throw new TypeError(`${code} runs synchronously`);
+  }
+
+  return findings;
+}
+
+/** The reads of the BS634 and BS635 tests above, on `client`. */
+const perItemBody = (client: string): string[] => [
+  "  for (const id of ids) {",
+  `    await ${client}.customers.get(id);`,
+  "  }",
+];
+
+const waterfallBody = (client: string): string[] => [
+  `  const ordersResult = await ${client}.orders.list({ limit: 20 });`,
+  "  const orders = ordersResult.unwrap();",
+  "  const customerIds = orders.map((order) => order.customerId);",
+  `  await ${client}.customers.list({ where: { id: { in: customerIds } } });`,
+];
+
+describe("result views of the client", () => {
+  const plain = {
+    perItem: check(
       "BS634",
       lines(
         "export async function load(db: Db, ids: string[]) {",
-        "  const view = withBetterResult(db, { Result, mapError });",
-        "  return Promise.all(ids.map(async (id) => await view.customers.get(id)));",
+        ...perItemBody("db"),
         "}",
       ),
-    );
-
-    expect(findings).toHaveLength(1);
-    expect(findings[0]?.message).toContain(
-      "view.customers.get once per item of `ids`",
-    );
-  });
-
-  it("follows a wrapper named with...Result, such as withDomainResult", () => {
-    const findings = check(
-      "BS634",
-      lines(
-        "export async function load(db: Db, ids: string[]) {",
-        "  const repo = withDomainResult(db, mapError);",
-        "  for (const id of ids) {",
-        "    await repo.customers.get(id);",
-        "  }",
-        "}",
-      ),
-    );
-
-    expect(findings).toHaveLength(1);
-  });
-
-  it("follows the view for BS635 waterfalls", () => {
-    const findings = check(
+    ),
+    waterfall: check(
       "BS635",
       lines(
-        "export async function load(db: Db) {",
-        "  const rdb = withDomainResult(db, mapError);",
-        "  const ordersResult = await rdb.orders.list({ limit: 20 });",
-        "  const orders = ordersResult.orThrow();",
-        "  const customerIds = orders.map((order) => order.customerId);",
-        "  const customers = await rdb.customers.list({",
-        "    where: { id: { in: customerIds } },",
-        "  });",
-        "}",
-      ),
-    );
-
-    expect(findings).toHaveLength(1);
-    expect(findings[0]?.message).toContain(
-      "waits for rdb.orders.list at line 3, then reads rdb.customers.list",
-    );
-  });
-
-  it("does not treat an unrelated receiver as the client", () => {
-    const findings = check(
-      "BS634",
-      lines(
-        "export async function load(ids: string[]) {",
-        "  const repo = buildThing(ids);",
-        "  for (const id of ids) {",
-        "    await repo.customers.get(id);",
-        "  }",
-        "}",
-      ),
-    );
-
-    expect(findings).toHaveLength(0);
-  });
-
-  it("counts a write through the view so a loop is not a read pattern", () => {
-    const findings = check(
-      "BS634",
-      lines(
         "export async function load(db: Db, ids: string[]) {",
-        "  const view = withDomainResult(db, mapError);",
-        "  for (const id of ids) {",
-        "    await view.customers.update(id, {});",
-        "    await view.customers.get(id);",
-        "  }",
+        ...waterfallBody("db"),
+        "}",
+      ),
+    ),
+  };
+
+  it("reads a withBetterResult view as the client, under the same target", () => {
+    const viewed = (body: string[]): string =>
+      lines(
+        'import { withBetterResult } from "better-supabase/better-result";',
+        "export async function load(db: Db, ids: string[]) {",
+        "  const rdb = withBetterResult(db, { Result, mapError });",
+        ...body,
+        "}",
+      );
+
+    const perItem = check("BS634", viewed(perItemBody("rdb")));
+    const waterfall = check("BS635", viewed(waterfallBody("rdb")));
+
+    expect(plain.perItem[0]?.target).toBe(
+      "src/lib/data.ts#load:db.customers.get",
+    );
+    expect(perItem.map((finding) => finding.target)).toEqual(
+      plain.perItem.map((finding) => finding.target),
+    );
+    expect(perItem[0]?.message).toContain("calls rdb.customers.get once per");
+
+    expect(plain.waterfall).toHaveLength(1);
+    expect(waterfall.map((finding) => finding.target)).toEqual(
+      plain.waterfall.map((finding) => finding.target),
+    );
+    expect(waterfall[0]?.message).toContain(
+      "waits for rdb.orders.list at line 4, then reads rdb.customers.list",
+    );
+  });
+
+  it("follows a renamed import and a namespace import of the factory", () => {
+    const renamed = check(
+      "BS634",
+      lines(
+        'import { withBetterResult as toResults } from "better-supabase/better-result";',
+        "export async function load(db: Db, ids: string[]) {",
+        "  const view = toResults(db, { Result, mapError });",
+        ...perItemBody("view"),
         "}",
       ),
     );
 
-    expect(findings).toHaveLength(0);
+    const namespaced = check(
+      "BS634",
+      lines(
+        'import * as results from "better-supabase/better-result";',
+        "export async function load(db: Db, ids: string[]) {",
+        "  const view = results.withBetterResult(db, { Result, mapError });",
+        ...perItemBody("view"),
+        "}",
+      ),
+    );
+
+    expect(renamed[0]?.target).toBe("src/lib/data.ts#load:db.customers.get");
+    expect(namespaced[0]?.target).toBe("src/lib/data.ts#load:db.customers.get");
+  });
+
+  it("reads the view a wrapper function in another file returns", () => {
+    const wrapper: TextFile = {
+      path: "packages/runtime/src/db-result.ts",
+      text: lines(
+        'import { withBetterResult } from "better-supabase/better-result";',
+        "export const withDomainResult = function withDomainResult(db, mapError) {",
+        "  let inner;",
+        "  const resolve = function resolve() {",
+        "    inner ??= withBetterResult(db, { Result, mapError });",
+        "    return inner;",
+        "  };",
+        "  return new Proxy({}, { get: (_, key) => resolve()[key] });",
+        "};",
+      ),
+    };
+
+    const service = (body: string[]): TextFile => ({
+      path: "src/lib/data.ts",
+      text: lines(
+        'import { withDomainResult } from "@acme/runtime/db-result";',
+        "export async function load(db: Db, ids: string[]) {",
+        "  const rdb = withDomainResult(db, toTeamError);",
+        ...body,
+        "}",
+      ),
+    });
+
+    const perItem = checkSources("BS634", [
+      wrapper,
+      service(perItemBody("rdb")),
+    ]);
+
+    const waterfall = checkSources("BS635", [
+      wrapper,
+      service(waterfallBody("rdb")),
+    ]);
+
+    expect(perItem.map((finding) => finding.target)).toEqual(
+      plain.perItem.map((finding) => finding.target),
+    );
+    expect(waterfall.map((finding) => finding.target)).toEqual(
+      plain.waterfall.map((finding) => finding.target),
+    );
+  });
+
+  it("reads a module-level view that another file imports", () => {
+    const findings = checkSources("BS634", [
+      {
+        path: "src/lib/db.ts",
+        text: lines(
+          'import { withBetterResult } from "better-supabase/better-result";',
+          'import { toResult } from "./errors";',
+          "export const rdb = withBetterResult(db, toResult);",
+        ),
+      },
+      {
+        path: "src/lib/data.ts",
+        text: lines(
+          'import { rdb as results } from "./db";',
+          "export async function load(ids: string[]) {",
+          ...perItemBody("results"),
+          "}",
+        ),
+      },
+    ]);
+
+    expect(findings.map((finding) => finding.target)).toEqual(
+      plain.perItem.map((finding) => finding.target),
+    );
+  });
+
+  it("leaves a value that is not a view alone", () => {
+    const findings = checkSources("BS634", [
+      {
+        path: "src/lib/helpers.ts",
+        text: lines(
+          'import { withBetterResult } from "better-supabase/better-result";',
+          "export function resolve(root, path) {",
+          "  const view = withBetterResult(db, { Result, mapError });",
+          "  return view;",
+          "}",
+        ),
+      },
+      {
+        path: "src/lib/data.ts",
+        text: lines(
+          'import { withBetterResult } from "./local-results";',
+          "export async function load(db: Db, ids: string[]) {",
+          "  const cache = withBetterResult(db, { Result, mapError });",
+          "  const lookup = resolve(db, ids);",
+          ...perItemBody("cache"),
+          ...perItemBody("lookup"),
+          "}",
+        ),
+      },
+    ]);
+
+    expect(findings).toEqual([]);
   });
 });

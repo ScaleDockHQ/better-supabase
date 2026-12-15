@@ -107,10 +107,12 @@ loads it after `.env.development.local` and before `.env.development` and
 `.env`, and a variable from the first file that sets it wins. It skips
 `.env.local` under `NODE_ENV=test`.
 
-The Supabase CLI's native stack (`[experimental] stack = true` in
-`supabase/config.toml`, or `SUPABASE_EXPERIMENTAL_STACK=1`) runs without a
-Docker daemon and rejects `supabase status -o json`. `dev env` then reads
-`supabase status --env` instead. That output has no `JWT_SECRET`, so
+The Supabase CLI's native stack (`enabled = true` under `[experimental.stack]`
+in `supabase/config.toml`, or `SUPABASE_EXPERIMENTAL_STACK_ENABLED=1`) runs
+without a Docker daemon. Before CLI 3.6.0 the names are `[experimental] stack =
+true` and `SUPABASE_EXPERIMENTAL_STACK=1`, which 3.6.0 still reads with a
+deprecation warning. The native stack rejects `supabase status -o json`, so
+`dev env` reads `supabase status --env` instead. That output has no `JWT_SECRET`, so
 `SUPABASE_JWT_SECRET` is left out, and HS256 test tokens use the CLI's default
 secret.
 
