@@ -71,16 +71,19 @@ fails and the proof was skipped while `db diff` exited 0.
 ## Consequences
 
 - On a Supabase stack, `db diff` refuses every plan today, so the in-stack
-  path and its cache are unusable there until upstream gives the shadow the
-  platform baseline. The docs and doctor advice point to `supabase db schema
-  declarative sync` meanwhile.
-- The upstream issues are
+  path and its cache are unusable there without a shadow that has the platform
+  baseline. The docs and doctor advice point to `supabase db schema
+  declarative sync`.
+- The upstream issues were
   [supabase/pg-toolbelt#739](https://github.com/supabase/pg-toolbelt/issues/739),
   the co-located shadow cannot reproduce the platform baseline, and
   [supabase/cli#8041](https://github.com/supabase/cli/issues/8041), make the
-  CLI's declarative shadow database available to pg-delta library callers. The
-  refusal and `--allow-platform-statements` can go once a library caller can
-  get a shadow with the platform baseline.
+  CLI's declarative shadow database available to pg-delta library callers.
+  Supabase closed both as not planned on 2026-12-09: the baseline is the
+  caller's to provide, as a separate disposable Postgres from the Supabase image
+  whose URL goes to pg-delta as the shadow. `db diff` starts no such database,
+  so the refusal and `--allow-platform-statements` stay. Revisit this decision
+  if `db diff` gains a separate shadow.
 - A deliberate grant or revoke in `public` in the files is refused too and
   needs the flag; the shadow's grants there cannot be told apart from the
   stack's.

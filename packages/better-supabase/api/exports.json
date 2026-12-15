@@ -145,6 +145,7 @@
       "DbErrorKinds",
       "DbErrorMatchers",
       "DbErrorOf",
+      "DbErrorRule",
       "DbExtras",
       "DbHelpers",
       "DbOf",

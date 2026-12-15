@@ -204,7 +204,7 @@ describe("withoutStackDeprecation", () => {
   it("drops the 3.6.0 stack opt-in warnings and keeps every other line", () => {
     const stderr = [
       "Warning: `SUPABASE_EXPERIMENTAL_STACK` is deprecated; use `SUPABASE_EXPERIMENTAL_STACK_ENABLED`.",
-      "Warning: setting `experimental.stack` to a boolean is deprecated; set [experimental.stack] enabled = true.",
+      "Warning: Setting `experimental.stack` to a boolean is deprecated; set `experimental.stack.enabled` to `true`.",
       "Warning: stack logs is deprecated and will be removed in v4.",
       "error: boom",
     ].join("\n");
