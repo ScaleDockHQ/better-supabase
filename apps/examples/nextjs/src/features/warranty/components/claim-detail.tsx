@@ -49,7 +49,7 @@ export async function ClaimDetail({ id }: { id: string }): Promise<ReactNode> {
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-2 text-sm">
           <span className="text-muted-foreground">{t("Asset")}</span>
-          <span className="text-right">{claim.asset}</span>
+          <span className="text-right">{claim.asset ?? "–"}</span>
           <span className="text-muted-foreground">{t("Manufacturer")}</span>
           <span className="text-right">{claim.claimant ?? "–"}</span>
           <span className="text-muted-foreground">{t("Decision")}</span>

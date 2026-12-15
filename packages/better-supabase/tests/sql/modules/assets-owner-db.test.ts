@@ -176,7 +176,30 @@ values ('${KEPT}', '${TENANT}', '${FIRST}', 'Existing tractor', 'customer', now(
   ],
 };
 
-const db = liteLayouts([MANAGED, OVER_APP]);
+// The owner's name kept on each period, and the customer a member acts for
+// reading and renaming its own assets, as in a customer portal.
+const NAMED_FILES = files({
+  assets: {
+    options: {
+      owner: { ...OWNER, name: "name" },
+      ownerAccess: { owners: "public.my_customer_ids", update: true },
+    },
+  },
+});
+
+const MY_CUSTOMERS = `create function public.my_customer_ids() returns setof uuid
+language sql stable as $$
+  select '${FIRST}'::uuid where auth.uid() = '${MEMBER}'::uuid
+$$;`;
+
+const NAMED: LiteLayout = {
+  migrations: [ROLES, CUSTOMERS, MY_CUSTOMERS, ...sqlOf(NAMED_FILES, "schema")],
+  seed: [
+    `insert into public.customers values ('${FIRST}', '${TENANT}', 'First farm'), ('${SECOND}', '${TENANT}', 'Second farm'), ('${ELSEWHERE}', '${OTHER}', 'Other farm');`,
+  ],
+};
+
+const db = liteLayouts([MANAGED, OVER_APP, NAMED]);
 
 // Runs body in a block with the variables the checks share.
 const check = (body: string): string => `do $$
@@ -301,6 +324,59 @@ ${fails("update better_supabase.assets set status = 'lost' where id = v_asset", 
     raise exception 'returned: %', v_list;
   end if;
 ${fails("perform better_supabase.acknowledge_asset_assignment(v_asset)", "ASSETS_NOT_ASSIGNED")}`),
+    );
+  });
+});
+
+describe("assets with the owner's name and owner access", () => {
+  it("records backdated periods with the owner's name and refuses overlaps", async () => {
+    await db.run(
+      NAMED,
+      check(`${tractor}
+  v_row := better_supabase.record_asset_ownership_period(v_asset, 'customer', now() - interval '2 years', now() - interval '1 year', '${SECOND}');
+  if v_row ->> 'ownerName' <> 'Second farm' or v_row ->> 'ownerId' <> '${SECOND}' then
+    raise exception 'recorded: %', v_row;
+  end if;
+  v_row := better_supabase.record_asset_ownership_period(v_asset, 'rental', now() - interval '300 days', now() - interval '200 days', owner_name => 'A former renter');
+  if v_row ->> 'ownerName' <> 'A former renter' or v_row ->> 'ownerId' is not null then
+    raise exception 'named: %', v_row;
+  end if;
+${fails("perform better_supabase.record_asset_ownership_period(v_asset, 'customer', now() - interval '18 months', now() - interval '6 months')", "ASSETS_OWNERSHIP_OVERLAP")}
+${fails("perform better_supabase.record_asset_ownership_period(v_asset, 'customer', now() - interval '90 days', now() - interval '30 days')", "ASSETS_OWNERSHIP_OVERLAP")}
+${fails("perform better_supabase.record_asset_ownership_period(v_asset, 'customer', now() - interval '1 day', now() + interval '1 day')", "ASSETS_TRANSFER_DATE_INVALID")}
+  perform better_supabase.transfer_asset(v_asset, 'customer', 'customer', '${FIRST}', 'Sold', now() - interval '30 days');
+  delete from public.customers where id = '${FIRST}';
+  -- The asset's owner column clears too, which opens a period without one.
+  v_list := better_supabase.asset_ownership_history(v_asset);
+  if jsonb_array_length(v_list) <> 5
+    or v_list -> 1 ->> 'ownerId' is not null or v_list -> 1 ->> 'ownerName' <> 'First farm'
+    or v_list -> 4 ->> 'ownerName' <> 'Second farm' then
+    raise exception 'history: %', v_list;
+  end if;`),
+    );
+  });
+
+  it("lets the owner read and rename its own asset, and nothing else", async () => {
+    await db.run(
+      NAMED,
+      check(`${tractor}
+  perform better_supabase.transfer_asset(v_asset, 'customer', 'customer', '${FIRST}');
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"${MEMBER}"}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config('request.jwt.claim.sub', '${MEMBER}', true);
+  v_row := better_supabase.get_asset(v_asset);
+  if v_row ->> 'id' <> v_asset::text then
+    raise exception 'read: %', v_row;
+  end if;
+  v_row := better_supabase.update_asset(v_asset, '{"name": "My tractor"}');
+  if v_row ->> 'name' <> 'My tractor' then
+    raise exception 'renamed: %', v_row;
+  end if;
+  if jsonb_array_length(better_supabase.asset_ownership_history(v_asset)) <> 2 then
+    raise exception 'history';
+  end if;
+${fails(`perform better_supabase.update_asset(v_asset, '{"status": "retired"}')`, "ASSETS_FORBIDDEN")}
+${fails(`perform better_supabase.transfer_asset(v_asset, 'stock')`, "ASSETS_FORBIDDEN")}`),
     );
   });
 });

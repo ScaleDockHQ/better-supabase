@@ -247,6 +247,58 @@ Installing the option backfills one open period for every asset that has an
 owner or an ownership. Each asset carries `ownerId`, and `ownedBy` needs no
 `owner.type`.
 
+### The owner's name and past periods
+
+`owner.name` names the display name column of `references`, such as `name`.
+Each period then stores the owner's name when it opens (`ownerName`), and
+deleting the owner keeps its periods with a null owner and the stored name.
+Without the option, deleting the owner deletes its periods.
+
+`recordOwnershipPeriod({ assetId, ownership, startedAt, endedAt, ownerId,
+ownerName, note })` records a period from before the asset was in the app,
+such as a former owner. `endedAt` is no later than now, the current owner
+doesn't change, and `ownerName` defaults to the owner's stored name. It needs
+`assets.assign`. A period that overlaps another period of the same asset
+fails with `ASSETS_OWNERSHIP_OVERLAP`; a trigger checks every write to
+`asset_ownerships`, the app's own included.
+
+```ts
+await assets.recordOwnershipPeriod({
+  assetId: tractor.id,
+  ownership: "customer",
+  startedAt: Temporal.Instant.from("2021-03-01T00:00:00Z"),
+  endedAt: Temporal.Instant.from("2024-06-30T00:00:00Z"),
+  ownerName: "Previous farm",
+});
+```
+
+### Access for the owner
+
+The `read`, `manage` and `assign` permissions are organization-wide, so a
+customer in a portal can't hold them for its own assets only. The
+`ownerAccess` option grants that access through a function the app supplies
+instead. `owners` names a SQL function that returns the owner ids the
+signed-in user acts for. Those owners read their current assets, through the
+table and every read function, and their ownership history. With `update:
+true` they can also call `update` with `name` and `metadata` only. Transfers,
+assignment and every other change still need the module's permissions.
+
+```ts
+options: {
+  owner: { type: "customer", references: "public.customers", name: "name" },
+  ownerAccess: { owners: "portal.customer_ids", update: true },
+},
+```
+
+```sql
+create function portal.customer_ids() returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select c.customer_id from public.portal_users c where c.user_id = auth.uid()
+$$;
+```
+
+A former owner doesn't read the asset after a transfer.
+
 When [contacts](/docs/blocks/contacts) merges two companies, or another
 module merges two records of a registered subject, the assets and the
 assignment history of the dropped record move to the kept one.
@@ -395,47 +447,48 @@ against the cost on `fixed_asset`, and the difference to `disposal_gain` or
 
 ## Errors
 
-| Hint                                 | Cause                                                                        |
-| ------------------------------------ | ---------------------------------------------------------------------------- |
-| `ASSETS_FORBIDDEN`                   | the caller lacks the permission for this                                     |
-| `ASSETS_LOCATION_NOT_FOUND`          | no location with this id in the organization                                 |
-| `ASSETS_NOT_FOUND`                   | no asset with this id in the organization                                    |
-| `ASSETS_CODE_TAKEN`                  | a location with this code already exists                                     |
-| `ASSETS_TAG_TAKEN`                   | an asset with this tag already exists                                        |
-| `ASSETS_LOCATION_CYCLE`              | the parent is one of the location's own sublocations                         |
-| `ASSETS_PARENT_NOT_FOUND`            | no parent asset with this id in the organization                             |
-| `ASSETS_PARENT_CYCLE`                | the parent is the asset itself or one of its own parts                       |
-| `ASSETS_OWNERSHIP_INVALID`           | the ownership isn't known, or stock was given an owner                       |
-| `ASSETS_TRANSFER_DATE_INVALID`       | `effectiveAt` is in the future or before the current owner's start           |
-| `ASSETS_MERGE_SAME`                  | the kept and the dropped asset are the same                                  |
-| `ASSETS_MERGE_CONFLICT`              | both assets hold the same unique value in a table that points at assets      |
-| `ASSETS_LOCATION_IN_USE`             | the location still holds open sublocations or assets                         |
-| `ASSETS_RETIRED`                     | the asset is retired                                                         |
-| `ASSETS_ASSIGNEE_INVALID`            | the assignee isn't valid, or the member can't read assets                    |
-| `ASSETS_POINT_INVALID`               | a latitude or longitude is missing or out of range                           |
-| `ASSETS_RADIUS_INVALID`              | the radius isn't a positive number of meters                                 |
-| `ASSETS_PATCH_INVALID`               | the patch names a key that can't be changed                                  |
-| `ASSETS_POSTGIS_REQUIRED`            | `locationsAt` needs the `postgis` option                                     |
-| `ASSETS_GEOMETRY_INVALID`            | a point is outside WGS 84, or an area is not a valid Polygon or MultiPolygon |
-| `ASSETS_LINK_UNSUPPORTED`            | the link target's module isn't installed                                     |
-| `ASSETS_LINK_TARGET_NOT_FOUND`       | no record of the link target's type with this id                             |
-| `ASSETS_DEPRECIATION_INVALID`        | the book value fields don't fit together, such as a method without a cost    |
-| `ASSETS_DEPRECIATION_STARTED`        | the cost, currency or acquisition date changed after a month was booked      |
-| `ASSETS_DEPRECIATION_UNSUPPORTED`    | the assets table has no book value columns                                   |
-| `ASSETS_DISPOSED`                    | the asset is disposed                                                        |
-| `ASSETS_DISPOSAL_INVALID`            | the disposal date or proceeds aren't valid                                   |
-| ------------------------------------ | -------------------------------------------------------------------------    |
-| `ASSETS_OWNER_INVALID`               | the owner type isn't the configured one, or a customer has no owner          |
-| `ASSETS_OWNER_NOT_FOUND`             | no owner with this id in the organization                                    |
-| `ASSETS_OWNERSHIP_UNSUPPORTED`       | the assets table has no ownership column                                     |
-| `ASSETS_NOT_ASSIGNED`                | the asset has no open assignment to acknowledge                              |
-| `ASSETS_LOCATION_UNSUPPORTED`        | the block has no location table                                              |
-| `ASSETS_PARENT_UNSUPPORTED`          | the location table has no parent column                                      |
-| `ASSETS_ARCHIVE_UNSUPPORTED`         | the location table has no archive column                                     |
-| `ASSETS_KIND_UNSUPPORTED`            | the assets table has no kind column                                          |
-| `ASSETS_RETURN_DATE_UNSUPPORTED`     | the assignments table has no return date column                              |
-| `ASSETS_CONDITION_UNSUPPORTED`       | the assignments table has no condition column                                |
-| `ASSETS_ACKNOWLEDGEMENT_UNSUPPORTED` | the assignments table has no acknowledgement column                          |
+| Hint                                 | Cause                                                                                               |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `ASSETS_FORBIDDEN`                   | the caller lacks the permission for this                                                            |
+| `ASSETS_LOCATION_NOT_FOUND`          | no location with this id in the organization                                                        |
+| `ASSETS_NOT_FOUND`                   | no asset with this id in the organization                                                           |
+| `ASSETS_CODE_TAKEN`                  | a location with this code already exists                                                            |
+| `ASSETS_TAG_TAKEN`                   | an asset with this tag already exists                                                               |
+| `ASSETS_LOCATION_CYCLE`              | the parent is one of the location's own sublocations                                                |
+| `ASSETS_PARENT_NOT_FOUND`            | no parent asset with this id in the organization                                                    |
+| `ASSETS_PARENT_CYCLE`                | the parent is the asset itself or one of its own parts                                              |
+| `ASSETS_OWNERSHIP_INVALID`           | the ownership isn't known, or stock was given an owner                                              |
+| `ASSETS_TRANSFER_DATE_INVALID`       | `effectiveAt` is in the future or before the current owner's start, or a past period ends after now |
+| `ASSETS_MERGE_SAME`                  | the kept and the dropped asset are the same                                                         |
+| `ASSETS_MERGE_CONFLICT`              | both assets hold the same unique value in a table that points at assets                             |
+| `ASSETS_LOCATION_IN_USE`             | the location still holds open sublocations or assets                                                |
+| `ASSETS_RETIRED`                     | the asset is retired                                                                                |
+| `ASSETS_ASSIGNEE_INVALID`            | the assignee isn't valid, or the member can't read assets                                           |
+| `ASSETS_POINT_INVALID`               | a latitude or longitude is missing or out of range                                                  |
+| `ASSETS_RADIUS_INVALID`              | the radius isn't a positive number of meters                                                        |
+| `ASSETS_PATCH_INVALID`               | the patch names a key that can't be changed                                                         |
+| `ASSETS_POSTGIS_REQUIRED`            | `locationsAt` needs the `postgis` option                                                            |
+| `ASSETS_GEOMETRY_INVALID`            | a point is outside WGS 84, or an area is not a valid Polygon or MultiPolygon                        |
+| `ASSETS_LINK_UNSUPPORTED`            | the link target's module isn't installed                                                            |
+| `ASSETS_LINK_TARGET_NOT_FOUND`       | no record of the link target's type with this id                                                    |
+| `ASSETS_DEPRECIATION_INVALID`        | the book value fields don't fit together, such as a method without a cost                           |
+| `ASSETS_DEPRECIATION_STARTED`        | the cost, currency or acquisition date changed after a month was booked                             |
+| `ASSETS_DEPRECIATION_UNSUPPORTED`    | the assets table has no book value columns                                                          |
+| `ASSETS_DISPOSED`                    | the asset is disposed                                                                               |
+| `ASSETS_DISPOSAL_INVALID`            | the disposal date or proceeds aren't valid                                                          |
+| ------------------------------------ | -------------------------------------------------------------------------                           |
+| `ASSETS_OWNER_INVALID`               | the owner type isn't the configured one, or a customer has no owner                                 |
+| `ASSETS_OWNER_NOT_FOUND`             | no owner with this id in the organization                                                           |
+| `ASSETS_OWNERSHIP_UNSUPPORTED`       | the assets table has no ownership column                                                            |
+| `ASSETS_OWNERSHIP_OVERLAP`           | an ownership period overlaps another period of the same asset                                       |
+| `ASSETS_NOT_ASSIGNED`                | the asset has no open assignment to acknowledge                                                     |
+| `ASSETS_LOCATION_UNSUPPORTED`        | the block has no location table                                                                     |
+| `ASSETS_PARENT_UNSUPPORTED`          | the location table has no parent column                                                             |
+| `ASSETS_ARCHIVE_UNSUPPORTED`         | the location table has no archive column                                                            |
+| `ASSETS_KIND_UNSUPPORTED`            | the assets table has no kind column                                                                 |
+| `ASSETS_RETURN_DATE_UNSUPPORTED`     | the assignments table has no return date column                                                     |
+| `ASSETS_CONDITION_UNSUPPORTED`       | the assignments table has no condition column                                                       |
+| `ASSETS_ACKNOWLEDGEMENT_UNSUPPORTED` | the assignments table has no acknowledgement column                                                 |
 
 ## Events
 

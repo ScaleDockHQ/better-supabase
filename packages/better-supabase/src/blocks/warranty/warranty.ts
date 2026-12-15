@@ -60,8 +60,11 @@ export interface WarrantyClaimLine {
 /** What `createClaim` takes. `amount` is minor units. */
 export interface WarrantyClaimInput {
   readonly title: string;
-  /** The asset the claim covers. */
-  readonly assetId: string;
+  /**
+   * The asset the claim covers. Leave it out for a part or purchase without
+   * one.
+   */
+  readonly assetId?: string;
   /**
    * Covered amount, in the currency's minor units. With `lines` it may be left
    * out and becomes their total.
@@ -95,7 +98,8 @@ export interface WarrantyClaim {
   readonly id: string;
   readonly organizationId: string;
   readonly title: string;
-  readonly assetId: string;
+  /** The asset the claim covers, or `null` for a claim without one. */
+  readonly assetId: string | null;
   readonly amount: bigint;
   readonly currency: string;
   readonly status: WarrantyStatus;
@@ -191,7 +195,7 @@ function claimOf(value: unknown, fn: string): WarrantyClaim {
     id: textOf(row["id"]),
     organizationId: textOf(row["organizationId"]),
     title: textOf(row["title"]),
-    assetId: textOf(row["assetId"]),
+    assetId: optionalText(row["assetId"]) ?? null,
     amount: bigintOf(row["amount"], "amount"),
     currency: textOf(row["currency"]),
     status: enumOrThrow(row["status"], WARRANTY_STATUSES, "status"),
@@ -263,7 +267,9 @@ export function createWarranty(options: WarrantyOptions): Warranty {
             tenant: organizationId,
             input: {
               title: input.title,
-              assetId: input.assetId,
+              ...(input.assetId === undefined
+                ? {}
+                : { assetId: input.assetId }),
               ...(input.amount === undefined
                 ? {}
                 : { amount: input.amount.toString() }),

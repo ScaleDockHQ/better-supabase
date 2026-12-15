@@ -1,11 +1,11 @@
 -- better-supabase module: warranty
--- @bsb-block warranty@1 managed
--- @bsb-hash sha256:c94fb81ae17867cb6132cf0bce34c2d2b7e078042038f711f7aa82a0ea4f12e6
--- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
+-- @bsb-block warranty@2 managed
+-- @bsb-hash sha256:e1d6e1061eb3331810e3c22d46f66947922cffb06232f4eef7dffd3776c8c439
+-- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- Warranty claims: a supplier or manufacturer, an asset, a covered amount and
+-- Warranty claims: a supplier or manufacturer, an optional asset, a covered amount and
 -- a decision. Status moves draft, submitted, approved or denied, then closed.
 
 create table "better_supabase"."warranty_claims" (
@@ -14,7 +14,7 @@ create table "better_supabase"."warranty_claims" (
   "title" text not null constraint bsb_warranty_claims_title_check check (char_length("title") >= 1 and char_length("title") <= 200),
   "supplier_id" uuid,
   "manufacturer" text,
-  "asset_id" uuid not null,
+  "asset_id" uuid,
   "amount" bigint not null constraint bsb_warranty_claims_amount_check check ("amount" >= 0),
   "currency" text not null constraint bsb_warranty_claims_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'draft' constraint bsb_warranty_claims_status_check check ("status" in ('draft', 'submitted', 'approved', 'denied', 'closed')),
@@ -38,7 +38,7 @@ create table "better_supabase"."warranty_claims" (
   constraint bsb_warranty_claims_check3 check ("received_amount" <= coalesce("approved_amount", 0)),
   unique ("tenant_id", "id")
 );
-create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id");
+create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id") where "asset_id" is not null;
 create index "bsb_warranty_claims_status_idx" on "better_supabase"."warranty_claims" ("tenant_id", "status");
 create index "bsb_warranty_claims_source_idx" on "better_supabase"."warranty_claims" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
 alter table "better_supabase"."warranty_claims" enable row level security;
@@ -120,7 +120,7 @@ begin
   if v_title is null or char_length(v_title) not between 1 and 200 then
     raise exception 'title must be 1 to 200 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_asset is null or v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+  if v_asset is not null and v_asset !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_supplier is not null and v_supplier !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then

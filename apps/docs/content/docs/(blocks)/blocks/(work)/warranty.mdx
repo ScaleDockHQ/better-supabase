@@ -1,10 +1,11 @@
 ---
 title: Warranty
-description: Warranty claims for an asset, with the supplier or manufacturer, part and labour lines, the covered and approved amounts, receipts, a status, a decision and attachments.
+description: Warranty claims, for an asset or without one, with the supplier or manufacturer, part and labour lines, the covered and approved amounts, receipts, a status, a decision and attachments.
 ---
 
-`warranty` keeps a claim against a supplier or a manufacturer for one asset.
-The claim records the covered amount, moves through a status machine and stores
+`warranty` keeps a claim against a supplier or a manufacturer, for one asset or
+for a part or purchase that is not an asset. Leave `assetId` out for the latter;
+the claim then reads `assetId: null`. The claim records the covered amount, moves through a status machine and stores
 the decision. Files go on the claim through [attachments](/docs/blocks/attachments).
 
 ```bash
@@ -40,10 +41,10 @@ and with `audit` every change is audited.
 
 ## Tables
 
-| Table                  | Holds                                                                    |
-| ---------------------- | ------------------------------------------------------------------------ |
-| `warranty_claims`      | The claim: supplier or manufacturer, asset, amount, status, decision     |
-| `warranty_claim_lines` | A part, labour or other cost on a claim, with the replaced part's serial |
+| Table                  | Holds                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| `warranty_claims`      | The claim: supplier or manufacturer, optional asset, amount, status, decision |
+| `warranty_claim_lines` | A part, labour or other cost on a claim, with the replaced part's serial      |
 
 A claim is a subject of type `warranty_claim`, so attachments hang off it.
 Members with `warranty.read` read the table. Writes go through the functions

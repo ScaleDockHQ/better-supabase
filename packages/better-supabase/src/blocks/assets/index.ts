@@ -65,7 +65,11 @@ export type {
   AssetTransferredEventData,
 } from "./events.ts";
 
-export type { AssetOwnerOption, AssetsSqlOptions } from "./options.ts";
+export type {
+  AssetOwnerAccessOption,
+  AssetOwnerOption,
+  AssetsSqlOptions,
+} from "./options.ts";
 
 export {
   checkGeoArea,
