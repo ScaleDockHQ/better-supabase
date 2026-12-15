@@ -5218,7 +5218,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:42352901603df4343d40b8b625d16d5c71b7f48012575ca7c2b9852544cccf43
+-- @bsb-hash sha256:c883355ce355c47ee58bde9152d7f7ad121e21883710e171107ecba7d9c3ad62
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5239,6 +5239,7 @@ alter table "better_supabase"."signature_requests" add column if not exists "mea
 alter table "better_supabase"."signature_requests" add column if not exists "requested_by" uuid;
 alter table "better_supabase"."signature_requests" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."signature_requests" add column if not exists "completed_at" timestamptz;
+create index if not exists "signature_requests_id_idx" on "better_supabase"."signature_requests" ("id");
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 alter table "better_supabase"."signature_requests" add column if not exists "meaning" text;
 -- Proof of consent next to the signature: the proofs every signer must give
@@ -5270,6 +5271,8 @@ alter table "better_supabase"."signatures" add column if not exists "signed_hash
 alter table "better_supabase"."signatures" add column if not exists "ip" text constraint bsb_signatures_ip_check check ("ip" is null or length("ip") <= 64);
 alter table "better_supabase"."signatures" add column if not exists "user_agent" text constraint bsb_signatures_user_agent_check check ("user_agent" is null or length("user_agent") <= 512);
 alter table "better_supabase"."signatures" add column if not exists "signed_at" timestamptz;
+create index if not exists "signatures_id_idx" on "better_supabase"."signatures" ("id");
+create index if not exists "signatures_request_id_idx" on "better_supabase"."signatures" ("request_id");
 -- How signed_hash was computed (sha-256-jcs: over the RFC 8785 evidence),
 -- the session's assurance level and methods when the signer signed, and the
 -- seal and RFC 3161 timestamp token an app's SignatureSealer adds.
@@ -5308,6 +5311,7 @@ alter table "better_supabase"."signature_proofs" add column if not exists "ip" t
 alter table "better_supabase"."signature_proofs" add column if not exists "user_agent" text constraint bsb_signature_proofs_user_agent_check check ("user_agent" is null or length("user_agent") <= 512);
 alter table "better_supabase"."signature_proofs" add column if not exists "verified_at" timestamptz;
 alter table "better_supabase"."signature_proofs" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "signature_proofs_id_idx" on "better_supabase"."signature_proofs" ("id");
 create index if not exists "signature_proofs_request_idx" on "better_supabase"."signature_proofs" ("request_id", "kind", "created_at" desc);
 create index if not exists "signature_proofs_tenant_idx" on "better_supabase"."signature_proofs" ("tenant_id", "created_at" desc);
 alter table "better_supabase"."signature_proofs" enable row level security;

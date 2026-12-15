@@ -4369,7 +4369,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:33051592dc32983c32f81c933412c819c575968dbb5343e44dea6fa2fde22634
+-- @bsb-hash sha256:2175b5ea303e1061364d18fdef7dc0b0c7530c20adbb632f282060bfbc3c5339
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4396,6 +4396,8 @@ alter table "better_supabase"."project_budgets" add column if not exists "mode" 
 alter table "better_supabase"."project_budgets" add column if not exists "created_by" uuid;
 alter table "better_supabase"."project_budgets" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."project_budgets" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "project_budgets_id_idx" on "better_supabase"."project_budgets" ("id");
+create index if not exists "project_budgets_project_id_idx" on "better_supabase"."project_budgets" ("project_id");
 create index if not exists "project_budgets_tenant_idx" on "better_supabase"."project_budgets" ("tenant_id", "created_at" desc);
 alter table "better_supabase"."project_budgets" enable row level security;
 grant select on "better_supabase"."project_budgets" to authenticated;
@@ -4417,6 +4419,8 @@ alter table "better_supabase"."project_budget_lines" add column if not exists "t
 alter table "better_supabase"."project_budget_lines" add column if not exists "user_id" uuid;
 alter table "better_supabase"."project_budget_lines" add column if not exists "hours" numeric constraint bsb_project_budget_lines_hours_check check ("hours" is null or "hours" >= 0);
 alter table "better_supabase"."project_budget_lines" add column if not exists "amount" bigint constraint bsb_project_budget_lines_amount_check check ("amount" is null or "amount" >= 0);
+create index if not exists "project_budget_lines_id_idx" on "better_supabase"."project_budget_lines" ("id");
+create index if not exists "project_budget_lines_budget_id_idx" on "better_supabase"."project_budget_lines" ("budget_id");
 alter table "better_supabase"."project_budget_lines" enable row level security;
 grant select on "better_supabase"."project_budget_lines" to authenticated;
 grant all on "better_supabase"."project_budget_lines" to service_role;
@@ -4436,6 +4440,7 @@ alter table "better_supabase"."project_billing_methods" add column if not exists
 alter table "better_supabase"."project_billing_methods" add column if not exists "ends_on" date;
 alter table "better_supabase"."project_billing_methods" add column if not exists "last_billed_period" date;
 alter table "better_supabase"."project_billing_methods" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "project_billing_methods_budget_id_idx" on "better_supabase"."project_billing_methods" ("budget_id");
 create index if not exists "project_billing_methods_tenant_idx" on "better_supabase"."project_billing_methods" ("tenant_id");
 create index if not exists "project_billing_methods_card_idx" on "better_supabase"."project_billing_methods" ("hours_card_id");
 alter table "better_supabase"."project_billing_methods" enable row level security;
@@ -4455,6 +4460,8 @@ alter table "better_supabase"."project_phase_fees" add column if not exists "lab
 alter table "better_supabase"."project_phase_fees" add column if not exists "amount" bigint constraint bsb_project_phase_fees_amount_check check ("amount" >= 0);
 alter table "better_supabase"."project_phase_fees" add column if not exists "completed_at" timestamptz;
 alter table "better_supabase"."project_phase_fees" add column if not exists "billed_at" timestamptz;
+create index if not exists "project_phase_fees_id_idx" on "better_supabase"."project_phase_fees" ("id");
+create index if not exists "project_phase_fees_budget_id_idx" on "better_supabase"."project_phase_fees" ("budget_id");
 alter table "better_supabase"."project_phase_fees" enable row level security;
 grant select on "better_supabase"."project_phase_fees" to authenticated;
 grant all on "better_supabase"."project_phase_fees" to service_role;
@@ -4482,6 +4489,7 @@ alter table "better_supabase"."project_change_orders" add column if not exists "
 alter table "better_supabase"."project_change_orders" add column if not exists "decision_note" text;
 alter table "better_supabase"."project_change_orders" add column if not exists "created_by" uuid;
 alter table "better_supabase"."project_change_orders" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "project_change_orders_id_idx" on "better_supabase"."project_change_orders" ("id");
 create index if not exists "project_change_orders_budget_idx" on "better_supabase"."project_change_orders" ("budget_id", "status");
 create index if not exists "project_change_orders_tenant_idx" on "better_supabase"."project_change_orders" ("tenant_id");
 alter table "better_supabase"."project_change_orders" enable row level security;

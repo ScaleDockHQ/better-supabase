@@ -6154,7 +6154,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:6ed634a72496316aeabb4d8985a16b8b991f3fd6ac8969997cfd2c7798d603f3
+-- @bsb-hash sha256:0921e5dbb520e02324dcc22fd4e3aa98c14f3439a62caa8b04ad4a3d70c50e47
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6178,6 +6178,7 @@ alter table "better_supabase"."meetings" add column if not exists "summary" text
 alter table "better_supabase"."meetings" add column if not exists "created_by" uuid;
 alter table "better_supabase"."meetings" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."meetings" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "meetings_id_idx" on "better_supabase"."meetings" ("id");
 create unique index if not exists "bsb_meetings_tenant_id_key" on "better_supabase"."meetings" ("tenant_id", "id");
 create index if not exists "meetings_tenant_idx" on "better_supabase"."meetings" ("tenant_id", "status", "starts_at" desc);
 create index if not exists "meetings_list_idx" on "better_supabase"."meetings" ("tenant_id", "starts_at" desc, "id");
@@ -6234,6 +6235,7 @@ alter table "better_supabase"."meeting_agenda_items" add column if not exists "m
 alter table "better_supabase"."meeting_agenda_items" add column if not exists "status" text not null default 'open' constraint bsb_meeting_agenda_items_status_check check ("status" in ('open', 'covered', 'skipped'));
 alter table "better_supabase"."meeting_agenda_items" add column if not exists "outcome" text constraint bsb_meeting_agenda_items_outcome_check check ("outcome" is null or length("outcome") <= 2000);
 alter table "better_supabase"."meeting_agenda_items" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "meeting_agenda_items_id_idx" on "better_supabase"."meeting_agenda_items" ("id");
 create unique index if not exists "bsb_meeting_agenda_items_meeting_ordinal_key" on "better_supabase"."meeting_agenda_items" ("meeting_id", "ordinal");
 create unique index if not exists "bsb_meeting_agenda_items_tenant_id_key" on "better_supabase"."meeting_agenda_items" ("tenant_id", "id");
 create index if not exists "meeting_agenda_items_parent_idx" on "better_supabase"."meeting_agenda_items" ("tenant_id", "meeting_id", "ordinal");
@@ -6255,6 +6257,7 @@ alter table "better_supabase"."meeting_decisions" add column if not exists "stat
 alter table "better_supabase"."meeting_decisions" add column if not exists "decided_by" uuid;
 alter table "better_supabase"."meeting_decisions" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."meeting_decisions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "meeting_decisions_id_idx" on "better_supabase"."meeting_decisions" ("id");
 create unique index if not exists "bsb_meeting_decisions_tenant_id_key" on "better_supabase"."meeting_decisions" ("tenant_id", "id");
 create index if not exists "meeting_decisions_parent_idx" on "better_supabase"."meeting_decisions" ("tenant_id", "meeting_id");
 create index if not exists "meeting_decisions_agenda_idx" on "better_supabase"."meeting_decisions" ("tenant_id", "agenda_item_id");
@@ -6274,6 +6277,7 @@ alter table "better_supabase"."meeting_action_items" add column if not exists "m
 alter table "better_supabase"."meeting_action_items" add column if not exists "agenda_item_id" uuid;
 alter table "better_supabase"."meeting_action_items" add column if not exists "decision_id" uuid;
 alter table "better_supabase"."meeting_action_items" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "meeting_action_items_task_id_idx" on "better_supabase"."meeting_action_items" ("task_id");
 create index if not exists "meeting_action_items_parent_idx" on "better_supabase"."meeting_action_items" ("tenant_id", "meeting_id");
 create index if not exists "meeting_action_items_agenda_idx" on "better_supabase"."meeting_action_items" ("tenant_id", "agenda_item_id");
 create index if not exists "meeting_action_items_decision_idx" on "better_supabase"."meeting_action_items" ("tenant_id", "decision_id");

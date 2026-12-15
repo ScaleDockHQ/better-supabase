@@ -2748,7 +2748,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:b503418973fc86a53f46fe95e6e953952e516fb59345e3f720a131b8f25a36a7
+-- @bsb-hash sha256:79abe0df02d97a45584edb3cb0ad1d5e7ac9b750dfa76005ae4062b651b58766
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2791,6 +2791,7 @@ alter table "better_supabase"."flag_overrides" add column if not exists "context
 alter table "better_supabase"."flag_overrides" add column if not exists "context_key" text constraint bsb_flag_overrides_context_key_check check (length("context_key") >= 1 and length("context_key") <= 200);
 alter table "better_supabase"."flag_overrides" add column if not exists "variant" text;
 alter table "better_supabase"."flag_overrides" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "flag_overrides_id_idx" on "better_supabase"."flag_overrides" ("id");
 create unique index if not exists "bsb_flag_overrides_target_key" on "better_supabase"."flag_overrides" ("flag_key", "tenant_id", "user_id", "context", "context_key") nulls not distinct;
 create index if not exists flag_overrides_user_idx on "better_supabase"."flag_overrides" ("user_id");
 alter table "better_supabase"."flag_overrides" enable row level security;
@@ -2806,6 +2807,7 @@ alter table "better_supabase"."flag_revisions" add column if not exists "definit
 alter table "better_supabase"."flag_revisions" add column if not exists "message" text constraint bsb_flag_revisions_message_check check (length("message") <= 500);
 alter table "better_supabase"."flag_revisions" add column if not exists "changed_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."flag_revisions" add column if not exists "changed_at" timestamptz not null default now();
+create index if not exists "flag_revisions_id_idx" on "better_supabase"."flag_revisions" ("id");
 create index if not exists flag_revisions_changed_by_idx on "better_supabase"."flag_revisions" ("changed_by");
 alter table "better_supabase"."flag_revisions" enable row level security;
 grant all on "better_supabase"."flag_revisions" to service_role;

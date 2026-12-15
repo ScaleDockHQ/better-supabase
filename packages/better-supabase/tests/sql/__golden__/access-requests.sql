@@ -2438,7 +2438,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:a8add31f6156e8303ff30dda631f0e355f58300322bb0ae5547493008e5f3a2a
+-- @bsb-hash sha256:dee7544927fd277e1224e15b49789a6ca6d3d10cb23eb6406f82bc1515ce74b3
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2456,6 +2456,7 @@ alter table "better_supabase"."access_requests" add column if not exists "grante
 alter table "better_supabase"."access_requests" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."access_requests" add column if not exists "ended_at" timestamptz;
 alter table "better_supabase"."access_requests" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "access_requests_id_idx" on "better_supabase"."access_requests" ("id");
 create index if not exists "access_requests_tenant_idx" on "better_supabase"."access_requests" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "access_requests_approval_idx" on "better_supabase"."access_requests" ("approval_id") where "approval_id" is not null;
 create index if not exists "access_requests_expiry_idx" on "better_supabase"."access_requests" ("expires_at") where "granted_at" is not null and "ended_at" is null;

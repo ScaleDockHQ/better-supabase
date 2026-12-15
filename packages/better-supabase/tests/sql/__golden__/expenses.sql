@@ -5870,7 +5870,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:44c6f6db4806c5183ff4a39befd204ff7daa0b0d074016b59a84355707328c90
+-- @bsb-hash sha256:1f59fa3730576f52b6616ab4e773aa320c8c46872229be84937cd3ac7d259ecf
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5892,6 +5892,7 @@ alter table "better_supabase"."expense_categories" add column if not exists "rec
 alter table "better_supabase"."expense_categories" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."expense_categories" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."expense_categories" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "expense_categories_id_idx" on "better_supabase"."expense_categories" ("id");
 create unique index if not exists "expense_categories_tenant_id_key_key" on "better_supabase"."expense_categories" ("tenant_id", "key");
 create unique index if not exists "expense_categories_tenant_id_id_key" on "better_supabase"."expense_categories" ("tenant_id", "id");
 alter table "better_supabase"."expense_categories" enable row level security;
@@ -5917,6 +5918,7 @@ alter table "better_supabase"."expense_reports" add column if not exists "reimbu
 alter table "better_supabase"."expense_reports" add column if not exists "cancelled_at" timestamptz;
 alter table "better_supabase"."expense_reports" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."expense_reports" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "expense_reports_id_idx" on "better_supabase"."expense_reports" ("id");
 create index if not exists "expense_reports_tenant_idx" on "better_supabase"."expense_reports" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "expense_reports_user_idx" on "better_supabase"."expense_reports" ("user_id", "tenant_id");
 create index if not exists "expense_reports_approval_idx" on "better_supabase"."expense_reports" ("approval_id") where "approval_id" is not null;
@@ -5941,6 +5943,7 @@ alter table "better_supabase"."expense_lines" add column if not exists "amount" 
 alter table "better_supabase"."expense_lines" add column if not exists "dimensions" jsonb not null default '{}'::jsonb constraint bsb_expense_lines_dimensions_check check (jsonb_typeof("dimensions") = 'object');
 alter table "better_supabase"."expense_lines" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."expense_lines" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "expense_lines_id_idx" on "better_supabase"."expense_lines" ("id");
 alter table "better_supabase"."expense_lines" add column if not exists "dimensions" jsonb not null default '{}'::jsonb constraint bsb_expense_lines_dimensions_check1 check (jsonb_typeof("dimensions") = 'object');
 create index if not exists "expense_lines_report_idx" on "better_supabase"."expense_lines" ("report_id", "spent_on");
 create index if not exists "expense_lines_category_idx" on "better_supabase"."expense_lines" ("tenant_id", "category_id");

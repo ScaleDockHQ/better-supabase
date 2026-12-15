@@ -7640,7 +7640,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_209_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:bff9d8e6bd916f20203e678b1c3649ac7ec0a8ca981eca5d88451be02f378a9b
+-- @bsb-hash sha256:167e04c0165ec4843329ff6a2f979cf4cba0a83bff1e8ebcd85b9b103049b5fd
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7665,6 +7665,7 @@ alter table "better_supabase"."payment_accounts" add column if not exists "is_de
 alter table "better_supabase"."payment_accounts" add column if not exists "credential_ref" text;
 alter table "better_supabase"."payment_accounts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."payment_accounts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "payment_accounts_id_idx" on "better_supabase"."payment_accounts" ("id");
 create index if not exists "payment_accounts_tenant_idx" on "better_supabase"."payment_accounts" ("tenant_id", "provider");
 create unique index if not exists "payment_accounts_default_idx" on "better_supabase"."payment_accounts" ("tenant_id", "provider") where "is_default";
 alter table "better_supabase"."payment_accounts" enable row level security;
@@ -7703,6 +7704,7 @@ alter table "better_supabase"."payments" add column if not exists "settled_at" t
 alter table "better_supabase"."payments" add column if not exists "created_by" uuid;
 alter table "better_supabase"."payments" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."payments" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "payments_id_idx" on "better_supabase"."payments" ("id");
 create unique index if not exists "payments_reference_idx" on "better_supabase"."payments" ("provider", "reference") where "reference" is not null;
 create index if not exists "payments_subject_idx" on "better_supabase"."payments" ("tenant_id", "subject_type", "subject_id");
 create index if not exists "payments_tenant_idx" on "better_supabase"."payments" ("tenant_id", "status", "created_at" desc);
@@ -7729,6 +7731,7 @@ alter table "better_supabase"."payment_refunds" add column if not exists "settle
 alter table "better_supabase"."payment_refunds" add column if not exists "created_by" uuid;
 alter table "better_supabase"."payment_refunds" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."payment_refunds" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "payment_refunds_id_idx" on "better_supabase"."payment_refunds" ("id");
 create unique index if not exists "payment_refunds_reference_idx" on "better_supabase"."payment_refunds" ("payment_id", "reference") where "reference" is not null;
 create index if not exists "payment_refunds_parent_idx" on "better_supabase"."payment_refunds" ("payment_id");
 alter table "better_supabase"."payment_refunds" enable row level security;
@@ -7753,6 +7756,8 @@ alter table "better_supabase"."payment_disputes" add column if not exists "evide
 alter table "better_supabase"."payment_disputes" add column if not exists "closed_at" timestamptz;
 alter table "better_supabase"."payment_disputes" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."payment_disputes" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "payment_disputes_id_idx" on "better_supabase"."payment_disputes" ("id");
+create index if not exists "payment_disputes_payment_id_idx" on "better_supabase"."payment_disputes" ("payment_id");
 create index if not exists "payment_disputes_tenant_idx" on "better_supabase"."payment_disputes" ("tenant_id", "status");
 alter table "better_supabase"."payment_disputes" enable row level security;
 grant select on "better_supabase"."payment_disputes" to authenticated;
@@ -7782,6 +7787,7 @@ alter table "better_supabase"."payment_methods" add column if not exists "is_def
 alter table "better_supabase"."payment_methods" add column if not exists "created_by" uuid;
 alter table "better_supabase"."payment_methods" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."payment_methods" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "payment_methods_id_idx" on "better_supabase"."payment_methods" ("id");
 create index if not exists "payment_methods_payer_idx" on "better_supabase"."payment_methods" ("tenant_id", "payer_type", "payer_id");
 create unique index if not exists "payment_methods_default_idx" on "better_supabase"."payment_methods" ("tenant_id", "payer_type", "payer_id") where "is_default";
 alter table "better_supabase"."payment_methods" enable row level security;
@@ -7841,6 +7847,7 @@ alter table "better_supabase"."payment_mandates" add column if not exists "reque
 alter table "better_supabase"."payment_mandates" add column if not exists "created_by" uuid;
 alter table "better_supabase"."payment_mandates" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."payment_mandates" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "payment_mandates_id_idx" on "better_supabase"."payment_mandates" ("id");
 create index if not exists "payment_mandates_payer_idx" on "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id");
 create index if not exists "payment_mandates_retry_idx" on "better_supabase"."payment_mandates" ("tenant_id", "next_retry_on") where "next_retry_on" is not null;
 create index if not exists "payment_mandates_capture_idx" on "better_supabase"."payment_mandates" ("capture_id") where "capture_id" is not null;

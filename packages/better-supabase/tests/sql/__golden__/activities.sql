@@ -2776,7 +2776,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:db3782b0a433478cd55730a05d197593ea08e4555901c17dbca2495974bcce6c
+-- @bsb-hash sha256:e8a235bed175dfc16fcc9a4c17e70ef65819eb970f662dbaf65bfa3a1a30095a
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2798,6 +2798,7 @@ alter table "better_supabase"."activities" add column if not exists "external_re
 alter table "better_supabase"."activities" add column if not exists "created_by" uuid;
 alter table "better_supabase"."activities" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."activities" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "activities_id_idx" on "better_supabase"."activities" ("id");
 create index if not exists "activities_owner_open_idx" on "better_supabase"."activities" ("tenant_id", "owner_id", "due_at") where "done_at" is null;
 create index if not exists "activities_tenant_created_idx" on "better_supabase"."activities" ("tenant_id", "created_at" desc, "id" desc);
 create unique index if not exists "activities_external_ref_idx" on "better_supabase"."activities" ("tenant_id", "external_ref") where "external_ref" is not null;

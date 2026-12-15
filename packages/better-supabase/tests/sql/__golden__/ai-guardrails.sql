@@ -2978,7 +2978,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
--- @bsb-hash sha256:c972d6978da6f83da7351c2985636e2675673a0f6e87691d3292ae5995ccb2ee
+-- @bsb-hash sha256:d964c21e562892e2973a5957e109ad7b904ffbe62e3adb7645df3ce5d3dceddd
 -- Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2998,6 +2998,7 @@ alter table "better_supabase"."guardrail_policies" add column if not exists "sta
 alter table "better_supabase"."guardrail_policies" add column if not exists "config" jsonb not null default '{}'::jsonb constraint bsb_guardrail_policies_config_check check (jsonb_typeof("config") = 'object');
 alter table "better_supabase"."guardrail_policies" add column if not exists "enabled" boolean not null default true;
 alter table "better_supabase"."guardrail_policies" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "guardrail_policies_id_idx" on "better_supabase"."guardrail_policies" ("id");
 create unique index if not exists "bsb_guardrail_policies_key" on "better_supabase"."guardrail_policies" ((coalesce("tenant_id"::text, '')), "agent", "stage");
 alter table "better_supabase"."guardrail_policies" enable row level security;
 grant all on "better_supabase"."guardrail_policies" to service_role;
@@ -3013,6 +3014,7 @@ alter table "better_supabase"."guardrail_decisions" add column if not exists "re
 alter table "better_supabase"."guardrail_decisions" add column if not exists "chat_id" text;
 alter table "better_supabase"."guardrail_decisions" add column if not exists "content_hash" text;
 alter table "better_supabase"."guardrail_decisions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "guardrail_decisions_id_idx" on "better_supabase"."guardrail_decisions" ("id");
 create index if not exists "guardrail_decisions_agent_idx" on "better_supabase"."guardrail_decisions" ("agent", "created_at" desc);
 create index if not exists "guardrail_decisions_tenant_idx" on "better_supabase"."guardrail_decisions" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "guardrail_decisions_policy_idx" on "better_supabase"."guardrail_decisions" ("policy_id");

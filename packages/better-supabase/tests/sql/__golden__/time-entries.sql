@@ -5824,7 +5824,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:00b2e8b7cee3e7fce9f94cf7c19c8f543731f11939cf65da4cf292389d0c4b71
+-- @bsb-hash sha256:b4dc04c5313e5dc46f4fb3458f0b8b247fecc328391f01aaa8e28b2e4383da58
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5847,6 +5847,7 @@ alter table "better_supabase"."time_entries" add column if not exists "created_a
 alter table "better_supabase"."time_entries" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."time_entries" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."time_entries" add column if not exists "seconds" bigint generated always as (extract(epoch from "ended_at" - "started_at")::bigint) stored;
+create index if not exists "time_entries_id_idx" on "better_supabase"."time_entries" ("id");
 alter table "better_supabase"."time_entries" add column if not exists "rate_currency" text;
 create unique index if not exists "time_entries_running_idx" on "better_supabase"."time_entries" ("tenant_id", "user_id") where "ended_at" is null;
 create index if not exists "time_entries_user_idx" on "better_supabase"."time_entries" ("tenant_id", "user_id", "started_at" desc);
@@ -5868,6 +5869,7 @@ alter table "better_supabase"."timesheets" add column if not exists "note" text 
 alter table "better_supabase"."timesheets" add column if not exists "submitted_at" timestamptz;
 alter table "better_supabase"."timesheets" add column if not exists "approved_at" timestamptz;
 alter table "better_supabase"."timesheets" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "timesheets_id_idx" on "better_supabase"."timesheets" ("id");
 create index if not exists "timesheets_approval_idx" on "better_supabase"."timesheets" ("approval_id") where "approval_id" is not null;
 create index if not exists "timesheets_week_idx" on "better_supabase"."timesheets" ("tenant_id", "week" desc, "id" desc);
 alter table "better_supabase"."timesheets" enable row level security;

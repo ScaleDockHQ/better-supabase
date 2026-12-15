@@ -14017,7 +14017,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:1a2849e0e1439d298df2263120df2ffd4463cea0bdbebd3950e3a1cd650a4404
+-- @bsb-hash sha256:0522666657ad3a542b1453ec8c30af198066840f7f65c373d15d671b8fc90840
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14044,6 +14044,7 @@ alter table "better_supabase"."inboxes" add column if not exists "bot_mode" text
 alter table "better_supabase"."inboxes" add column if not exists "settings" jsonb not null default '{}'::jsonb constraint bsb_inboxes_settings_check check (jsonb_typeof("settings") = 'object');
 alter table "better_supabase"."inboxes" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."inboxes" add column if not exists "archived_at" timestamptz;
+create index if not exists "inboxes_id_idx" on "better_supabase"."inboxes" ("id");
 create index if not exists inboxes_tenant_idx on "better_supabase"."inboxes" ("tenant_id");
 create unique index if not exists inboxes_address_idx on "better_supabase"."inboxes" ("channel", "channel_address") where "channel_address" is not null and "archived_at" is null;
 alter table "better_supabase"."inboxes" add column if not exists "updated_at" timestamptz not null default now();
@@ -14099,6 +14100,7 @@ alter table "better_supabase"."inbox_conversations" add column if not exists "fi
 alter table "better_supabase"."inbox_conversations" add column if not exists "resolved_at" timestamptz;
 alter table "better_supabase"."inbox_conversations" add column if not exists "metadata" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."inbox_conversations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "inbox_conversations_id_idx" on "better_supabase"."inbox_conversations" ("id");
 create unique index if not exists conversations_thread_idx on "better_supabase"."inbox_conversations" ("inbox_id", "thread_id") where "thread_id" is not null;
 create index if not exists conversations_list_idx on "better_supabase"."inbox_conversations" ("tenant_id", "status", "last_message_at" desc, "id");
 create index if not exists conversations_assignee_idx on "better_supabase"."inbox_conversations" ("assignee_id") where "assignee_id" is not null;
@@ -14122,6 +14124,7 @@ alter table "better_supabase"."inbox_conversation_events" add column if not exis
 alter table "better_supabase"."inbox_conversation_events" add column if not exists "actor_id" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."inbox_conversation_events" add column if not exists "data" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."inbox_conversation_events" add column if not exists "created_at" timestamptz not null default clock_timestamp();
+create index if not exists "inbox_conversation_events_id_idx" on "better_supabase"."inbox_conversation_events" ("id");
 create index if not exists "inbox_conversation_events_conversation_idx" on "better_supabase"."inbox_conversation_events" ("conversation_id", "id");
 create index if not exists "inbox_conversation_events_actor_idx" on "better_supabase"."inbox_conversation_events" ("actor_id");
 alter table "better_supabase"."inbox_conversation_events" enable row level security;
@@ -14141,6 +14144,7 @@ alter table "better_supabase"."inbox_message_details" add column if not exists "
 alter table "better_supabase"."inbox_message_details" add column if not exists "external_id" text;
 alter table "better_supabase"."inbox_message_details" add column if not exists "reply_to" uuid;
 alter table "better_supabase"."inbox_message_details" add column if not exists "metadata" jsonb not null default '{}'::jsonb;
+create index if not exists "inbox_message_details_message_id_idx" on "better_supabase"."inbox_message_details" ("message_id");
 create unique index if not exists inbox_message_details_external_idx on "better_supabase"."inbox_message_details" ("conversation_id", "external_id") where "external_id" is not null;
 create index if not exists inbox_message_details_conversation_idx on "better_supabase"."inbox_message_details" ("conversation_id");
 create index if not exists inbox_message_details_reply_idx on "better_supabase"."inbox_message_details" ("reply_to") where "reply_to" is not null;
@@ -14166,6 +14170,7 @@ alter table "better_supabase"."inbox_message_deliveries" add column if not exist
 alter table "better_supabase"."inbox_message_deliveries" add column if not exists "read_at" timestamptz;
 alter table "better_supabase"."inbox_message_deliveries" add column if not exists "failed_at" timestamptz;
 alter table "better_supabase"."inbox_message_deliveries" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "inbox_message_deliveries_id_idx" on "better_supabase"."inbox_message_deliveries" ("id");
 create unique index if not exists "bsb_inbox_message_deliveries_channel_key" on "better_supabase"."inbox_message_deliveries" ("message_id", "channel");
 create index if not exists "inbox_message_deliveries_external_idx" on "better_supabase"."inbox_message_deliveries" ("channel", "external_id") where "external_id" is not null;
 alter table "better_supabase"."inbox_message_deliveries" add column if not exists "updated_at" timestamptz not null default now();
@@ -14199,6 +14204,7 @@ alter table "better_supabase"."inbox_inbound_events" add column if not exists "a
 alter table "better_supabase"."inbox_inbound_events" add column if not exists "lock_expires_at" timestamptz;
 alter table "better_supabase"."inbox_inbound_events" add column if not exists "received_at" timestamptz not null default now();
 alter table "better_supabase"."inbox_inbound_events" add column if not exists "processed_at" timestamptz;
+create index if not exists "inbox_inbound_events_id_idx" on "better_supabase"."inbox_inbound_events" ("id");
 create unique index if not exists "inbox_inbound_events_external_idx" on "better_supabase"."inbox_inbound_events" ("adapter", "external_id") where "external_id" is not null;
 create index if not exists "inbox_inbound_events_status_idx" on "better_supabase"."inbox_inbound_events" ("status", "received_at");
 create index if not exists "inbox_inbound_events_inbox_idx" on "better_supabase"."inbox_inbound_events" ("inbox_id");
@@ -14218,6 +14224,7 @@ alter table "better_supabase"."inbox_message_templates" add column if not exists
 alter table "better_supabase"."inbox_message_templates" add column if not exists "variables" jsonb not null default '[]'::jsonb constraint bsb_inbox_message_templates_variables_check check (jsonb_typeof("variables") = 'array');
 alter table "better_supabase"."inbox_message_templates" add column if not exists "external_id" text;
 alter table "better_supabase"."inbox_message_templates" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "inbox_message_templates_id_idx" on "better_supabase"."inbox_message_templates" ("id");
 create unique index if not exists "bsb_inbox_message_templates_name_key" on "better_supabase"."inbox_message_templates" ("tenant_id", "channel", "name", "language");
 create index if not exists "inbox_message_templates_inbox_idx" on "better_supabase"."inbox_message_templates" ("inbox_id");
 alter table "better_supabase"."inbox_message_templates" add column if not exists "updated_at" timestamptz not null default now();
@@ -14242,6 +14249,7 @@ alter table "better_supabase"."scheduled_inbox_messages" add column if not exist
 alter table "better_supabase"."scheduled_inbox_messages" add column if not exists "input" jsonb constraint bsb_scheduled_inbox_messages_input_check check (jsonb_typeof("input") = 'object');
 alter table "better_supabase"."scheduled_inbox_messages" add column if not exists "scheduled_at" timestamptz;
 alter table "better_supabase"."scheduled_inbox_messages" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "scheduled_inbox_messages_id_idx" on "better_supabase"."scheduled_inbox_messages" ("id");
 create index if not exists scheduled_inbox_messages_due_idx on "better_supabase"."scheduled_inbox_messages" ("scheduled_at");
 create index if not exists scheduled_inbox_messages_conversation_idx on "better_supabase"."scheduled_inbox_messages" ("conversation_id");
 create index if not exists scheduled_inbox_messages_author_idx on "better_supabase"."scheduled_inbox_messages" ("author_id", "scheduled_at");
@@ -14270,6 +14278,7 @@ alter table "better_supabase"."inbox_drafts" add column if not exists "status" t
 alter table "better_supabase"."inbox_drafts" add column if not exists "metadata" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."inbox_drafts" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."inbox_drafts" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "inbox_drafts_id_idx" on "better_supabase"."inbox_drafts" ("id");
 create unique index if not exists inbox_drafts_open_key on "better_supabase"."inbox_drafts" ("conversation_id", "author_id") where "source" = 'user' and "status" = 'draft';
 create unique index if not exists inbox_drafts_ai_key on "better_supabase"."inbox_drafts" ("conversation_id", ("metadata" ->> 'replyKey')) where "source" = 'ai' and "metadata" ? 'replyKey';
 create index if not exists inbox_drafts_conversation_idx on "better_supabase"."inbox_drafts" ("conversation_id");

@@ -3356,7 +3356,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:07d898001c6a8d11d28f79db84a39e55520a4b9f6d3862e4bf38da99afdb666f
+-- @bsb-hash sha256:d5dd2e2e4094d9cb60f1aae7a816dcc23cb2e12c00451cae5bc6b1df0cacc08e
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3377,6 +3377,7 @@ alter table "better_supabase"."option_sets" add column if not exists "is_default
 alter table "better_supabase"."option_sets" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."option_sets" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."option_sets" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "option_sets_id_idx" on "better_supabase"."option_sets" ("id");
 create unique index if not exists "bsb_option_sets_key_key" on "better_supabase"."option_sets" ("tenant_id", "subject_type", "field", "scope_id", "key") nulls not distinct;
 create unique index if not exists option_sets_default_idx on "better_supabase"."option_sets" ("tenant_id", "subject_type", "field", coalesce("scope_id", ''))
   where "is_default" and "archived_at" is null;
@@ -3402,6 +3403,7 @@ alter table "better_supabase"."option_set_items" add column if not exists "descr
 alter table "better_supabase"."option_set_items" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."option_set_items" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."option_set_items" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "option_set_items_id_idx" on "better_supabase"."option_set_items" ("id");
 create unique index if not exists "bsb_option_set_items_key_key" on "better_supabase"."option_set_items" ("option_set_id", "key");
 create unique index if not exists option_set_items_system_key_idx on "better_supabase"."option_set_items" ("option_set_id", "system_key") where "system_key" is not null;
 create index if not exists option_set_items_set_idx on "better_supabase"."option_set_items" ("option_set_id", "rank");

@@ -32,7 +32,7 @@ import {
   externalColumns,
   externalOn,
 } from "./notifications-external.ts";
-import { functions, notifyNames } from "./notifications-sql.ts";
+import { functions, notifyNames, priorities } from "./notifications-sql.ts";
 import {
   suppressionContract,
   suppressionsTable,
@@ -314,10 +314,7 @@ function priorityCheck(ctx: BlockSqlContext, n: NotifyNames): string {
   const table = n.table("events");
   const name = `${ctx.tableName("events").name}_priority_check`;
 
-  const values = ctx
-    .list("priorities", ["low", "normal", "high", "urgent"])
-    .map(sqlString)
-    .join(", ");
+  const values = priorities(ctx).map(sqlString).join(", ");
 
   // A schema diff replaces a check whose values changed; only a migration
   // applied in file order has to drop the old one first.

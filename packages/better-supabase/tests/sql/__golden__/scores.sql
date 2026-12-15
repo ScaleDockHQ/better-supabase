@@ -3864,7 +3864,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:a1351a3a8ad540b57b942e04d7047a3f2a1f4ebbddda561442020c31f80a9bff
+-- @bsb-hash sha256:1ee5f98c82e5eb419eed25b7e967d7681c5e8a317af44d2d2cb4698aca1e9507
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3885,6 +3885,7 @@ alter table "better_supabase"."score_models" add column if not exists "created_b
 alter table "better_supabase"."score_models" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."score_models" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."score_models" add column if not exists "archived_at" timestamptz;
+create index if not exists "score_models_id_idx" on "better_supabase"."score_models" ("id");
 create index if not exists "score_models_subject_idx" on "better_supabase"."score_models" ("tenant_id", "subject_type");
 alter table "better_supabase"."score_models" add column if not exists "archived_at" timestamptz;
 
@@ -3911,6 +3912,7 @@ alter table "better_supabase"."scores" add column if not exists "band" text;
 alter table "better_supabase"."scores" add column if not exists "breakdown" jsonb not null default '{}'::jsonb constraint bsb_scores_breakdown_check check (jsonb_typeof("breakdown") = 'object');
 alter table "better_supabase"."scores" add column if not exists "is_current" boolean not null default true;
 alter table "better_supabase"."scores" add column if not exists "computed_at" timestamptz not null default now();
+create index if not exists "scores_id_idx" on "better_supabase"."scores" ("id");
 create unique index if not exists "scores_current_idx" on "better_supabase"."scores" ("model_id", "subject_type", "subject_id") where "is_current";
 create index if not exists "scores_rank_idx" on "better_supabase"."scores" ("tenant_id", "model_id", "score" desc) where "is_current";
 create index if not exists "scores_subject_idx" on "better_supabase"."scores" ("tenant_id", "subject_type", "subject_id") where "is_current";

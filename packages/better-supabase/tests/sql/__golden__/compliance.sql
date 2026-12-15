@@ -7773,7 +7773,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:a8c234515d82cdf51c86c84db41575ace4d43d0c3049da182a477f6fde047e35
+-- @bsb-hash sha256:33313d34379d48c1b7b2cd8a038e7962eb840c6a32bb8b7a5943efce2bd1e60e
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7792,6 +7792,7 @@ alter table "better_supabase"."control_frameworks" add column if not exists "ver
 alter table "better_supabase"."control_frameworks" add column if not exists "description" text constraint bsb_control_frameworks_description_check check ("description" is null or length("description") <= 4000);
 alter table "better_supabase"."control_frameworks" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."control_frameworks" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "control_frameworks_id_idx" on "better_supabase"."control_frameworks" ("id");
 alter table "better_supabase"."control_frameworks" add column if not exists "kind" text not null default 'standard' constraint bsb_control_frameworks_kind_check1 check ("kind" in ('standard', 'legal', 'internal', 'contract'));
 create unique index if not exists "bsb_control_frameworks_tenant_key_key" on "better_supabase"."control_frameworks" ("tenant_id", "key");
 create unique index if not exists "bsb_control_frameworks_tenant_id_key" on "better_supabase"."control_frameworks" ("tenant_id", "id");
@@ -7815,6 +7816,7 @@ alter table "better_supabase"."controls" add column if not exists "source" text 
 alter table "better_supabase"."controls" add column if not exists "jurisdiction" text constraint bsb_controls_jurisdiction_check check ("jurisdiction" is null or length("jurisdiction") >= 1 and length("jurisdiction") <= 200);
 alter table "better_supabase"."controls" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."controls" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "controls_id_idx" on "better_supabase"."controls" ("id");
 alter table "better_supabase"."controls" add column if not exists "source" text constraint bsb_controls_source_check1 check ("source" is null or length("source") >= 1 and length("source") <= 200);
 alter table "better_supabase"."controls" add column if not exists "jurisdiction" text constraint bsb_controls_jurisdiction_check1 check ("jurisdiction" is null or length("jurisdiction") >= 1 and length("jurisdiction") <= 200);
 create unique index if not exists "bsb_controls_framework_code_key" on "better_supabase"."controls" ("framework_id", "code");
@@ -7841,6 +7843,7 @@ alter table "better_supabase"."evidence_tasks" add column if not exists "notifie
 alter table "better_supabase"."evidence_tasks" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."evidence_tasks" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."evidence_tasks" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "evidence_tasks_id_idx" on "better_supabase"."evidence_tasks" ("id");
 create index if not exists "evidence_tasks_parent_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "control_id");
 create index if not exists "evidence_tasks_parent_lookup_idx" on "better_supabase"."evidence_tasks" ("control_id");
 create index if not exists "evidence_tasks_assignee_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "assignee_id", "due_on") where "assignee_id" is not null;
@@ -7862,6 +7865,7 @@ alter table "better_supabase"."control_evidence" add column if not exists "note"
 alter table "better_supabase"."control_evidence" add column if not exists "collected_by" uuid;
 alter table "better_supabase"."control_evidence" add column if not exists "collected_at" timestamptz not null default now();
 alter table "better_supabase"."control_evidence" add column if not exists "valid_until" date;
+create index if not exists "control_evidence_id_idx" on "better_supabase"."control_evidence" ("id");
 create index if not exists "control_evidence_parent_idx" on "better_supabase"."control_evidence" ("tenant_id", "control_id", "collected_at" desc);
 create index if not exists "control_evidence_parent_lookup_idx" on "better_supabase"."control_evidence" ("control_id", "collected_at" desc);
 create index if not exists "control_evidence_request_idx" on "better_supabase"."control_evidence" ("task_id") where "task_id" is not null;
@@ -7886,6 +7890,7 @@ alter table "better_supabase"."compliance_policies" add column if not exists "pu
 alter table "better_supabase"."compliance_policies" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."compliance_policies" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."compliance_policies" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "compliance_policies_id_idx" on "better_supabase"."compliance_policies" ("id");
 create unique index if not exists "bsb_compliance_policies_tenant_key_key" on "better_supabase"."compliance_policies" ("tenant_id", "key");
 create unique index if not exists "bsb_compliance_policies_tenant_id_key" on "better_supabase"."compliance_policies" ("tenant_id", "id");
 create index if not exists "compliance_policies_version_idx" on "better_supabase"."compliance_policies" ("current_version_id") where "current_version_id" is not null;

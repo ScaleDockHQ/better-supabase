@@ -3464,7 +3464,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:b93232252a4e41bb5cf45f0cc7a18e0600202116e5d606e659f36726e3c3fb2d
+-- @bsb-hash sha256:af02145b8fa6bea89388beb81aed13e2ca154873a5f46744d329cb8766d9be4b
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3488,6 +3488,7 @@ alter table "better_supabase"."reviews" add column if not exists "replied_at" ti
 alter table "better_supabase"."reviews" add column if not exists "published_at" timestamptz;
 alter table "better_supabase"."reviews" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."reviews" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "reviews_id_idx" on "better_supabase"."reviews" ("id");
 create index if not exists "reviews_subject_idx" on "better_supabase"."reviews" ("tenant_id", "subject_type", "subject_id", "status", "created_at" desc);
 create index if not exists "reviews_queue_idx" on "better_supabase"."reviews" ("tenant_id", "status", "created_at" desc, "id" desc);
 create index if not exists "reviews_author_idx" on "better_supabase"."reviews" ("author_id");

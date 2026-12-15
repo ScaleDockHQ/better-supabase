@@ -26200,7 +26200,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:2117513a87e7f74c6599b17906a52e6c01d4098900ca4e9f3f3aeb49d4c2bea7
+-- @bsb-hash sha256:b6a271074264a34409dae4d59b4e518995b388f23efb96439263eae799a757cc
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26220,6 +26220,7 @@ alter table "better_supabase"."inventory_locations" add column if not exists "ki
 alter table "better_supabase"."inventory_locations" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."inventory_locations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."inventory_locations" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "inventory_locations_id_idx" on "better_supabase"."inventory_locations" ("id");
 alter table "better_supabase"."inventory_locations" enable row level security;
 grant select on "better_supabase"."inventory_locations" to authenticated;
 grant all on "better_supabase"."inventory_locations" to service_role;
@@ -26242,6 +26243,7 @@ alter table "better_supabase"."stock_levels" add column if not exists "max_level
 alter table "better_supabase"."stock_levels" add column if not exists "reorder_supplier_type" text;
 alter table "better_supabase"."stock_levels" add column if not exists "reorder_supplier_id" text;
 alter table "better_supabase"."stock_levels" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "stock_levels_variant_id_idx" on "better_supabase"."stock_levels" ("variant_id");
 create index if not exists stock_levels_location_idx on "better_supabase"."stock_levels" ("location_id");
 create index if not exists stock_levels_tenant_idx on "better_supabase"."stock_levels" ("tenant_id", "variant_id");
 alter table "better_supabase"."stock_levels" enable row level security;
@@ -26263,6 +26265,7 @@ alter table "better_supabase"."stock_reservations" add column if not exists "ref
 alter table "better_supabase"."stock_reservations" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."stock_reservations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."stock_reservations" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "stock_reservations_id_idx" on "better_supabase"."stock_reservations" ("id");
 create index if not exists stock_reservations_active_idx on "better_supabase"."stock_reservations" ("expires_at") where "status" = 'active';
 create index if not exists stock_reservations_level_idx on "better_supabase"."stock_reservations" ("variant_id", "location_id");
 create index if not exists stock_reservations_location_idx on "better_supabase"."stock_reservations" ("location_id");
@@ -26283,6 +26286,7 @@ alter table "better_supabase"."stock_transfers" add column if not exists "note" 
 alter table "better_supabase"."stock_transfers" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."stock_transfers" add column if not exists "shipped_at" timestamptz;
 alter table "better_supabase"."stock_transfers" add column if not exists "received_at" timestamptz;
+create index if not exists "stock_transfers_id_idx" on "better_supabase"."stock_transfers" ("id");
 create index if not exists stock_transfers_from_idx on "better_supabase"."stock_transfers" ("from_location_id");
 create index if not exists stock_transfers_to_idx on "better_supabase"."stock_transfers" ("to_location_id");
 alter table "better_supabase"."stock_transfers" enable row level security;
@@ -26298,6 +26302,7 @@ alter table "better_supabase"."stock_transfer_lines" add column if not exists "t
 alter table "better_supabase"."stock_transfer_lines" add column if not exists "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete cascade;
 alter table "better_supabase"."stock_transfer_lines" add column if not exists "quantity" numeric(20, 6) constraint bsb_stock_transfer_lines_quantity_check check ("quantity" > 0);
 alter table "better_supabase"."stock_transfer_lines" add column if not exists "detail" jsonb;
+create index if not exists "stock_transfer_lines_transfer_id_idx" on "better_supabase"."stock_transfer_lines" ("transfer_id");
 create index if not exists stock_transfer_lines_variant_idx on "better_supabase"."stock_transfer_lines" ("variant_id");
 alter table "better_supabase"."stock_transfer_lines" enable row level security;
 grant select on "better_supabase"."stock_transfer_lines" to authenticated;
@@ -26324,6 +26329,7 @@ alter table "better_supabase"."purchase_orders" add column if not exists "placed
 alter table "better_supabase"."purchase_orders" add column if not exists "ship_to" jsonb constraint bsb_purchase_orders_ship_to_check check ("ship_to" is null or jsonb_typeof("ship_to") = 'object');
 alter table "better_supabase"."purchase_orders" add column if not exists "origin_type" text;
 alter table "better_supabase"."purchase_orders" add column if not exists "origin_id" text;
+create index if not exists "purchase_orders_id_idx" on "better_supabase"."purchase_orders" ("id");
 create index if not exists purchase_orders_location_idx on "better_supabase"."purchase_orders" ("location_id");
 create index if not exists purchase_orders_status_idx on "better_supabase"."purchase_orders" ("tenant_id", "status");
 create unique index if not exists purchase_orders_number_idx on "better_supabase"."purchase_orders" ("tenant_id", "number") where "number" is not null;
@@ -26345,6 +26351,8 @@ alter table "better_supabase"."purchase_order_lines" add column if not exists "q
 alter table "better_supabase"."purchase_order_lines" add column if not exists "tax_code" text;
 alter table "better_supabase"."purchase_order_lines" add column if not exists "tax_rate_bps" integer constraint bsb_purchase_order_lines_tax_rate_bps_check check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 100000);
 alter table "better_supabase"."purchase_order_lines" add column if not exists "unit_cost" bigint constraint bsb_purchase_order_lines_unit_cost_check check ("unit_cost" >= 0);
+create index if not exists "purchase_order_lines_id_idx" on "better_supabase"."purchase_order_lines" ("id");
+create index if not exists "purchase_order_lines_purchase_order_id_idx" on "better_supabase"."purchase_order_lines" ("purchase_order_id");
 create index if not exists purchase_order_lines_variant_idx on "better_supabase"."purchase_order_lines" ("variant_id");
 alter table "better_supabase"."purchase_order_lines" enable row level security;
 grant select on "better_supabase"."purchase_order_lines" to authenticated;
@@ -26364,6 +26372,7 @@ alter table "better_supabase"."purchase_order_tax_lines" add column if not exist
 alter table "better_supabase"."purchase_order_tax_lines" add column if not exists "net" bigint constraint bsb_purchase_order_tax_lines_net_check check ("net" >= 0);
 alter table "better_supabase"."purchase_order_tax_lines" add column if not exists "tax" bigint constraint bsb_purchase_order_tax_lines_tax_check check ("tax" >= 0);
 alter table "better_supabase"."purchase_order_tax_lines" add column if not exists "gross" bigint constraint bsb_purchase_order_tax_lines_gross_check check ("gross" >= 0);
+create index if not exists "purchase_order_tax_lines_id_idx" on "better_supabase"."purchase_order_tax_lines" ("id");
 create index if not exists purchase_order_tax_lines_order_idx on "better_supabase"."purchase_order_tax_lines" ("purchase_order_id");
 alter table "better_supabase"."purchase_order_tax_lines" enable row level security;
 grant select on "better_supabase"."purchase_order_tax_lines" to authenticated;
@@ -26388,6 +26397,7 @@ alter table "better_supabase"."purchase_requisitions" add column if not exists "
 alter table "better_supabase"."purchase_requisitions" add column if not exists "purchase_order_id" uuid references "better_supabase"."purchase_orders" ("id") on delete set null;
 alter table "better_supabase"."purchase_requisitions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."purchase_requisitions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "purchase_requisitions_id_idx" on "better_supabase"."purchase_requisitions" ("id");
 create index if not exists purchase_requisitions_status_idx on "better_supabase"."purchase_requisitions" ("tenant_id", "status");
 create index if not exists purchase_requisitions_location_idx on "better_supabase"."purchase_requisitions" ("location_id");
 create index if not exists purchase_requisitions_purchase_order_idx on "better_supabase"."purchase_requisitions" ("purchase_order_id");
@@ -26405,6 +26415,8 @@ alter table "better_supabase"."purchase_requisition_lines" add column if not exi
 alter table "better_supabase"."purchase_requisition_lines" add column if not exists "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete cascade;
 alter table "better_supabase"."purchase_requisition_lines" add column if not exists "quantity" numeric(20, 6) constraint bsb_purchase_requisition_lines_quantity_check check ("quantity" > 0);
 alter table "better_supabase"."purchase_requisition_lines" add column if not exists "unit_cost" bigint constraint bsb_purchase_requisition_lines_unit_cost_check check ("unit_cost" >= 0);
+create index if not exists "purchase_requisition_lines_id_idx" on "better_supabase"."purchase_requisition_lines" ("id");
+create index if not exists "purchase_requisition_lines_requisition_id_idx" on "better_supabase"."purchase_requisition_lines" ("requisition_id");
 create index if not exists purchase_requisition_lines_variant_idx on "better_supabase"."purchase_requisition_lines" ("variant_id");
 alter table "better_supabase"."purchase_requisition_lines" enable row level security;
 grant select on "better_supabase"."purchase_requisition_lines" to authenticated;
@@ -26421,6 +26433,7 @@ alter table "better_supabase"."inventory_receipts" add column if not exists "loc
 alter table "better_supabase"."inventory_receipts" add column if not exists "inspection_id" uuid;
 alter table "better_supabase"."inventory_receipts" add column if not exists "received_by" uuid default auth.uid();
 alter table "better_supabase"."inventory_receipts" add column if not exists "received_at" timestamptz not null default now();
+create index if not exists "inventory_receipts_id_idx" on "better_supabase"."inventory_receipts" ("id");
 create index if not exists inventory_receipts_purchase_order_idx on "better_supabase"."inventory_receipts" ("purchase_order_id");
 create index if not exists inventory_receipts_location_idx on "better_supabase"."inventory_receipts" ("location_id");
 alter table "better_supabase"."inventory_receipts" enable row level security;
@@ -26439,6 +26452,7 @@ alter table "better_supabase"."inventory_receipt_lines" add column if not exists
 alter table "better_supabase"."inventory_receipt_lines" add column if not exists "quantity" numeric(20, 6) constraint bsb_inventory_receipt_lines_quantity_check check ("quantity" > 0);
 alter table "better_supabase"."inventory_receipt_lines" add column if not exists "unit_cost" bigint constraint bsb_inventory_receipt_lines_unit_cost_check check ("unit_cost" >= 0);
 alter table "better_supabase"."inventory_receipt_lines" add column if not exists "detail" jsonb;
+create index if not exists "inventory_receipt_lines_id_idx" on "better_supabase"."inventory_receipt_lines" ("id");
 create index if not exists inventory_receipt_lines_receipt_idx on "better_supabase"."inventory_receipt_lines" ("receipt_id");
 create index if not exists inventory_receipt_lines_order_line_idx on "better_supabase"."inventory_receipt_lines" ("purchase_order_line_id");
 create index if not exists inventory_receipt_lines_variant_idx on "better_supabase"."inventory_receipt_lines" ("variant_id");
@@ -26460,6 +26474,7 @@ alter table "better_supabase"."stock_items" add column if not exists "costing" t
 alter table "better_supabase"."stock_items" add column if not exists "currency" char(3) constraint bsb_stock_items_currency_check check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."stock_items" add column if not exists "average_cost" numeric(24, 6) constraint bsb_stock_items_average_cost_check check ("average_cost" >= 0);
 alter table "better_supabase"."stock_items" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "stock_items_variant_id_idx" on "better_supabase"."stock_items" ("variant_id");
 create index if not exists stock_items_tenant_idx on "better_supabase"."stock_items" ("tenant_id");
 alter table "better_supabase"."stock_items" enable row level security;
 grant select on "better_supabase"."stock_items" to authenticated;
@@ -26477,6 +26492,8 @@ alter table "better_supabase"."stock_bins" add column if not exists "name" text 
 alter table "better_supabase"."stock_bins" add column if not exists "hold" boolean not null default false;
 alter table "better_supabase"."stock_bins" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."stock_bins" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "stock_bins_id_idx" on "better_supabase"."stock_bins" ("id");
+create index if not exists "stock_bins_location_id_idx" on "better_supabase"."stock_bins" ("location_id");
 create index if not exists stock_bins_tenant_idx on "better_supabase"."stock_bins" ("tenant_id");
 alter table "better_supabase"."stock_bins" enable row level security;
 grant select on "better_supabase"."stock_bins" to authenticated;
@@ -26492,6 +26509,8 @@ alter table "better_supabase"."stock_lots" add column if not exists "variant_id"
 alter table "better_supabase"."stock_lots" add column if not exists "code" text constraint bsb_stock_lots_code_check check (length("code") >= 1 and length("code") <= 100);
 alter table "better_supabase"."stock_lots" add column if not exists "expires_on" date;
 alter table "better_supabase"."stock_lots" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "stock_lots_id_idx" on "better_supabase"."stock_lots" ("id");
+create index if not exists "stock_lots_variant_id_idx" on "better_supabase"."stock_lots" ("variant_id");
 create index if not exists stock_lots_expiry_idx on "better_supabase"."stock_lots" ("tenant_id", "expires_on") where "expires_on" is not null;
 alter table "better_supabase"."stock_lots" enable row level security;
 grant select on "better_supabase"."stock_lots" to authenticated;
@@ -26511,6 +26530,8 @@ alter table "better_supabase"."stock_serials" add column if not exists "bin_id" 
 alter table "better_supabase"."stock_serials" add column if not exists "status" text not null default 'in_stock' constraint bsb_stock_serials_status_check check ("status" in ('in_stock', 'out', 'scrapped'));
 alter table "better_supabase"."stock_serials" add column if not exists "movement_id" uuid;
 alter table "better_supabase"."stock_serials" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "stock_serials_id_idx" on "better_supabase"."stock_serials" ("id");
+create index if not exists "stock_serials_variant_id_idx" on "better_supabase"."stock_serials" ("variant_id");
 create index if not exists stock_serials_location_id_idx on "better_supabase"."stock_serials" ("location_id");
 create index if not exists stock_serials_bin_idx on "better_supabase"."stock_serials" ("bin_id");
 create index if not exists stock_serials_lot_idx on "better_supabase"."stock_serials" ("lot_id");
@@ -26532,6 +26553,8 @@ alter table "better_supabase"."stock_buckets" add column if not exists "bin_id" 
 alter table "better_supabase"."stock_buckets" add column if not exists "lot_id" uuid references "better_supabase"."stock_lots" ("id") on delete restrict;
 alter table "better_supabase"."stock_buckets" add column if not exists "on_hand" numeric(20, 6) not null default 0;
 alter table "better_supabase"."stock_buckets" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "stock_buckets_id_idx" on "better_supabase"."stock_buckets" ("id");
+create index if not exists "stock_buckets_variant_id_idx" on "better_supabase"."stock_buckets" ("variant_id");
 create index if not exists stock_buckets_location_idx on "better_supabase"."stock_buckets" ("location_id");
 create index if not exists stock_buckets_bin_idx on "better_supabase"."stock_buckets" ("bin_id");
 create index if not exists stock_buckets_lot_idx on "better_supabase"."stock_buckets" ("lot_id");
@@ -26558,6 +26581,7 @@ alter table "better_supabase"."stock_allocations" add column if not exists "stat
 alter table "better_supabase"."stock_allocations" add column if not exists "backordered" numeric(20, 6) generated always as (case when "status" = 'open' then "quantity" - "allocated" - "fulfilled" else 0 end) stored;
 alter table "better_supabase"."stock_allocations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."stock_allocations" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "stock_allocations_id_idx" on "better_supabase"."stock_allocations" ("id");
 create index if not exists stock_allocations_document_idx on "better_supabase"."stock_allocations" ("tenant_id", "document_type", "document_id");
 create index if not exists stock_allocations_open_idx on "better_supabase"."stock_allocations" ("variant_id", "location_id", "created_at") where "status" = 'open';
 create index if not exists stock_allocations_location_idx on "better_supabase"."stock_allocations" ("location_id");
@@ -26582,6 +26606,7 @@ alter table "better_supabase"."stock_counts" add column if not exists "posted_by
 alter table "better_supabase"."stock_counts" add column if not exists "opened_at" timestamptz not null default now();
 alter table "better_supabase"."stock_counts" add column if not exists "posted_at" timestamptz;
 alter table "better_supabase"."stock_counts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "stock_counts_id_idx" on "better_supabase"."stock_counts" ("id");
 create index if not exists stock_counts_location_idx on "better_supabase"."stock_counts" ("location_id");
 create index if not exists stock_counts_status_idx on "better_supabase"."stock_counts" ("tenant_id", "status");
 alter table "better_supabase"."stock_counts" enable row level security;
@@ -26607,6 +26632,7 @@ alter table "better_supabase"."stock_count_lines" add column if not exists "coun
 alter table "better_supabase"."stock_count_lines" add column if not exists "variance" numeric(20, 6) generated always as ("counted" - "expected") stored;
 alter table "better_supabase"."stock_count_lines" add column if not exists "movement_id" uuid;
 alter table "better_supabase"."stock_count_lines" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "stock_count_lines_id_idx" on "better_supabase"."stock_count_lines" ("id");
 create unique index if not exists stock_count_lines_key on "better_supabase"."stock_count_lines" ("count_id", "variant_id", coalesce("bin_id", '00000000-0000-4000-8000-000000000000'::uuid), coalesce("lot_id", '00000000-0000-4000-8000-000000000000'::uuid), coalesce("serial", ''));
 create index if not exists stock_count_lines_variant_idx on "better_supabase"."stock_count_lines" ("variant_id");
 create index if not exists stock_count_lines_bin_idx on "better_supabase"."stock_count_lines" ("bin_id") where "bin_id" is not null;

@@ -4700,7 +4700,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:30a07850ed29002c301c98d8a01231365b4f633c477e3d661e2fb30d680e9a9d
+-- @bsb-hash sha256:a31de8ad963155df04f41678dfcc0ec3f3772323479f46b53106db9638a7b908
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4718,6 +4718,7 @@ alter table "better_supabase"."reports" add column if not exists "visibility" te
 alter table "better_supabase"."reports" add column if not exists "owner_id" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."reports" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."reports" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "reports_id_idx" on "better_supabase"."reports" ("id");
 create index if not exists "reports_tenant_idx" on "better_supabase"."reports" ("tenant_id", "visibility", "name");
 create index if not exists "reports_owner_idx" on "better_supabase"."reports" ("owner_id") where "owner_id" is not null;
 alter table "better_supabase"."reports" enable row level security;
@@ -4738,6 +4739,7 @@ alter table "better_supabase"."report_dashboards" add column if not exists "visi
 alter table "better_supabase"."report_dashboards" add column if not exists "owner_id" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."report_dashboards" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."report_dashboards" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "report_dashboards_id_idx" on "better_supabase"."report_dashboards" ("id");
 create index if not exists "report_dashboards_tenant_idx" on "better_supabase"."report_dashboards" ("tenant_id", "visibility", "name");
 create index if not exists "report_dashboards_owner_idx" on "better_supabase"."report_dashboards" ("owner_id") where "owner_id" is not null;
 alter table "better_supabase"."report_dashboards" enable row level security;
@@ -4758,6 +4760,8 @@ alter table "better_supabase"."report_panels" add column if not exists "report_i
 alter table "better_supabase"."report_panels" add column if not exists "definition" jsonb constraint bsb_report_panels_definition_check check ("definition" is null or jsonb_typeof("definition") = 'object');
 alter table "better_supabase"."report_panels" add column if not exists "options" jsonb not null default '{}'::jsonb constraint bsb_report_panels_options_check check (jsonb_typeof("options") = 'object');
 alter table "better_supabase"."report_panels" add column if not exists "width" integer not null default 6 constraint bsb_report_panels_width_check check ("width" >= 1 and "width" <= 12);
+create index if not exists "report_panels_id_idx" on "better_supabase"."report_panels" ("id");
+create index if not exists "report_panels_dashboard_id_idx" on "better_supabase"."report_panels" ("dashboard_id");
 create index if not exists "report_panels_report_idx" on "better_supabase"."report_panels" ("report_id") where "report_id" is not null;
 alter table "better_supabase"."report_panels" enable row level security;
 grant select on "better_supabase"."report_panels" to authenticated;
@@ -4782,6 +4786,7 @@ alter table "better_supabase"."report_exports" add column if not exists "file_pa
 alter table "better_supabase"."report_exports" add column if not exists "error" text constraint bsb_report_exports_error_check check ("error" is null or length("error") <= 2000);
 alter table "better_supabase"."report_exports" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."report_exports" add column if not exists "finished_at" timestamptz;
+create index if not exists "report_exports_id_idx" on "better_supabase"."report_exports" ("id");
 create index if not exists "report_exports_tenant_idx" on "better_supabase"."report_exports" ("tenant_id", "created_at" desc);
 create index if not exists "report_exports_requester_idx" on "better_supabase"."report_exports" ("requested_by") where "requested_by" is not null;
 create index if not exists "report_exports_report_idx" on "better_supabase"."report_exports" ("report_id") where "report_id" is not null;

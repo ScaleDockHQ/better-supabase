@@ -7024,7 +7024,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:4131f5b40c3d23f992a6494c08acb5a936af492e007f24050b6f468e455551cd
+-- @bsb-hash sha256:85bc0f01393473e81c74ccd967378481651c9509e7a24b38cff314d36ae91daa
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7053,6 +7053,7 @@ alter table "better_supabase"."automations" add column if not exists "created_by
 alter table "better_supabase"."automations" add column if not exists "updated_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."automations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."automations" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "automations_id_idx" on "better_supabase"."automations" ("id");
 create index if not exists "automations_trigger_idx" on "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "rank");
 create index if not exists "automations_created_by_idx" on "better_supabase"."automations" ("created_by") where "created_by" is not null;
 create index if not exists "automations_updated_by_idx" on "better_supabase"."automations" ("updated_by") where "updated_by" is not null;
@@ -7112,6 +7113,7 @@ alter table "better_supabase"."automation_evaluations" add column if not exists 
 alter table "better_supabase"."automation_evaluations" add column if not exists "mode" text not null default 'live' constraint bsb_automation_evaluations_mode_check check ("mode" in ('live', 'test'));
 alter table "better_supabase"."automation_evaluations" add column if not exists "evaluated_by" uuid;
 alter table "better_supabase"."automation_evaluations" add column if not exists "evaluated_at" timestamptz not null default now();
+create index if not exists "automation_evaluations_id_idx" on "better_supabase"."automation_evaluations" ("id");
 create index if not exists "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc, "id" desc);
 create index if not exists "automation_evaluations_tenant_idx" on "better_supabase"."automation_evaluations" ("tenant_id", "evaluated_at" desc);
 alter table "better_supabase"."automation_evaluations" enable row level security;

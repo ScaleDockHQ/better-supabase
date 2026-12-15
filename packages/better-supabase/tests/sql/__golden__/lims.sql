@@ -5108,7 +5108,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_165_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:8ea3db91ee643f7a1d1c8f2857d0d4a83bdf375990e34ed725bcc4f673dc07d1
+-- @bsb-hash sha256:4d34edb6284b5edf668033803923082cb9c0057d484c873d36e7b3f8234734f4
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5130,6 +5130,7 @@ alter table "better_supabase"."lims_methods" add column if not exists "form_id" 
 alter table "better_supabase"."lims_methods" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."lims_methods" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."lims_methods" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "lims_methods_id_idx" on "better_supabase"."lims_methods" ("id");
 create unique index if not exists "bsb_lims_methods_tenant_key_key" on "better_supabase"."lims_methods" ("tenant_id", "key");
 alter table "better_supabase"."lims_methods" enable row level security;
 grant select on "better_supabase"."lims_methods" to authenticated;
@@ -5157,6 +5158,7 @@ alter table "better_supabase"."lims_samples" add column if not exists "released_
 alter table "better_supabase"."lims_samples" add column if not exists "created_by" uuid;
 alter table "better_supabase"."lims_samples" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."lims_samples" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "lims_samples_id_idx" on "better_supabase"."lims_samples" ("id");
 create unique index if not exists "bsb_lims_samples_tenant_id_key" on "better_supabase"."lims_samples" ("tenant_id", "id");
 create index if not exists "lims_samples_list_idx" on "better_supabase"."lims_samples" ("tenant_id", "sequence" desc, "id");
 create index if not exists "lims_samples_status_idx" on "better_supabase"."lims_samples" ("tenant_id", "status");
@@ -5186,6 +5188,7 @@ alter table "better_supabase"."lims_results" add column if not exists "note" tex
 alter table "better_supabase"."lims_results" add column if not exists "tested_by" uuid;
 alter table "better_supabase"."lims_results" add column if not exists "tested_at" timestamptz not null default now();
 alter table "better_supabase"."lims_results" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "lims_results_id_idx" on "better_supabase"."lims_results" ("id");
 create unique index if not exists "bsb_lims_results_tenant_id_key" on "better_supabase"."lims_results" ("tenant_id", "id");
 create index if not exists "lims_results_sample_idx" on "better_supabase"."lims_results" ("sample_id", "method_id", "tested_at" desc);
 alter table "better_supabase"."lims_results" enable row level security;

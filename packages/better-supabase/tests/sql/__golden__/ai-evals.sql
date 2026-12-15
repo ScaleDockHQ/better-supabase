@@ -4481,7 +4481,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@2 managed
--- @bsb-hash sha256:626eef7d7479378f8c66c68c60d7490c34263a0846207ed9bf7cdf15189dab4d
+-- @bsb-hash sha256:6f676e3c391018893680e985b60c99a222fa9c3bd9277c84408a9796f84c70a2
 -- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4497,6 +4497,7 @@ alter table "better_supabase"."eval_datasets" add column if not exists "tenant_i
 alter table "better_supabase"."eval_datasets" add column if not exists "name" text constraint bsb_eval_datasets_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$');
 alter table "better_supabase"."eval_datasets" add column if not exists "description" text constraint bsb_eval_datasets_description_check check (length("description") <= 2000);
 alter table "better_supabase"."eval_datasets" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_datasets_id_idx" on "better_supabase"."eval_datasets" ("id");
 create unique index if not exists "bsb_eval_datasets_key" on "better_supabase"."eval_datasets" ((coalesce("tenant_id"::text, '')), "name");
 alter table "better_supabase"."eval_datasets" enable row level security;
 grant all on "better_supabase"."eval_datasets" to service_role;
@@ -4510,6 +4511,7 @@ alter table "better_supabase"."eval_items" add column if not exists "metadata" j
 alter table "better_supabase"."eval_items" add column if not exists "source_chat_id" text;
 alter table "better_supabase"."eval_items" add column if not exists "source_message_id" text;
 alter table "better_supabase"."eval_items" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_items_id_idx" on "better_supabase"."eval_items" ("id");
 create index if not exists "eval_items_dataset_idx" on "better_supabase"."eval_items" ("dataset_id", "id");
 create unique index if not exists "bsb_eval_items_source_key" on "better_supabase"."eval_items" ("dataset_id", "source_chat_id", "source_message_id") where "source_chat_id" is not null;
 alter table "better_supabase"."eval_items" enable row level security;
@@ -4529,6 +4531,7 @@ alter table "better_supabase"."eval_runs" add column if not exists "status" text
 alter table "better_supabase"."eval_runs" add column if not exists "summary" jsonb;
 alter table "better_supabase"."eval_runs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."eval_runs" add column if not exists "finished_at" timestamptz;
+create index if not exists "eval_runs_id_idx" on "better_supabase"."eval_runs" ("id");
 create index if not exists "eval_runs_dataset_idx" on "better_supabase"."eval_runs" ("dataset_id", "created_at" desc);
 alter table "better_supabase"."eval_runs" enable row level security;
 grant all on "better_supabase"."eval_runs" to service_role;
@@ -4542,6 +4545,7 @@ alter table "better_supabase"."eval_results" add column if not exists "passed" b
 alter table "better_supabase"."eval_results" add column if not exists "error" text;
 alter table "better_supabase"."eval_results" add column if not exists "latency_ms" integer constraint bsb_eval_results_latency_ms_check check ("latency_ms" >= 0);
 alter table "better_supabase"."eval_results" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_results_run_id_idx" on "better_supabase"."eval_results" ("run_id");
 create index if not exists "eval_results_item_idx" on "better_supabase"."eval_results" ("item_id");
 alter table "better_supabase"."eval_results" enable row level security;
 grant all on "better_supabase"."eval_results" to service_role;

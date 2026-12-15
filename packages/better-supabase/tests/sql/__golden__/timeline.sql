@@ -616,7 +616,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:a07bb4698966010033dac51b1f9646e1340ad5e21e35e380a18a648820ca389a
+-- @bsb-hash sha256:354dcc6e28889214b2f57f7368787e50b6ed73296839419a18e7e07e88a6357f
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -633,6 +633,7 @@ alter table "better_supabase"."timeline_entries" add column if not exists "subje
 alter table "better_supabase"."timeline_entries" add column if not exists "summary" text;
 alter table "better_supabase"."timeline_entries" add column if not exists "data" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."timeline_entries" add column if not exists "occurred_at" timestamptz not null default now();
+create index if not exists "timeline_entries_id_idx" on "better_supabase"."timeline_entries" ("id");
 create unique index if not exists "timeline_entries_event_id_key" on "better_supabase"."timeline_entries" ("event_id");
 create index if not exists "timeline_entries_feed_idx" on "better_supabase"."timeline_entries" ("tenant_id", "occurred_at" desc, "id" desc);
 create index if not exists "timeline_entries_subject_idx" on "better_supabase"."timeline_entries" ("tenant_id", "subject_type", "subject_id");

@@ -3193,7 +3193,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:97103e8b2fcaac4913280dc68cf1929cf2ba562c4e35eb86783b1b63574806c0
+-- @bsb-hash sha256:a2cdb3567798b3e9f1fcd802b3b4b4e3474336ce4f173a9d5a33e11991cf6f54
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3215,6 +3215,7 @@ alter table "better_supabase"."subject_members" add column if not exists "emerge
 alter table "better_supabase"."subject_members" add column if not exists "reason" text;
 alter table "better_supabase"."subject_members" add column if not exists "created_by" uuid default auth.uid();
 alter table "better_supabase"."subject_members" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "subject_members_id_idx" on "better_supabase"."subject_members" ("id");
 create unique index if not exists subject_members_user_key on "better_supabase"."subject_members" ("subject_type", "subject_id", "user_id", "role") where "user_id" is not null;
 create unique index if not exists subject_members_team_key on "better_supabase"."subject_members" ("subject_type", "subject_id", "team_id", "role") where "team_id" is not null;
 create index if not exists subject_members_user_idx on "better_supabase"."subject_members" ("user_id", "tenant_id");

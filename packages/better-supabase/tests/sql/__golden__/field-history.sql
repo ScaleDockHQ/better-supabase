@@ -428,7 +428,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:c42201c87b05d85f7cc9084eb9109bc5ffcbf6d58a33d7fe7abe1c5f6200cb4a
+-- @bsb-hash sha256:6b0f87f2ac58ad4c0c177db0ced5fc2a269fad945a6d3e26ff7823aef15aab72
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -445,6 +445,7 @@ alter table "better_supabase"."field_changes" add column if not exists "old_valu
 alter table "better_supabase"."field_changes" add column if not exists "new_value" jsonb;
 alter table "better_supabase"."field_changes" add column if not exists "changed_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."field_changes" add column if not exists "changed_at" timestamptz not null default now();
+create index if not exists "field_changes_id_idx" on "better_supabase"."field_changes" ("id");
 create index if not exists field_changes_subject_idx on "better_supabase"."field_changes" ("subject_type", "subject_id", "id" desc);
 create index if not exists field_changes_tenant_idx on "better_supabase"."field_changes" ("tenant_id", "changed_at");
 create index if not exists field_changes_changed_by_idx on "better_supabase"."field_changes" ("changed_by") where "changed_by" is not null;

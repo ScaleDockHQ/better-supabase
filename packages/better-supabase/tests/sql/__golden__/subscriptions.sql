@@ -10035,7 +10035,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:ee433d4ee6ab900647477cd6a991e306c692dc6311e537814996734fdc5a8e14
+-- @bsb-hash sha256:0c56d881fac2ee4841ea9d8a4e8cfb540d7ae85e5b2d9d88266e854a34f0dc39
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10069,6 +10069,7 @@ alter table "better_supabase"."subscription_plans" add column if not exists "act
 alter table "better_supabase"."subscription_plans" add column if not exists "metadata" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."subscription_plans" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."subscription_plans" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "subscription_plans_id_idx" on "better_supabase"."subscription_plans" ("id");
 alter table "better_supabase"."subscription_plans" enable row level security;
 grant select on "better_supabase"."subscription_plans" to authenticated;
 grant all on "better_supabase"."subscription_plans" to service_role;
@@ -10085,6 +10086,7 @@ alter table "better_supabase"."subscription_plan_prices" add column if not exist
 alter table "better_supabase"."subscription_plan_prices" add column if not exists "currency" char(3) constraint bsb_subscription_plan_prices_currency_check check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."subscription_plan_prices" add column if not exists "price" bigint not null default 0 constraint bsb_subscription_plan_prices_price_check check ("price" >= 0);
 alter table "better_supabase"."subscription_plan_prices" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "subscription_plan_prices_plan_id_idx" on "better_supabase"."subscription_plan_prices" ("plan_id");
 create index if not exists "subscription_plan_prices_tenant_idx" on "better_supabase"."subscription_plan_prices" ("tenant_id");
 alter table "better_supabase"."subscription_plan_prices" enable row level security;
 grant select on "better_supabase"."subscription_plan_prices" to authenticated;
@@ -10133,6 +10135,7 @@ alter table "better_supabase"."subscriptions" add column if not exists "metadata
 alter table "better_supabase"."subscriptions" add column if not exists "created_by" uuid;
 alter table "better_supabase"."subscriptions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."subscriptions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "subscriptions_id_idx" on "better_supabase"."subscriptions" ("id");
 create index if not exists "subscriptions_due_idx" on "better_supabase"."subscriptions" ("tenant_id", "next_invoice_date") where "status" = 'active';
 create index if not exists "subscriptions_party_idx" on "better_supabase"."subscriptions" ("tenant_id", "party_type", "party_id");
 create index if not exists "subscriptions_plan_idx" on "better_supabase"."subscriptions" ("tenant_id", "plan_id");
@@ -10156,6 +10159,7 @@ alter table "better_supabase"."subscription_lines" add column if not exists "uni
 alter table "better_supabase"."subscription_lines" add column if not exists "starts_on" date;
 alter table "better_supabase"."subscription_lines" add column if not exists "ends_on" date;
 alter table "better_supabase"."subscription_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "subscription_lines_id_idx" on "better_supabase"."subscription_lines" ("id");
 create index if not exists "subscription_lines_subscription_idx" on "better_supabase"."subscription_lines" ("subscription_id", "starts_on");
 create index if not exists "subscription_lines_tenant_idx" on "better_supabase"."subscription_lines" ("tenant_id");
 alter table "better_supabase"."subscription_lines" enable row level security;
@@ -10188,6 +10192,8 @@ alter table "better_supabase"."subscription_periods" add column if not exists "p
 alter table "better_supabase"."subscription_periods" add column if not exists "failure_reason" text;
 alter table "better_supabase"."subscription_periods" add column if not exists "paid_at" timestamptz;
 alter table "better_supabase"."subscription_periods" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "subscription_periods_id_idx" on "better_supabase"."subscription_periods" ("id");
+create index if not exists "subscription_periods_subscription_id_idx" on "better_supabase"."subscription_periods" ("subscription_id");
 create index if not exists "subscription_periods_tenant_idx" on "better_supabase"."subscription_periods" ("tenant_id", "charge_status", "next_attempt_at");
 create index if not exists "subscription_periods_invoice_idx" on "better_supabase"."subscription_periods" ("invoice_id") where "invoice_id" is not null;
 alter table "better_supabase"."subscription_periods" enable row level security;
@@ -10207,6 +10213,7 @@ alter table "better_supabase"."subscription_events" add column if not exists "ty
 alter table "better_supabase"."subscription_events" add column if not exists "data" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."subscription_events" add column if not exists "actor_id" uuid;
 alter table "better_supabase"."subscription_events" add column if not exists "occurred_at" timestamptz not null default clock_timestamp();
+create index if not exists "subscription_events_id_idx" on "better_supabase"."subscription_events" ("id");
 create index if not exists "subscription_events_subscription_idx" on "better_supabase"."subscription_events" ("subscription_id", "occurred_at");
 create index if not exists "subscription_events_tenant_idx" on "better_supabase"."subscription_events" ("tenant_id", "type");
 alter table "better_supabase"."subscription_events" enable row level security;
@@ -10233,6 +10240,7 @@ alter table "better_supabase"."subscription_changes" add column if not exists "b
 alter table "better_supabase"."subscription_changes" add column if not exists "created_by" uuid;
 alter table "better_supabase"."subscription_changes" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."subscription_changes" add column if not exists "applied_at" timestamptz;
+create index if not exists "subscription_changes_id_idx" on "better_supabase"."subscription_changes" ("id");
 create index if not exists "subscription_changes_subscription_idx" on "better_supabase"."subscription_changes" ("subscription_id", "effective_on");
 create index if not exists "subscription_changes_tenant_idx" on "better_supabase"."subscription_changes" ("tenant_id", "status");
 create index if not exists "subscription_changes_period_idx" on "better_supabase"."subscription_changes" ("billed_period_id") where "billed_period_id" is not null;

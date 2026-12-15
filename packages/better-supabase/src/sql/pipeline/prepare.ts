@@ -16,6 +16,7 @@ import {
 } from "../over-app-tables.ts";
 import { withoutAppTablePolicies } from "../policy-cover.ts";
 import { renderSeedDefaults, seedFunctionName } from "../seeds.ts";
+import { schemaPreamble } from "../shared.ts";
 import { subjectColumnsSql } from "../subject-foreign-keys.ts";
 import { applyTenantIndexes } from "../tenant-indexes.ts";
 import { applyTenantScope } from "../tenant-scope.ts";
@@ -73,7 +74,7 @@ export function moduleSql(
       applyActorWriteGuards(
         applyTenantScope(
           rangeChecks(
-            `${module.build(ctx, layout)}${seedDefaultsSql(module, ctx)}`,
+            `${inOwnSchema(module.build(ctx, layout), ctx)}${seedDefaultsSql(module, ctx)}`,
           ),
           ctx,
         ),
@@ -85,6 +86,19 @@ export function moduleSql(
   )}${subjectColumnsSql(ctx)}`;
 
   return withIdDefaults(sql, layout);
+}
+
+/**
+ * `sql` after the statements that create the module's schema when it isn't
+ * `better_supabase` and the module did not write them itself, so a module moved
+ * to another schema never creates an object there before the schema exists.
+ */
+function inOwnSchema(sql: string, ctx: BlockSqlContext): string {
+  const preamble = schemaPreamble(ctx);
+
+  return preamble === "" || sql.trim() === "" || sql.includes(preamble)
+    ? sql
+    : `${preamble}\n${sql}`;
 }
 
 /** The module's declared tenant defaults as `seed_<module>_defaults`, if any. */

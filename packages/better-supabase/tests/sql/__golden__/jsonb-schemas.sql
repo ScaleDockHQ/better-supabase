@@ -131,11 +131,16 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_011_jsonb_schemas.sql
 -- better-supabase module: jsonb-schemas
 -- @bsb-block jsonb-schemas@1 managed
--- @bsb-hash sha256:ed17455f775eeb7c03c2b7905f4480557193a22bd32c72605d4225a850c1ac9b
+-- @bsb-hash sha256:986f6f44f2c7daaad6ec9a73a0b5d63327e1072dd26c823b0cdcffeb226ee2ae
 -- pg_jsonschema check constraints for jsonb columns with a `schema` in the `json` config, so the database enforces the same shape as the types. A trigger reports what failed through jsonschema_validation_errors, which the client maps to a validation error.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
+create schema if not exists "app_private";
+grant usage on schema "app_private" to anon, authenticated, service_role;
+alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
 create extension if not exists pg_jsonschema with schema extensions;
 
 -- check_json_schema(column, schema[, where_column, where_value]) runs before the

@@ -8868,7 +8868,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:39aadcc49d9af33fb486ade9589f90ed9b6062bf991ef27bb7afe524741186c3
+-- @bsb-hash sha256:04ad06dc6a05b321a66612eac5c1817ba835f597ee4f64e4a042c92a0548f1e9
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8886,6 +8886,7 @@ alter table "better_supabase"."deadline_rule_sets" add column if not exists "jur
 alter table "better_supabase"."deadline_rule_sets" add column if not exists "kind" text constraint bsb_deadline_rule_sets_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$');
 alter table "better_supabase"."deadline_rule_sets" add column if not exists "title" text constraint bsb_deadline_rule_sets_title_check check ("title" is null or length("title") <= 200);
 alter table "better_supabase"."deadline_rule_sets" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "deadline_rule_sets_id_idx" on "better_supabase"."deadline_rule_sets" ("id");
 alter table "better_supabase"."deadline_rule_sets" enable row level security;
 grant select on "better_supabase"."deadline_rule_sets" to authenticated;
 grant all on "better_supabase"."deadline_rule_sets" to service_role;
@@ -8908,6 +8909,7 @@ alter table "better_supabase"."deadline_rule_versions" add column if not exists 
 alter table "better_supabase"."deadline_rule_versions" add column if not exists "approved_at" timestamptz;
 alter table "better_supabase"."deadline_rule_versions" add column if not exists "approval_id" uuid;
 alter table "better_supabase"."deadline_rule_versions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "deadline_rule_versions_id_idx" on "better_supabase"."deadline_rule_versions" ("id");
 create index if not exists "deadline_rule_versions_effective_idx" on "better_supabase"."deadline_rule_versions" ("rule_set_id", "effective_from" desc) where "status" = 'approved';
 alter table "better_supabase"."deadline_rule_versions" enable row level security;
 grant select on "better_supabase"."deadline_rule_versions" to authenticated;
@@ -8965,6 +8967,7 @@ alter table "better_supabase"."deadlines" add column if not exists "satisfied_by
 alter table "better_supabase"."deadlines" add column if not exists "satisfied_action" text constraint bsb_deadlines_satisfied_action_check check ("satisfied_action" is null or length("satisfied_action") <= 200);
 alter table "better_supabase"."deadlines" add column if not exists "computed_at" timestamptz not null default now();
 alter table "better_supabase"."deadlines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "deadlines_id_idx" on "better_supabase"."deadlines" ("id");
 create unique index if not exists "bsb_deadlines_tenant_id_key" on "better_supabase"."deadlines" ("tenant_id", "id");
 create unique index if not exists "bsb_deadlines_subject_group_period_key" on "better_supabase"."deadlines" ("tenant_id", "subject_type", "subject_id", "group_key", (coalesce("period", '')));
 create index if not exists "deadlines_version_idx" on "better_supabase"."deadlines" ("rule_version_id");

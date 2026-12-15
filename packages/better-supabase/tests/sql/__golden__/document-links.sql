@@ -3405,7 +3405,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@1 managed
--- @bsb-hash sha256:d60cd6a221c882e4b6b2726bb8c475be47699c35603384137c6fd7d7c0b41a4a
+-- @bsb-hash sha256:07e23f601faecd1f0ae202970f3cfa79bbf8bb10663418ea70c11f5fa45d6517
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3435,6 +3435,7 @@ alter table "better_supabase"."document_links" add column if not exists "created
 alter table "better_supabase"."document_links" add column if not exists "released_at" timestamptz;
 alter table "better_supabase"."document_links" add column if not exists "released_by" uuid;
 alter table "better_supabase"."document_links" add column if not exists "release_reason" text constraint bsb_document_links_release_reason_check check ("release_reason" is null or length("release_reason") <= 2000);
+create index if not exists "document_links_id_idx" on "better_supabase"."document_links" ("id");
 create index if not exists "document_links_source_idx" on "better_supabase"."document_links" ("tenant_id", "source_type", "source_id");
 create index if not exists "document_links_target_idx" on "better_supabase"."document_links" ("tenant_id", "target_type", "target_id");
 create index if not exists "document_links_line_idx" on "better_supabase"."document_links" ("source_type", "source_line_id") where "source_line_id" is not null and "released_at" is null;
@@ -3457,6 +3458,7 @@ alter table "better_supabase"."document_closures" add column if not exists "clos
 alter table "better_supabase"."document_closures" add column if not exists "close_reason" text constraint bsb_document_closures_close_reason_check check ("close_reason" is null or length("close_reason") <= 2000);
 alter table "better_supabase"."document_closures" add column if not exists "reopened_at" timestamptz;
 alter table "better_supabase"."document_closures" add column if not exists "reopened_by" uuid;
+create index if not exists "document_closures_id_idx" on "better_supabase"."document_closures" ("id");
 create unique index if not exists "bsb_document_closures_document_key" on "better_supabase"."document_closures" ("document_type", "document_id");
 create index if not exists "document_closures_tenant_idx" on "better_supabase"."document_closures" ("tenant_id", "document_type");
 alter table "better_supabase"."document_closures" enable row level security;

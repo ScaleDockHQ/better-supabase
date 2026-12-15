@@ -6032,7 +6032,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:02b65c775be6cfa06f990e5966c01a9c00c8b17969dfae38eb24d5af144e271b
+-- @bsb-hash sha256:576fa852b29f7445ff51a6595d9361e5ecfde49bf5434332e9edf33b6b28ab5b
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6052,6 +6052,7 @@ alter table "better_supabase"."consent_purposes" add column if not exists "valid
 alter table "better_supabase"."consent_purposes" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."consent_purposes" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."consent_purposes" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "consent_purposes_id_idx" on "better_supabase"."consent_purposes" ("id");
 create unique index if not exists "consent_purposes_key_idx" on "better_supabase"."consent_purposes" ("tenant_id", "key", "version") nulls not distinct;
 alter table "better_supabase"."consent_purposes" enable row level security;
 grant select on "better_supabase"."consent_purposes" to authenticated;
@@ -6079,6 +6080,7 @@ alter table "better_supabase"."consents" add column if not exists "submission_id
 alter table "better_supabase"."consents" add column if not exists "attachment_id" uuid;
 alter table "better_supabase"."consents" add column if not exists "created_by" uuid;
 alter table "better_supabase"."consents" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "consents_id_idx" on "better_supabase"."consents" ("id");
 -- One grant in force per record and purpose version.
 create unique index if not exists "consents_granted_idx" on "better_supabase"."consents" ("subject_type", "subject_id", "purpose_id") where "status" = 'granted';
 create index if not exists "consents_subject_idx" on "better_supabase"."consents" ("tenant_id", "subject_type", "subject_id", "created_at" desc);
@@ -6105,6 +6107,7 @@ alter table "better_supabase"."consent_signals" add column if not exists "parsed
 alter table "better_supabase"."consent_signals" add column if not exists "consent_ids" uuid[] not null default '{}';
 alter table "better_supabase"."consent_signals" add column if not exists "created_by" uuid;
 alter table "better_supabase"."consent_signals" add column if not exists "received_at" timestamptz not null default now();
+create index if not exists "consent_signals_id_idx" on "better_supabase"."consent_signals" ("id");
 create index if not exists "consent_signals_subject_idx" on "better_supabase"."consent_signals" ("tenant_id", "subject_type", "subject_id", "received_at" desc);
 alter table "better_supabase"."consent_signals" enable row level security;
 grant select on "better_supabase"."consent_signals" to authenticated;
@@ -6125,6 +6128,8 @@ alter table "better_supabase"."consent_receipts" add column if not exists "statu
 alter table "better_supabase"."consent_receipts" add column if not exists "receipt" jsonb constraint bsb_consent_receipts_receipt_check check (jsonb_typeof("receipt") = 'object');
 alter table "better_supabase"."consent_receipts" add column if not exists "digest" text constraint bsb_consent_receipts_digest_check check ("digest" ~ '^[0-9a-f]{64}$');
 alter table "better_supabase"."consent_receipts" add column if not exists "issued_at" timestamptz not null default now();
+create index if not exists "consent_receipts_id_idx" on "better_supabase"."consent_receipts" ("id");
+create index if not exists "consent_receipts_consent_id_idx" on "better_supabase"."consent_receipts" ("consent_id");
 create index if not exists "consent_receipts_tenant_idx" on "better_supabase"."consent_receipts" ("tenant_id", "issued_at" desc);
 alter table "better_supabase"."consent_receipts" enable row level security;
 grant select on "better_supabase"."consent_receipts" to authenticated;

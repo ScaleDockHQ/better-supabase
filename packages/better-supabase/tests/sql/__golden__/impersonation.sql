@@ -2731,10 +2731,16 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:5cbe9e81480fa89fd23e3217af01325c5b67ecf6969f94b9320d2033dd906e84
+-- @bsb-hash sha256:2f77e7f776d2f1d9a166063332aea78694c406da568076e213d479e5d2660990
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
+
+create schema if not exists "app_private";
+grant usage on schema "app_private" to anon, authenticated, service_role;
+alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
 
 create table "app_private"."support_sessions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -5556,7 +5562,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:7f61880820970af6437ba45c80ba0913ccd78343ee1a9886228b597aa76e3f2f
+-- @bsb-hash sha256:446ee280a7763a037413981a3b87c73b0d617bf3f1b3c464ed460223fb358a25
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5576,6 +5582,7 @@ alter table "better_supabase"."support_sessions" add column if not exists "metad
 alter table "better_supabase"."support_sessions" add column if not exists "kind" text not null default 'support';
 alter table "better_supabase"."support_sessions" add column if not exists "tenant_scoped" boolean not null default false;
 alter table "better_supabase"."support_sessions" add column if not exists "grant_ref" text;
+create index if not exists "support_sessions_id_idx" on "better_supabase"."support_sessions" ("id");
 create index if not exists support_sessions_admin_idx on "better_supabase"."support_sessions" ("admin_id", "started_at" desc);
 create index if not exists support_sessions_target_idx on "better_supabase"."support_sessions" ("target_id", "started_at" desc);
 create unique index if not exists support_sessions_one_active_idx on "better_supabase"."support_sessions" ("admin_id") where "ended_at" is null;
@@ -5603,6 +5610,7 @@ alter table "better_supabase"."support_requests" add column if not exists "expir
 alter table "better_supabase"."support_requests" add column if not exists "approved_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."support_requests" add column if not exists "approved_at" timestamptz;
 alter table "better_supabase"."support_requests" add column if not exists "session_id" uuid;
+create index if not exists "support_requests_id_idx" on "better_supabase"."support_requests" ("id");
 create index if not exists support_requests_admin_idx on "better_supabase"."support_requests" ("admin_id", "target_id", "requested_at" desc);
 create index if not exists support_requests_target_idx on "better_supabase"."support_requests" ("target_id");
 create index if not exists support_requests_approved_by_idx on "better_supabase"."support_requests" ("approved_by");

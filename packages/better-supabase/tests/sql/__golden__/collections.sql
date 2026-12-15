@@ -5857,7 +5857,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:a48690a87659606cf8e458fb6c7db07a365307354a50479e86da7ff5559d8eba
+-- @bsb-hash sha256:d8ed16a8c28ecfdbc1dc3791103100b9ca7c2d23c2063cb8ecb418e2f0c5efe1
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5879,6 +5879,7 @@ alter table "better_supabase"."subject_collections" add column if not exists "ar
 alter table "better_supabase"."subject_collections" add column if not exists "created_by" uuid;
 alter table "better_supabase"."subject_collections" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."subject_collections" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "subject_collections_id_idx" on "better_supabase"."subject_collections" ("id");
 create index if not exists subject_collections_tenant_type_idx on "better_supabase"."subject_collections" ("tenant_id", "subject_type", lower("name"));
 create index if not exists subject_collections_owner_idx on "better_supabase"."subject_collections" ("owner_id") where "owner_id" is not null;
 alter table "better_supabase"."subject_collections" enable row level security;
@@ -5920,6 +5921,7 @@ alter table "better_supabase"."collection_star_folders" add column if not exists
 alter table "better_supabase"."collection_star_folders" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."collection_star_folders" add column if not exists "name" text constraint bsb_collection_star_folders_name_check check (length("name") >= 1 and length("name") <= 120);
 alter table "better_supabase"."collection_star_folders" add column if not exists "rank" text collate "C" not null default 'V';
+create index if not exists "collection_star_folders_id_idx" on "better_supabase"."collection_star_folders" ("id");
 alter table "better_supabase"."collection_star_folders" enable row level security;
 alter table "better_supabase"."collection_favorites" add column if not exists "folder_id" uuid references "better_supabase"."collection_star_folders" ("id") on delete set null;
 create index if not exists "collection_star_folders_user_idx" on "better_supabase"."collection_star_folders" ("user_id");
@@ -6010,6 +6012,7 @@ alter table "better_supabase"."saved_items" add column if not exists "remind_at"
 alter table "better_supabase"."saved_items" add column if not exists "reminded_at" timestamptz;
 alter table "better_supabase"."saved_items" add column if not exists "completed_at" timestamptz;
 alter table "better_supabase"."saved_items" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "saved_items_id_idx" on "better_supabase"."saved_items" ("id");
 create unique index if not exists "bsb_saved_items_subject_key" on "better_supabase"."saved_items" ("user_id", "subject_type", "subject_id");
 create index if not exists saved_items_user_idx on "better_supabase"."saved_items" ("user_id", "tenant_id", "created_at" desc, "id" desc);
 create index if not exists saved_items_subject_idx on "better_supabase"."saved_items" ("subject_type", "subject_id");

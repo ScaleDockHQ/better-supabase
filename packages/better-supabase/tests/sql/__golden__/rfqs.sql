@@ -4753,7 +4753,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:d86de22bda5a568f8c9fb54d330cfbdedee0cb24ad51631c55dd036ca9f4cba6
+-- @bsb-hash sha256:17d0436e0a23122a97d31531139aac46bd9f3e98a2b1224f050b276eebcdf243
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4783,6 +4783,7 @@ alter table "better_supabase"."rfqs" add column if not exists "awarded_at" times
 alter table "better_supabase"."rfqs" add column if not exists "created_by" uuid;
 alter table "better_supabase"."rfqs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."rfqs" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "rfqs_id_idx" on "better_supabase"."rfqs" ("id");
 create unique index if not exists "bsb_rfqs_tenant_id_key" on "better_supabase"."rfqs" ("tenant_id", "id");
 create index if not exists "rfqs_list_idx" on "better_supabase"."rfqs" ("tenant_id", "sequence" desc, "id");
 create index if not exists "rfqs_status_idx" on "better_supabase"."rfqs" ("tenant_id", "status");
@@ -4804,6 +4805,7 @@ alter table "better_supabase"."rfq_lines" add column if not exists "description"
 alter table "better_supabase"."rfq_lines" add column if not exists "variant_id" uuid;
 alter table "better_supabase"."rfq_lines" add column if not exists "quantity" numeric constraint bsb_rfq_lines_quantity_check check ("quantity" > 0);
 alter table "better_supabase"."rfq_lines" add column if not exists "unit" text constraint bsb_rfq_lines_unit_check check ("unit" is null or length("unit") <= 40);
+create index if not exists "rfq_lines_id_idx" on "better_supabase"."rfq_lines" ("id");
 create unique index if not exists "bsb_rfq_lines_tenant_id_key" on "better_supabase"."rfq_lines" ("tenant_id", "id");
 alter table "better_supabase"."rfq_lines" enable row level security;
 grant select on "better_supabase"."rfq_lines" to authenticated;
@@ -4823,6 +4825,7 @@ alter table "better_supabase"."rfq_suppliers" add column if not exists "supplier
 alter table "better_supabase"."rfq_suppliers" add column if not exists "status" text not null default 'invited' constraint bsb_rfq_suppliers_status_check check ("status" in ('invited', 'declined', 'quoted'));
 alter table "better_supabase"."rfq_suppliers" add column if not exists "invited_at" timestamptz not null default now();
 alter table "better_supabase"."rfq_suppliers" add column if not exists "responded_at" timestamptz;
+create index if not exists "rfq_suppliers_id_idx" on "better_supabase"."rfq_suppliers" ("id");
 create unique index if not exists "bsb_rfq_suppliers_tenant_id_key" on "better_supabase"."rfq_suppliers" ("tenant_id", "id");
 alter table "better_supabase"."rfq_suppliers" enable row level security;
 grant select on "better_supabase"."rfq_suppliers" to authenticated;
@@ -4848,6 +4851,7 @@ alter table "better_supabase"."rfq_quotes" add column if not exists "revision" i
 alter table "better_supabase"."rfq_quotes" add column if not exists "submitted_by" uuid;
 alter table "better_supabase"."rfq_quotes" add column if not exists "submitted_at" timestamptz not null default now();
 alter table "better_supabase"."rfq_quotes" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "rfq_quotes_id_idx" on "better_supabase"."rfq_quotes" ("id");
 create unique index if not exists "bsb_rfq_quotes_tenant_id_key" on "better_supabase"."rfq_quotes" ("tenant_id", "id");
 create index if not exists "rfq_quotes_invitation_idx" on "better_supabase"."rfq_quotes" ("invitation_id");
 alter table "better_supabase"."rfq_quotes" enable row level security;
@@ -4866,6 +4870,7 @@ alter table "better_supabase"."rfq_quote_lines" add column if not exists "quote_
 alter table "better_supabase"."rfq_quote_lines" add column if not exists "line_id" uuid;
 alter table "better_supabase"."rfq_quote_lines" add column if not exists "unit_amount" bigint constraint bsb_rfq_quote_lines_unit_amount_check check ("unit_amount" >= 0);
 alter table "better_supabase"."rfq_quote_lines" add column if not exists "lead_time_days" integer constraint bsb_rfq_quote_lines_lead_time_days_check check ("lead_time_days" is null or "lead_time_days" >= 0);
+create index if not exists "rfq_quote_lines_id_idx" on "better_supabase"."rfq_quote_lines" ("id");
 create unique index if not exists "bsb_rfq_quote_lines_tenant_id_key" on "better_supabase"."rfq_quote_lines" ("tenant_id", "id");
 create index if not exists "rfq_quote_lines_line_idx" on "better_supabase"."rfq_quote_lines" ("line_id");
 alter table "better_supabase"."rfq_quote_lines" enable row level security;

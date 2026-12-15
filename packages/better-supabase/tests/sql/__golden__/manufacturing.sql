@@ -10780,7 +10780,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:af9db11aec1bb1b6de16953a01c4c56da7888bedbb7d9a9f47f89abea9975615
+-- @bsb-hash sha256:e6652fa6880b9c4046e945bd18161b66100adaa0f50725940a8b51257ae593f8
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10800,6 +10800,7 @@ alter table "better_supabase"."work_centers" add column if not exists "currency"
 alter table "better_supabase"."work_centers" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."work_centers" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."work_centers" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "work_centers_id_idx" on "better_supabase"."work_centers" ("id");
 create unique index if not exists "bsb_work_centers_tenant_id_key" on "better_supabase"."work_centers" ("tenant_id", "id");
 create index if not exists "work_centers_tenant_idx" on "better_supabase"."work_centers" ("tenant_id", "name");
 create index if not exists "work_centers_asset_idx" on "better_supabase"."work_centers" ("asset_id") where "asset_id" is not null;
@@ -10822,6 +10823,7 @@ alter table "better_supabase"."boms" add column if not exists "activated_at" tim
 alter table "better_supabase"."boms" add column if not exists "created_by" uuid;
 alter table "better_supabase"."boms" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."boms" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "boms_id_idx" on "better_supabase"."boms" ("id");
 create unique index if not exists "bsb_boms_tenant_id_key" on "better_supabase"."boms" ("tenant_id", "id");
 create unique index if not exists "bsb_boms_variant_version_key" on "better_supabase"."boms" ("variant_id", "version");
 -- One active version per variant.
@@ -10845,6 +10847,7 @@ alter table "better_supabase"."bom_operations" add column if not exists "setup_m
 alter table "better_supabase"."bom_operations" add column if not exists "run_minutes_per_unit" numeric(10, 4) not null default 0 constraint bsb_bom_operations_run_minutes_per_unit_check check ("run_minutes_per_unit" >= 0);
 alter table "better_supabase"."bom_operations" add column if not exists "instructions_node_id" uuid;
 alter table "better_supabase"."bom_operations" add column if not exists "inspection_template" text constraint bsb_bom_operations_inspection_template_check check ("inspection_template" is null or length("inspection_template") >= 1 and length("inspection_template") <= 63);
+create index if not exists "bom_operations_id_idx" on "better_supabase"."bom_operations" ("id");
 create unique index if not exists "bsb_bom_operations_bom_sequence_key" on "better_supabase"."bom_operations" ("bom_id", "sequence");
 create index if not exists "bom_operations_parent_idx" on "better_supabase"."bom_operations" ("tenant_id", "bom_id", "sequence");
 create index if not exists "bom_operations_center_idx" on "better_supabase"."bom_operations" ("tenant_id", "work_center_id");
@@ -10865,6 +10868,7 @@ alter table "better_supabase"."bom_components" add column if not exists "variant
 alter table "better_supabase"."bom_components" add column if not exists "quantity" numeric(20, 6) constraint bsb_bom_components_quantity_check check ("quantity" > 0);
 alter table "better_supabase"."bom_components" add column if not exists "scrap_bps" integer not null default 0 constraint bsb_bom_components_scrap_bps_check check ("scrap_bps" >= 0 and "scrap_bps" <= 10000);
 alter table "better_supabase"."bom_components" add column if not exists "operation_id" uuid references "better_supabase"."bom_operations" ("id") on delete set null;
+create index if not exists "bom_components_id_idx" on "better_supabase"."bom_components" ("id");
 create index if not exists "bom_components_parent_idx" on "better_supabase"."bom_components" ("tenant_id", "bom_id", "position");
 create index if not exists "bom_components_parent_lookup_idx" on "better_supabase"."bom_components" ("bom_id", "position");
 create index if not exists "bom_components_variant_idx" on "better_supabase"."bom_components" ("variant_id");
@@ -10901,6 +10905,7 @@ alter table "better_supabase"."production_orders" add column if not exists "canc
 alter table "better_supabase"."production_orders" add column if not exists "created_by" uuid;
 alter table "better_supabase"."production_orders" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."production_orders" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "production_orders_id_idx" on "better_supabase"."production_orders" ("id");
 create unique index if not exists "bsb_production_orders_tenant_number_key" on "better_supabase"."production_orders" ("tenant_id", "number");
 create unique index if not exists "bsb_production_orders_tenant_id_key" on "better_supabase"."production_orders" ("tenant_id", "id");
 create index if not exists "production_orders_tenant_idx" on "better_supabase"."production_orders" ("tenant_id", "status", "due_on");
@@ -10930,6 +10935,7 @@ alter table "better_supabase"."production_order_operations" add column if not ex
 alter table "better_supabase"."production_order_operations" add column if not exists "operator_id" uuid;
 alter table "better_supabase"."production_order_operations" add column if not exists "minutes" numeric(12, 2) constraint bsb_production_order_operations_minutes_check check ("minutes" is null or "minutes" >= 0);
 alter table "better_supabase"."production_order_operations" add column if not exists "inspection_id" uuid;
+create index if not exists "production_order_operations_id_idx" on "better_supabase"."production_order_operations" ("id");
 create unique index if not exists "bsb_production_order_operations_order_sequence_key" on "better_supabase"."production_order_operations" ("order_id", "sequence");
 create index if not exists "production_order_operations_parent_idx" on "better_supabase"."production_order_operations" ("tenant_id", "order_id", "sequence");
 create index if not exists "production_order_operations_center_idx" on "better_supabase"."production_order_operations" ("tenant_id", "work_center_id", "status");
@@ -10955,6 +10961,7 @@ alter table "better_supabase"."production_consumptions" add column if not exists
 alter table "better_supabase"."production_consumptions" add column if not exists "movement_id" uuid;
 alter table "better_supabase"."production_consumptions" add column if not exists "created_by" uuid;
 alter table "better_supabase"."production_consumptions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "production_consumptions_id_idx" on "better_supabase"."production_consumptions" ("id");
 create index if not exists "production_consumptions_parent_idx" on "better_supabase"."production_consumptions" ("tenant_id", "order_id", "created_at");
 create index if not exists "production_consumptions_parent_lookup_idx" on "better_supabase"."production_consumptions" ("order_id", "variant_id");
 create index if not exists "production_consumptions_variant_idx" on "better_supabase"."production_consumptions" ("variant_id");

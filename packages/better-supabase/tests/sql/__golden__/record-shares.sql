@@ -562,10 +562,16 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:50d56d596fe29f9ef37ec4977b51c1b747a4efd964f55974e84f085c8b960dee
+-- @bsb-hash sha256:62defcc4a0addeba1b46bbfe38fe792d1741200c248ff537a915b04b9e1f8f21
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
+
+create schema if not exists "app_private";
+grant usage on schema "app_private" to anon, authenticated, service_role;
+alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
 
 -- Internal record shares: one member reaches one record without holding the
 -- role that would let them. A share only adds read (or write) on that record,
@@ -1164,7 +1170,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:04d67f7e8ec1665af785f14b6d4028f91e520fe312d13cd197d795d14f893067
+-- @bsb-hash sha256:a52035a9879f60e679df9cb8e08d256ff70836f090589cf94e95e95388b91288
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1185,6 +1191,7 @@ alter table "better_supabase"."record_shares" add column if not exists "level" t
 alter table "better_supabase"."record_shares" add column if not exists "granted_by" uuid;
 alter table "better_supabase"."record_shares" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."record_shares" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "record_shares_id_idx" on "better_supabase"."record_shares" ("id");
 create index if not exists "record_shares_user_idx" on "better_supabase"."record_shares" ("user_id", "subject_type", "tenant_id");
 alter table "better_supabase"."record_shares" enable row level security;
 grant select on "better_supabase"."record_shares" to authenticated;

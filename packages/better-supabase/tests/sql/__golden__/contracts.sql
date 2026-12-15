@@ -7590,7 +7590,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:0ecf144cfba4fce59ead22b4b4d1b344d2720ad84cb775be0e874ac556479fd8
+-- @bsb-hash sha256:aeca9fb9cf7ea4f9f87f4325fc46f4340bf8e4e1d7d446bccdd833d561921017
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7622,6 +7622,7 @@ alter table "better_supabase"."contracts" add column if not exists "termination_
 alter table "better_supabase"."contracts" add column if not exists "created_by" uuid;
 alter table "better_supabase"."contracts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."contracts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "contracts_id_idx" on "better_supabase"."contracts" ("id");
 create unique index if not exists "bsb_contracts_tenant_id_key" on "better_supabase"."contracts" ("tenant_id", "id");
 create index if not exists "contracts_status_idx" on "better_supabase"."contracts" ("tenant_id", "status", "ends_on");
 create index if not exists "contracts_created_idx" on "better_supabase"."contracts" ("tenant_id", "created_at" desc, "id" desc);
@@ -7648,6 +7649,7 @@ alter table "better_supabase"."contract_obligations" add column if not exists "c
 alter table "better_supabase"."contract_obligations" add column if not exists "completed_by" uuid;
 alter table "better_supabase"."contract_obligations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."contract_obligations" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "contract_obligations_id_idx" on "better_supabase"."contract_obligations" ("id");
 create index if not exists "contract_obligations_parent_idx" on "better_supabase"."contract_obligations" ("tenant_id", "contract_id", "due_on");
 create index if not exists "contract_obligations_owner_idx" on "better_supabase"."contract_obligations" ("tenant_id", "owner_id", "due_on") where "owner_id" is not null;
 create index if not exists "contract_obligations_due_idx" on "better_supabase"."contract_obligations" ("tenant_id", "due_on") where "status" = 'open';
@@ -7690,6 +7692,7 @@ alter table "better_supabase"."contract_coverages" add column if not exists "app
 alter table "better_supabase"."contract_coverages" add column if not exists "approved_at" timestamptz;
 alter table "better_supabase"."contract_coverages" add column if not exists "created_by" uuid;
 alter table "better_supabase"."contract_coverages" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "contract_coverages_id_idx" on "better_supabase"."contract_coverages" ("id");
 create unique index if not exists "contract_coverages_active_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "asset_id") nulls not distinct where "status" = 'active';
 create index if not exists "contract_coverages_asset_idx" on "better_supabase"."contract_coverages" ("tenant_id", "asset_id") where "asset_id" is not null;
 create index if not exists "contract_coverages_contract_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id") where "contract_id" is not null;

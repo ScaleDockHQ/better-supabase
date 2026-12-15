@@ -386,6 +386,10 @@ function build(ctx: BlockSqlContext): string {
   } as const;
 
   const derivedSlug = tagSlugSql("create_tag.name");
+  // The read grant is for the app's own policies, which the restrictive tenant
+  // scope keeps to the caller's organizations (ADR 0099). Without a tenant
+  // scope nothing would bound them, and no policy of the block reads the tables.
+  const fenced = ctx.scope.kind === "tenant";
 
   const tables = ctx.manages
     ? `create table if not exists ${tags} (
@@ -400,7 +404,7 @@ ${ranked ? `  ${rank} text collate "C" not null default 'V',\n` : ""}  ${created
   ${updatedAt} timestamptz not null default now(),
   unique${shared ? " nulls not distinct" : ""} (${tenant}, ${kind}, ${slug})
 );
-${lockTable(tags, { read: true })}
+${lockTable(tags, { read: fenced })}
 ${
   taggings === ""
     ? ""
@@ -413,7 +417,7 @@ ${
   primary key (${ctx.col("taggings", "tag")}, ${ctx.col("taggings", "subjectType")}, ${ctx.col("taggings", "subjectId")})
 );
 create index if not exists ${sqlIdent(`${ctx.tableName("taggings").name}_subject_idx`)} on ${taggings} (${ctx.col("taggings", "tenant")}, ${ctx.col("taggings", "subjectType")}, ${ctx.col("taggings", "subjectId")});
-${lockTable(taggings, { read: true })}
+${lockTable(taggings, { read: fenced })}
 `
 }`
     : "";

@@ -11022,7 +11022,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:534cde1f7ffa1eac99a85e7d689e2cc863ce2ea506ba42e5df50715b92f03ea4
+-- @bsb-hash sha256:913fdc8a972799d6b595103293d92f798eb4e7de11f629b8f3aa6a507ccf7ad4
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11041,6 +11041,7 @@ alter table "better_supabase"."workflow_definitions" add column if not exists "d
 alter table "better_supabase"."workflow_definitions" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."workflow_definitions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."workflow_definitions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "workflow_definitions_id_idx" on "better_supabase"."workflow_definitions" ("id");
 create index if not exists workflow_definitions_created_by_idx on "better_supabase"."workflow_definitions" ("created_by");
 -- subject_types: the record types a run of the definition may belong to.
 -- scope: a system definition has no tenant, every member with
@@ -11093,6 +11094,7 @@ alter table "better_supabase"."workflow_definition_grants" add column if not exi
 alter table "better_supabase"."workflow_definition_grants" add column if not exists "action" text constraint bsb_workflow_definition_grants_action_check check ("action" in ('run', 'edit'));
 alter table "better_supabase"."workflow_definition_grants" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."workflow_definition_grants" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "workflow_definition_grants_id_idx" on "better_supabase"."workflow_definition_grants" ("id");
 create unique index if not exists "workflow_definition_grants_definition_id_principal_kind_princip" on "better_supabase"."workflow_definition_grants" ("definition_id", "principal_kind", "principal_id", "action");
 create index if not exists workflow_definition_grants_principal_idx on "better_supabase"."workflow_definition_grants" ("principal_kind", "principal_id");
 create index if not exists workflow_definition_grants_created_by_idx on "better_supabase"."workflow_definition_grants" ("created_by");
@@ -11113,6 +11115,7 @@ alter table "better_supabase"."workflow_versions" add column if not exists "stat
 alter table "better_supabase"."workflow_versions" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."workflow_versions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."workflow_versions" add column if not exists "published_at" timestamptz;
+create index if not exists "workflow_versions_id_idx" on "better_supabase"."workflow_versions" ("id");
 -- Who published a version and with which rights: its steps run as that
 -- user, narrowed to permissions, or as the app's service principal when an
 -- organization owns it (published by the service role). A deleted user
@@ -11147,6 +11150,7 @@ alter table "better_supabase"."workflow_triggers" add column if not exists "conf
 alter table "better_supabase"."workflow_triggers" add column if not exists "enabled" boolean not null default true;
 alter table "better_supabase"."workflow_triggers" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."workflow_triggers" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "workflow_triggers_id_idx" on "better_supabase"."workflow_triggers" ("id");
 create index if not exists workflow_triggers_definition_idx on "better_supabase"."workflow_triggers" ("definition_id");
 alter table "better_supabase"."workflow_triggers" enable row level security;
 grant select on "better_supabase"."workflow_triggers" to authenticated;
@@ -11159,6 +11163,8 @@ create policy bsb_workflow_triggers_select on "better_supabase"."workflow_trigge
 alter table "better_supabase"."workflow_webhook_tokens" add column if not exists "token_hash" bytea;
 alter table "better_supabase"."workflow_webhook_tokens" add column if not exists "trigger_id" uuid references "better_supabase"."workflow_triggers" ("id") on delete cascade;
 alter table "better_supabase"."workflow_webhook_tokens" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "workflow_webhook_tokens_token_hash_idx" on "better_supabase"."workflow_webhook_tokens" ("token_hash");
+create index if not exists "workflow_webhook_tokens_trigger_id_idx" on "better_supabase"."workflow_webhook_tokens" ("trigger_id");
 alter table "better_supabase"."workflow_webhook_tokens" enable row level security;
 grant all on "better_supabase"."workflow_webhook_tokens" to service_role;
 
@@ -11174,6 +11180,7 @@ alter table "better_supabase"."workflow_credentials" add column if not exists "c
 alter table "better_supabase"."workflow_credentials" add column if not exists "scopes" text[] not null default '{}';
 alter table "better_supabase"."workflow_credentials" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."workflow_credentials" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "workflow_credentials_id_idx" on "better_supabase"."workflow_credentials" ("id");
 create unique index if not exists "workflow_credentials_tenant_id_name_key" on "better_supabase"."workflow_credentials" ("tenant_id", "name") nulls not distinct;
 create index if not exists workflow_credentials_created_by_idx on "better_supabase"."workflow_credentials" ("created_by");
 alter table "better_supabase"."workflow_credentials" enable row level security;
@@ -11250,6 +11257,7 @@ alter table "better_supabase"."workflow_alerts" add column if not exists "thresh
 alter table "better_supabase"."workflow_alerts" add column if not exists "channel" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."workflow_alerts" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."workflow_alerts" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "workflow_alerts_id_idx" on "better_supabase"."workflow_alerts" ("id");
 create index if not exists workflow_alerts_definition_idx on "better_supabase"."workflow_alerts" ("definition_id");
 create index if not exists workflow_alerts_created_by_idx on "better_supabase"."workflow_alerts" ("created_by");
 alter table "better_supabase"."workflow_alerts" enable row level security;

@@ -38,7 +38,8 @@ types in `<schema>/types/`, and the `storage.objects` policies in
 the migrations differ, so a schema edit without its migration never reaches `main`.
 
 The same job lints the migrations a change adds or edits with squawk (the
-`squawk-cli` catalog pin, rules in `.squawk.toml`). Fix a finding, or put a
+`squawk-cli` catalog pin, rules in `.squawk.toml`), and so does `pnpm check`
+for the changed migrations, with the same config. Fix a finding, or put a
 `-- squawk-ignore <rule>` comment with the reason above the statement when the
 table is new or small. `database-drift.yml` compares the hosted develop and
 production databases with `supabase/migrations` every night, both the recorded

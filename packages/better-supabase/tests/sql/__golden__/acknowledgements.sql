@@ -2693,7 +2693,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:ee113400be58298fc1ee6582381b81297ffcdc1ba6611d5e8cebf86f0dafc4b8
+-- @bsb-hash sha256:4e114d6db553e0bfa847f0f42a0374a63c3ee0630fb63f3d4055e867ec49df57
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2713,6 +2713,7 @@ alter table "better_supabase"."acknowledgement_assignments" add column if not ex
 alter table "better_supabase"."acknowledgement_assignments" add column if not exists "due_in_days" integer constraint bsb_acknowledgement_assignments_due_in_days_check check ("due_in_days" is null or ("due_in_days" >= 1 and "due_in_days" <= 365));
 alter table "better_supabase"."acknowledgement_assignments" add column if not exists "created_by" uuid default auth.uid();
 alter table "better_supabase"."acknowledgement_assignments" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "acknowledgement_assignments_id_idx" on "better_supabase"."acknowledgement_assignments" ("id");
 create unique index if not exists "bsb_acknowledgement_assignments_principal_key" on "better_supabase"."acknowledgement_assignments" ("tenant_id", "subject_type", "subject_id", "principal_type", "principal_id");
 create index if not exists "acknowledgement_assignments_principal_idx" on "better_supabase"."acknowledgement_assignments" ("tenant_id", "principal_type", "principal_id");
 create index if not exists "acknowledgement_assignments_subject_idx" on "better_supabase"."acknowledgement_assignments" ("subject_type", "subject_id");
@@ -2734,6 +2735,7 @@ alter table "better_supabase"."acknowledgements" add column if not exists "user_
 alter table "better_supabase"."acknowledgements" add column if not exists "method" text not null default 'click' constraint bsb_acknowledgements_method_check check ("method" in ('click', 'signature'));
 alter table "better_supabase"."acknowledgements" add column if not exists "signature_id" uuid;
 alter table "better_supabase"."acknowledgements" add column if not exists "acknowledged_at" timestamptz not null default now();
+create index if not exists "acknowledgements_id_idx" on "better_supabase"."acknowledgements" ("id");
 create unique index if not exists "bsb_acknowledgements_version_user_key" on "better_supabase"."acknowledgements" ("subject_type", "subject_id", "version_id", "user_id");
 create index if not exists "acknowledgements_user_idx" on "better_supabase"."acknowledgements" ("tenant_id", "user_id");
 create index if not exists "acknowledgements_version_idx" on "better_supabase"."acknowledgements" ("version_id", "subject_type", "subject_id");
@@ -2754,6 +2756,7 @@ alter table "better_supabase"."acknowledgement_notices" add column if not exists
 alter table "better_supabase"."acknowledgement_notices" add column if not exists "version_id" uuid;
 alter table "better_supabase"."acknowledgement_notices" add column if not exists "user_id" uuid;
 alter table "better_supabase"."acknowledgement_notices" add column if not exists "notified_at" timestamptz not null default now();
+create index if not exists "acknowledgement_notices_id_idx" on "better_supabase"."acknowledgement_notices" ("id");
 create unique index if not exists "bsb_acknowledgement_notices_version_user_key" on "better_supabase"."acknowledgement_notices" ("subject_type", "subject_id", "version_id", "user_id");
 alter table "better_supabase"."acknowledgement_notices" enable row level security;
 grant all on "better_supabase"."acknowledgement_notices" to service_role;

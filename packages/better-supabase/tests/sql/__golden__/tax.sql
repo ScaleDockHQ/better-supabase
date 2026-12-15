@@ -4844,7 +4844,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:befbd5c71cbad82ee06600ad35c332155c8c5889b5c32951c638316401e121c1
+-- @bsb-hash sha256:21624355e6fa2962e9657ba2c164ecfacb7e7818cd0b81954ca0a3a8f25a40fd
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4892,6 +4892,7 @@ alter table "better_supabase"."tax_rates" add column if not exists "rate_bps" in
 alter table "better_supabase"."tax_rates" add column if not exists "valid_from" date not null default date '1970-01-01';
 alter table "better_supabase"."tax_rates" add column if not exists "valid_to" date;
 alter table "better_supabase"."tax_rates" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "tax_rates_id_idx" on "better_supabase"."tax_rates" ("id");
 create unique index if not exists "bsb_tax_rates_from_key" on "better_supabase"."tax_rates" ("tax_code_id", "valid_from");
 create index if not exists "tax_rates_tenant_code_idx" on "better_supabase"."tax_rates" ("tax_code_id", "tenant_id");
 alter table "better_supabase"."tax_rates" enable row level security;
@@ -4918,6 +4919,7 @@ alter table "better_supabase"."invoice_tax_lines" add column if not exists "gros
 alter table "better_supabase"."invoice_tax_lines" add column if not exists "discount" bigint not null default 0;
 alter table "better_supabase"."invoice_tax_lines" add column if not exists "customer_vat_number" text;
 alter table "better_supabase"."invoice_tax_lines" add column if not exists "show_tax" boolean not null default true;
+create index if not exists "invoice_tax_lines_id_idx" on "better_supabase"."invoice_tax_lines" ("id");
 create index if not exists "invoice_tax_lines_parent_idx" on "better_supabase"."invoice_tax_lines" ("invoice_id");
 create index if not exists "invoice_tax_lines_tenant_code_idx" on "better_supabase"."invoice_tax_lines" ("tenant_id", "tax_code_id");
 alter table "better_supabase"."invoice_tax_lines" enable row level security;
@@ -4944,6 +4946,7 @@ alter table "better_supabase"."tax_returns" add column if not exists "prepared_a
 alter table "better_supabase"."tax_returns" add column if not exists "filed_at" timestamptz;
 alter table "better_supabase"."tax_returns" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."tax_returns" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "tax_returns_id_idx" on "better_supabase"."tax_returns" ("id");
 create unique index if not exists "bsb_tax_returns_period_key" on "better_supabase"."tax_returns" ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "period_start", "period_end");
 alter table "better_supabase"."tax_returns" enable row level security;
 grant select on "better_supabase"."tax_returns" to authenticated;
@@ -4964,6 +4967,7 @@ alter table "better_supabase"."eu_sales_list_lines" add column if not exists "ki
 alter table "better_supabase"."eu_sales_list_lines" add column if not exists "amount" bigint;
 alter table "better_supabase"."eu_sales_list_lines" add column if not exists "currency" char(3) constraint bsb_eu_sales_list_lines_currency_check check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."eu_sales_list_lines" add column if not exists "invoice_count" integer constraint bsb_eu_sales_list_lines_invoice_count_check check ("invoice_count" > 0);
+create index if not exists "eu_sales_list_lines_id_idx" on "better_supabase"."eu_sales_list_lines" ("id");
 create unique index if not exists "bsb_eu_sales_list_lines_key" on "better_supabase"."eu_sales_list_lines" ("tax_return_id", "customer_vat_number", "kind", "currency");
 alter table "better_supabase"."eu_sales_list_lines" enable row level security;
 grant select on "better_supabase"."eu_sales_list_lines" to authenticated;
@@ -4992,6 +4996,7 @@ alter table "better_supabase"."tax_vat_filings" add column if not exists "refere
 alter table "better_supabase"."tax_vat_filings" add column if not exists "payload" jsonb constraint bsb_tax_vat_filings_payload_check check (jsonb_typeof("payload") = 'object');
 alter table "better_supabase"."tax_vat_filings" add column if not exists "filed_by" uuid;
 alter table "better_supabase"."tax_vat_filings" add column if not exists "filed_at" timestamptz not null default now();
+create index if not exists "tax_vat_filings_id_idx" on "better_supabase"."tax_vat_filings" ("id");
 create unique index if not exists "bsb_tax_vat_filings_period_key" on "better_supabase"."tax_vat_filings" ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "kind", "period_start", "period_end", "sequence");
 alter table "better_supabase"."tax_vat_filings" enable row level security;
 grant select on "better_supabase"."tax_vat_filings" to authenticated;

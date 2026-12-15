@@ -6632,7 +6632,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:e6e80882ce6d2fd94a6a35fa84e92cc9f0b218356cc8f01d4087a0c48892efad
+-- @bsb-hash sha256:becff13157a2f05facc5d23f9ad285d0bd6c12de1732b080089f9747cbf58a5e
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6653,6 +6653,7 @@ alter table "better_supabase"."incident_status_components" add column if not exi
 alter table "better_supabase"."incident_status_components" add column if not exists "position" integer not null default 0;
 alter table "better_supabase"."incident_status_components" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."incident_status_components" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "incident_status_components_id_idx" on "better_supabase"."incident_status_components" ("id");
 create unique index if not exists "bsb_incident_status_components_tenant_id_key" on "better_supabase"."incident_status_components" ("tenant_id", "id");
 create index if not exists "incident_status_components_tenant_idx" on "better_supabase"."incident_status_components" ("tenant_id", "position");
 alter table "better_supabase"."incident_status_components" enable row level security;
@@ -6670,6 +6671,7 @@ alter table "better_supabase"."incident_status_component_history" add column if 
 alter table "better_supabase"."incident_status_component_history" add column if not exists "status" text constraint bsb_incident_status_component_history_status_check check ("status" in ('operational', 'maintenance', 'degraded', 'partial_outage', 'major_outage'));
 alter table "better_supabase"."incident_status_component_history" add column if not exists "started_at" timestamptz not null default now();
 alter table "better_supabase"."incident_status_component_history" add column if not exists "ended_at" timestamptz;
+create index if not exists "incident_status_component_history_id_idx" on "better_supabase"."incident_status_component_history" ("id");
 create index if not exists "incident_status_component_history_component_idx" on "better_supabase"."incident_status_component_history" ("tenant_id", "component_id", "started_at");
 create unique index if not exists "incident_status_component_history_open_idx" on "better_supabase"."incident_status_component_history" ("component_id") where "ended_at" is null;
 alter table "better_supabase"."incident_status_component_history" enable row level security;
@@ -6693,6 +6695,7 @@ alter table "better_supabase"."incidents" add column if not exists "resolved_at"
 alter table "better_supabase"."incidents" add column if not exists "created_by" uuid;
 alter table "better_supabase"."incidents" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."incidents" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "incidents_id_idx" on "better_supabase"."incidents" ("id");
 create unique index if not exists "bsb_incidents_tenant_id_key" on "better_supabase"."incidents" ("tenant_id", "id");
 create index if not exists "incidents_tenant_idx" on "better_supabase"."incidents" ("tenant_id", "started_at" desc, "id" desc);
 create index if not exists "incidents_open_idx" on "better_supabase"."incidents" ("tenant_id") where "status" <> 'resolved';
@@ -6714,6 +6717,7 @@ alter table "better_supabase"."incident_updates" add column if not exists "body"
 alter table "better_supabase"."incident_updates" add column if not exists "public" boolean not null default false;
 alter table "better_supabase"."incident_updates" add column if not exists "author_id" uuid;
 alter table "better_supabase"."incident_updates" add column if not exists "created_at" timestamptz not null default clock_timestamp();
+create index if not exists "incident_updates_id_idx" on "better_supabase"."incident_updates" ("id");
 create index if not exists "incident_updates_parent_idx" on "better_supabase"."incident_updates" ("tenant_id", "incident_id", "created_at");
 create index if not exists "incident_updates_parent_lookup_idx" on "better_supabase"."incident_updates" ("incident_id", "created_at");
 alter table "better_supabase"."incident_updates" enable row level security;
@@ -6751,6 +6755,7 @@ alter table "better_supabase"."incident_postmortems" add column if not exists "p
 alter table "better_supabase"."incident_postmortems" add column if not exists "author_id" uuid;
 alter table "better_supabase"."incident_postmortems" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."incident_postmortems" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "incident_postmortems_id_idx" on "better_supabase"."incident_postmortems" ("id");
 create unique index if not exists "bsb_incident_postmortems_incident_key" on "better_supabase"."incident_postmortems" ("incident_id");
 create index if not exists "incident_postmortems_tenant_idx" on "better_supabase"."incident_postmortems" ("tenant_id", "incident_id");
 alter table "better_supabase"."incident_postmortems" enable row level security;
@@ -6771,6 +6776,7 @@ alter table "better_supabase"."incident_status_pages" add column if not exists "
 alter table "better_supabase"."incident_status_pages" add column if not exists "published" boolean not null default false;
 alter table "better_supabase"."incident_status_pages" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."incident_status_pages" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "incident_status_pages_id_idx" on "better_supabase"."incident_status_pages" ("id");
 create unique index if not exists "bsb_incident_status_pages_tenant_key" on "better_supabase"."incident_status_pages" ("tenant_id");
 create unique index if not exists "bsb_incident_status_pages_slug_key" on "better_supabase"."incident_status_pages" ("slug");
 alter table "better_supabase"."incident_status_pages" enable row level security;
@@ -6818,6 +6824,7 @@ alter table "better_supabase"."incident_regulatory_filings" add column if not ex
 alter table "better_supabase"."incident_regulatory_filings" add column if not exists "reference" text constraint bsb_incident_regulatory_filings_reference_check check ("reference" is null or length("reference") <= 200);
 alter table "better_supabase"."incident_regulatory_filings" add column if not exists "notes" text constraint bsb_incident_regulatory_filings_notes_check check ("notes" is null or length("notes") <= 5000);
 alter table "better_supabase"."incident_regulatory_filings" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "incident_regulatory_filings_id_idx" on "better_supabase"."incident_regulatory_filings" ("id");
 create index if not exists "incident_regulatory_filings_tenant_idx" on "better_supabase"."incident_regulatory_filings" ("tenant_id", "due_at") where "submitted_at" is null;
 create unique index if not exists "bsb_incident_regulatory_filings_slot_key" on "better_supabase"."incident_regulatory_filings" ("incident_id", "regime", "stage");
 alter table "better_supabase"."incident_regulatory_filings" enable row level security;

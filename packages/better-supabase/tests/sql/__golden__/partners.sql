@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:1150d511ffa7d3c7c92ae19641b9eb3761f3a114758c100a21338f7ddd03fdf1
+-- @bsb-hash sha256:3f8bf756817226d8b745adedf2d3ad892868c4b84630f5e5871ab13be3537d77
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28,6 +28,15 @@ create table "better_supabase"."partner_scopes" (
   "value" text not null,
   primary key ("partner_id", "scope", "value")
 );
+alter table "better_supabase"."partners" enable row level security;
+revoke all on "better_supabase"."partners" from public, anon, authenticated;
+grant all on "better_supabase"."partners" to service_role;
+alter table "better_supabase"."partner_members" enable row level security;
+revoke all on "better_supabase"."partner_members" from public, anon, authenticated;
+grant all on "better_supabase"."partner_members" to service_role;
+alter table "better_supabase"."partner_scopes" enable row level security;
+revoke all on "better_supabase"."partner_scopes" from public, anon, authenticated;
+grant all on "better_supabase"."partner_scopes" to service_role;
 
 alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id") on delete set null;
@@ -547,7 +556,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:e444380b853a51743677f1ea2900bd110dbf453f230def5a71407a6c3373af41
+-- @bsb-hash sha256:53b9ac8bcfd79b80ac5da02950b0731f5653c8d963114c4a8f429487cff4f90d
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -574,6 +583,15 @@ create table "better_supabase"."partner_scopes" (
   "value" text not null,
   primary key ("partner_id", "scope", "value")
 );
+alter table "better_supabase"."partners" enable row level security;
+revoke all on "better_supabase"."partners" from public, anon, authenticated;
+grant all on "better_supabase"."partners" to service_role;
+alter table "better_supabase"."partner_members" enable row level security;
+revoke all on "better_supabase"."partner_members" from public, anon, authenticated;
+grant all on "better_supabase"."partner_members" to service_role;
+alter table "better_supabase"."partner_scopes" enable row level security;
+revoke all on "better_supabase"."partner_scopes" from public, anon, authenticated;
+grant all on "better_supabase"."partner_scopes" to service_role;
 
 alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id") on delete set null;
@@ -1192,11 +1210,16 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:a894392ac67537f73c7506d5b7850053ba9f607fe57a22ec2eb2bc8d611ba2bb
+-- @bsb-hash sha256:e6743826e4a05c6a3762439fe37d7a54e71fbe84a5ae5917bc111fd22bab947a
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
+create schema if not exists "app_private";
+grant usage on schema "app_private" to anon, authenticated, service_role;
+alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
 -- Partners. A tenant's partner changes only through assign_tenant_partner.
 create table "app_private"."partners" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1219,6 +1242,15 @@ create table "app_private"."partner_scopes" (
   "value" text not null,
   primary key ("partner_id", "scope", "value")
 );
+alter table "app_private"."partners" enable row level security;
+revoke all on "app_private"."partners" from public, anon, authenticated;
+grant all on "app_private"."partners" to service_role;
+alter table "app_private"."partner_members" enable row level security;
+revoke all on "app_private"."partner_members" from public, anon, authenticated;
+grant all on "app_private"."partner_members" to service_role;
+alter table "app_private"."partner_scopes" enable row level security;
+revoke all on "app_private"."partner_scopes" from public, anon, authenticated;
+grant all on "app_private"."partner_scopes" to service_role;
 
 alter table "better_supabase"."organizations"
   add column partner_id uuid references "app_private"."partners" ("id") on delete set null;
@@ -1738,7 +1770,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:d8ba8fa029ebeca511bd57728b8d729db6a7aa4dfca60b82b112dcace71bc796
+-- @bsb-hash sha256:4bd60cbc1d53c76b261d8735382a921737d023afbe90826dc8ed3ce7ac237312
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1765,6 +1797,15 @@ create table "better_supabase"."partner_scopes" (
   "value" text not null,
   primary key ("partner_id", "scope", "value")
 );
+alter table "better_supabase"."partners" enable row level security;
+revoke all on "better_supabase"."partners" from public, anon, authenticated;
+grant all on "better_supabase"."partners" to service_role;
+alter table "better_supabase"."partner_members" enable row level security;
+revoke all on "better_supabase"."partner_members" from public, anon, authenticated;
+grant all on "better_supabase"."partner_members" to service_role;
+alter table "better_supabase"."partner_scopes" enable row level security;
+revoke all on "better_supabase"."partner_scopes" from public, anon, authenticated;
+grant all on "better_supabase"."partner_scopes" to service_role;
 
 alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id") on delete set null;
@@ -2407,7 +2448,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:ed6f3fd587cbe041a8e317eb9dc9a11f2efc92a30bc411d2625d7408ea674e72
+-- @bsb-hash sha256:d56e76595ce8bdf7705d2519e238480b7b267490cc1fd9771ed6d3f4c7b6a80e
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2418,17 +2459,27 @@ alter table "better_supabase"."partners" add column if not exists "id" uuid defa
 alter table "better_supabase"."partners" add column if not exists "name" text;
 alter table "better_supabase"."partners" add column if not exists "slug" text;
 alter table "better_supabase"."partners" add column if not exists "disabled_at" timestamptz;
+create index if not exists "partners_id_idx" on "better_supabase"."partners" ("id");
+create index if not exists "partners_slug_idx" on "better_supabase"."partners" ("slug");
 
 -- better_supabase.partner_members is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."partner_members" add column if not exists "partner_id" uuid references "better_supabase"."partners" ("id") on delete cascade;
 alter table "better_supabase"."partner_members" add column if not exists "user_id" uuid;
 alter table "better_supabase"."partner_members" add column if not exists "role" text;
 alter table "better_supabase"."partner_members" add column if not exists "disabled_at" timestamptz;
+create index if not exists "partner_members_partner_id_idx" on "better_supabase"."partner_members" ("partner_id");
 
 -- better_supabase.partner_scopes is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."partner_scopes" add column if not exists "partner_id" uuid references "better_supabase"."partners" ("id") on delete cascade;
 alter table "better_supabase"."partner_scopes" add column if not exists "scope" text;
 alter table "better_supabase"."partner_scopes" add column if not exists "value" text;
+create index if not exists "partner_scopes_partner_id_idx" on "better_supabase"."partner_scopes" ("partner_id");
+alter table "better_supabase"."partners" enable row level security;
+grant all on "better_supabase"."partners" to service_role;
+alter table "better_supabase"."partner_members" enable row level security;
+grant all on "better_supabase"."partner_members" to service_role;
+alter table "better_supabase"."partner_scopes" enable row level security;
+grant all on "better_supabase"."partner_scopes" to service_role;
 
 alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id") on delete set null;

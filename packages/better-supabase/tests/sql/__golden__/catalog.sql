@@ -17656,7 +17656,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:a1ae71ddcafdc0fa289941c7910d988e8d7cc8a9b0e0fc837a7e0df5d197d8c3
+-- @bsb-hash sha256:10250bd80b6c3350e58c7e906e6a7cf371cf884c6e52ee29819d00fe49cdca18
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17688,6 +17688,7 @@ alter table "better_supabase"."products" add column if not exists "model" text;
 alter table "better_supabase"."products" add column if not exists "tax_code" text;
 alter table "better_supabase"."products" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."products" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "products_id_idx" on "better_supabase"."products" ("id");
 create index if not exists products_status_idx on "better_supabase"."products" ("tenant_id", "status");
 alter table "better_supabase"."products" enable row level security;
 grant select on "better_supabase"."products" to authenticated;
@@ -17702,6 +17703,8 @@ alter table "better_supabase"."product_options" add column if not exists "tenant
 alter table "better_supabase"."product_options" add column if not exists "product_id" uuid references "better_supabase"."products" ("id") on delete cascade;
 alter table "better_supabase"."product_options" add column if not exists "name" text constraint bsb_product_options_name_check check (length("name") >= 1 and length("name") <= 80);
 alter table "better_supabase"."product_options" add column if not exists "rank" text collate "C" not null default 'V';
+create index if not exists "product_options_id_idx" on "better_supabase"."product_options" ("id");
+create index if not exists "product_options_product_id_idx" on "better_supabase"."product_options" ("product_id");
 alter table "better_supabase"."product_options" enable row level security;
 grant select on "better_supabase"."product_options" to authenticated;
 grant all on "better_supabase"."product_options" to service_role;
@@ -17715,6 +17718,8 @@ alter table "better_supabase"."product_option_values" add column if not exists "
 alter table "better_supabase"."product_option_values" add column if not exists "option_id" uuid references "better_supabase"."product_options" ("id") on delete cascade;
 alter table "better_supabase"."product_option_values" add column if not exists "value" text constraint bsb_product_option_values_value_check check (length("value") >= 1 and length("value") <= 80);
 alter table "better_supabase"."product_option_values" add column if not exists "rank" text collate "C" not null default 'V';
+create index if not exists "product_option_values_id_idx" on "better_supabase"."product_option_values" ("id");
+create index if not exists "product_option_values_option_id_idx" on "better_supabase"."product_option_values" ("option_id");
 alter table "better_supabase"."product_option_values" enable row level security;
 grant select on "better_supabase"."product_option_values" to authenticated;
 grant all on "better_supabase"."product_option_values" to service_role;
@@ -17735,6 +17740,7 @@ alter table "better_supabase"."product_variants" add column if not exists "allow
 alter table "better_supabase"."product_variants" add column if not exists "rank" text collate "C" not null default 'V';
 alter table "better_supabase"."product_variants" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."product_variants" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "product_variants_id_idx" on "better_supabase"."product_variants" ("id");
 create index if not exists product_variants_product_idx on "better_supabase"."product_variants" ("product_id");
 alter table "better_supabase"."product_variants" enable row level security;
 grant select on "better_supabase"."product_variants" to authenticated;
@@ -17747,6 +17753,7 @@ create policy bsb_product_variants_select on "better_supabase"."product_variants
 alter table "better_supabase"."product_variant_values" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."product_variant_values" add column if not exists "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete cascade;
 alter table "better_supabase"."product_variant_values" add column if not exists "option_value_id" uuid references "better_supabase"."product_option_values" ("id") on delete no action;
+create index if not exists "product_variant_values_variant_id_idx" on "better_supabase"."product_variant_values" ("variant_id");
 create index if not exists product_variant_values_value_idx on "better_supabase"."product_variant_values" ("option_value_id");
 alter table "better_supabase"."product_variant_values" enable row level security;
 grant select on "better_supabase"."product_variant_values" to authenticated;
@@ -17761,6 +17768,7 @@ alter table "better_supabase"."catalog_price_lists" add column if not exists "te
 alter table "better_supabase"."catalog_price_lists" add column if not exists "name" text constraint bsb_catalog_price_lists_name_check check (length("name") >= 1 and length("name") <= 200);
 alter table "better_supabase"."catalog_price_lists" add column if not exists "customer_group" text;
 alter table "better_supabase"."catalog_price_lists" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "catalog_price_lists_id_idx" on "better_supabase"."catalog_price_lists" ("id");
 alter table "better_supabase"."catalog_price_lists" enable row level security;
 grant select on "better_supabase"."catalog_price_lists" to authenticated;
 grant all on "better_supabase"."catalog_price_lists" to service_role;
@@ -17780,6 +17788,7 @@ alter table "better_supabase"."product_prices" add column if not exists "starts_
 alter table "better_supabase"."product_prices" add column if not exists "expires_at" timestamptz constraint bsb_product_prices_check1 check ("expires_at" > "starts_at");
 alter table "better_supabase"."product_prices" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."product_prices" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "product_prices_id_idx" on "better_supabase"."product_prices" ("id");
 create index if not exists product_prices_variant_idx on "better_supabase"."product_prices" ("variant_id", "currency");
 create index if not exists product_prices_price_list_idx on "better_supabase"."product_prices" ("price_list_id");
 alter table "better_supabase"."product_prices" enable row level security;
@@ -17799,6 +17808,7 @@ alter table "better_supabase"."catalog_categories" add column if not exists "des
 alter table "better_supabase"."catalog_categories" add column if not exists "rank" text collate "C" not null default 'V';
 alter table "better_supabase"."catalog_categories" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."catalog_categories" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "catalog_categories_id_idx" on "better_supabase"."catalog_categories" ("id");
 create index if not exists "catalog_categories_parent_idx" on "better_supabase"."catalog_categories" ("parent_id");
 alter table "better_supabase"."catalog_categories" enable row level security;
 grant select on "better_supabase"."catalog_categories" to authenticated;
@@ -17811,6 +17821,7 @@ create policy bsb_catalog_categories_select on "better_supabase"."catalog_catego
 alter table "better_supabase"."product_categories" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."product_categories" add column if not exists "product_id" uuid references "better_supabase"."products" ("id") on delete cascade;
 alter table "better_supabase"."product_categories" add column if not exists "category_id" uuid references "better_supabase"."catalog_categories" ("id") on delete cascade;
+create index if not exists "product_categories_product_id_idx" on "better_supabase"."product_categories" ("product_id");
 create index if not exists product_categories_category_idx on "better_supabase"."product_categories" ("category_id");
 alter table "better_supabase"."product_categories" enable row level security;
 grant select on "better_supabase"."product_categories" to authenticated;
@@ -17828,6 +17839,7 @@ alter table "better_supabase"."product_collections" add column if not exists "ki
 alter table "better_supabase"."product_collections" add column if not exists "rule" jsonb;
 alter table "better_supabase"."product_collections" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."product_collections" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "product_collections_id_idx" on "better_supabase"."product_collections" ("id");
 alter table "better_supabase"."product_collections" enable row level security;
 grant select on "better_supabase"."product_collections" to authenticated;
 grant all on "better_supabase"."product_collections" to service_role;
@@ -17840,6 +17852,7 @@ alter table "better_supabase"."collection_products" add column if not exists "te
 alter table "better_supabase"."collection_products" add column if not exists "collection_id" uuid references "better_supabase"."product_collections" ("id") on delete cascade;
 alter table "better_supabase"."collection_products" add column if not exists "product_id" uuid references "better_supabase"."products" ("id") on delete cascade;
 alter table "better_supabase"."collection_products" add column if not exists "rank" text collate "C" not null default 'V';
+create index if not exists "collection_products_collection_id_idx" on "better_supabase"."collection_products" ("collection_id");
 create index if not exists collection_products_product_idx on "better_supabase"."collection_products" ("product_id");
 alter table "better_supabase"."collection_products" enable row level security;
 grant select on "better_supabase"."collection_products" to authenticated;
@@ -17851,12 +17864,13 @@ create policy bsb_collection_products_select on "better_supabase"."collection_pr
 -- better_supabase.catalog_storefronts is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."catalog_storefronts" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."catalog_storefronts" add column if not exists "published_at" timestamptz;
+create index if not exists "catalog_storefronts_tenant_id_idx" on "better_supabase"."catalog_storefronts" ("tenant_id");
 alter table "better_supabase"."catalog_storefronts" enable row level security;
 grant select on "better_supabase"."catalog_storefronts" to authenticated;
 grant all on "better_supabase"."catalog_storefronts" to service_role;
 create policy bsb_catalog_storefronts_select on "better_supabase"."catalog_storefronts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_channels" (
   "id" uuid primary key default gen_random_uuid(),
@@ -21527,19 +21541,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."collection_products"
 create policy bsb_tenant_scope_select on "better_supabase"."catalog_storefronts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."catalog_storefronts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."catalog_storefronts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."catalog_storefronts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."catalog_channels" as restrictive
   for select to public
   using (

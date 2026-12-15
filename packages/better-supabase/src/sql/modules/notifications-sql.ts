@@ -106,6 +106,19 @@ function wanted(ctx: BlockSqlContext, n: NotifyNames): string {
     where w.enabled`;
 }
 
+/** `blocks.notifications.options.priorities`, which names at least one. */
+export function priorities(ctx: BlockSqlContext): readonly string[] {
+  const list = ctx.list("priorities", ["low", "normal", "high", "urgent"]);
+
+  if (list.length === 0) {
+    throw new TypeError(
+      "blocks.notifications.options.priorities must name at least one priority",
+    );
+  }
+
+  return list;
+}
+
 function channels(ctx: BlockSqlContext): readonly string[] {
   const list = ctx.list("channels", ["in_app"]);
 
@@ -203,12 +216,7 @@ function notify(
   const subjects =
     n.has("events", "subjectType") && n.has("events", "subjectId");
 
-  const priorities = ctx.list("priorities", [
-    "low",
-    "normal",
-    "high",
-    "urgent",
-  ]);
+  const allowed = priorities(ctx);
 
   const defaultChannels = `array[${channels(ctx).map(sqlString).join(", ")}]::text[]`;
   const maxRecipients = ctx.number("maxRecipients", 1000);
@@ -418,7 +426,7 @@ begin
   if v_type is null or btrim(v_type) = '' then
     ${fail("NOTIFICATION_TYPE_REQUIRED", "A notification needs a type", "22023")}
   end if;
-  if not (v_priority = any(array[${priorities.map(sqlString).join(", ")}]::text[])) then
+  if not (v_priority = any(array[${allowed.map(sqlString).join(", ")}]::text[])) then
     ${fail("NOTIFICATION_PRIORITY_UNKNOWN", "Unknown notification priority", "22023")}
   end if;
   if v_activity not in ('participating', 'all') then
