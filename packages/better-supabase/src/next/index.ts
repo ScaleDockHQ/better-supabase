@@ -116,6 +116,7 @@ export type {
   ResendParams,
   ResetPasswordParams,
   RouteOptions,
+  RouteSectionOutput,
   ScopeOptions,
   SignedIn,
   SignInCredentials,
@@ -124,8 +125,14 @@ export type {
   SignOutParams,
   SignUpParams,
   SupportStarted,
+  TypedRouteInput,
+  TypedRouteOptions,
   VerifyOtpParams,
 } from "./types.ts";
+
+export type { RouteInputSchemas, RouteProblemMapper } from "./typed-route.ts";
+
+export type { ActionPermissionScope } from "./action-permission.ts";
 
 export type {
   ActionResult,
