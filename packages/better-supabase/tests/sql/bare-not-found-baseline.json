@@ -150,6 +150,7 @@
   "modules/invoices-functions.ts": 1,
   "modules/invoices-import.ts": 1,
   "modules/invoices-templates.ts": 1,
+  "modules/knowledge-quality.ts": 1,
   "modules/knowledge.ts": 1,
   "modules/leases-functions.ts": 1,
   "modules/leave-balances.ts": 1,
