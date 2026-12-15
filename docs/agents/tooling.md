@@ -105,6 +105,12 @@ one commit series:
   `tests/cli/fixtures/library.ts`. The CLI imports the library only through
   its entry files (`src/sql/index.ts`, not `src/sql/registry.ts` or `src/sql/render.ts`), which the CLI
   build turns back into `better-supabase/*` imports.
+- Property tests are named `*.property.test.ts` next to the example tests
+  they extend and run through `assertProperty` in
+  `packages/better-supabase/tests/fixtures/property.ts`, which fixes the seed
+  and the run count. A failure prints the shrunk counterexample; turn it into
+  an example test when you fix it. `tests/fixtures/sql-parse.ts` parses
+  emitted SQL with the pinned `@supabase/pg-parser`.
 - `tests/standards` holds one conformance test per adopted standard. Tests
   that have an official JSON Schema validate against a vendored copy in
   `tests/standards/schemas`; `sources.test.ts` fails when a file's SHA-256
