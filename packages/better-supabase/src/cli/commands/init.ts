@@ -22,7 +22,7 @@ import type { Now } from "../sql/migrations.ts";
 import type { TemplateContext, TemplateFile } from "../templates.ts";
 
 import { groupConfig, resolveConfig } from "../../config/index.ts";
-import { SPEC_PINS } from "../../core/spec-pins.ts";
+import { SPEC_PINS } from "../../index.ts";
 import {
   frameworkFiles,
   frameworkRegistry,
