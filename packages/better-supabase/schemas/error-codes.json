@@ -3489,6 +3489,10 @@
     "message": "an allocation names its document type and id"
   },
   {
+    "code": "INVENTORY_EXCHANGE_RATE_INVALID",
+    "message": "the exchange rate is above zero"
+  },
+  {
     "code": "INVENTORY_EXPIRY_INVALID",
     "message": "the reservation must expire in the future"
   },
@@ -3541,6 +3545,10 @@
     "message": "location not found"
   },
   {
+    "code": "INVENTORY_LOCATION_REQUIRED",
+    "message": "the purchase order has no location, so each line names one"
+  },
+  {
     "code": "INVENTORY_LOT_EXPIRED",
     "message": "the lot has expired"
   },
@@ -3567,6 +3575,10 @@
   {
     "code": "INVENTORY_OVER_RECEIPT",
     "message": "a line would receive more than was ordered"
+  },
+  {
+    "code": "INVENTORY_PURCHASE_ORDER_EMPTY",
+    "message": "a purchase order needs a line before it is placed"
   },
   {
     "code": "INVENTORY_PURCHASE_ORDER_LOCKED",

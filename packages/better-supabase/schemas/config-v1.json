@@ -7398,9 +7398,13 @@
                 "type": "string",
                 "default": "location"
               },
-              "purchaseOrderFunctions": {
+              "purchaseOrderFunctions": {},
+              "purchaseSupplier": {
+                "type": "string"
+              },
+              "optionalPurchaseLocation": {
                 "type": "boolean",
-                "default": true
+                "default": false
               },
               "repeatPurchaseVariants": {
                 "type": "boolean",

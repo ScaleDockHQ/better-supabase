@@ -52,11 +52,14 @@ import {
   requisitionFunctions,
 } from "./inventory-procurement.ts";
 import {
+  hasOrderTime,
+  optionalPurchaseLocation,
   orderHas,
-  closedStatus,
+  PURCHASE_ORDER_TIMES,
   purchaseOrderCheckRepairs,
+  purchaseOrderContract,
+  purchaseOrderMode,
   purchaseOrderStatuses,
-  purchaseOrderWrites,
   receivedCheck,
   repeatVariants,
 } from "./inventory-purchase-lines.ts";
@@ -243,6 +246,8 @@ const NAMES: BlockSqlNames = {
     "templates",
     "reorder",
     "purchaseOrderFunctions",
+    "purchaseSupplier",
+    "optionalPurchaseLocation",
     "repeatPurchaseVariants",
     "defaultCountLocation",
     "uncheckedAllocations",
@@ -353,7 +358,10 @@ const NAMES: BlockSqlNames = {
     },
     purchaseOrders: {
       name: "purchase_orders",
-      app: {},
+      app: {
+        unused: (ctx) =>
+          PURCHASE_ORDER_TIMES.filter((time) => !hasOrderTime(ctx, time)),
+      },
       lifecycle: tenantExport,
       optionalTable: true,
       columns: {
@@ -371,6 +379,9 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
         updatedAt: "updated_at",
         placedAt: "placed_at",
+        receivedAt: "received_at",
+        closedAt: "closed_at",
+        cancelledAt: "cancelled_at",
         shipTo: "ship_to",
         originType: "origin_type",
         originId: "origin_id",
@@ -384,6 +395,7 @@ const NAMES: BlockSqlNames = {
         "expectedAt",
         "note",
         "placedAt",
+        ...PURCHASE_ORDER_TIMES,
         "exchangeRate",
         "number",
         "shipTo",
@@ -392,6 +404,7 @@ const NAMES: BlockSqlNames = {
         "template",
         "sourceTemplate",
       ],
+      yieldsToExtra: [...PURCHASE_ORDER_TIMES],
       typed: ["status"],
     },
     purchaseOrderLines: {
@@ -509,6 +522,21 @@ function tables(ctx: BlockSqlContext, names: InventoryNames): string {
 
   const supplier = orderHas(ctx, "supplierType") && orderHas(ctx, "supplierId");
 
+  // Without its own type column the supplier is always `options.purchaseSupplier`.
+  const supplierColumns = supplier
+    ? `\n  ${po("supplierType")} text,\n  ${po("supplierId")} text,`
+    : purchaseOrderMode(ctx) === undefined
+      ? ""
+      : `\n  ${po("supplierId")} text,`;
+
+  // The times the app maps, added to a table made before them.
+  const times = PURCHASE_ORDER_TIMES.filter((time) => hasOrderTime(ctx, time))
+    .map(
+      (time) =>
+        `\nalter table ${t("purchaseOrders")} add column if not exists ${po(time)} timestamptz;`,
+    )
+    .join("");
+
   // Where a drop-ship order goes and the document it came from.
   const shipping = [
     ctx.has("purchaseOrders", "shipTo")
@@ -599,13 +627,13 @@ ${read("transferLines")}
       ? `
 create table if not exists ${t("purchaseOrders")} (
   ${po("id")} uuid primary key default gen_random_uuid(),
-  ${po("tenant")} ${ctx.idType} not null,${purchaseTemplates(ctx) ? `\n  ${templateColumnSql(ctx.colName("purchaseOrders", "template"), ctx.of("templates").table("templates"), true)},${ctx.has("purchaseOrders", "sourceTemplate") ? `\n  ${sourceTemplateColumnSql(ctx.colName("purchaseOrders", "sourceTemplate"), ctx.of("templates").table("templates"))},` : ""}` : ""}${orderColumn("location", `uuid not null references ${location}`)}${supplier ? `\n  ${po("supplierType")} text,\n  ${po("supplierId")} text,` : ""}
+  ${po("tenant")} ${ctx.idType} not null,${purchaseTemplates(ctx) ? `\n  ${templateColumnSql(ctx.colName("purchaseOrders", "template"), ctx.of("templates").table("templates"), true)},${ctx.has("purchaseOrders", "sourceTemplate") ? `\n  ${sourceTemplateColumnSql(ctx.colName("purchaseOrders", "sourceTemplate"), ctx.of("templates").table("templates"))},` : ""}` : ""}${orderColumn("location", `uuid${optionalPurchaseLocation(ctx) ? "" : " not null"} references ${location}`)}${supplierColumns}
   ${po("status")} text not null default 'draft' check (${po("status")} in (${purchaseOrderStatuses(ctx)})),
   ${po("currency")} char(3) not null check (${po("currency")} ~ '^[A-Z]{3}$'),${ctx.has("purchaseOrders", "exchangeRate") ? `\n  ${po("exchangeRate")} numeric check (${po("exchangeRate")} is null or ${po("exchangeRate")} > 0),` : ""}${ctx.has("purchaseOrders", "number") ? `\n  ${po("number")} text,` : ""}${orderColumn("expectedAt", "timestamptz")}${orderColumn("note", "text")}
   ${po("createdAt")} timestamptz not null default now(),
   ${po("updatedAt")} timestamptz not null default now(),${orderColumn("placedAt", "timestamptz")}${shipping}${supplier ? `\n  check ((${po("supplierType")} is null) = (${po("supplierId")} is null)),` : ""}
   unique (${po("id")}, ${po("tenant")})
-);${orderHas(ctx, "location") ? `\ncreate index if not exists ${ctx.naming.rename("purchase_orders_location_idx")} on ${t("purchaseOrders")} (${po("location")});` : ""}
+);${times}${orderHas(ctx, "location") ? `\ncreate index if not exists ${ctx.naming.rename("purchase_orders_location_idx")} on ${t("purchaseOrders")} (${po("location")});` : ""}
 create index if not exists ${ctx.naming.rename("purchase_orders_status_idx")} on ${t("purchaseOrders")} (${po("tenant")}, ${po("status")});${ctx.has("purchaseOrders", "number") ? `\ncreate unique index if not exists ${ctx.naming.rename("purchase_orders_number_idx")} on ${t("purchaseOrders")} (${po("tenant")}, ${po("number")}) where ${po("number")} is not null;` : ""}
 ${lockTable(t("purchaseOrders"), { read: true })}
 ${read("purchaseOrders")}
@@ -749,8 +777,6 @@ const UNCHECKED_ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] = [
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   const transfers = ctx.hasTable("transfers") && ctx.hasTable("transferLines");
 
-  const orders = purchaseOrderWrites(ctx);
-
   return [
     ...addressContract(ctx),
     {
@@ -874,61 +900,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
           { name: "cancel_transfer", args: ["uuid"], returns: "boolean" },
         ]
       : []),
-    ...(orders
-      ? [
-          {
-            name: "upsert_purchase_order",
-            args: [
-              "{id}",
-              "uuid",
-              "uuid",
-              "text",
-              "text",
-              "text",
-              "timestamptz",
-              "jsonb",
-              "text",
-              ...(ctx.has("purchaseOrders", "number") ? ["text"] : []),
-            ],
-            returns: "jsonb",
-          },
-          ...(ctx.has("purchaseOrderLines", "quantityCanceled")
-            ? [
-                {
-                  name: "cancel_purchase_order_quantity",
-                  args: ["uuid", "jsonb"],
-                  returns: "jsonb",
-                },
-              ]
-            : []),
-          ...(ctx.hasTable("purchaseOrderTaxLines") &&
-          ctx.has("purchaseOrderLines", "taxRateBps")
-            ? [
-                {
-                  name: "purchase_order_tax_lines",
-                  args: ["uuid"],
-                  returns: "jsonb",
-                },
-              ]
-            : []),
-          { name: "place_purchase_order", args: ["uuid"], returns: "boolean" },
-          {
-            name: "receive_purchase_order",
-            args: ["uuid", "jsonb"],
-            returns: "jsonb",
-          },
-          { name: "cancel_purchase_order", args: ["uuid"], returns: "boolean" },
-          ...(closedStatus(ctx)
-            ? [
-                {
-                  name: "close_purchase_order",
-                  args: ["uuid"],
-                  returns: "boolean",
-                },
-              ]
-            : []),
-        ]
-      : []),
+    ...purchaseOrderContract(ctx),
     ...procurementContract(ctx),
     ...countContract(ctx),
   ];

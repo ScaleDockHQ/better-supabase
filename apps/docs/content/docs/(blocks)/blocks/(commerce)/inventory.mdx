@@ -43,6 +43,30 @@ roles: {
 },
 ```
 
+`permissions` can name a key of its own for a step of a purchase order. A step
+without one checks `inventory.purchase`:
+
+| Action            | What it allows                                       |
+| ----------------- | ---------------------------------------------------- |
+| `purchaseCreate`  | `savePurchaseOrder` for a new order                  |
+| `purchaseUpdate`  | `savePurchaseOrder` for a draft                      |
+| `purchasePlace`   | `placePurchaseOrder`                                 |
+| `purchaseReceive` | `receivePurchaseOrder`                               |
+| `purchaseCancel`  | `cancelPurchaseOrder`, `cancelPurchaseOrderQuantity` |
+| `purchaseClose`   | `closePurchaseOrder`                                 |
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "inventory",
+    permissions: {
+      purchasePlace: "purchase_orders.place",
+      purchaseReceive: "purchase_orders.receive",
+    },
+  },
+],
+```
+
 Checkout code that runs as the customer usually reserves through a service
 transport instead of granting `inventory.reserve` to every member.
 
@@ -571,18 +595,24 @@ with `INVENTORY_TRANSFER_STATUS`.
 
 ```ts
 const order = await inventory
-  .savePurchaseOrder(organizationId, {
-    locationId: warehouse.id,
-    supplier: { type: "company", id: supplierId },
-    currency: "EUR",
-    lines: [{ variantId, quantity: 100, unitCost: money(450n, "EUR") }],
+  .savePurchaseOrder({
+    organizationId,
+    input: {
+      locationId: warehouse.id,
+      supplier: { type: "company", id: supplierId },
+      currency: "EUR",
+      lines: [{ variantId, quantity: 100, unitCost: money(450n, "EUR") }],
+    },
   })
   .orThrow();
 
 await inventory.placePurchaseOrder(order.id).orThrow(); // incoming += 100
 
 await inventory
-  .receivePurchaseOrder(order.id, [{ lineId, quantity: 60 }])
+  .receivePurchaseOrder({
+    purchaseOrderId: order.id,
+    lines: [{ lineId, quantity: 60 }],
+  })
   .orThrow();
 // { status: "partially_received", backordered: 40 }
 ```
@@ -592,7 +622,24 @@ A purchase order can change only while it is a `draft`
 stock at the location. Each receipt writes `receipt` movements and lowers
 incoming; units still owed stay on backorder until a later receipt, and a
 receipt above what is owed fails with `INVENTORY_OVER_RECEIPT`. Cancelling
-removes the units still owed from incoming.
+removes the units still owed from incoming. A draft can be saved without lines;
+placing it then fails with `INVENTORY_PURCHASE_ORDER_EMPTY`.
+
+A receipt line goes to the order's location unless it names its own
+`locationId`, and one order line can come in on several receipt lines, for a
+delivery in more than one lot or to more than one place:
+
+```ts
+await inventory
+  .receivePurchaseOrder({
+    purchaseOrderId: order.id,
+    lines: [
+      { lineId, quantity: 30, lot: { code: "L-1" } },
+      { lineId, quantity: 10, lot: { code: "L-2" }, locationId: store.id },
+    ],
+  })
+  .orThrow();
+```
 
 Unit costs are `bigint` minor units in the order's currency, checked against
 the catalog's ISO 4217 list. The supplier is a `config.recordTypes` type and id,
@@ -601,6 +648,62 @@ installed, a supplier whose `supplier_status` is `blocked` can't get a
 purchase order: saving or placing one fails with
 `PURCHASE_ORDER_SUPPLIER_BLOCKED`. Without contacts the module stores the pair
 and doesn't check it.
+
+### Orders in another currency
+
+A variant keeps its average cost in one currency. To receive an order in
+another one, give the order an `exchangeRate`: what one unit of the order's
+currency is worth in the variant's costing currency.
+
+```ts
+await inventory
+  .savePurchaseOrder({
+    organizationId,
+    input: {
+      locationId: warehouse.id,
+      currency: "USD",
+      exchangeRate: "0.92",
+      lines: [{ variantId, quantity: 100, unitCost: money(1000n, "USD") }],
+    },
+  })
+  .orThrow();
+// each receipt adds its units to the average cost at €9.20
+```
+
+The order keeps the rate, and the conversion also covers currencies with
+another number of decimals, such as JPY. Saving a draft without `exchangeRate`
+keeps the rate it has. Without a rate, a receipt in another currency fails with
+`INVENTORY_COST_CURRENCY_MISMATCH`.
+
+### Your own columns
+
+Columns your schema files add to the purchase order tables are written through
+`fields`, on the order and on each line, by column name:
+
+```ts
+await inventory
+  .savePurchaseOrder({
+    organizationId,
+    input: {
+      locationId: warehouse.id,
+      currency: "EUR",
+      fields: { supplier_reference: "SO-1182" },
+      lines: [
+        {
+          variantId,
+          quantity: 100,
+          unitCost: money(450n, "EUR"),
+          fields: { title: "Cotton tee, M" },
+        },
+      ],
+    },
+  })
+  .orThrow();
+```
+
+A column left out of `fields` keeps its value on a draft and takes its default
+on a new row. Saving a draft replaces its lines, so send every line's `fields`
+again.
 
 ### Numbers and canceled quantities
 
@@ -615,7 +718,10 @@ for a supplier that can't deliver it all:
 
 ```ts
 await inventory
-  .cancelPurchaseOrderQuantity(order.id, [{ lineId, quantity: 40 }])
+  .cancelPurchaseOrderQuantity({
+    purchaseOrderId: order.id,
+    lines: [{ lineId, quantity: 40 }],
+  })
   .orThrow();
 // { status: "partially_received", backordered: 0 }
 ```
@@ -642,8 +748,8 @@ blocks: [
 
 `closedStatus: true` adds the `closed` status and `closePurchaseOrder`. It
 closes an `ordered`, `partially_received` or `received` order: the supplier
-sends nothing more, what is still on backorder stops counting as incoming, and
-what was received stays in stock. A closed order takes no receipt. It records
+sends nothing more, what is still on backorder stops counting as incoming and
+becomes the line's canceled quantity, and what was received stays in stock. A closed order takes no receipt. It records
 `purchase_order.closed` and needs `inventory.purchase`. Over your own table, map
 the label in `values.purchaseOrders.status` when you store another value.
 
@@ -653,6 +759,21 @@ amount, or a tolerance in percent of the line's quantity less what it canceled
 receipt lowers incoming stock by no more than the line still owed, and the
 backorder count never goes below 0. A receipt past the tolerance fails with
 `INVENTORY_OVER_RECEIPT`.
+
+`overReceipt: "confirm"` accepts any amount, but only on a receipt line that
+says so, for a screen that asks the user first:
+
+```ts
+await inventory
+  .receivePurchaseOrder({
+    purchaseOrderId: order.id,
+    lines: [{ lineId, quantity: 45, allowOverReceipt: true }],
+  })
+  .orThrow();
+```
+
+With any of the three, an order that is already `received` takes another
+delivery.
 
 Turning either option on over an install made without it widens the block's
 own status and received checks in the module's data step.
@@ -664,18 +785,21 @@ and saving the draft rebuilds the order's tax lines, one per code and rate:
 
 ```ts
 await inventory
-  .savePurchaseOrder(organizationId, {
-    locationId: warehouse.id,
-    currency: "EUR",
-    lines: [
-      {
-        variantId,
-        quantity: 100,
-        unitCost: money(450n, "EUR"),
-        taxRateBps: 2100,
-        taxCode: "NL-21",
-      },
-    ],
+  .savePurchaseOrder({
+    organizationId,
+    input: {
+      locationId: warehouse.id,
+      currency: "EUR",
+      lines: [
+        {
+          variantId,
+          quantity: 100,
+          unitCost: money(450n, "EUR"),
+          taxRateBps: 2100,
+          taxCode: "NL-21",
+        },
+      ],
+    },
   })
   .orThrow();
 
@@ -858,6 +982,60 @@ serials, buckets and allocations (`items`, `bins`, `lots`, `serials`,
 and their functions are left out. Map them to your own purchase order tables
 instead, and the invoices block's [three-way match](/docs/blocks/invoices#the-three-way-match)
 reads your order lines.
+
+### The block's functions over your own order tables
+
+With `purchaseOrders` and `purchaseOrderLines` mapped to your tables, the
+block's functions write them. Four options fit tables that differ from the
+block's own:
+
+- `purchaseSupplier: "company"`: every supplier is that one record type, so
+  `supplierType` can be mapped to `null`. The supplier column can be a `uuid`;
+  an id that isn't one fails with `INVENTORY_SUPPLIER_INVALID`.
+- `optionalPurchaseLocation: true`: an order may have no location. It then adds
+  nothing to incoming stock, and every receipt line names a `locationId`
+  (`INVENTORY_LOCATION_REQUIRED`).
+- `columns.purchaseOrders.receivedAt`, `closedAt` and `cancelledAt`: the block
+  writes the time of the step to the column you name. Unmapped, it writes none.
+- Required columns the block doesn't know go through `fields`.
+
+### Calling them from your own functions
+
+An app that checks access, writes an audit record or updates other tables in
+the same transaction wraps the block's function in one of its own. Set
+`purchaseOrderFunctions: "unchecked"`: the block renders
+`upsert_purchase_order_unchecked`, `place_purchase_order_unchecked`,
+`receive_purchase_order_unchecked`, `cancel_purchase_order_unchecked`,
+`cancel_purchase_order_quantity_unchecked` and, with `closedStatus`,
+`close_purchase_order_unchecked`. They keep every rule about status, stock and
+quantities but check no permission, and only the service role can execute them.
+
+```sql title="supabase/schemas/public/functions/receive_order.sql"
+create or replace function public.receive_order(p_order uuid, p_lines jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+begin
+  select o.organization_id into v_tenant from public.purchase_orders o where o.id = p_order;
+  if v_tenant is null or not app_private.can_receive(v_tenant) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return better_supabase.receive_purchase_order_unchecked(p_order, p_lines);
+end;
+$$;
+```
+
+Your function must be `security definer`, owned by the role that owns the
+block's functions, and must check that the caller may act for the order's
+organization. `savePurchaseOrder` and the other client methods call the
+checked functions, which this setting leaves out, so call your own function
+instead. The functions that write orders for a user are left out too: the
+requisitions, the orders block's drop ship, the RFQ block's award into an order
+and the manufacturing block's purchase orders.
 
 ### Purchase orders you write yourself
 
