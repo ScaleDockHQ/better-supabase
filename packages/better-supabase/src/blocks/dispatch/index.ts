@@ -195,3 +195,18 @@ export {
   type CompletionRequirement,
   type MissingEvidence,
 } from "./completion-gates.ts";
+
+export {
+  type DispatchProposals,
+  proposeRoutes,
+  ROUTE_PROPOSAL_STATUSES,
+  type ProposedRoute,
+  type ProposedStop,
+  type ProposeRoutesOptions,
+  type RouteProposal,
+  type RouteProposalInput,
+  type RouteProposalStatus,
+  UNASSIGNED_REASONS,
+  type UnassignedReason,
+  type UnassignedWorkOrder,
+} from "./route-proposal.ts";

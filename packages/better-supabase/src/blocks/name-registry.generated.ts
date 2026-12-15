@@ -331,10 +331,12 @@ export interface BlockNameRegistry {
       readonly "ownerships": "id" | "tenant" | "asset" | "owner" | "ownership" | "ownerName" | "note" | "changedBy" | "startedAt" | "endedAt";
       readonly "meterReadings": "id" | "tenant" | "asset" | "unit" | "value" | "readAt" | "reason" | "createdAt";
       readonly "dueChecks": "id" | "tenant" | "asset" | "checkType" | "intervalDays" | "lastDoneAt" | "nextDueAt" | "result" | "updatedAt";
+      readonly "vehicles": "id" | "tenant" | "asset" | "plate" | "make" | "model" | "colour" | "vin" | "firstRegisteredOn" | "apkExpiresOn" | "syncedAt" | "createdAt" | "updatedAt";
+      readonly "vehicleReports": "id" | "tenant" | "asset" | "kind" | "performedOn" | "status" | "reference" | "message" | "reportedAt" | "createdBy" | "createdAt" | "updatedAt";
       readonly "identifiers": "id" | "tenant" | "asset" | "type" | "value" | "updatedAt";
       readonly "depreciations": "id" | "tenant" | "asset" | "periodStart" | "amount" | "entry" | "createdAt";
     };
-    readonly functions: "acknowledge_asset_assignment" | "archive_asset_location" | "asset_assignment_history" | "asset_check_parent" | "asset_depreciate" | "asset_identifier_updated_at" | "asset_location_check_parent" | "asset_locations_at" | "asset_ownership_history" | "asset_updated_at" | "assets_near" | "assets_owned_by" | "assign_asset" | "create_asset" | "create_asset_location" | "dispose_asset" | "due_check_updated_at" | "fill_asset_due_check" | "get_asset" | "get_asset_location" | "guard_asset_meter_reading" | "import_asset" | "import_asset_identifier" | "import_due_check" | "import_meter_reading" | "list_asset_depreciations" | "list_asset_locations" | "list_assets" | "merge_assets" | "page_assets" | "release_asset" | "restore_asset_location" | "run_asset_depreciation" | "set_asset_link" | "set_asset_parent" | "transfer_asset" | "update_asset" | "update_asset_location";
+    readonly functions: "acknowledge_asset_assignment" | "archive_asset_location" | "asset_assignment_history" | "asset_check_parent" | "asset_depreciate" | "asset_identifier_updated_at" | "asset_location_check_parent" | "asset_locations_at" | "asset_ownership_history" | "asset_updated_at" | "assets_near" | "assets_owned_by" | "assign_asset" | "create_asset" | "create_asset_location" | "dispose_asset" | "due_check_updated_at" | "fill_asset_due_check" | "get_asset" | "get_asset_location" | "get_asset_vehicle" | "guard_asset_meter_reading" | "import_asset" | "import_asset_identifier" | "import_due_check" | "import_meter_reading" | "list_asset_depreciations" | "list_asset_locations" | "list_asset_vehicles" | "list_assets" | "list_vehicle_reports" | "merge_assets" | "page_assets" | "record_vehicle_report" | "release_asset" | "restore_asset_location" | "run_asset_depreciation" | "save_asset_vehicle" | "set_asset_link" | "set_asset_parent" | "transfer_asset" | "update_asset" | "update_asset_location";
     readonly actions: "read" | "manage" | "assign";
     readonly hooks: "before_asset_assign" | "after_asset_assign";
     readonly entities: {
@@ -940,11 +942,12 @@ export interface BlockNameRegistry {
       readonly "workOrderBookings": "id" | "tenant" | "workOrder" | "technician" | "startsAt" | "endsAt" | "status" | "substatus" | "completesWorkOrder" | "enRouteAt" | "arrivedAt" | "completedAt" | "cancelledAt" | "note" | "createdBy" | "createdAt" | "updatedAt";
       readonly "bookingJournals": "id" | "tenant" | "booking" | "kind" | "startedAt" | "endedAt" | "billable" | "recordedBy" | "createdAt";
       readonly "postings": "id" | "tenant" | "workOrder" | "lines" | "billableSeconds" | "postedBy" | "postedAt";
+      readonly "routeProposals": "id" | "tenant" | "routeDate" | "status" | "routes" | "unassigned" | "optimizer" | "createdBy" | "createdAt" | "decidedBy" | "decidedAt" | "decisionNote";
       readonly "phases": "id" | "tenant" | "workOrder" | "position" | "label" | "hours" | "resource";
       readonly "dependencies": "tenant" | "workOrder" | "dependsOn" | "behavior";
       readonly "parts": "id" | "tenant" | "workOrder" | "name" | "quantity" | "unit" | "asset" | "variant" | "location" | "recordedBy" | "createdAt";
     };
-    readonly functions: "create_dispatch_booking" | "create_work_order" | "delete_booking_journal" | "delete_work_order_part" | "dispatch_board" | "get_work_order" | "get_work_order_plan_inputs" | "get_work_order_posting" | "get_work_order_progress" | "list_booking_journals" | "list_dispatch_bookings" | "list_work_order_parts" | "list_work_orders" | "optimize_dispatch_route" | "page_work_orders" | "plan_dispatch_route" | "post_work_order" | "record_booking_journal" | "record_work_order_part" | "remove_work_order_dependency" | "save_work_order_phases" | "schedule_work_order" | "set_dispatch_booking_status" | "set_work_order_dependency" | "set_work_order_status" | "technician_day" | "unschedule_work_order" | "update_work_order";
+    readonly functions: "create_dispatch_booking" | "create_work_order" | "decide_route_proposal" | "delete_booking_journal" | "delete_work_order_part" | "dispatch_board" | "get_route_proposal" | "get_work_order" | "get_work_order_plan_inputs" | "get_work_order_posting" | "get_work_order_progress" | "list_booking_journals" | "list_dispatch_bookings" | "list_route_proposals" | "list_work_order_parts" | "list_work_orders" | "optimize_dispatch_route" | "page_work_orders" | "plan_dispatch_route" | "post_work_order" | "record_booking_journal" | "record_work_order_part" | "remove_work_order_dependency" | "save_route_proposal" | "save_work_order_phases" | "schedule_work_order" | "set_dispatch_booking_status" | "set_work_order_dependency" | "set_work_order_status" | "technician_day" | "unschedule_work_order" | "update_work_order";
     readonly actions: "read" | "manage" | "work";
     readonly hooks: never;
     readonly entities: {
@@ -1651,7 +1654,7 @@ export interface BlockNameRegistry {
   };
   readonly "maintenance": {
     readonly tables: {
-      readonly "plans": "id" | "tenant" | "title" | "asset" | "kind" | "everyDays" | "meter" | "everyValue" | "priority" | "status" | "lastDoneAt" | "lastDoneValue" | "nextDueAt" | "workOrder" | "task" | "rrule" | "dtstart" | "tz" | "requiredQualifications" | "archivedAt" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "plans": "id" | "tenant" | "title" | "asset" | "kind" | "everyDays" | "meter" | "everyValue" | "priority" | "status" | "lastDoneAt" | "lastDoneValue" | "nextDueAt" | "workOrder" | "task" | "rrule" | "dtstart" | "tz" | "requiredQualifications" | "leadDays" | "archivedAt" | "createdBy" | "createdAt" | "updatedAt";
       readonly "parts": "id" | "tenant" | "plan" | "name" | "quantity" | "variant";
       readonly "meters": "id" | "tenant" | "name" | "unit" | "asset" | "reading" | "readAt" | "createdAt";
       readonly "readings": "id" | "tenant" | "meter" | "value" | "readAt" | "readBy";
@@ -1661,7 +1664,7 @@ export interface BlockNameRegistry {
     readonly actions: "read" | "record" | "manage" | "purge";
     readonly hooks: "before_maintenance_plan_create" | "after_maintenance_plan_create";
     readonly entities: {
-      readonly "maintenance_plan": "id" | "tenant_id" | "title" | "asset_id" | "kind" | "every_days" | "meter_id" | "every_value" | "priority" | "status" | "last_done_at" | "last_done_value" | "next_due_at" | "work_order_id" | "task_id" | "rrule" | "dtstart" | "tz" | "required_qualifications" | "archived_at" | "created_by" | "created_at" | "updated_at";
+      readonly "maintenance_plan": "id" | "tenant_id" | "title" | "asset_id" | "kind" | "every_days" | "meter_id" | "every_value" | "priority" | "status" | "last_done_at" | "last_done_value" | "next_due_at" | "work_order_id" | "task_id" | "rrule" | "dtstart" | "tz" | "required_qualifications" | "lead_days" | "archived_at" | "created_by" | "created_at" | "updated_at";
       readonly "maintenance_plan_part": "id" | "tenant_id" | "plan_id" | "name" | "quantity" | "variant_id";
       readonly "maintenance_meter": "id" | "tenant_id" | "name" | "unit" | "asset_id" | "reading" | "read_at" | "created_at";
       readonly "maintenance_meter_reading": "id" | "tenant_id" | "meter_id" | "value" | "read_at" | "read_by";
@@ -2649,16 +2652,16 @@ export interface BlockNameRegistry {
   };
   readonly "sla": {
     readonly tables: {
-      readonly "policies": "id" | "tenant" | "subjectType" | "name" | "priority" | "firstResponse" | "nextResponse" | "resolution" | "warnAtBps" | "businessHours" | "escalations" | "criteria" | "targets" | "calendar" | "archivedAt" | "createdAt" | "updatedAt";
+      readonly "policies": "id" | "tenant" | "subjectType" | "name" | "priority" | "firstResponse" | "nextResponse" | "resolution" | "warnAtBps" | "businessHours" | "escalations" | "criteria" | "targets" | "priorityMatrix" | "calendar" | "archivedAt" | "createdAt" | "updatedAt";
       readonly "calendars": "id" | "tenant" | "name" | "holidays" | "timeZone" | "createdAt" | "updatedAt";
       readonly "escalations": "id" | "tenant" | "clock" | "atBps" | "action" | "target" | "result" | "firedAt";
       readonly "clocks": "id" | "tenant" | "subjectType" | "subjectId" | "policy" | "metric" | "startedAt" | "dueAt" | "pausedAt" | "pausedSeconds" | "warnedAt" | "breachedAt" | "failedAt" | "priority" | "metAt" | "createdAt";
     };
-    readonly functions: "check_sla_clocks" | "delete_sla_calendar" | "list_sla_calendars" | "record_sla_event" | "sla_clocks_of" | "sla_due_at" | "sla_holidays" | "sla_time_zone" | "start_sla_clocks" | "upsert_sla_calendar" | "upsert_sla_policy";
+    readonly functions: "check_sla_clocks" | "delete_sla_calendar" | "list_sla_calendars" | "record_sla_event" | "sla_clocks_of" | "sla_due_at" | "sla_holidays" | "sla_matching_policies" | "sla_priority_of" | "sla_time_zone" | "start_sla_clocks" | "upsert_sla_calendar" | "upsert_sla_policy";
     readonly actions: "read" | "manage";
     readonly hooks: never;
     readonly entities: {
-      readonly "sla_policy": "id" | "tenant_id" | "subject_type" | "name" | "priority" | "first_response_minutes" | "next_response_minutes" | "resolution_minutes" | "warn_at_bps" | "business_hours" | "escalations" | "criteria" | "targets" | "calendar_id" | "archived_at" | "created_at" | "updated_at";
+      readonly "sla_policy": "id" | "tenant_id" | "subject_type" | "name" | "priority" | "first_response_minutes" | "next_response_minutes" | "resolution_minutes" | "warn_at_bps" | "business_hours" | "escalations" | "criteria" | "targets" | "priority_matrix" | "calendar_id" | "archived_at" | "created_at" | "updated_at";
       readonly "sla_calendar": "id" | "tenant_id" | "name" | "holidays" | "time_zone" | "created_at" | "updated_at";
     };
     readonly primary: "sla_policy";
@@ -3021,9 +3024,10 @@ export interface BlockNameRegistry {
       readonly "plans": "id" | "tenant" | "name" | "location" | "everyDays" | "variants" | "varianceLimit" | "nextRunOn" | "lastRunAt" | "lastCount" | "active" | "createdAt";
       readonly "rules": "id" | "tenant" | "location" | "bin" | "variant" | "priority" | "maxQuantity" | "active" | "createdAt";
       readonly "slots": "id" | "tenant" | "bin" | "walkRank" | "capacity" | "updatedAt";
+      readonly "tyreSets": "id" | "tenant" | "asset" | "label" | "season" | "brand" | "size" | "treadDepth" | "measuredOn" | "stored" | "storageLabel" | "storedOn" | "swapDueOn" | "note" | "createdBy" | "createdAt" | "updatedAt";
       readonly "sizes": "id" | "tenant" | "variant" | "size" | "updatedAt";
     };
-    readonly functions: "cancel_pick_wave" | "complete_pick_list" | "count_plan_run" | "create_count_plan" | "create_pick_list" | "create_pick_wave" | "delete_putaway_rule" | "get_count_plan" | "get_cycle_count_variance" | "get_pick_list" | "get_pick_wave" | "get_putaway_rule" | "list_bin_slots" | "list_count_plans" | "list_pick_lists" | "list_pick_waves" | "list_putaway_rules" | "page_count_plans" | "page_pick_waves" | "pick_list_json" | "pick_list_task" | "post_cycle_count" | "putaway_plan" | "putaway_rule_json" | "record_pick" | "release_pick_wave" | "run_count_plan" | "run_due_count_plans" | "set_pick_route" | "suggest_putaway" | "suggest_receipt_putaway" | "suggest_slotting" | "upsert_bin_slot" | "upsert_putaway_rule" | "upsert_variant_size";
+    readonly functions: "cancel_pick_wave" | "complete_pick_list" | "count_plan_run" | "create_count_plan" | "create_pick_list" | "create_pick_wave" | "delete_putaway_rule" | "delete_tyre_set" | "get_count_plan" | "get_cycle_count_variance" | "get_pick_list" | "get_pick_wave" | "get_putaway_rule" | "list_bin_slots" | "list_count_plans" | "list_pick_lists" | "list_pick_waves" | "list_putaway_rules" | "list_tyre_sets" | "list_tyre_swaps_due" | "page_count_plans" | "page_pick_waves" | "pick_list_json" | "pick_list_task" | "post_cycle_count" | "putaway_plan" | "putaway_rule_json" | "record_pick" | "release_pick_wave" | "run_count_plan" | "run_due_count_plans" | "save_tyre_set" | "set_pick_route" | "suggest_putaway" | "suggest_receipt_putaway" | "suggest_slotting" | "upsert_bin_slot" | "upsert_putaway_rule" | "upsert_variant_size";
     readonly actions: "read" | "pick" | "manage";
     readonly hooks: "before_pick_list_create" | "after_pick_list_create";
     readonly entities: {
@@ -3034,15 +3038,18 @@ export interface BlockNameRegistry {
       readonly "putaway_rule": "id" | "tenant_id" | "location_id" | "bin_id" | "variant_id" | "priority" | "max_quantity" | "active" | "created_at";
       readonly "bin_slot": "id" | "tenant_id" | "bin_id" | "walk_rank" | "capacity" | "updated_at";
       readonly "variant_size": "id" | "tenant_id" | "variant_id" | "size" | "updated_at";
+      readonly "tyre_set": "id" | "tenant_id" | "asset_id" | "label" | "season" | "brand" | "size" | "tread_depth_tenths_mm" | "measured_on" | "stored" | "storage_label" | "stored_on" | "swap_due_on" | "note" | "created_by" | "created_at" | "updated_at";
     };
     readonly primary: "pick_list";
   };
   readonly "warranty": {
     readonly tables: {
       readonly "claims": "id" | "tenant" | "title" | "supplier" | "manufacturer" | "asset" | "amount" | "currency" | "status" | "decision" | "decidedAt" | "decidedBy" | "reference" | "sourceType" | "sourceId" | "approvedAmount" | "receivedAmount" | "createdBy" | "createdAt" | "updatedAt";
-      readonly "lines": "id" | "tenant" | "claim" | "position" | "kind" | "description" | "quantity" | "amount" | "serial";
+      readonly "lines": "id" | "tenant" | "claim" | "position" | "kind" | "description" | "quantity" | "amount" | "serial" | "labourCode" | "labourMinutes";
+      readonly "feedback": "id" | "tenant" | "claim" | "status" | "message" | "reference" | "recordedBy" | "createdAt";
+      readonly "credits": "id" | "tenant" | "claim" | "sourceType" | "sourceId" | "amount" | "currency" | "note" | "createdBy" | "createdAt";
     };
-    readonly functions: "create_warranty_claim" | "decide_warranty_claim" | "get_warranty_claim" | "list_warranty_claims" | "record_warranty_claim_receipt" | "set_warranty_claim_lines" | "submit_warranty_claim";
+    readonly functions: "create_warranty_claim" | "credit_warranty_claim" | "decide_warranty_claim" | "get_warranty_claim" | "list_warranty_claims" | "list_warranty_credits" | "record_warranty_claim_receipt" | "record_warranty_feedback" | "set_warranty_claim_lines" | "submit_warranty_claim";
     readonly actions: "read" | "write" | "decide";
     readonly hooks: never;
     readonly entities: {
