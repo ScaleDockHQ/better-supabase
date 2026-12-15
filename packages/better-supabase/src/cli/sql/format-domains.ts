@@ -5,6 +5,7 @@ import type {
 } from "../../config/index.ts";
 
 import { FIELD_FORMATS } from "../../config/index.ts";
+import { byCodePoint } from "../compare.ts";
 import { literal as sqlString } from "../doctor/live.ts";
 
 /** The schema that holds the format domains. */
@@ -115,8 +116,6 @@ export function withFormatDomains(
 
   return {
     tables: mapped,
-    domains: [...used.values()].toSorted((a, b) =>
-      a.name.localeCompare(b.name),
-    ),
+    domains: [...used.values()].toSorted((a, b) => byCodePoint(a.name, b.name)),
   };
 }

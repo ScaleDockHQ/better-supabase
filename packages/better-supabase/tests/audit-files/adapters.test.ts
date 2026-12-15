@@ -19,7 +19,12 @@ const books: AuditBooks = {
     startDate: "2026-01-01",
     endDate: "2026-12-31",
     currency: "EUR",
-    company: { name: "Acme & Sons B.V.", registrationNumber: "12345678" },
+    company: {
+      name: "Acme & Sons B.V.",
+      registrationNumber: "12345678",
+      country: "NL",
+      taxId: "NL123456789B01",
+    },
   },
   accounts: [
     { code: "1000", name: "Bank", type: "asset" },
@@ -69,7 +74,15 @@ const kinds = (records: readonly AuditRecord[], kind: AuditRecord["kind"]) =>
 describe.each([
   ["saft", saftAdapter({})],
   [
-    "xaf",
+    "xaf 3.2",
+    xafAdapter({
+      version: "3.2",
+      accountType: ({ code }) =>
+        code === "1000" ? "asset" : code === "2000" ? "liability" : "income",
+    }),
+  ],
+  [
+    "xaf 4.0",
     xafAdapter({
       accountType: ({ code }) =>
         code === "1000" ? "asset" : code === "2000" ? "liability" : "income",

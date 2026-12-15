@@ -6,6 +6,7 @@ import type { LocalTarget, TemplateContext } from "../db-reset.ts";
 import type { PgConnection } from "../db.ts";
 
 import { pgTool } from "../baseline/pg-tools.ts";
+import { byCodePoint } from "../compare.ts";
 import { CliError, errorText } from "../core/errors.ts";
 import {
   CLONE_PREFIX,
@@ -181,7 +182,7 @@ export function queueOrder(
 
   return files.toSorted(
     (a, b) =>
-      (timings[b] ?? median) - (timings[a] ?? median) || a.localeCompare(b),
+      (timings[b] ?? median) - (timings[a] ?? median) || byCodePoint(a, b),
   );
 }
 
@@ -471,7 +472,7 @@ export async function runPgtap(
 
   timings["total"] = Math.round(performance.now() - start);
 
-  const ordered = results.toSorted((a, b) => a.file.localeCompare(b.file));
+  const ordered = results.toSorted((a, b) => byCodePoint(a.file, b.file));
 
   return {
     files: ordered,

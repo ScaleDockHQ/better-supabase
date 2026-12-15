@@ -208,6 +208,7 @@ export async function importAuditFile(
   let partiesSkipped = 0;
   let partyLinks = 0;
   let taxLinks = 0;
+  let rgsCodes = 0;
 
   const entityOf = (phase: Phase): string | undefined =>
     phase === "party" ? entities.party : entities[phase];
@@ -305,6 +306,10 @@ export async function importAuditFile(
       warnings.push(record.warning);
     } else if (record.kind === "account") {
       const { account } = record;
+
+      if (account.rgsCode !== undefined) {
+        rgsCodes += 1;
+      }
 
       await push("account", {
         key: account.code,
@@ -433,6 +438,14 @@ export async function importAuditFile(
       code: "AUDIT_TAX_CODE_NOT_IMPORTED",
       message: `${taxLinks} entry lines name a tax code; the code is not stored on the imported lines, only its amount`,
       count: taxLinks,
+    });
+  }
+
+  if (rgsCodes > 0) {
+    warnings.push({
+      code: "AUDIT_RGS_NOT_IMPORTED",
+      message: `${rgsCodes} accounts have an RGS code; the account import does not store it, so save the codes with accounting.saveRgsMappings`,
+      count: rgsCodes,
     });
   }
 

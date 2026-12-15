@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import type { CliEnv } from "../env.ts";
 
+import { byNaturalOrder } from "../compare.ts";
 import { CliError } from "../core/errors.ts";
 
 export type PgTool = "pg_dump" | "psql";
@@ -14,10 +15,6 @@ const PLATFORM: Readonly<Record<string, string>> = {
   "linux-arm64": "linux-arm64",
   "linux-x64": "linux-x64",
 };
-
-function compareVersions(a: string, b: string): number {
-  return a.localeCompare(b, undefined, { numeric: true });
-}
 
 /**
  * The `bin` folders of one cached version, the most recently written first.
@@ -74,7 +71,7 @@ function pgBinFolders(env: CliEnv, home: string = homedir()): string[] {
   }
 
   return readdirSync(root)
-    .toSorted(compareVersions)
+    .toSorted(byNaturalOrder)
     .toReversed()
     .flatMap((version) => versionBinFolders(join(root, version, platform)));
 }

@@ -388,7 +388,7 @@ export interface ListDefinition<
   ): AsyncResult<FacetCountFields<F>>;
   /** Stable while the page, cursor and size change, and the filters do not. */
   facetCacheKey(query: ListQuery<S, F>): string;
-  /** OpenAPI 3.1 query parameters. */
+  /** OpenAPI 3.1 and later query parameters. */
   readonly openapi: readonly OpenApiParameter[];
   /** JSON Schema of the typed input, e.g. for MCP tool arguments. */
   readonly jsonSchema: Readonly<Record<string, unknown>>;

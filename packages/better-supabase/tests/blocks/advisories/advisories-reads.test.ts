@@ -305,7 +305,7 @@ describe("createAdvisories reads and writes", () => {
     expect(saved).toMatchObject({ cvssScore: 10, epssScore: 0.9, kev: true });
     expect(call.mock.calls[0]?.[2]).toMatchObject({
       cvss_version: "4.0",
-      cvss_score: null,
+      cvss_score: 9.3,
     });
 
     const plain = await advisories
@@ -751,7 +751,7 @@ describe("enrichDue feed branches", () => {
     });
   });
 
-  it("keeps a vector without a score", async () => {
+  it("scores a record that has a 4.0 vector only", async () => {
     let enrichment: Record<string, unknown> = {};
 
     const { transport } = fakeTransport({
@@ -778,7 +778,7 @@ describe("enrichDue feed branches", () => {
       .orThrow();
 
     expect(enrichment["cvssVersion"]).toBe("4.0");
-    expect(enrichment["cvssScore"]).toBeUndefined();
+    expect(enrichment["cvssScore"]).toBe(9.3);
   });
 
   it("counts a failing OSV or EPSS read and continues", async () => {

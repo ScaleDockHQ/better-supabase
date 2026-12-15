@@ -9,6 +9,7 @@ import type {
 } from "./entity-pages.ts";
 
 import { seedRefs } from "../../list/index.ts";
+import { byCodePoint } from "../compare.ts";
 import { CliError } from "../core/errors.ts";
 import { GENERATED_HEADER } from "./emit.ts";
 import {
@@ -478,7 +479,7 @@ export const COVERAGE_OUTPUT: EntityPageOutput = {
           "/** The routes of each block's declared entity pages. */",
           "export const pageCoverage = {",
           ...[...byBlock]
-            .toSorted(([a], [b]) => a.localeCompare(b))
+            .toSorted(([a], [b]) => byCodePoint(a, b))
             .map(([block, routes]) => `  ${q(block)}: ${literal(routes)},`),
           "} as const satisfies Readonly<Record<string, readonly string[]>>;",
           "",

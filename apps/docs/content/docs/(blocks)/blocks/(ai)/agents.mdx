@@ -217,8 +217,9 @@ The session's `actor` (the remote agent or OAuth client acting for the user)
 reaches `start`, so the run keeps the user as the principal and the caller as
 the actor. `resourceMetadata` adds `resource_metadata` to the 401 challenge so
 a client can find the authorization server. `authorizeSkill` runs before a
-message starts a run and answers 403 when it returns `false`; without it any
-authenticated caller may use every skill. A run with an undecided tool approval
+message starts a run and refuses it when it returns `false`, with the JSON-RPC
+error `-32000` at HTTP 403 and `PERMISSION_DENIED` and the skill in its data;
+without it any authenticated caller may use every skill. A run with an undecided tool approval
 reads as `TASK_STATE_INPUT_REQUIRED`, and a blocking `SendMessage` or a stream
 returns on it. `ListTasks` pages through the caller's own runs (`pageSize` up
 to 100, `nextPageToken` empty on the last page).

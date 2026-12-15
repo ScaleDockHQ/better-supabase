@@ -3,7 +3,7 @@ import type { Design } from "./design.ts";
 import type { Issue } from "./issue.ts";
 import type { SchemaData } from "./schema.ts";
 
-import { jsonPointer } from "../preset/design.ts";
+import { jsonPointer } from "../core/json-pointer.ts";
 import { appNameLengthError } from "../preset/index.ts";
 import { lockedWithoutDefault } from "./column-keys.ts";
 import { AUTH_USERS, scopeColumnOf } from "./design-scope.ts";

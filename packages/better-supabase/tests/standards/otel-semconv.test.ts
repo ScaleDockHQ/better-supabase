@@ -1,6 +1,7 @@
 import type {
   Attributes,
   Meter,
+  MetricOptions,
   Span,
   SpanOptions,
   Tracer,
@@ -9,9 +10,10 @@ import type {
 import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { describe, expect, it } from "vitest";
 
+import { TOKEN_USAGE_ATTRIBUTES } from "../../src/core/contracts/token-usage.ts";
 import { createSupabase } from "../../src/core/define.ts";
 import { SPEC_PINS } from "../../src/core/spec-pins.ts";
-import { otel, SEMCONV_VERSION } from "../../src/otel/index.ts";
+import { otel, SEMCONV_VERSION, traceToolCalls } from "../../src/otel/index.ts";
 import { capturingClient } from "../fixtures/client.ts";
 import { schema } from "../fixtures/generated-camel.ts";
 
@@ -24,7 +26,13 @@ interface Recorded {
 
 function recorder() {
   const spans: Recorded[] = [];
-  const histograms: { name: string; unit?: string }[] = [];
+
+  const histograms: {
+    name: string;
+    unit?: string;
+    boundaries: readonly number[] | undefined;
+  }[] = [];
+
   const metrics: Attributes[] = [];
 
   const startActiveSpan = (
@@ -65,10 +73,11 @@ function recorder() {
   };
 
   const meter = {
-    createHistogram: (name: string, options?: { unit?: string }) => {
+    createHistogram: (name: string, options?: MetricOptions) => {
       histograms.push({
         name,
         ...(options?.unit ? { unit: options.unit } : {}),
+        boundaries: options?.advice?.explicitBucketBoundaries,
       });
 
       return {
@@ -88,7 +97,7 @@ function recorder() {
 }
 
 /**
- * Attribute names defined by the 1.37.0 database conventions (and `error.type`
+ * Attribute names defined by the 1.46.0 database conventions (and `error.type`
  * from the general registry).
  */
 const DB_SPAN_ATTRIBUTES = new Set([
@@ -183,12 +192,53 @@ describe(`OpenTelemetry database semantic conventions ${SPEC_PINS.otelSemconv}`,
     const { client } = capturingClient(() => ({ body: [] }));
     await betterSupabase.connect(client).customers.list();
     expect(histograms).toEqual([
-      { name: "db.client.operation.duration", unit: "s" },
+      {
+        name: "db.client.operation.duration",
+        unit: "s",
+        boundaries: [
+          0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5,
+          10,
+        ],
+      },
     ]);
     expect(Object.keys(metrics[0]!).toSorted()).toEqual([
       "db.collection.name",
       "db.operation.name",
       "db.system.name",
     ]);
+  });
+});
+
+// https://github.com/open-telemetry/semantic-conventions-genai, the registry at
+// the pinned release. 0.1.0 renamed `cache_creation` to `cache_write`.
+const GEN_AI_USAGE = [
+  "gen_ai.usage.input_tokens",
+  "gen_ai.usage.output_tokens",
+  "gen_ai.usage.cache_read.input_tokens",
+  "gen_ai.usage.cache_write.input_tokens",
+  "gen_ai.usage.reasoning.output_tokens",
+];
+
+describe(`OpenTelemetry GenAI semantic conventions ${SPEC_PINS.otelGenAi}`, () => {
+  it("names the token counts as the registry does", () => {
+    expect(Object.values(TOKEN_USAGE_ATTRIBUTES)).toEqual(GEN_AI_USAGE);
+  });
+
+  it("runs a tool in an INTERNAL execute_tool span with the required attributes", async () => {
+    const { tracer, spans } = recorder();
+
+    await traceToolCalls({ tracer })({ name: "search", callId: "c1" }, () =>
+      Promise.resolve(1),
+    );
+
+    expect(spans[0]).toMatchObject({
+      name: "execute_tool search",
+      kind: SpanKind.INTERNAL,
+      attributes: {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "search",
+        "gen_ai.tool.call.id": "c1",
+      },
+    });
   });
 });

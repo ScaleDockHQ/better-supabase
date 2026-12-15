@@ -12,7 +12,7 @@ access point and `EInvoiceValidator` for checks. The delivery log, the
 participant ids and their SMP registration live in the invoices block.
 [`better-supabase/e-invoicing/econnect`](/docs/concepts/e-invoicing-econnect)
 is a ready channel for the eConnect access point. It runs on every WinterTC
-runtime. The versions it follows are pinned in `SPEC_PINS.ubl`,
+runtime. The versions it follows are pinned in `SPEC_PINS.ublEn16931`,
 `SPEC_PINS.en16931`, `SPEC_PINS.peppolBisBilling`,
 `SPEC_PINS.peppolBisArtefacts` and `SPEC_PINS.nlciusArtefacts`.
 
@@ -172,6 +172,11 @@ in `E_INVOICE_ARTEFACTS`, and [doctor rule BS740](/docs/cli/doctor#bs740) warns
 once the next set is due.
 
 ## Read
+
+EN 16931, Peppol BIS Billing 3.0 and NLCIUS all bind UBL 2.1, so `toUbl` writes
+2.1 and nothing newer. Later UBL 2 releases only add to it, so `fromUbl` reads
+invoices up to the release in `SPEC_PINS.ubl` (2.5), including the collection
+lines 2.5 adds.
 
 `fromUbl(xml)` reads a UBL invoice or credit note and resolves to a
 `UblBill`: the supplier and buyer, the dates and references, and an `input`

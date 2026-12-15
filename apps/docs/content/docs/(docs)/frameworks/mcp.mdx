@@ -22,6 +22,8 @@ const bsb = createMcp(betterSupabase, {
   description: "Archive a customer and everything attached to it.",
   input: toStandardJsonSchema(v.object({ id: v.pipe(v.string(), v.uuid()) })),
   annotations: { destructiveHint: true, idempotentHint: true },
+  // Every signed-in caller may run it; RLS decides which rows it reaches.
+  permission: null,
   run: ({ id }, { db }) => db.customers.update(id, { status: "archived" }),
 });
 
@@ -56,7 +58,7 @@ The server follows MCP `2026-07-28` (`SPEC_PINS.mcp`). Those requests carry
 their protocol version and client capabilities in `_meta`, so there is no
 handshake. Clients can call `server/discover` for the supported versions,
 capabilities and `instructions`. Every result has `resultType: "complete"`
-and the server's name and version in `_meta`, and `tools/list` includes a
+(or `input_required`, see [Approvals](#approvals)) and the server's name and version in `_meta`, and `tools/list` includes a
 `ttlMs` and `cacheScope: "private"` caching hint. The `MCP-Protocol-Version`,
 `Mcp-Method` and `Mcp-Name` headers must match the body, or the request is
 rejected with a `HeaderMismatch` error.
@@ -444,6 +446,7 @@ const bsb = createMcp(betterSupabase, {
   description: "Archive a customer.",
   input: toStandardJsonSchema(v.object({ id: v.pipe(v.string(), v.uuid()) })),
   meta: "admin",
+  permission: null, // `authorize` above decides
   run: ({ id }, { db }) => db.customers.update(id, { status: "archived" }),
 });
 ```
@@ -495,11 +498,11 @@ const bsb = createMcp(betterSupabase, {
   when the tool's `readOnlyHint` is `true` (`"write"` otherwise). A denial
   is a tool error with `kind: "forbidden"`, `code: "PERMISSION_DENIED"` (or
   `APPROVAL_REQUIRED`) and the permission key, also in `structuredContent`.
-- `approval-required` puts the approval id in
-  `structuredContent.approval.id`. The client calls the tool again with
-  `_meta: { approval: <id> }` in the `tools/call` params, or with the header
-  named in `approval: { header }`, and the authorizer reads it from
-  `context.approval`.
+- `approval-required` holds the call until a person decides, see
+  [Approvals](#approvals).
+- An agent (a token whose `act` claim has `kind: "agent"`) calls and sees only
+  the tools in its `act.tools`. Any other answers
+  `AGENT_TOOL_NOT_DELEGATED`, before the permission is checked.
 - `tools/list` hides the tools the caller is denied, and keeps the tools
   that need an approval, so the client can call them and resume. Tools that
   share a permission are checked in one batch.
@@ -549,6 +552,62 @@ const isAdmin = (auth: AuthState<v.InferOutput<typeof RoleClaims>>) =>
   auth.kind === "user" && auth.claims.user_role === "admin";
 ```
 
+### Approvals
+
+When the authorizer answers `approval-required`, the call has not run. With
+`approval.elicitation`, the server answers an MCP `2026-07-28` client with an
+`InputRequiredResult`: a URL elicitation for the page where the approval is
+decided, and a signed `requestState`. The client shows the URL, opens it when
+the user agrees, and sends the same call again with the state. The authorizer
+then reads the approval id from `context.approval`:
+
+```ts title="src/mcp.ts"
+export const bsb = createMcp(betterSupabase, {
+  name: "crm",
+  version: "1.0.0",
+  resource: "https://crm.example.com/mcp",
+  authorizer,
+  approval: {
+    elicitation: {
+      url: ({ id }) => `https://crm.example.com/approvals/${id}`,
+      secret: env.MCP_APPROVAL_SECRET,
+    },
+  },
+});
+```
+
+| Option       | Effect                                                                                                                                               |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`        | The page for `{ id, tool, permission }`: `https:` without credentials, or `http:` on localhost                                                       |
+| `secret`     | Signs `requestState` with HMAC-SHA-256. At least 32 bytes and the same on every instance. A list rotates: the first signs, all verify                |
+| `ttlSeconds` | How long a state is accepted, 900 by default. A retry while the approval is still open gets a new state, and an expired one starts the approval over |
+| `seen`       | `(id, expiresAt)` records a state's id and answers whether it was recorded before, so each state resumes one call                                    |
+
+`requestState` comes back through the client, so the server treats it as
+input from an attacker. The signature covers the approval id and the expiry
+together with the server's `resource`, the caller, their tenant, the agent or
+client acting for them, the tool and its arguments. A state that was changed,
+or that is sent with other arguments or by another caller, answers a JSON-RPC
+error `-32602` with `data.reason: "invalid_request_state"`, and reaches
+`onDecision` as `denied`. A valid state grants nothing by itself: it hands the
+approval id to the authorizer, which decides again.
+
+Within its lifetime the same caller can send the same approved call more than
+once. Let the authorizer spend an approval when it grants a call, or pass
+`seen` with a unique insert or Redis `SET NX`.
+
+The URL is no proof of who opens it. Let the page sign its visitor in and
+check that they asked for this approval or may decide it, and keep names and
+amounts out of the URL.
+
+A user who declines or cancels gets a tool error with the code
+`APPROVAL_DECLINED`. Clients on an earlier protocol version, clients that do
+not declare `elicitation.url`, and callers without a user id keep the tool
+error with `code: "APPROVAL_REQUIRED"` and the id in
+`structuredContent.approval.id`. They resume with the header named in
+`approval: { header }`. The earlier `_meta: { approval: <id> }` in the
+`tools/call` params still works in this release and is removed in the next.
+
 ### Explaining a permission
 
 `explainPermissionTool` is a read-only tool that answers why a member holds or
@@ -580,8 +639,9 @@ On a server built with the MCP SDK's `McpServer` (`@modelcontextprotocol/server`
 instead of `createMcp`, register the same tool with `registerExplainPermission`
 from `better-supabase/mcp/sdk`. It takes the same options, plus `caller(ctx)`
 for the user a call without `userId` explains; by default that is the user
-`createMcpAuth(...).serve` verified. Register it after your own authorization
-wrapper, as any other tool:
+`createMcpAuth(...).serve` verified. On a server from `withBetterSupabaseMcp`
+the tool is public (`permission: null`) unless you pass `permission`. Register
+it after your own authorization wrapper, as any other tool:
 
 ```ts
 import { McpServer } from "@modelcontextprotocol/server";
@@ -660,11 +720,11 @@ started.
 ## Official MCP SDK
 
 When the server already runs on the official SDK (`@modelcontextprotocol/server`
-2.3 or later), keep its `McpServer` and add better-supabase through
+2.4 or later), keep its `McpServer` and add better-supabase through
 `better-supabase/mcp/sdk`. `createMcpAuth` verifies the Supabase access token
 locally and serves the RFC 9728 metadata; `withBetterSupabaseMcp` wraps
-`registerTool` so every tool callback gets `db`, `auth` and `bsb` for the
-verified caller:
+`registerTool` so every call is decided by your authorizer first and every tool
+callback gets `db`, `auth` and `bsb` for the verified caller:
 
 ```ts title="src/mcp.ts"
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
@@ -676,6 +736,9 @@ import { betterSupabase } from "./lib/supabase/schema";
 const auth = createMcpAuth(betterSupabase, {
   resource: "https://crm.example.com/mcp",
   advertisedScopes: ["crm:read"],
+  allowedHosts: ["crm.example.com", "localhost"],
+  authorizer,
+  onDecision: (event) => audit(event),
 });
 
 const handler = createMcpHandler(() => {
@@ -688,6 +751,7 @@ const handler = createMcpHandler(() => {
     {
       description: "Archive a customer.",
       inputSchema: toStandardJsonSchema(v.object({ id: v.string() })),
+      permission: "customers.archive",
     },
     async ({ id }, { db }) => {
       await db.customers.update(id, { status: "archived" }).orThrow();
@@ -700,13 +764,30 @@ const handler = createMcpHandler(() => {
 export default { fetch: auth.serve(handler) };
 ```
 
+Tools follow the rules of `createMcp`:
+
+- Every tool names its `permission`, or `null` for one every caller may run. A
+  tool without the key throws when it is registered.
+- `authorizer`, `operations`, `versions` and `onDecision` on `createMcpAuth`
+  work as they do for `createMcp`, and so do `enforcement` and `operation` on
+  a tool.
+- An agent calls only the tools in its `act.tools`.
+- `tools/list` leaves out the tools the caller may not call, and tools you
+  registered on the unwrapped server. The filter needs the SDK's request
+  middleware (2.5 or later). On 2.4 the list is complete and the calls are
+  still refused.
+- [`approval.elicitation`](#approvals) answers a held call with a URL
+  elicitation. Leave the SDK's own `requestState.verify` hook unset. A state
+  that does not verify is a tool error with the code `REQUEST_STATE_INVALID`.
+
 The tool's `db` is bound to the verified caller, so a tool that enqueues a
 job passes `{ context: db.$context }` the same way, and the job runs as that
 user.
 
 `auth.serve(handler)` answers the metadata at
 `/.well-known/oauth-protected-resource/mcp`, refuses a missing or invalid
-token with a 401 that points to it, and passes the verified `AuthInfo` to
+token with a 401 that points to it, answers a foreign `Origin` or a `Host`
+outside `allowedHosts` with a 403 JSON-RPC error, and passes the verified `AuthInfo` to
 `handler.fetch(request, { authInfo })`. The `allow`, `aal` and
 `requiredScopes` options work as they do for `createMcp`: a delegated token
 without a required scope gets a 403 `insufficient_scope` challenge, and the
@@ -735,11 +816,15 @@ const auth = createMcpAuth(betterSupabase, {
 ```
 
 To check permissions with a library that wraps the SDK's `McpServer`, wrap
-the server with it first and `withBetterSupabaseMcp` second. The library then
-refuses a tool before the repositories are built:
+the server with it first and `withBetterSupabaseMcp` second, and say that the
+wrapped server decides. The tool's config reaches the library unchanged, and
+only the agent's delegation is decided here. `onDecision` then reports
+refused delegations only:
 
 ```ts
-const server = withBetterSupabaseMcp(protect(new McpServer(info)), auth);
+const server = withBetterSupabaseMcp(protect(new McpServer(info)), auth, {
+  permissions: "server",
+});
 ```
 
 ### Supabase's MCP server

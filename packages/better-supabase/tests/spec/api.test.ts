@@ -39,12 +39,12 @@ describe("defineApi", () => {
     ]);
   });
 
-  it("renders 3.1 by default and every version on request", () => {
+  it("renders 3.2 by default and every version on request", () => {
     const api = defineApi(betterSupabase, options);
-    expect(api.openapi().document.openapi).toBe("3.1.2");
-    expect(api.openapi().version).toBe("3.1");
+    expect(api.openapi().document.openapi).toBe("3.2.1");
+    expect(api.openapi().version).toBe("3.2");
     expect(api.openapi({ version: "3.0" }).document.openapi).toBe("3.0.4");
-    expect(api.openapi({ version: "3.2" }).document.openapi).toBe("3.2.1");
+    expect(api.openapi({ version: "3.1" }).document.openapi).toBe("3.1.2");
     const preview = api.openapi({ version: "3.3-preview" });
     expect(preview.document.openapi).toBe("3.3.0");
     expect(preview.fileName).toBe("openapi.json");

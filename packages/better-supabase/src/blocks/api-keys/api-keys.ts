@@ -100,7 +100,12 @@ export interface CreateApiKeyInput {
 export type ApiKeyCheck<F extends object = Record<never, never>> =
   | { readonly status: "ok"; readonly key: ApiKey & F }
   | { readonly status: "invalid" }
-  | { readonly status: "rate_limited"; readonly retryAfter: number };
+  | {
+      readonly status: "rate_limited";
+      readonly retryAfter: number;
+      /** The key's requests per minute, when the database returns them. */
+      readonly limit?: number;
+    };
 
 /** `F` is the extra key fields `options.fields` describes. */
 export interface ApiKeys<F extends object = Record<never, never>> {
@@ -350,6 +355,9 @@ function apiKeyOf(value: unknown): ApiKey {
   };
 }
 
+/** Seconds `verify_api_key` counts a key's requests over. */
+const RATE_LIMIT_WINDOW = 60;
+
 function checkOf(value: unknown): ApiKeyCheck {
   const row = recordOf(value, "verify_api_key");
 
@@ -361,7 +369,8 @@ function checkOf(value: unknown): ApiKeyCheck {
     case "rate_limited": {
       return {
         status: "rate_limited",
-        retryAfter: Number(row["retry_after"] ?? 60),
+        retryAfter: Number(row["retry_after"] ?? RATE_LIMIT_WINDOW),
+        ...(typeof row["limit"] === "number" ? { limit: row["limit"] } : {}),
       };
     }
 
@@ -760,7 +769,8 @@ export function apiKeyResolver<F extends object = Record<never, never>>(
               code: "API_KEY_RATE_LIMITED",
               retryAfter: check.retryAfter,
               policy: "api-key",
-              window: 60,
+              ...(check.limit === undefined ? {} : { quota: check.limit }),
+              window: RATE_LIMIT_WINDOW,
             }),
           };
         }

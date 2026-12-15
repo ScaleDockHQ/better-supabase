@@ -36,6 +36,12 @@ same way as in the other adapters:
 - A `Response` is sent as is.
 - A thrown `DbException` becomes its Problem Details, and any other error a 500.
 
+Data and errors go out with `Cache-Control: private, no-store`, because the
+answer depends on the caller. A handler whose answer may be cached returns its
+own `Response` with its own header. A UTC timestamp that Postgres writes as
+`2026-01-05T09:00:00+00:00` goes out as `2026-01-05T09:00:00Z`, with every
+fraction digit kept.
+
 Anyone not in `allow` (default `['user']`) gets a 401 or 403 before your code
 runs.
 

@@ -9,6 +9,9 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { DecisionEvent } from "../../src/core/decision.ts";
+
+import { defineAuthorizer } from "../../src/core/authorizer.ts";
 import { createSupabase } from "../../src/core/define.ts";
 import {
   createMcpAuth,
@@ -90,7 +93,10 @@ const build = (guarded: boolean) => {
       ? protectServer(base, (permission, scopes) => scopes.includes(permission))
       : base;
 
-    const server = withBetterSupabaseMcp(inner, auth);
+    const server = withBetterSupabaseMcp(inner, auth, {
+      permissions: "server",
+    });
+
     server.registerTool(
       "whoami",
       { description: "The signed-in user.", permission: "crm:read" },
@@ -437,6 +443,10 @@ describe("createMcpAuth guard options", () => {
     );
 
     expect(foreign.status).toBe(403);
+    expect(await foreign.json()).toMatchObject({
+      jsonrpc: "2.0",
+      error: { message: "Origin not allowed" },
+    });
 
     const challenge = await serve(new Request(ENDPOINT, { method: "POST" }));
     expect(challenge.status).toBe(401);
@@ -454,6 +464,238 @@ describe("createMcpAuth guard options", () => {
     const refused = await closed(new Request(ENDPOINT, { method: "OPTIONS" }));
     expect(refused.status).toBe(401);
     expect(refused.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+describe("createMcpAuth allowedHosts", () => {
+  it("refuses another Host with a JSON-RPC error", async () => {
+    const serve = createMcpAuth(betterSupabase, {
+      env,
+      allow: ["none"],
+      allowedHosts: ["tools.test"],
+    }).serve({ fetch: () => Promise.resolve(new Response("ok")) });
+
+    const call = (host: string) =>
+      serve(new Request(ENDPOINT, { method: "POST", headers: { host } }));
+
+    const refused = await call("evil.test");
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({
+      error: { message: "Host not allowed" },
+    });
+    expect((await call("tools.test:443")).status).toBe(200);
+  });
+});
+
+describe("withBetterSupabaseMcp permissions", () => {
+  const decisions: DecisionEvent[] = [];
+  const approvals: (string | undefined)[] = [];
+
+  const gated = createMcpAuth(betterSupabase, {
+    env,
+    auth: { jwks: signer.jwks },
+    resource: ENDPOINT,
+    operations: { "mcp.tool.renamed": { permission: "crm.read" } },
+    onDecision: (event) => {
+      decisions.push(event);
+    },
+    approval: {
+      elicitation: {
+        url: ({ id }) => `https://crm.test/approvals/${id}`,
+        secret: "x".repeat(32),
+      },
+    },
+    authorizer: defineAuthorizer({
+      name: "crm",
+      key: (ref: string) => ref,
+      evaluate: (request) => {
+        approvals.push(request.context.approval);
+
+        if (request.action === "crm.wire") {
+          return request.context.approval === "apr_1"
+            ? { outcome: "granted" }
+            : { outcome: "approval-required", approval: { id: "apr_1" } };
+        }
+
+        return {
+          outcome: request.action === "crm.read" ? "granted" : "denied",
+        };
+      },
+    }),
+  });
+
+  const app = gated.serve(
+    createMcpHandler(() => {
+      const base = new McpServer({ name: "crm", version: "1.0.0" });
+      const server = withBetterSupabaseMcp(base, gated);
+
+      const answer = (name: string) => () => ({
+        content: [{ type: "text" as const, text: name }],
+      });
+
+      server.registerTool("read", { permission: "crm.read" }, answer("read"));
+      server.registerTool("drop", { permission: "crm.drop" }, answer("drop"));
+      server.registerTool("open", { permission: null }, answer("open"));
+      server.registerTool(
+        "renamed",
+        { permission: "crm.drop" },
+        answer("renamed"),
+      );
+      server.registerTool(
+        "wire",
+        {
+          permission: "crm.wire",
+          inputSchema: toStandardJsonSchema(v.object({ amount: v.number() })),
+        },
+        (args) => ({
+          content: [{ type: "text", text: `sent ${args.amount}` }],
+        }),
+      );
+
+      return base;
+    }),
+  );
+
+  const modern = async (
+    claims: Record<string, unknown>,
+    elicit?: (url: string) => "accept" | "decline",
+  ) => {
+    const client = new Client(
+      { name: "test", version: "1.0.0" },
+      {
+        versionNegotiation: { mode: "auto" },
+        capabilities: elicit ? { elicitation: { url: {} } } : {},
+      },
+    );
+
+    if (elicit) {
+      client.setRequestHandler("elicitation/create", (request) => ({
+        action: elicit("url" in request.params ? request.params.url : ""),
+      }));
+    }
+
+    const token = await signer.sign({ sub: USER, ...claims });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(ENDPOINT), {
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+        fetch: (url, init) => app(new Request(url, init)),
+      }),
+    );
+
+    return client;
+  };
+
+  it("lists only the tools the caller may call", async () => {
+    const client = await modern({});
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "read",
+      "open",
+      "renamed",
+      "wire",
+    ]);
+    await client.close();
+  });
+
+  it("limits an agent to the tools its token delegates", async () => {
+    const client = await modern({
+      act: { kind: "agent", sub: "agent_1", tools: ["open"] },
+    });
+
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).toEqual(["open"]);
+    decisions.length = 0;
+    const refused = await client.callTool({ name: "read" });
+    expect(refused.structuredContent).toMatchObject({
+      code: "AGENT_TOOL_NOT_DELEGATED",
+    });
+    expect(decisions).toEqual([
+      expect.objectContaining({
+        tool: "read",
+        outcome: "denied",
+        principal: USER,
+        permission: "crm.read",
+        actor: expect.objectContaining({ kind: "agent", id: "agent_1" }),
+      }),
+    ]);
+    await client.close();
+  });
+
+  it("decides each call and reports it", async () => {
+    const client = await modern({});
+    decisions.length = 0;
+    expect(text(await client.callTool({ name: "read" }))).toBe("read");
+    expect(
+      (await client.callTool({ name: "drop" })).structuredContent,
+    ).toMatchObject({ code: "PERMISSION_DENIED", permission: "crm.drop" });
+    expect(decisions.map(({ tool, outcome }) => [tool, outcome])).toEqual([
+      ["read", "granted"],
+      ["drop", "denied"],
+    ]);
+    await client.close();
+  });
+
+  it("asks for the approval by URL elicitation and resumes on the retry", async () => {
+    const opened: string[] = [];
+
+    const client = await modern({}, (url) => {
+      opened.push(url);
+
+      return "accept";
+    });
+
+    approvals.length = 0;
+
+    const result = await client.callTool({
+      name: "wire",
+      arguments: { amount: 5 },
+    });
+
+    expect(text(result)).toBe("sent 5");
+    expect(opened).toEqual(["https://crm.test/approvals/apr_1"]);
+    expect(approvals).toEqual([undefined, "apr_1"]);
+    await client.close();
+  });
+
+  it("stops when the user declines", async () => {
+    const client = await modern({}, () => "decline");
+
+    const result = await client.callTool({
+      name: "wire",
+      arguments: { amount: 5 },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      code: "APPROVAL_DECLINED",
+    });
+    await client.close();
+  });
+
+  it("answers a client without URL elicitation with the problem", async () => {
+    const client = await modern({});
+
+    const result = await client.callTool({
+      name: "wire",
+      arguments: { amount: 5 },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      code: "APPROVAL_REQUIRED",
+      approval: { id: "apr_1" },
+    });
+    await client.close();
+  });
+
+  it("throws for a tool without a permission", () => {
+    const server = withBetterSupabaseMcp(
+      new McpServer({ name: "crm", version: "1.0.0" }),
+      gated,
+    );
+
+    expect(() =>
+      server.registerTool("open", {} as never, () => ({ content: [] })),
+    ).toThrow('tool "open" has no permission');
   });
 });
 

@@ -305,9 +305,11 @@ function documentLines(root: Tree, currency: string): LineInput[] {
 }
 
 /**
- * Reads a UBL 2.1 invoice or credit note, such as a Peppol BIS Billing 3.0
- * document, into the input of a purchase bill. Loads `fast-xml-parser` on first
- * use; it reads the document only and does not validate it.
+ * Reads a UBL 2.x invoice or credit note, such as a Peppol BIS Billing 3.0
+ * document, into the input of a purchase bill. The collection lines UBL 2.5
+ * added, amounts the seller collects for someone else, become lines too, since
+ * the payable amount counts them. Loads `fast-xml-parser` on first use; it
+ * reads the document only and does not validate it.
  */
 export async function fromUbl(
   xml: string,
@@ -373,6 +375,9 @@ export async function fromUbl(
   const lines = [
     ...children(root, creditNote ? "CreditNoteLine" : "InvoiceLine").map(
       (line) => lineOf(line, creditNote !== undefined, currency),
+    ),
+    ...children(root, "CollectionInvoiceLine").map((line) =>
+      lineOf(line, false, currency),
     ),
     ...documentLines(root, currency),
   ];

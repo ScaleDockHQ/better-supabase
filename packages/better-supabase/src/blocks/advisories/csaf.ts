@@ -7,6 +7,7 @@ import type {
   VexStatus,
 } from "./types.ts";
 
+import { SPEC_PINS } from "../../core/spec-pins.ts";
 import { cvssSeverity } from "./cvss.ts";
 
 /** The publisher a CSAF document and `provider-metadata.json` name. */
@@ -36,7 +37,7 @@ export interface RenderCsafOptions {
 }
 
 /** The CSAF version the block writes. */
-export const CSAF_VERSION = "2.0";
+export const CSAF_VERSION: typeof SPEC_PINS.csaf = SPEC_PINS.csaf;
 
 const CVE = /^CVE-\d{4}-\d{4,}$/u;
 
@@ -239,6 +240,7 @@ function vulnerabilityOf(
     })),
   ];
 
+  // CSAF 2.0 has no field for a CVSS 4.0 score; 2.1 adds one.
   const scored =
     vulnerability.cvssVector !== undefined &&
     vulnerability.cvssScore !== undefined &&

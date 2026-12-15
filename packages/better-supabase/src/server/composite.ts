@@ -218,7 +218,7 @@ function isDefinition<
  * guard rejects with Problem Details, and contributes `ctx.db`, `ctx.sql`,
  * `ctx.bsb` and the `withSupabase` keys (`jwtClaims`, `userClaims`,
  * `authMode`), so `withPostgresClient` and `withOpenFeature` compose after it.
- * Refreshed cookies and `bsb-primary-until` go out on the response.
+ * Refreshed cookies and `__Host-bsb-primary-until` go out on the response.
  *
  * ```ts
  * export default {

@@ -277,7 +277,8 @@ const tax = stripeTax({
 such as `C62` (one), `H87` (piece), `HUR` (hour), `DAY`, `MON`, `KGM` and
 `MTR`. `unitCodeOf(unit)` reads a code in any case or an everyday name such as
 `hours`, `kg` or `m²`, and returns `undefined` for anything else instead of
-guessing. Invoice and RFQ lines store units as these codes, and e-invoices
+guessing. Every code in the list is one EN 16931 accepts, so `ha` gives `H18`:
+its rules refuse the older `HAR`. Invoice and RFQ lines store units as these codes, and e-invoices
 write them per line.
 
 ```ts
@@ -307,7 +308,9 @@ build schema.org JSON-LD from money and Temporal values, and `jsonLdScript`
 serializes it for a `<script type="application/ld+json">` tag with `<`
 escaped. A product's `gtin` is checked and written as `gtin14`, URLs must be
 absolute, and a rating must sit on its scale with at least one review or
-rating.
+rating. A product or order with a `url` gets the `@id` `<url>#product` or
+`<url>#order`, and `id` sets another one. Pass `jsonLdScript` a list to put
+every node of the page in one `@graph`.
 
 ```tsx
 const product = productJsonLd({

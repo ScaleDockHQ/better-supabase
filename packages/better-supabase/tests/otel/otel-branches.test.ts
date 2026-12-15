@@ -3,6 +3,8 @@ import type { Attributes, Span, SpanOptions, Tracer } from "@opentelemetry/api";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { describe, expect, it } from "vitest";
 
+import type { Operation } from "../../src/ir/types.ts";
+
 import { createSupabase } from "../../src/core/define.ts";
 import { dbError } from "../../src/core/errors.ts";
 import { EventHub } from "../../src/core/events.ts";
@@ -288,6 +290,35 @@ describe("tracedFetch inputs", () => {
 });
 
 describe("otel on a non-postgres executor", () => {
+  it("names a batch of one as the single operation", async () => {
+    const { tracer, spans } = memoryTracer();
+    const operations: Operation[] = [];
+
+    const betterSupabase = createSupabase(schema);
+
+    await betterSupabase
+      .connect({
+        name: "custom",
+        execute: (op) => {
+          operations.push(op);
+
+          return empty();
+        },
+      })
+      .customers.list({ select: ["id"] });
+
+    const wrapped = otel({ tracer }).wrapExecutor?.({
+      name: "custom",
+      execute: empty,
+      batch: async (ops) => ops.map(() => ok({ rows: [], count: null })),
+    });
+
+    await wrapped?.batch?.(operations, { errorMappers: [] });
+
+    expect(spans.map((span) => span.name)).toEqual(["SELECT customers"]);
+    expect(spans[0]?.attributes).not.toHaveProperty("db.operation.batch.size");
+  });
+
   it("uses the schema alone for function calls and batches, with the global meter", async () => {
     const { tracer, spans } = memoryTracer();
     const betterSupabase = createSupabase(schema).use(otel({ tracer }));

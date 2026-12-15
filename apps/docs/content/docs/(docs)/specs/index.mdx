@@ -28,7 +28,7 @@ export const api = defineApi(betterSupabase, {
   resources: { customers: { list: customerList }, tags: true },
 });
 
-const { document, diagnostics } = api.openapi({ version: "3.2" });
+const { document, diagnostics } = api.openapi();
 ```
 
 `defineApi(betterSupabase, options)` returns:
@@ -37,7 +37,7 @@ const { document, diagnostics } = api.openapi({ version: "3.2" });
 | ------------- | ----------------------------------------------------------------------------------------- |
 | `model`       | The `ApiModel`: operations, schemas, security, tags, webhooks and fragments, in no format |
 | `diagnostics` | What building the model found (see [diagnostics](/docs/specs/diagnostics))                |
-| `openapi()`   | Renders OpenAPI; `version` defaults to `"3.1"`                                            |
+| `openapi()`   | Renders OpenAPI; `version` defaults to `"3.2"`                                            |
 | `render()`    | Renders any [document format](/docs/extending/document-formats) for one of its versions   |
 
 The model is built once per options object: two `defineApi` calls with the
@@ -153,6 +153,38 @@ to that route: Scalar by default, or Swagger UI, Redoc, Stoplight Elements
 or RapiDoc (see [Reference UIs](/docs/specs/reference-ui)). To write the
 documents to files and check them in CI, use
 [`better-supabase spec`](/docs/cli/spec).
+
+## Publish an API catalog
+
+`apiCatalog` lists a site's public APIs for `/.well-known/api-catalog`
+([RFC 9727](https://www.rfc-editor.org/rfc/rfc9727)), where clients and agents
+look for them. It reads each OpenAPI document: the title, the first server as
+the endpoint, `externalDocs.url` as the documentation and
+`info.termsOfService`. `url` and `docsUrl` replace what the document says.
+
+```ts title="src/app/.well-known/api-catalog/route.ts"
+import { apiCatalog, apiCatalogResponse } from "better-supabase/spec";
+import { entityApiDocument } from "@/lib/supabase/api/openapi";
+
+const catalog = apiCatalog({
+  origin: "https://example.com",
+  apis: [
+    {
+      document: entityApiDocument,
+      documentUrl: "/api/openapi.json",
+      url: "/api",
+      docsUrl: "/docs/api",
+    },
+  ],
+});
+
+export const GET = (request: Request) => apiCatalogResponse(catalog, request);
+```
+
+`apiCatalogResponse` sends `application/linkset+json` with the RFC 9727 profile,
+a `Link` header with `rel="api-catalog"` on `GET` and `HEAD`, and the ETag of
+`specResponse`. Leave the path out of a proxy that redirects visitors to a
+sign-in page, and list only the APIs the public may know about.
 
 ## Pages in this section
 

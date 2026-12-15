@@ -8,6 +8,12 @@ export {
 
 export { answerLine, answerMessage, problemResult } from "./protocol.ts";
 
+export type {
+  ApprovalElicitation,
+  McpApprovalOptions,
+  PendingApproval,
+} from "./approval.ts";
+
 export {
   resourceMetadata,
   type ResourceMetadataInput,

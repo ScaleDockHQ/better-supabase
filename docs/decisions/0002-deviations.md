@@ -49,6 +49,13 @@ backlogs too large to clear in the upgrade.
 - The CLI ships inside `better-supabase` (`src/cli` and the `better-supabase`
   bin) instead of as `@{{SCOPE}}/cli` in `packages/cli` and a Changesets
   `fixed` group, as `cli.md` describes. ADR 0007 has the reasons.
+- The CLI asks an agent for consent with contract 3 (ADR 0290), not with the
+  contract in `cli.md`. A run that needs a person's agreement stops with
+  `confirmation_required` and exit code `2`, and returns the effects and a
+  16-character digest. The agent repeats it with `--yes --effects-digest
+  <digest>`. The standard describes `consent_required`, exit code `3` and
+  `--confirm <token>` with 12 characters. It ends when the standard adopts
+  contract 3.
 - `packages/typescript-config/next.json` sets `jsx: "react-jsx"` instead of
   `preserve`. Next.js 16 requires the automatic runtime and rewrites any
   other value in the app's `tsconfig.json` on the next `next dev`.

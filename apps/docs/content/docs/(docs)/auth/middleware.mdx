@@ -61,7 +61,7 @@ repositories over direct Postgres, pass `postgres: createPostgres()` to
 `createServer`.
 
 On the way out, the entry adds refreshed session cookies, the `no-store`
-headers and `bsb-primary-until` after a write, and hands pending event sends
+headers and `__Host-bsb-primary-until` after a write, and hands pending event sends
 to `waitUntil`.
 
 | Option                   | What it does                                                                                                               |

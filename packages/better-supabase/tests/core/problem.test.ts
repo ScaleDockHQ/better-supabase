@@ -145,7 +145,7 @@ describe("quota_exceeded", () => {
       meter: "api_calls",
       limit: 1000,
     });
-    expect(response.headers.get("ratelimit")).toBe('"api_calls";r=0;t=3600');
+    expect(response.headers.get("ratelimit")).toBe('"api_calls";a=0;w=3600');
     expect(response.headers.get("ratelimit-policy")).toBe('"api_calls";q=1000');
     expect(fromProblem(await response.json())).toMatchObject({
       kind: "quota_exceeded",
@@ -230,6 +230,22 @@ describe("invalid_input fields", () => {
     });
   });
 
+  it("lists validation issues as errors with a JSON Pointer", () => {
+    expect(
+      toProblem(
+        dbError("validation", "Invalid input", {
+          issues: [
+            { message: "Too low", path: ["lines", 0, "a/b"] },
+            { message: "Expected an object" },
+          ],
+        }),
+      ).errors,
+    ).toEqual([
+      { detail: "Too low", pointer: "#/lines/0/a~1b" },
+      { detail: "Expected an object" },
+    ]);
+  });
+
   it("leaves the member out when the error names no field", () => {
     expect(toProblem(dbError("invalid_input", "Bad"))).not.toHaveProperty(
       "fields",
@@ -250,7 +266,7 @@ describe("throttled answers", () => {
 
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("5");
-    expect(response.headers.get("ratelimit")).toBe('"default";r=0;t=5');
+    expect(response.headers.get("ratelimit")).toBe('"default";a=0;w=5');
     expect(response.headers.get("ratelimit-policy")).toBe(
       '"default";q=100;w=60',
     );
@@ -264,10 +280,10 @@ describe("throttled answers", () => {
   it("keeps RateLimit fields a gate already set and skips a name that can't be one", () => {
     const kept = problemResponse(
       dbError("rate_limited", "Slow down", { retryAfter: 5, policy: "a" }),
-      { headers: { ratelimit: '"a";r=0, "b";r=3' } },
+      { headers: { ratelimit: '"a";a=0, "b";a=3' } },
     );
 
-    expect(kept.headers.get("ratelimit")).toBe('"a";r=0, "b";r=3');
+    expect(kept.headers.get("ratelimit")).toBe('"a";a=0, "b";a=3');
     expect(kept.headers.has("ratelimit-policy")).toBe(false);
 
     const odd = problemResponse(

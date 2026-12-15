@@ -723,7 +723,7 @@ function lintOpenApi(document: AnyOpenApiDocument): SpecDiagnostic[] {
 }
 
 /**
- * OpenAPI as a `DocumentFormat`. 3.1 is the default; 3.0 is legacy (schemas
+ * OpenAPI as a `DocumentFormat`. 3.2 is the default; 3.0 is legacy (schemas
  * lowered to the 3.0 Schema Object); 3.2 has native `$self`, nested tags,
  * `itemSchema`, `oauth2MetadataUrl` and `query`; `3.3-preview` follows the
  * v3.3-dev branch at `SPEC_PINS.openapi33Preview`, with Path Item `security`
@@ -749,7 +749,7 @@ export const openapiFormat: DocumentFormat<
     "3.2": { pin: SPEC_PINS.openapi32, status: "stable" },
     "3.3-preview": { pin: SPEC_PINS.openapi33Preview, status: "preview" },
   },
-  defaultVersion: "3.1",
+  defaultVersion: "3.2",
   lower: lowerOpenApi,
   lint: lintOpenApi,
   fileName: () => OPENAPI_FILE_NAME,

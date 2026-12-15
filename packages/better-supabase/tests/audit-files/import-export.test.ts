@@ -259,12 +259,20 @@ function seeded(): AuditLedgerSource {
   };
 }
 
-const company = { name: "Acme B.V." };
+const company = { name: "Acme B.V.", country: "NL", taxId: "NL123456789B01" };
 
 describe.each<[string, AuditFileAdapter]>([
   ["saft", saftAdapter({})],
   [
-    "xaf",
+    "xaf 3.2",
+    xafAdapter({
+      version: "3.2",
+      accountType: ({ code }) =>
+        code === "1000" ? "asset" : code === "2000" ? "equity" : "income",
+    }),
+  ],
+  [
+    "xaf 4.0",
     xafAdapter({
       accountType: ({ code }) =>
         code === "1000" ? "asset" : code === "2000" ? "equity" : "income",
@@ -401,5 +409,123 @@ describe("importAuditFile", () => {
 
     expect(result.ok).toBe(false);
     expect(result.errors[0]).toMatchObject({ key: "1000", code: "bad" });
+  });
+});
+
+describe("exportAuditFile to XAF 4.0", () => {
+  const opening = {
+    id: "e0",
+    number: "0",
+    entryDate: Temporal.PlainDate.from("2026-01-01"),
+    lines: [
+      { accountCode: "2000", debit: 0n, credit: 7000n, taxAmount: 0n },
+      { accountCode: "1000", debit: 7000n, credit: 0n, taxAmount: 0n },
+    ],
+  };
+
+  const source = (entry = opening): AuditLedgerSource => ({
+    ...seeded(),
+    journalListing: () =>
+      ok({
+        journals: [
+          {
+            code: "MEM",
+            name: "General",
+            type: "general",
+            entries: [
+              entry,
+              {
+                id: "e1",
+                number: "1",
+                entryDate: Temporal.PlainDate.from("2026-01-02"),
+                lines: [
+                  {
+                    accountCode: "1000",
+                    debit: 1210n,
+                    credit: 0n,
+                    taxAmount: 210n,
+                  },
+                  {
+                    accountCode: "4000",
+                    debit: 0n,
+                    credit: 1210n,
+                    taxAmount: 0n,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    openingBalances: () =>
+      ok({
+        posted: true,
+        balances: [
+          { accountId: "a1", amount: 7000n, source: "imported" },
+          { accountId: "a2", amount: -7000n, source: "imported" },
+        ],
+      }),
+    rgsMappings: () => ok([{ accountCode: "1000", rgsCode: "BLimBan" }]),
+  });
+
+  const options = {
+    organizationId: "org",
+    company,
+    currency: "EUR",
+    selection: { year: 2026 },
+    rgsVersion: "3.7",
+  };
+
+  it("takes the posted opening entry out of its journal", async () => {
+    const { books, warnings, xml } = await exportAuditFile(
+      xafAdapter({}),
+      source(),
+      options,
+    );
+
+    expect(books.entries.map((entry) => entry.id)).toEqual(["1"]);
+    expect(books.openingBalances.map((row) => row.amount)).toEqual([
+      7000n,
+      -7000n,
+    ]);
+    expect(xml).toContain("<RGScode>BLimBan</RGScode>");
+    expect(xml).toContain("<RGSVersion>3.7</RGSVersion>");
+    expect(warnings).toEqual([
+      expect.objectContaining({ code: "AUDIT_EXPORT_OMITTED", count: 1 }),
+    ]);
+    expect(warnings[0]?.message).toContain("VAT");
+  });
+
+  it("leaves it there for XAF 3.2, and when no entry equals the balances", async () => {
+    const older = await exportAuditFile(
+      xafAdapter({ version: "3.2" }),
+      source(),
+      options,
+    );
+
+    const changed = await exportAuditFile(
+      xafAdapter({}),
+      source({ ...opening, lines: opening.lines.slice(0, 1) }),
+      options,
+    );
+
+    for (const { books, warnings } of [older, changed]) {
+      expect(books.entries).toHaveLength(2);
+      expect(books.openingBalances).toEqual([]);
+      expect(warnings[0]?.message).toContain("posted as an entry");
+    }
+  });
+
+  it("reports the RGS codes an import does not store", async () => {
+    const { xml } = await exportAuditFile(xafAdapter({}), source(), options);
+
+    const result = await importAuditFile(xafAdapter({}), xml, {
+      run: "r",
+      imports: new FakeLedger().port,
+    });
+
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({ code: "AUDIT_RGS_NOT_IMPORTED", count: 1 }),
+    );
   });
 });

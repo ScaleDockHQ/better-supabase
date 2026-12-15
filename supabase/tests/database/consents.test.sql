@@ -3,7 +3,7 @@
 -- (…a2) has no consent permission, and Globex's owner (…a3) sees nothing of
 -- Acme's. Run with `supabase test db`.
 begin;
-select plan(17);
+select plan(21);
 
 select is(
   (select rowsecurity from pg_catalog.pg_tables
@@ -27,6 +27,30 @@ select is(
 select ok(
   not has_function_privilege('authenticated', 'better_supabase.expire_consents()', 'execute'),
   'only the service role expires consents'
+);
+
+-- The range segment is the example of the IAB's TC string format document
+-- (revision 2.4), behind its core segment with policy version 5.
+select is(
+  better_supabase.parse_tc_string('CQSbk4AQSbk4ANwAAAENAwFgAAAAAAAAAAYgACPAAAAA.IDKQA4AAgAKAGQAygAAA.YAAAAAAAAAAA') -> 'disclosedVendors',
+  '[[1, 5], [100, 100], [404, 404]]'::jsonb,
+  'a TC string''s Disclosed Vendors ranges are read'
+);
+select is(
+  better_supabase.parse_tc_string('CQSbk4AQSbk4ANwAAAENAwFgAAAAAAAAAAYgACPAAAAA.YAAAAAAAAAAA.IAFOB') -> 'disclosedVendors',
+  '[[1, 3], [10, 10]]'::jsonb,
+  'a Disclosed Vendors bit field is read, in any segment order'
+);
+select is(
+  better_supabase.parse_tc_string('CQSbk4AQSbk4ANwAAAENAwFgAAAAAAAAAAYgACPAAAAA') -> 'disclosedVendors',
+  'null'::jsonb,
+  'a TC string from before TCF 2.3 has no disclosed vendors'
+);
+select throws_ok(
+  $$select better_supabase.parse_tc_string('CQSbk4AQSbk4ANwAAAENAwFgAAAAAAAAAAYgACPAAAAA.IDKQA4AA')$$,
+  '22023',
+  'the Disclosed Vendors segment is too short',
+  'a truncated Disclosed Vendors segment is refused'
 );
 
 create temporary table ids (name text primary key, id uuid) on commit drop;

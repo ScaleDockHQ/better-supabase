@@ -146,11 +146,14 @@ export function discoverResult(server: ServerDescription): Json {
   };
 }
 
-/** A result as a 2026-07-28 response marks it: complete, with the server's info. */
+/**
+ * A result as a 2026-07-28 response marks it: complete unless it says otherwise
+ * (`input_required`), with the server's info.
+ */
 export function modernResult(result: object, server: ServerDescription): Json {
   return {
-    ...result,
     resultType: "complete",
+    ...result,
     _meta: { [META_SERVER_INFO]: server.info },
   };
 }

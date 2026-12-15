@@ -45,8 +45,9 @@ there too.
 
 The pin also crosses the redirect. When a Next.js action or route, a Hono
 or edge handler, or an oRPC procedure served by `bsb.fetchHandler` writes, the
-response sets an `HttpOnly` cookie `bsb-primary-until` that holds a timestamp
-`replicas.pinMs` (5 s by default) ahead. Custom adapters get the same cookie
+response sets an `HttpOnly`, `Secure` cookie `__Host-bsb-primary-until` that
+holds a timestamp `replicas.pinMs` (5 s by default) ahead. The `__Host-` prefix
+keeps another subdomain from setting it. Custom adapters get the same cookie
 from `ctx.apply(response)`. Every request with that cookie reads
 from the primary until then, so the page you redirect to shows the new data.
 

@@ -30,13 +30,23 @@ export type {
 export type {
   BetterMcpAuth,
   BetterMcpServer,
+  BetterMcpServerOptions,
   BetterToolCallback,
   BetterToolConfig,
   BetterToolContext,
   BetterToolExtra,
+  GatedTool,
   McpAuthOptions,
   McpFetchHandler,
   ToolRegistrar,
+  ToolVerdict,
 } from "./sdk.ts";
+
+export type {
+  ApprovalElicitation,
+  ApprovalRequest,
+  McpApprovalOptions,
+  PendingApproval,
+} from "../approval.ts";
 
 export type { AllowedCaller, GuardOptions } from "../../server/respond.ts";

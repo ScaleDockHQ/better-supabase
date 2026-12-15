@@ -2,6 +2,7 @@ import type { Declaration } from "../declaration-model.ts";
 import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
 import { PRELUDE_FUNCTIONS } from "../../sql/index.ts";
+import { byCodePoint } from "../compare.ts";
 import {
   buildModel,
   conflicts,
@@ -149,7 +150,7 @@ function migratedObjects(
   const state = new Map<string, Declaration>();
 
   for (const file of migrations.toSorted((a, b) =>
-    a.path.localeCompare(b.path),
+    byCodePoint(a.path, b.path),
   )) {
     const created = new Map<number, Declaration>();
 

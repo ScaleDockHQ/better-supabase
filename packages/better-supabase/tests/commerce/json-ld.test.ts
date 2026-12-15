@@ -33,6 +33,7 @@ describe("commerce JSON-LD", () => {
     expect(product).toEqual({
       "@context": "https://schema.org",
       "@type": "Product",
+      "@id": "https://shop.example/chair#product",
       name: "Chair",
       sku: "CH-1",
       gtin14: "04006381333931",
@@ -82,9 +83,11 @@ describe("commerce JSON-LD", () => {
       customer: { name: "Ann" },
       items: [{ name: "Chair", quantity: 2, price: money(4999n, "EUR") }],
       total: money(9998n, "EUR"),
+      url: "https://shop.example/orders/1",
     });
 
     expect(order).toMatchObject({
+      "@id": "https://shop.example/orders/1#order",
       "@type": "Order",
       orderNumber: "O-1",
       orderDate: "2026-12-10T10:00:00Z",

@@ -31,7 +31,7 @@ describe("resolveTargets", () => {
   it("fills in the default version, file name and serialization", () => {
     expect(resolveTargets([{ format: "openapi" }], registry, {})).toEqual([
       expect.objectContaining({
-        version: "3.1",
+        version: "3.2",
         output: "openapi.json",
         serialization: "json",
         overlays: [],
@@ -62,6 +62,25 @@ describe("resolveTargets", () => {
     );
   });
 
+  it("takes the version of a finished document over the format's default", () => {
+    const documents = new Map([["openapi", { openapi: "3.1.0" }]]);
+
+    const versionOf = (filter: { version?: string }) => {
+      const [target] = resolveTargets(
+        [{ format: "openapi" }],
+        registry,
+        filter,
+        documents,
+      );
+
+      return [target?.version, target?.output];
+    };
+
+    expect(versionOf({})).toEqual(["3.1", "openapi.json"]);
+    expect(versionOf({ version: "3.1" })).toEqual(["3.1", "openapi.json"]);
+    expect(versionOf({ version: "3.2" })).toEqual(["3.2", "openapi-3.2.json"]);
+  });
+
   it("picks the configured output at a version, or writes a versioned file", () => {
     const outputs = [
       { format: "openapi", version: "3.0", file: "legacy.json" },
@@ -72,9 +91,9 @@ describe("resolveTargets", () => {
       resolveTargets(outputs, registry, { version: "3.0" })[0]?.output,
     ).toBe("legacy.json");
     expect(
-      resolveTargets([{ format: "openapi" }], registry, { version: "3.2" })[0]
+      resolveTargets([{ format: "openapi" }], registry, { version: "3.1" })[0]
         ?.output,
-    ).toBe("openapi-3.2.json");
+    ).toBe("openapi-3.1.json");
     expect(
       resolveTargets([{ format: "openapi" }], registry, {
         version: "3.2",

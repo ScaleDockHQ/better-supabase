@@ -1,6 +1,7 @@
 import type { DeclaredFact } from "./schema-reader/facts.ts";
 import type { DeclarationSummary } from "./schema-reader/queries.ts";
 
+import { byCodePoint } from "./compare.ts";
 import { factsOf } from "./schema-reader/index.ts";
 import { declarationsOf } from "./schema-reader/queries.ts";
 
@@ -223,7 +224,7 @@ export function duplicatePolicies(
       names: [...new Set(list.map((each) => each.name))],
       files: list.map(({ file, line }) => ({ file, line })),
     }))
-    .toSorted((a, b) => a.table.localeCompare(b.table));
+    .toSorted((a, b) => byCodePoint(a.table, b.table));
 }
 
 const sameOwner = (a: Owner, b: Owner): boolean =>
@@ -249,5 +250,5 @@ export function conflicts(
       ),
     )
     .map(([key, declarations]) => ({ key, declarations }))
-    .toSorted((a, b) => a.key.localeCompare(b.key));
+    .toSorted((a, b) => byCodePoint(a.key, b.key));
 }

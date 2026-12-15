@@ -15,7 +15,8 @@ import { walk } from "oxc-walker";
 
 import type { ParsedModule } from "./parse.ts";
 
-import { propertyName, text, unwrap } from "./nodes.ts";
+import { byCodePoint } from "../compare.ts";
+import { lineStartOf, propertyName, text, unwrap } from "./nodes.ts";
 import { parseModule } from "./parse.ts";
 import { referencedBindings } from "./scopes.ts";
 
@@ -53,9 +54,6 @@ export type EditResult =
 const DEFINE_CONFIG = "defineConfig";
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
-
-const lineStartOf = (text: string, at: number): number =>
-  text.lastIndexOf("\n", at - 1) + 1;
 
 /**
  * A TypeScript config file as a tree with text edits. Every edit splices the
@@ -639,7 +637,7 @@ export class ConfigDocument {
       };
     });
 
-    const ordered = cores.toSorted((a, b) => a.name.localeCompare(b.name));
+    const ordered = cores.toSorted((a, b) => byCodePoint(a.name, b.name));
     const edited = new MagicString(text);
 
     // The line breaks between entries stay where they are.

@@ -2,9 +2,9 @@ import { isList } from "../core/guards.ts";
 import { toDraft07 } from "../generators/json-schema-target.ts";
 
 /**
- * The dialect of every schema a pg_jsonschema check embeds. pg_jsonschema
- * 0.3.3, the version Supabase ships, validates by draft-07 rules: it ignores
- * 2020-12 keywords such as `prefixItems`, `unevaluatedProperties` and
+ * The dialect of every schema a pg_jsonschema check embeds. The release
+ * Supabase ships (`SPEC_PINS.pgJsonschema`) validates by draft-07 rules: it
+ * ignores 2020-12 keywords such as `prefixItems`, `unevaluatedProperties` and
  * `dependentRequired` without an error, also when `$schema` names 2020-12 (ADR
  * 1310).
  */

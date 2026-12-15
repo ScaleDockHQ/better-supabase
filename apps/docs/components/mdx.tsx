@@ -7,6 +7,7 @@ import { TypeTable } from "fumadocs-ui/components/type-table";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 
 import { ImageTransformPreview } from "./image-transform-preview";
+import { ProblemTypes } from "./problem-types";
 
 /** A wide table scrolls, so its wrapper takes keyboard focus to scroll it. */
 function Table(props: ComponentProps<"table">) {
@@ -26,6 +27,7 @@ export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
     ImageTransformPreview,
+    ProblemTypes,
     Step,
     Steps,
     Tab,

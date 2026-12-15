@@ -1111,16 +1111,16 @@ export const permissions = {
     send: "campaigns.send",
     manage: "campaigns.manage",
   },
-  care_plan: {
-    read: "care_plans.read",
-    write: "care_plans.write",
-  },
   "care-plans": {
     read: "care_plans.read",
     write: "care_plans.write",
     evaluate: "care_plans.evaluate",
     publish: "care_plans.publish",
     manage: "care_plans.manage",
+  },
+  care_plan: {
+    read: "care_plans.read",
+    write: "care_plans.write",
   },
   case: {
     read: "cases.read",
@@ -1701,13 +1701,13 @@ export const permissions = {
     write: "tasks.manage",
     upload: "tasks.manage",
   },
-  project_update: {
-    read: "initiatives.read",
-    write: "initiatives.manage",
-  },
   "project-budgets": {
     read: "project_budgets.read",
     manage: "project_budgets.manage",
+  },
+  project_update: {
+    read: "initiatives.read",
+    write: "initiatives.manage",
   },
   projects: {
     read: "initiatives.read",

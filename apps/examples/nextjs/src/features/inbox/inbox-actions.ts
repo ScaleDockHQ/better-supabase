@@ -4,7 +4,6 @@ import type { Result } from "better-supabase";
 import type { PageOptions } from "better-supabase/blocks";
 
 import { dbError, err, ok } from "better-supabase";
-import { encodePageCursor } from "better-supabase/blocks";
 import { after } from "next/server";
 import { Temporal } from "temporal-polyfill";
 import * as v from "valibot";
@@ -18,6 +17,7 @@ import { bsbShell as bsb } from "@/lib/supabase/server-shell";
 
 import type { answerHelp } from "./help-bot";
 import type {
+  ConversationPage,
   InboundEventRow,
   InboxSummary,
   MacroRow,
@@ -102,13 +102,11 @@ function laterInstant(later: Later): Temporal.Instant {
   return Temporal.Now.instant().add({ hours: LATER_HOURS[later] });
 }
 
-const Cursor = v.object({ id: Id, lastMessageAt: v.nullable(v.string()) });
-
 /**
  * The queue for the filters, newest activity first: search, status, assignee,
- * channel, priority and first response state run in the database. `cursor` is
- * the last row of the previous page. `useInbox` loads it again after each
- * Realtime ping.
+ * channel, priority and first response state run in the database. `after` is
+ * the previous page's `nextCursor`, unchanged. `useInbox` loads the first page
+ * again after each Realtime ping.
  */
 export const loadConversations = bsb.action(
   {
@@ -119,12 +117,12 @@ export const loadConversations = bsb.action(
       priority: v.optional(v.picklist(QUEUE_PRIORITIES), "any"),
       sla: v.optional(v.picklist(QUEUE_SLAS), "any"),
       q: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(200)), ""),
-      cursor: v.optional(Cursor),
+      after: v.optional(v.pipe(v.string(), v.maxLength(1000))),
     }),
     requireTenant: true,
   },
   async (
-    { status, assignee, channel, priority, sla, q, cursor },
+    { status, assignee, channel, priority, sla, q, after: cursor },
     { tenant, db },
   ) => {
     // An empty list is no filter, so "anyone" and no channel pass nothing.
@@ -144,15 +142,18 @@ export const loadConversations = bsb.action(
       options.q = q;
     }
 
-    if (cursor !== undefined && cursor.lastMessageAt !== null) {
-      // The queue pages from its last row, so it builds the cursor that row's
-      // page would have returned.
-      options.after = encodePageCursor([cursor.lastMessageAt, cursor.id]);
+    if (cursor !== undefined) {
+      options.after = cursor;
     }
 
     const listed = await inboxReads(db).page(options);
 
-    return listed.ok ? ok(listed.data.items) : listed;
+    return listed.ok
+      ? ok<ConversationPage>({
+          items: listed.data.items,
+          nextCursor: listed.data.nextCursor,
+        })
+      : listed;
   },
 );
 
