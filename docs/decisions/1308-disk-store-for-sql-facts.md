@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Summary: Keep the SQL reader's facts on disk by content hash, and read migrations as excerpts
 - Amends: 1212
 
 ## Context

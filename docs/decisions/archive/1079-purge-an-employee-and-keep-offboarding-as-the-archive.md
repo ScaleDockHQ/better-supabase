@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Purge an employee and keep offboarding as the archive
 - Amends: 1041
 
 ## Context

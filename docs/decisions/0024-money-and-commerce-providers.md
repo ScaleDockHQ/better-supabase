@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Summary: Money is bigint minor units; payments and tax are versioned providers with Stripe adapters
 
 ## Context
 

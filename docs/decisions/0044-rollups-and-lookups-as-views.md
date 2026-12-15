@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-18
+- Summary: App table rollups and lookups render as a `security_invoker` view
 
 ## Context
 

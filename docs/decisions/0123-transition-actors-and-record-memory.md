@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: Transitions record a name, email, IP and user agent, or leave history to the app; memory scopes to records and soft deletes
 
 ## Context
 

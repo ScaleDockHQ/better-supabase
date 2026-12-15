@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-21
+- Summary: gen writes typed block helpers; zod, valibot, nuqs, TanStack Query and oRPC stay optional peers
 
 ## Context
 

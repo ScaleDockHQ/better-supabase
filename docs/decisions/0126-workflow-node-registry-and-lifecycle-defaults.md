@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: A registry of the app's own workflow node kinds; lifecycle definitions with one default per subject type
 
 ## Context
 

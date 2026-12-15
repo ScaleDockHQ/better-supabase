@@ -4,6 +4,7 @@
 
 - Status: accepted (living record)
 - Date: 2026-12-06
+- Summary: Performance baselines, their slack policy and the ledger of every raise (living record)
 - Absorbs: 0639, 0673, 0674, 0676, 0683, 0684, 0688, 0690, 0710, 0750, 0770,
   0790, 0800, 0925, 0940, 0952, 1103, 1269
 - Summarizes, still active: 0581, 0591, 0632, 0685

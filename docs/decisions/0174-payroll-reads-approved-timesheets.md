@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: Payroll runs count only the time entries of weeks with an approved timesheet
 
 ## Context
 

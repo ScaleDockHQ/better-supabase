@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: Quotes publish immutable versions and revise in place; document discounts, VAT-inclusive prices and deposits count per tax rate
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted (living record)
 - Date: 2026-12-06
+- Summary: Dependency moves, pins and time-boxed release age exclusions (living record)
 - Absorbs: 0207, 0210, 0634, 1023, 1097, 1105, 1248, 1249
 - Summarizes, still active: 1022, 1106, 1177, 1270, 1273
 

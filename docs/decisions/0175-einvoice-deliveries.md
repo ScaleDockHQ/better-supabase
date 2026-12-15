@@ -2,6 +2,7 @@
 
 - Status: superseded by [0182](0182-peppol-in-the-blocks.md)
 - Date: 2026-11-01
+- Summary: Sent e-invoices keep the channel's reference in `invoice_deliveries` (superseded by 0182)
 
 ## Context
 

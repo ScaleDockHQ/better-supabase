@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Project budgets live in their own block and read actuals from time entries, the rate card and invoices
 
 ## Context
 

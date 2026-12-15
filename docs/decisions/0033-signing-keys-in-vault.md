@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-16
+- Summary: Signing keys live in Vault; signing runs in TypeScript with WebCrypto
 
 ## Context
 

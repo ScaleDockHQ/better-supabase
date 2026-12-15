@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: Borrow the splitter depth, a field-table walker and a regression corpus from pgsql-parser, without the dependency
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
+- Summary: Doctor lints unapplied migrations for statements that lock tables, without a SQL parser dependency
 
 ## Context
 

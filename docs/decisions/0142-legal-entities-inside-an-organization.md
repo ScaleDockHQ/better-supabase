@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-30
+- Summary: Several legal entities inside one organization, as an opt-in `legal_entity_id` and a settings fallback
 
 ## Context
 

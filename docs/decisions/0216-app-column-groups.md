@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-03
+- Summary: Column groups guard updates with a trigger, not grants
 
 ## Context
 

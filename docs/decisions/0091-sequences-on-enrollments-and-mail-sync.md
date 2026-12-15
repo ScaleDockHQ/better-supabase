@@ -2,6 +2,7 @@
 
 - Status: accepted; the `sequence_enrollments` table is superseded by 0131
 - Date: 2026-10-22
+- Summary: Sequences run on enrollments and send email steps through a `mailer` port that mail-sync provides
 
 ## Context
 

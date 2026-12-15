@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Votes are reactions of kind `vote` with a score per subject; scores come from versioned, tenant-editable models
 
 ## Context
 

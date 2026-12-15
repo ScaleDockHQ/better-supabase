@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Service entitlements resolve per job from versioned coverages; approval and override are their own permissions and a warning never blocks
 
 ## Context
 

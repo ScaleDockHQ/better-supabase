@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Periods get a `closing` state that only a `periods.post_closing` holder can still post into
 
 ## Context
 

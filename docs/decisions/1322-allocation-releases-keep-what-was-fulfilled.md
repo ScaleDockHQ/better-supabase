@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: A release keeps what a part-fulfilled allocation delivered, a transfer leaves it on the old document, and options add unchecked entry points, row deletion, held-only and merged transfers
 - Amends: [0640](0640-inventory-reads-partial-allocation-moves-and-contact-reads.md)
 
 ## Context

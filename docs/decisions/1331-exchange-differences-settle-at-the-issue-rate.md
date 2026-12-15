@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-09
+- Summary: Foreign currency documents settle at their issue rate; period-end revaluation reverses on the next period's first day
 
 ## Context
 

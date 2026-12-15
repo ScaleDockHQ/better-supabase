@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Enrichment stores provider profiles per record and fills only empty columns, through a versioned provider over fetch
 
 ## Context
 

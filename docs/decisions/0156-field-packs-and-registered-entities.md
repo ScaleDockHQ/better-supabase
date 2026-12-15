@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Field definitions name registered subject types, packs install them idempotently, values can belong to a legal entity, and `field_value` is an import target
 
 ## Context
 

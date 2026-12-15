@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Dispatch bookings drive the work order's status and a done work order posts once, with a journal for billable time
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted; amends 0003; exit codes, consent and the envelope superseded by 0290
 - Date: 2026-10-19
+- Summary: The CLI runs from one command tree with real subcommands, one JSON envelope and agent mode; `bsb` is its short name
 
 ## Context
 

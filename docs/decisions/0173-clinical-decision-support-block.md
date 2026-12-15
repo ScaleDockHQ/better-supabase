@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: Clinical decision support evaluates built-in rules over medication orders and keeps a versioned port for external engines
 
 ## Context
 

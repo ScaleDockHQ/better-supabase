@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-09-30
+- Summary: The repo follows the library profile of the repo standard
 
 ## Context
 

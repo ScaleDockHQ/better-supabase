@@ -2,6 +2,7 @@
 
 - Status: superseded by 0108
 - Date: 2026-10-21
+- Summary: (superseded by 0108) db diff falls back to a diff inside the running stack when the shadow database cannot start; stack ls and prune free segments
 
 ## Context
 

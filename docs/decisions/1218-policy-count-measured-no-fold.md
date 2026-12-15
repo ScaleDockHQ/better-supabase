@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: A policy costs its predicate, so bsb_session_active is not folded into the tenant scope
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Summary: Billing contracts and an append-only partner commission ledger, both opt-in
 
 ## Context
 

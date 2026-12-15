@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-17
+- Summary: Every SDK integration is an optional peer with a tested range
 - Amended by: 0848
 
 ## Context

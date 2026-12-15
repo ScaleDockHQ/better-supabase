@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-25
+- Summary: One project pipeline for the config, the CLI, Create and the cloud; `checkProject` returns one `Issue` type
 
 ## Context
 

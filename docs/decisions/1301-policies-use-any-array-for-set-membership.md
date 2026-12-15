@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Summary: Policies test set membership with `= any(array(select ...))` so the tenant index narrows the scan
 
 ## Context
 

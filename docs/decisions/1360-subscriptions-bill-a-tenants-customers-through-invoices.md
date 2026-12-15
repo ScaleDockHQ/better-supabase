@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Subscriptions bill a tenant's own customers through the invoices block, with idempotent periods, day proration and a pro forma that rolls back
 
 ## Context
 

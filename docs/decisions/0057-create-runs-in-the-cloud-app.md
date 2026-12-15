@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-20
+- Summary: Create runs in the cloud app at app.bettersupabase.com, public without login; marketing redirects /create there
 
 ## Context
 

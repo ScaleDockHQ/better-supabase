@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Meetings are one block over subjects, reactions, documents and tasks; votes settle decisions and action items are tasks
 
 ## Context
 

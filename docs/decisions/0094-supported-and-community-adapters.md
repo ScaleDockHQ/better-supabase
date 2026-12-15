@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-23
+- Summary: Supported adapters get the full test matrix; community adapters keep shipping with a smoke test and a docs note
 - Amended by: 0848
 
 ## Context

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Approval policies are dry-run over named probes, and overdue requests are digested per approver
 
 ## Context
 

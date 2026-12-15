@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Laboratory samples are tested with methods that have limits; an out of specification result opens a nonconformity case and blocks the release
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: `ai-guardrails` keeps per-agent policies and a hashed decision log, and checks text without touching a `Result`
 
 ## Context
 

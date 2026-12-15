@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Summary: Security definer writes refuse a read-only support or impersonation session
 
 ## Context
 

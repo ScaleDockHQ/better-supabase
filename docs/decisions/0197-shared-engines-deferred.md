@@ -2,6 +2,7 @@
 
 - Status: superseded by 0719
 - Date: 2026-11-01
+- Summary: Shared engines for recurrence, periods, money and digests are planned, not shipped (superseded by 0719)
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-15
+- Summary: Block client state lives in headless controllers with React, Vue, Svelte and Solid bindings
 
 ## Context
 

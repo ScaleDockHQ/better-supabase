@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Sync keeps connections, id maps and per-record status with retries in SQL, and leaves each outside system to a provider port
 
 ## Context
 

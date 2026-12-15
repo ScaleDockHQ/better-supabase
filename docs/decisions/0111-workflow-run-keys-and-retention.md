@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-27
+- Summary: Workflow SDK start keys are claimed in a table; ended runs are purged in SQL, hourly with the `retention` option
 
 ## Context
 

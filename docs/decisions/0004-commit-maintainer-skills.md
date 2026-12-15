@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-02
+- Summary: Maintainer skills in `.agents/skills` and `skills-lock.json` are committed
 
 ## Context
 

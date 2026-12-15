@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
+- Summary: App tables emit outbox events from a trigger; rules and workflows consume them through sinks
 
 ## Context
 

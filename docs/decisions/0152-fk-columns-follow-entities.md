@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: The task and activity foreign key columns become `task_id` and `activity_id`, renamed by upgrade steps
 - Supersedes: the foreign key line of 0147
 
 ## Context

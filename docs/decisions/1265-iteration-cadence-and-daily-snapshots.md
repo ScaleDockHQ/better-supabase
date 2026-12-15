@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-26
+- Summary: A team cadence rolls iterations, and a daily snapshot feeds the burnup
 
 ## Context
 

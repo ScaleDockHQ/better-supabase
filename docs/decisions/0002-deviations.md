@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-09-30
+- Summary: Where the repo departs from the standard, and the lint backlogs
 
 ## Context
 

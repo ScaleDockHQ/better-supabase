@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: ai-chat runs without a tenant, shares chats with participants, and can key messages by uuid in one list of native parts
 - Amends: [0010](0010-neutral-blocks-and-sdk-adapters.md)
 
 ## Context

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Shipments go through a versioned ShipmentCarrier; tracking arrives by a signed webhook and the latest event sets the status
 
 ## Context
 

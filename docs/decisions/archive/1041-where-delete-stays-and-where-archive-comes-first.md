@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Where delete stays and where archive comes first
 - Amends: 0346, 1028
 
 ## Context

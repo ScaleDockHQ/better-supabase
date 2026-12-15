@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: Templates gain brand starters and schedules on reminders' rules; a machine can read its edges from a workflow version
 
 ## Context
 

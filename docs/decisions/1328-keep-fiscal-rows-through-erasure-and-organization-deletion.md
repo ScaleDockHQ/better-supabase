@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-09
+- Summary: Fiscal rows stay through erasure and organization deletion: a stored `retain_until`, anonymized personal columns and a fiscal archive
 
 ## Context
 

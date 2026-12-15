@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-21
+- Summary: Blocks rename their entities per block, with typed config keys and automatic subjects
 
 ## Context
 

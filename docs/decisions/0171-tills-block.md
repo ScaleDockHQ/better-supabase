@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Tills run shifts with a float, cash movements and a count that books its variance, then deposit and reconcile through banking
 
 ## Context
 

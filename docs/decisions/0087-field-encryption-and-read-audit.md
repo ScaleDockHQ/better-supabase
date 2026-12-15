@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Encrypted fields use one Vault data key per owner and decrypt only through scoped definer functions, which can audit each read
 
 ## Context
 

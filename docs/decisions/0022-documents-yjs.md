@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Summary: Yjs documents are an update log in Postgres; `yjs` is an optional peer of the provider
 
 ## Context
 

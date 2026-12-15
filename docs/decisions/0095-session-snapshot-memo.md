@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-23
+- Summary: One token verification per request across cache scopes, through a session memo keyed by the token
 
 ## Context
 

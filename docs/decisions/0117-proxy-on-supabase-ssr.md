@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: Sessions refresh through `@supabase/ssr` on every request, with one Auth call per refresh token
 
 ## Context
 

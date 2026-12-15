@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Telephony keeps phone numbers and a call log behind a provider port, with recording governed by the number and the call's consent
 
 ## Context
 

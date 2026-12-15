@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: Cap PostgREST requests in flight at 8 per connection, and cap the data-sized library fan-outs
 
 ## Context
 

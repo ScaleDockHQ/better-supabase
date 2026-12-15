@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Confirmed bookings become meeting engagements through a trigger on the bookings table
 
 ## Context
 

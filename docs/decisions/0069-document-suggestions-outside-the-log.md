@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Document suggestions are updates held outside the log until an editor accepts them; named versions are version labels
 
 ## Context
 

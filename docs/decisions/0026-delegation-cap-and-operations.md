@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
+- Summary: Delegated tokens are narrowed inside the access functions; every checked action is a row in `OPERATIONS`
 
 ## Context
 
