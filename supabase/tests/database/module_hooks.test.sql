@@ -40,7 +40,10 @@ insert into ids
 select 'sequence', (better_supabase.upsert_sequence('00000000-0000-4000-8000-000000000001',
   '{"key":"hook-seq","name":"Hook seq","status":"active","steps":[{"id":"pause","kind":"wait","minutes":60}]}') ->> 'id')::uuid;
 insert into ids
-select 'conversation', id from better_supabase.conversations where kind = 'inbox';
+-- The library seed's Help conversation, the first one: seeds/*.sql run after
+-- seed.sql and add others.
+select 'conversation', id from better_supabase.conversations
+where kind = 'inbox' order by created_at, id limit 1;
 insert into ids
 select 'comment', (better_supabase.create_comment('00000000-0000-4000-8000-000000000001', 'customer',
   '00000000-0000-4000-8000-00000000a001', 'A comment to assign') ->> 'id')::uuid;

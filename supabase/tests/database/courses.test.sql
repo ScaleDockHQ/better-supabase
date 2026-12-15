@@ -3,21 +3,33 @@
 -- member (…00a2) enrolls, completes it and gets a certificate, and Globex
 -- (…0002) sees nothing.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(24);
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 select set_config('test.course', better_supabase.upsert_course(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   '{"key":"onboarding","title":"Onboarding","validForMonths":12}'
 ) ->> 'id', true);
 select throws_ok(
-  $$select better_supabase.upsert_course('00000000-0000-4000-8000-000000000001', '{"key":"onboarding","title":"Onboarding","validForMonths":300}')$$,
+  $$select better_supabase.upsert_course('00000000-0000-4000-8000-000000f10001', '{"key":"onboarding","title":"Onboarding","validForMonths":300}')$$,
   '22023',
   'validForMonths must be a whole number of months from 1 to 240, or null',
   'a validity over 240 months is refused'
@@ -26,7 +38,7 @@ select set_config('test.module', better_supabase.upsert_course_module(
   current_setting('test.course')::uuid, '{"title":"Basics"}'
 ) ->> 'id', true);
 select set_config('test.form', better_supabase.create_form(
-  '00000000-0000-4000-8000-000000000001', 'course-quiz', 'Quiz'
+  '00000000-0000-4000-8000-000000f10001', 'course-quiz', 'Quiz'
 ) ->> 'id', true);
 select better_supabase.publish_form_version(
   current_setting('test.form')::uuid,
@@ -70,7 +82,7 @@ select throws_ok(
 );
 select is(
   better_supabase.upsert_course(
-    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000f10001',
     jsonb_build_object('id', current_setting('test.course'), 'status', 'published')
   ) ->> 'status',
   'published',
@@ -78,7 +90,7 @@ select is(
 );
 select throws_ok(
   $$select better_supabase.enroll(
-    '00000000-0000-4000-8000-000000000001', 'course:' || current_setting('test.course'),
+    '00000000-0000-4000-8000-000000f10001', 'course:' || current_setting('test.course'),
     'user', '00000000-0000-4000-8000-0000000000a2'
   )$$,
   null,
@@ -88,17 +100,17 @@ select throws_ok(
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 
 select is(
-  jsonb_array_length(better_supabase.list_courses('00000000-0000-4000-8000-000000000001')),
+  jsonb_array_length(better_supabase.list_courses('00000000-0000-4000-8000-000000f10001')),
   1,
   'a member lists the published course'
 );
 select throws_ok(
-  $$select better_supabase.upsert_course('00000000-0000-4000-8000-000000000001', '{"key":"other","title":"Other"}')$$,
+  $$select better_supabase.upsert_course('00000000-0000-4000-8000-000000f10001', '{"key":"other","title":"Other"}')$$,
   '42501',
   null,
   'a member can''t manage courses'
@@ -186,7 +198,7 @@ select set_config(
 
 select is(
   (select count(*)::integer from better_supabase.courses
-    where tenant_id = '00000000-0000-4000-8000-000000000001'),
+    where tenant_id = '00000000-0000-4000-8000-000000f10001'),
   0,
   'another organization sees none of its courses'
 );

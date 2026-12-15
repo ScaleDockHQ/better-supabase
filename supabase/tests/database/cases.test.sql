@@ -3,6 +3,18 @@
 -- are in, an Acme member (…a2) reports a case but can't close one, and the
 -- Globex owner (…a3) sees none of it. Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(19);
 
 select is(
@@ -20,17 +32,17 @@ select table_privs_are('better_supabase', 'case_actions', 'anon', '{}'::text[],
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 insert into ids values ('burr', (better_supabase.open_case(
-  '00000000-0000-4000-8000-000000000001', 'nonconformity', 'Burr on bracket batch 12') ->> 'id')::uuid);
+  '00000000-0000-4000-8000-000000f10001', 'nonconformity', 'Burr on bracket batch 12') ->> 'id')::uuid);
 
 select is(
-  jsonb_array_length(better_supabase.list_case_kinds('00000000-0000-4000-8000-000000000001')),
+  jsonb_array_length(better_supabase.list_case_kinds('00000000-0000-4000-8000-000000f10001')),
   8,
   'the organization gets the eight default kinds'
 );
@@ -40,13 +52,13 @@ select matches(
   'the case number takes the kind''s prefix'
 );
 select throws_ok(
-  $$select better_supabase.open_case('00000000-0000-4000-8000-000000000001', 'astrology', 'Odd')$$,
+  $$select better_supabase.open_case('00000000-0000-4000-8000-000000f10001', 'astrology', 'Odd')$$,
   'P0002',
   null,
   'an unknown kind is refused'
 );
 select throws_ok(
-  $$select better_supabase.open_case('00000000-0000-4000-8000-000000000001', 'complaint', 'Late delivery', severity => 'apocalyptic')$$,
+  $$select better_supabase.open_case('00000000-0000-4000-8000-000000f10001', 'complaint', 'Late delivery', severity => 'apocalyptic')$$,
   '22023',
   null,
   'a severity outside the list is refused'
@@ -89,15 +101,15 @@ select is(
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 insert into ids values ('door', (better_supabase.open_case(
-  '00000000-0000-4000-8000-000000000001', 'observation', 'Fire door propped open') ->> 'id')::uuid);
+  '00000000-0000-4000-8000-000000f10001', 'observation', 'Fire door propped open') ->> 'id')::uuid);
 select is(
-  jsonb_array_length(better_supabase.list_cases('00000000-0000-4000-8000-000000000001') -> 'items'),
+  jsonb_array_length(better_supabase.list_cases('00000000-0000-4000-8000-000000f10001') -> 'items'),
   2,
   'a member reads the cases and reports one'
 );

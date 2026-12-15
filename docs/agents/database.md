@@ -29,10 +29,10 @@ types in `<schema>/types/`, and the `storage.objects` policies in
    keep running: the sync diffs the files against the migration history in a
    shadow database, not against the live one.
 3. Run `pnpm supabase:reset:library`, `pnpm supabase:test` and
-   `pnpm test:integration`, then `pnpm regen`. The pgTAP files run on the
-   library seed only, as in CI: the example rows that `pnpm supabase:reset`
-   loads reuse their ids, so `pnpm supabase:test` and `pnpm block:prove`
-   refuse a database that holds them.
+   `pnpm test:integration`, then `pnpm regen`. CI runs the pgTAP files on the
+   library seed; they pass after `pnpm supabase:reset` too, because each file
+   makes its own rows, in an organization of its own when the example rows
+   would change a count. Scope a count to those rows, never to a whole table.
 
 `database.yml` runs the same sync and fails when it writes a migration, so a
 schema edit without its migration never reaches `main`.

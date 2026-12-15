@@ -6,21 +6,33 @@
 -- unchanged, changes no row count of any touched table and adds no audit event.
 -- Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(10);
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
-select better_supabase.setup_accounting('00000000-0000-4000-8000-000000000001', 'EUR');
-select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000000001', 2026);
+select better_supabase.setup_accounting('00000000-0000-4000-8000-000000f10001', 'EUR');
+select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000f10001', 2026);
 
 select set_config(
   'bsb.run1',
-  (better_supabase.start_import_run('00000000-0000-4000-8000-000000000001', 'erp-rerun', '{}'::jsonb) ->> 'id'),
+  (better_supabase.start_import_run('00000000-0000-4000-8000-000000f10001', 'erp-rerun', '{}'::jsonb) ->> 'id'),
   true
 );
 
@@ -35,7 +47,7 @@ create function pg_temp.erp_input(run uuid) returns jsonb
 language plpgsql
 as $$
 declare
-  v_tenant text := '00000000-0000-4000-8000-000000000001';
+  v_tenant text := '00000000-0000-4000-8000-000000f10001';
   v_out jsonb := '{}'::jsonb;
   v_vat uuid;
 
@@ -107,13 +119,13 @@ select better_supabase.finish_import_run(current_setting('bsb.run1')::uuid);
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 select set_config(
   'bsb.run2',
-  (better_supabase.start_import_run('00000000-0000-4000-8000-000000000001', 'erp-rerun', '{}'::jsonb) ->> 'id'),
+  (better_supabase.start_import_run('00000000-0000-4000-8000-000000f10001', 'erp-rerun', '{}'::jsonb) ->> 'id'),
   true
 );
 reset role;

@@ -4,6 +4,18 @@
 -- the manager's review, and the Globex owner (…a3) sees none of it. Run with
 -- `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(16);
 
 select is(
@@ -21,18 +33,18 @@ select table_privs_are('better_supabase', 'appraisal_reviews', 'anon', '{}'::tex
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 insert into ids values ('cycle', (better_supabase.create_appraisal_cycle(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   '{"name": "2031 review", "startsOn": "2031-01-01", "endsOn": "2031-03-31"}'::jsonb) ->> 'id')::uuid);
 
 select throws_ok(
-  $$select better_supabase.create_appraisal_cycle('00000000-0000-4000-8000-000000000001', '{"name": "Odd", "startsOn": "2031-02-01", "endsOn": "2031-01-01"}'::jsonb)$$,
+  $$select better_supabase.create_appraisal_cycle('00000000-0000-4000-8000-000000f10001', '{"name": "Odd", "startsOn": "2031-02-01", "endsOn": "2031-01-01"}'::jsonb)$$,
   '22023',
   null,
   'a cycle ends on or after it starts'
@@ -57,7 +69,7 @@ select is(
 
 insert into ids
 select 'appraisal', (a ->> 'id')::uuid
-from jsonb_array_elements(better_supabase.list_appraisals('00000000-0000-4000-8000-000000000001')) a;
+from jsonb_array_elements(better_supabase.list_appraisals('00000000-0000-4000-8000-000000f10001')) a;
 insert into ids
 select 'managerReview', (r ->> 'id')::uuid
 from jsonb_array_elements(better_supabase.get_appraisal((select id from ids where name = 'appraisal')) -> 'reviews') r
@@ -87,7 +99,7 @@ select is(
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select is(
@@ -96,7 +108,7 @@ select is(
   'the last review moves the appraisal to reviewed'
 );
 select throws_ok(
-  $$select better_supabase.create_appraisal_cycle('00000000-0000-4000-8000-000000000001', '{"name": "Nope", "startsOn": "2031-01-01", "endsOn": "2031-02-01"}'::jsonb)$$,
+  $$select better_supabase.create_appraisal_cycle('00000000-0000-4000-8000-000000f10001', '{"name": "Nope", "startsOn": "2031-01-01", "endsOn": "2031-02-01"}'::jsonb)$$,
   '42501',
   null,
   'a member can''t manage cycles'
@@ -109,7 +121,7 @@ select is(
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select throws_ok(

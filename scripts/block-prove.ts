@@ -36,7 +36,6 @@ import {
 } from "./block-map-data.ts";
 import { changedFiles } from "./check-changed.ts";
 import { databaseUp, stackEnv } from "./regen.ts";
-import { hasExampleRows, LIBRARY_RESET } from "./seed-state.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const LIB = "packages/better-supabase";
@@ -268,17 +267,8 @@ async function prove(
 
   if (needsDb && !noDb && !up) {
     console.error(
-      `block:prove: ${String(count("pgtap"))} pgTAP files and ${String(count("integration"))} integration test files prove these blocks on the local stack, which is not running. Start it with \`pnpm supabase:start\` and \`pnpm supabase:reset:library\`, then run this command again, or pass --no-db to prove only the unit and golden steps.`,
+      `block:prove: ${String(count("pgtap"))} pgTAP files and ${String(count("integration"))} integration test files prove these blocks on the local stack, which is not running. Start it with \`pnpm supabase:start\`, then run this command again, or pass --no-db to prove only the unit and golden steps.`,
     );
-    exit(2);
-  }
-
-  if (
-    up &&
-    count("pgtap") > 0 &&
-    (await hasExampleRows(env["SUPABASE_DB_URL"] ?? ""))
-  ) {
-    console.error(`block:prove: ${LIBRARY_RESET}`);
     exit(2);
   }
 

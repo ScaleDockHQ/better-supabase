@@ -12,16 +12,21 @@ grant all on ids to authenticated, anon, service_role;
 insert into better_supabase.automation_fields (subject_type, field_id, label, type, path, column_type, nullable)
 values ('customer', 'amount', 'Amount', 'number', 'amount', 'numeric', true);
 
--- Ann manages Ben.
+-- Ann manages Ben. The example seed already makes both users employees of
+-- Acme, so the rows are upserted into this shape.
 with ann as (
   insert into better_supabase.employees (tenant_id, user_id, name, status)
   values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000a1', 'Ann', 'active')
+  on conflict (tenant_id, user_id) where user_id is not null
+  do update set name = excluded.name, status = excluded.status, manager_id = null
   returning id
 )
 insert into ids select 'ann_employee', id from ann;
 insert into better_supabase.employees (tenant_id, user_id, name, status, manager_id)
 select '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000a2', 'Ben', 'active', id
-from ids where name = 'ann_employee';
+from ids where name = 'ann_employee'
+on conflict (tenant_id, user_id) where user_id is not null
+do update set name = excluded.name, status = excluded.status, manager_id = excluded.manager_id;
 
 -- Ben, a member.
 select set_config(

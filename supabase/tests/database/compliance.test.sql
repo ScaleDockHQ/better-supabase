@@ -3,6 +3,18 @@
 -- collects evidence and acknowledges the policy, and the Globex owner (…a3)
 -- sees none of it. Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(26);
 
 select is(
@@ -24,14 +36,14 @@ select table_privs_are('better_supabase', 'compliance_policies', 'anon', '{}'::t
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 insert into ids values ('soc2', (better_supabase.upsert_control_framework(
-  '00000000-0000-4000-8000-000000000001', 'soc2', 'SOC 2', '2017') ->> 'id')::uuid);
+  '00000000-0000-4000-8000-000000f10001', 'soc2', 'SOC 2', '2017') ->> 'id')::uuid);
 insert into ids values ('cc61', (better_supabase.upsert_control(
   (select id from ids where name = 'soc2'), 'CC6.1', 'Logical access',
   owner_id => '00000000-0000-4000-8000-0000000000a2') ->> 'id')::uuid);
@@ -43,7 +55,7 @@ insert into ids values ('review', (better_supabase.upsert_evidence_task(
   (select id from ids where name = 'cc72'), 'Review alerts', 30, current_date - 1,
   '00000000-0000-4000-8000-0000000000a2') ->> 'id')::uuid);
 insert into ids values ('aup', (better_supabase.upsert_compliance_policy(
-  '00000000-0000-4000-8000-000000000001', 'acceptable-use', 'Acceptable use') ->> 'id')::uuid);
+  '00000000-0000-4000-8000-000000f10001', 'acceptable-use', 'Acceptable use') ->> 'id')::uuid);
 
 select is(
   (select count(*) from ids),
@@ -76,7 +88,7 @@ select is(
   'the policy is not assigned to the member role alone'
 );
 select is(
-  (select count(*) from jsonb_array_elements(better_supabase.list_my_acknowledgements('00000000-0000-4000-8000-000000000001')) a
+  (select count(*) from jsonb_array_elements(better_supabase.list_my_acknowledgements('00000000-0000-4000-8000-000000f10001')) a
     where a ->> 'subjectType' = 'compliance_policy'),
   1::bigint,
   'the owner, who is not in the member role, also has the policy to acknowledge'
@@ -85,7 +97,7 @@ select is(
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
@@ -97,7 +109,7 @@ select throws_ok(
   'a member cannot add controls'
 );
 select is(
-  (better_supabase.list_evidence_tasks('00000000-0000-4000-8000-000000000001', overdue_only => true) -> 0 ->> 'overdue'),
+  (better_supabase.list_evidence_tasks('00000000-0000-4000-8000-000000f10001', overdue_only => true) -> 0 ->> 'overdue'),
   'true',
   'an evidence task past its due date is overdue'
 );
@@ -118,12 +130,12 @@ select is(
 );
 select is(
   (select string_agg(p ->> 'passing' || '/' || (p ->> 'failing') || '/' || (p ->> 'notApplicable') || '/' || (p ->> 'total'), ',')
-   from jsonb_array_elements(better_supabase.control_posture('00000000-0000-4000-8000-000000000001')) p),
+   from jsonb_array_elements(better_supabase.control_posture('00000000-0000-4000-8000-000000f10001')) p),
   '2/0/1/3',
   'the posture rolls up passing, failing and not applicable controls'
 );
 select is(
-  (select count(*) from jsonb_array_elements(better_supabase.list_my_acknowledgements('00000000-0000-4000-8000-000000000001')) a
+  (select count(*) from jsonb_array_elements(better_supabase.list_my_acknowledgements('00000000-0000-4000-8000-000000f10001')) a
     where a ->> 'subjectType' = 'compliance_policy'),
   1::bigint,
   'the published policy waits for the member to acknowledge it'
@@ -133,7 +145,7 @@ select lives_ok(
   'a member acknowledges the policy'
 );
 select is(
-  (select count(*) from jsonb_array_elements(better_supabase.list_my_acknowledgements('00000000-0000-4000-8000-000000000001')) a
+  (select count(*) from jsonb_array_elements(better_supabase.list_my_acknowledgements('00000000-0000-4000-8000-000000f10001')) a
     where a ->> 'subjectType' = 'compliance_policy'),
   0::bigint,
   'an acknowledged policy is no longer pending'
@@ -169,7 +181,7 @@ select throws_ok(
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
@@ -177,20 +189,20 @@ set local role authenticated;
 select is(
   (select better_supabase.upsert_control(
     (better_supabase.upsert_control_framework(
-      '00000000-0000-4000-8000-000000000001', 'gdpr', 'GDPR register', kind => 'legal') ->> 'id')::uuid,
+      '00000000-0000-4000-8000-000000f10001', 'gdpr', 'GDPR register', kind => 'legal') ->> 'id')::uuid,
     'ART30', 'Records of processing',
     source => 'GDPR article 30', jurisdiction => 'EU') - 'id' - 'organizationId' - 'frameworkId' - 'createdAt' - 'updatedAt' - 'fields' - 'status' - 'description' - 'ownerId' - 'applicable' - 'code' - 'title'),
   '{"source":"GDPR article 30","jurisdiction":"EU"}'::jsonb,
   'a control keeps where its obligation comes from and where it applies'
 );
 select is(
-  (select f ->> 'kind' from jsonb_array_elements(better_supabase.list_control_frameworks('00000000-0000-4000-8000-000000000001')) f
+  (select f ->> 'kind' from jsonb_array_elements(better_supabase.list_control_frameworks('00000000-0000-4000-8000-000000f10001')) f
    where f ->> 'key' = 'gdpr'),
   'legal',
   'a legal register is a framework of kind legal'
 );
 select throws_ok(
-  $$select better_supabase.upsert_control_framework('00000000-0000-4000-8000-000000000001', 'odd', 'Odd', kind => 'treaty')$$,
+  $$select better_supabase.upsert_control_framework('00000000-0000-4000-8000-000000f10001', 'odd', 'Odd', kind => 'treaty')$$,
   '22023',
   'kind must be one of standard, legal, internal, contract',
   'a framework kind outside the list is refused'

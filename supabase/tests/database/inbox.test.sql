@@ -8,11 +8,21 @@ create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, anon, service_role;
 
 insert into ids
-select 'conversation', id from better_supabase.conversations where kind = 'inbox';
+-- The library seed's Help conversation; the example seed adds others.
+select 'conversation', c.id from better_supabase.conversations c
+join better_supabase.inbox_conversations i on i.id = c.id
+where c.kind = 'inbox' and i.inbox_id = '00000000-0000-4000-8000-00000000e001'
+  and i.thread_id = 'inbox:seed-road-runner';
 -- The Globex owner stands in for Road Runner's signed-in account.
 update better_supabase.people
 set user_id = '00000000-0000-4000-8000-0000000000a3'
 where id = (select contact_id from better_supabase.inbox_conversations where id = (select id from ids where name = 'conversation'));
+
+-- Every inbox conversation of Acme: the seed's one, and those the example
+-- seed adds.
+select set_config('test.conversations', (
+  select count(*)::text from better_supabase.inbox_conversations
+  where tenant_id = '00000000-0000-4000-8000-000000000001'), true);
 
 -- Acme member.
 select set_config(
@@ -24,7 +34,7 @@ set local role authenticated;
 
 select is(
   jsonb_array_length(api.list_inbox_conversations('00000000-0000-4000-8000-000000000001')),
-  1,
+  current_setting('test.conversations')::integer,
   'a member lists the inbox conversations of the organization'
 );
 select is(

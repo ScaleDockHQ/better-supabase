@@ -7,6 +7,18 @@
 -- that more than one entity holds, in the clean and in the colliding case.
 -- Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(16);
 
 create function pg_temp.hint_of(statement text) returns text
@@ -25,7 +37,7 @@ grant execute on function pg_temp.hint_of(text) to public;
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
@@ -33,13 +45,13 @@ set local role authenticated;
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, service_role;
 
-insert into ids values ('a', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000000001', 'GAP-A', 'Gap A') ->> 'id')::uuid);
-insert into ids values ('b', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000000001', 'GAP-B', 'Gap B') ->> 'id')::uuid);
+insert into ids values ('a', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000f10001', 'GAP-A', 'Gap A') ->> 'id')::uuid);
+insert into ids values ('b', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000f10001', 'GAP-B', 'Gap B') ->> 'id')::uuid);
 
 create temporary table drafts (name text primary key, id uuid) on commit drop;
 grant all on drafts to authenticated, service_role;
 insert into drafts
-select n, (better_supabase.create_invoice('00000000-0000-4000-8000-000000000001',
+select n, (better_supabase.create_invoice('00000000-0000-4000-8000-000000f10001',
   jsonb_build_object('title', 'Gap ' || n, 'currency', 'EUR', 'termsDays', 10),
   jsonb_build_array(jsonb_build_object('description', 'Service', 'quantity', 1, 'unitAmount', 1000))) ->> 'id')::uuid
 from unnest(array['none', 'default', 'other', 'import']) n;
@@ -90,7 +102,7 @@ select is(
 );
 
 -- A fixed number from an import follows the same rule.
-select set_config('better_supabase.run', better_supabase.start_import_run('00000000-0000-4000-8000-000000000001', 'gap-numbers', '{}'::jsonb) ->> 'id', true);
+select set_config('better_supabase.run', better_supabase.start_import_run('00000000-0000-4000-8000-000000f10001', 'gap-numbers', '{}'::jsonb) ->> 'id', true);
 select better_supabase.mark_import_running(current_setting('better_supabase.run')::uuid);
 select better_supabase.begin_import_session(current_setting('better_supabase.run')::uuid);
 
@@ -125,18 +137,18 @@ select lives_ok(
 -- Turning the option off: the colliding case lists what has to change.
 select is(
   (select jsonb_build_array(c ->> 'kind', c ->> 'column', c ->> 'value', c -> 'documents')
-   from jsonb_array_elements(better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000000001') -> 'collisions') c
+   from jsonb_array_elements(better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000f10001') -> 'collisions') c
    where c ->> 'column' = 'identifier'),
   '["invoices", "identifier", "INV-2", 2]'::jsonb,
   'the disable check lists the number two entities hold'
 );
 select is(
-  better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000000001') ->> 'ok',
+  better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000f10001') ->> 'ok',
   'false',
   'the check is not ok while a number collides'
 );
 select is(
-  better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000000001') -> 'defaultCollisions',
+  better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000f10001') -> 'defaultCollisions',
   '[]'::jsonb,
   'no number is held twice inside the default series'
 );
@@ -144,12 +156,12 @@ select is(
 -- The clean case: after the other entity renumbers, the check passes.
 update better_supabase.invoices set number = 90, identifier = 'INV-90' where id = (select id from drafts where name = 'other');
 select is(
-  better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000000001') ->> 'ok',
+  better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000f10001') ->> 'ok',
   'true',
   'the check is ok once no entity repeats a number'
 );
 select is(
-  better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000000001') -> 'collisions',
+  better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000f10001') -> 'collisions',
   '[]'::jsonb,
   'the clean case lists nothing'
 );
@@ -163,7 +175,7 @@ select set_config(
 );
 set local role authenticated;
 select throws_ok(
-  $$select better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000000001')$$,
+  $$select better_supabase.legal_entities_disable_check('00000000-0000-4000-8000-000000f10001')$$,
   '42501', null, 'another organization can not run the check'
 );
 

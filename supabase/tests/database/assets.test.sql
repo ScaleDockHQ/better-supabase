@@ -3,30 +3,42 @@
 -- member (…00a2), the member reads only what they may, and Globex (…0002)
 -- sees nothing.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(17);
 
 insert into better_supabase.booking_resources (id, tenant_id, name)
-values ('00000000-0000-4000-8000-00000000b001', '00000000-0000-4000-8000-000000000001', 'Room 1');
+values ('00000000-0000-4000-8000-00000000b001', '00000000-0000-4000-8000-000000f10001', 'Room 1');
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 select set_config('test.site', better_supabase.create_asset_location(
-  '00000000-0000-4000-8000-000000000001', 'site', 'HQ', code => 'HQ',
+  '00000000-0000-4000-8000-000000f10001', 'site', 'HQ', code => 'HQ',
   latitude => 52.37, longitude => 4.89,
   area => '{"type":"Polygon","coordinates":[[[4.88,52.36],[4.90,52.36],[4.90,52.38],[4.88,52.38],[4.88,52.36]]]}'
 ) ->> 'id', true);
 select set_config('test.building', better_supabase.create_asset_location(
-  '00000000-0000-4000-8000-000000000001', 'building', 'B1',
+  '00000000-0000-4000-8000-000000f10001', 'building', 'B1',
   parent_id => current_setting('test.site')::uuid
 ) ->> 'id', true);
 
 select throws_ok(
-  $$select better_supabase.create_asset_location('00000000-0000-4000-8000-000000000001', 'site', 'Again', code => 'HQ')$$,
+  $$select better_supabase.create_asset_location('00000000-0000-4000-8000-000000f10001', 'site', 'Again', code => 'HQ')$$,
   '23505',
   null,
   'a location code is unique in the organization'
@@ -42,13 +54,13 @@ select throws_ok(
 );
 
 select set_config('test.asset', better_supabase.create_asset(
-  '00000000-0000-4000-8000-000000000001', 'laptop', 'MBP',
+  '00000000-0000-4000-8000-000000f10001', 'laptop', 'MBP',
   location_id => current_setting('test.building')::uuid, tag => 'IT-1',
   latitude => 52.371, longitude => 4.891
 ) ->> 'id', true);
 
 select throws_ok(
-  $$select better_supabase.create_asset('00000000-0000-4000-8000-000000000001', 'laptop', 'Again', tag => 'IT-1')$$,
+  $$select better_supabase.create_asset('00000000-0000-4000-8000-000000f10001', 'laptop', 'Again', tag => 'IT-1')$$,
   '23505',
   null,
   'an asset tag is unique in the organization'
@@ -65,27 +77,27 @@ select is(
 );
 select is(
   jsonb_array_length(better_supabase.list_assets(
-    '00000000-0000-4000-8000-000000000001', current_setting('test.site')::uuid, true
+    '00000000-0000-4000-8000-000000f10001', current_setting('test.site')::uuid, true
   )),
   1,
   'listing a site with its sublocations finds the asset in the building'
 );
 select is(
   jsonb_array_length(better_supabase.assets_near(
-    '00000000-0000-4000-8000-000000000001', 52.37, 4.89, 1000
+    '00000000-0000-4000-8000-000000f10001', 52.37, 4.89, 1000
   ) -> 'assets'),
   1,
   'near finds the asset within the radius'
 );
 select is(
   jsonb_array_length(better_supabase.assets_near(
-    '00000000-0000-4000-8000-000000000001', 52.37, 4.89, 10
+    '00000000-0000-4000-8000-000000f10001', 52.37, 4.89, 10
   ) -> 'assets'),
   0,
   'near leaves out an asset outside the radius'
 );
 select is(
-  better_supabase.asset_locations_at('00000000-0000-4000-8000-000000000001', 52.37, 4.89) -> 0 ->> 'id',
+  better_supabase.asset_locations_at('00000000-0000-4000-8000-000000f10001', 52.37, 4.89) -> 0 ->> 'id',
   current_setting('test.site'),
   'the site''s area contains the point'
 );
@@ -125,18 +137,18 @@ select throws_ok(
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 select is(
-  (select count(*)::integer from better_supabase.assets),
+  (select count(*)::integer from better_supabase.assets where tenant_id = '00000000-0000-4000-8000-000000f10001'),
   1,
   'the member reads the organization''s assets'
 );
 select throws_ok(
-  $$select better_supabase.create_asset('00000000-0000-4000-8000-000000000001', 'laptop', 'Mine')$$,
+  $$select better_supabase.create_asset('00000000-0000-4000-8000-000000f10001', 'laptop', 'Mine')$$,
   '42501',
   null,
   'a member can''t create assets'
