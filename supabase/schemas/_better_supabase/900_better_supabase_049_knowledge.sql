@@ -1,6 +1,6 @@
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@8 managed
--- @bsb-hash sha256:6628adc655d0bf32865819d8513841ad8448421058b69f4bd4c88525aab44b41
+-- @bsb-hash sha256:ec7f91ba67cbc552767cd79689661700ee086cd2044c18e0d73ba1d5cb13ae38
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1530,6 +1530,7 @@ grant execute on function "better_supabase"."stale_knowledge_documents"(uuid, in
 
 -- Marks a document reviewed now, and optionally sets how often it should be.
 -- The owner, a manager of the tenant or the service role may review.
+-- @bsb-human-only
 create or replace function "better_supabase"."review_knowledge_document"(document_id uuid, every_days integer default null)
 returns jsonb
 language plpgsql
@@ -1541,15 +1542,23 @@ as $$
 declare
   v_doc record;
 begin
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   select x."id" as id, x."tenant_id" as tenant, x."owner_id" as owner
   into v_doc
   from "better_supabase"."knowledge_documents" x
   where x."id" = review_knowledge_document.document_id;
 
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+
   if v_doc.id is null then
+    raise exception 'no such knowledge document' using errcode = 'P0002', hint = 'KNOWLEDGE_NOT_FOUND';
+  end if;
+
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_doc.owner = auth.uid(), false) or (v_doc.tenant is not null and coalesce(better_supabase.can('tenant', v_doc.tenant, 'knowledge.read'), false))) then
     raise exception 'no such knowledge document' using errcode = 'P0002', hint = 'KNOWLEDGE_NOT_FOUND';
   end if;
 

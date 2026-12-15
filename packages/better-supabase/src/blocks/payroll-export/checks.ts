@@ -1,5 +1,6 @@
 import type { PayrollLine, PayrollRun } from "./payroll-export.ts";
 
+import { temporal } from "../../core/temporal-required.ts";
 import { enumOrThrow, optionalText, recordOf, recordsOf } from "../shared.ts";
 
 /** Why a source item is not in a run yet. */
@@ -196,14 +197,15 @@ export function comparePayrollRuns(
 export function previousExportedRun<
   T extends Pick<PayrollRun, "id" | "status" | "periodFrom" | "periodTo">,
 >(run: Pick<PayrollRun, "periodFrom">, runs: readonly T[]): T | undefined {
+  const { PlainDate } = temporal();
   let best: T | undefined;
 
   for (const candidate of runs) {
     if (
       candidate.status === "exported" &&
-      Temporal.PlainDate.compare(candidate.periodTo, run.periodFrom) < 0 &&
+      PlainDate.compare(candidate.periodTo, run.periodFrom) < 0 &&
       (best === undefined ||
-        Temporal.PlainDate.compare(candidate.periodTo, best.periodTo) > 0)
+        PlainDate.compare(candidate.periodTo, best.periodTo) > 0)
     ) {
       best = candidate;
     }

@@ -126,7 +126,7 @@ describe.skipIf(!live)("knowledge freshness and feedback", () => {
         await s.hint("select better_supabase.review_knowledge_document($1)", [
           doc.id,
         ]),
-      ).toBe("KNOWLEDGE_FORBIDDEN");
+      ).toBe("KNOWLEDGE_NOT_FOUND");
       expect(
         await s.hint(
           "select better_supabase.rate_knowledge_document($1, true)",

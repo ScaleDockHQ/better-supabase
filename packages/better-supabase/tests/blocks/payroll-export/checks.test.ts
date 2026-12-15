@@ -198,7 +198,7 @@ describe("payroll checks on the client", () => {
       }),
     });
 
-    const result = await client.checkOutput("nov", { threshold: 0.6 });
+    const result = await client.checkOutput({ runId: "nov", threshold: 0.6 });
 
     expect(result.ok).toBe(true);
     expect(result.ok && result.data.previous?.id).toBe("oct");
@@ -217,7 +217,7 @@ describe("payroll checks on the client", () => {
       }),
     });
 
-    const result = await client.checkOutput("nov");
+    const result = await client.checkOutput({ runId: "nov" });
 
     expect(result.ok && result.data).toEqual({ deviations: [] });
   });
@@ -228,7 +228,7 @@ describe("payroll checks on the client", () => {
       transport: fieldsTransport({ get_payroll_run: () => null }),
     });
 
-    const missing = await unknown.checkOutput("nov");
+    const missing = await unknown.checkOutput({ runId: "nov" });
 
     expect(missing.ok).toBe(false);
 
@@ -237,7 +237,7 @@ describe("payroll checks on the client", () => {
       transport: fieldsTransport({ get_payroll_run: () => json(NOVEMBER) }),
     });
 
-    const failed = await broken.checkOutput("nov");
+    const failed = await broken.checkOutput({ runId: "nov" });
 
     expect(failed.ok).toBe(false);
   });

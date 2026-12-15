@@ -1623,15 +1623,23 @@ CREATE OR REPLACE FUNCTION better_supabase.review_knowledge_document (
 declare
   v_doc record;
 begin
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   select x."id" as id, x."tenant_id" as tenant, x."owner_id" as owner
   into v_doc
   from "better_supabase"."knowledge_documents" x
   where x."id" = review_knowledge_document.document_id;
 
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+
   if v_doc.id is null then
+    raise exception 'no such knowledge document' using errcode = 'P0002', hint = 'KNOWLEDGE_NOT_FOUND';
+  end if;
+
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_doc.owner = auth.uid(), false) or (v_doc.tenant is not null and coalesce(better_supabase.can('tenant', v_doc.tenant, 'knowledge.read'), false))) then
     raise exception 'no such knowledge document' using errcode = 'P0002', hint = 'KNOWLEDGE_NOT_FOUND';
   end if;
 

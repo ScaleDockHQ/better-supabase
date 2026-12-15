@@ -188,6 +188,12 @@ interface AssignmentNames {
   readonly u: (column: string) => string;
   readonly g: (column: string) => string;
   readonly has: (table: string, column: string) => boolean;
+  /**
+   * Whether members carry a capacity: always on the block's own table, and on
+   * the app's table only when it declares the column, so an app table from
+   * before capacity keeps working.
+   */
+  readonly capacityOn: boolean;
   readonly read: string;
   readonly manage: string;
   readonly assign: string;
@@ -203,6 +209,9 @@ function names(ctx: BlockSqlContext): AssignmentNames {
     u: (column) => ctx.col("members", column),
     g: (column) => ctx.col("log", column),
     has: (table, column) => ctx.has(table, column),
+    capacityOn: ctx.owns("members")
+      ? ctx.has("members", "capacity")
+      : ctx.declares("members", "capacity"),
     read: ctx.permission("read", keys.read),
     manage: ctx.permission("manage", keys.manage),
     assign: ctx.permission("assign", keys.assign),
@@ -210,7 +219,7 @@ function names(ctx: BlockSqlContext): AssignmentNames {
 }
 
 function tables(ctx: BlockSqlContext, n: AssignmentNames): string {
-  const { t, q, u, g, has } = n;
+  const { t, q, u, g, has, capacityOn } = n;
   const policy = (table: string): string => `${ctx.tableName(table).name}_read`;
 
   return `create table if not exists ${t("queues")} (
@@ -241,7 +250,7 @@ ${has("members", "assignedCount") ? `  ${u("assignedCount")} integer not null de
       : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("members").name}_user_key`)} on ${t("members")} (${u("queue")}, ${u("user")});`
   }
 create index if not exists ${ctx.naming.rename("assignment_queue_members_user_idx")} on ${t("members")} (${u("user")});${
-    ctx.owns("members") && has("members", "capacity")
+    ctx.owns("members") && capacityOn
       ? `
 alter table ${t("members")} add column if not exists ${u("capacity")} integer check (${u("capacity")} is null or ${u("capacity")} >= 0);`
       : ""
@@ -267,7 +276,7 @@ ${renderPolicy(makePolicy({ table: t("log"), name: policy("log"), command: "sele
 }
 
 function functions(ctx: BlockSqlContext, n: AssignmentNames): string {
-  const { fn, t, q, u, g, has } = n;
+  const { fn, t, q, u, g, has, capacityOn } = n;
 
   const conditions = (row: string): string =>
     has("queues", "conditions") ? `${row}.${q("conditions")}` : "null::jsonb";
@@ -294,7 +303,7 @@ function functions(ctx: BlockSqlContext, n: AssignmentNames): string {
 
   const queueJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${q("id")}, 'organizationId', ${row}.${q("tenant")}, 'name', ${row}.${q("name")}, 'subjectType', ${row}.${q("subjectType")}, 'strategy', ${row}.${q("strategy")}::text, 'conditions', ${conditions(row)}, 'field', ${opt(row, "field")}, 'dailyCap', ${opt(row, "dailyCap")}, 'weeklyCap', ${opt(row, "weeklyCap")}, 'hours', ${opt(row, "hours")}, 'rank', ${rank(row)}, 'enabled', ${row}.${q("enabled")}, 'createdAt', ${row}.${q("createdAt")}, 'updatedAt', ${row}.${q("updatedAt")}, 'members', coalesce((
-      select jsonb_agg(jsonb_build_object('userId', z.${u("user")}, 'weight', z.${u("weight")}, 'active', z.${u("active")}, 'assignedCount', ${has("members", "assignedCount") ? `z.${u("assignedCount")}` : "null"}, 'lastAssignedAt', z.${u("lastAssignedAt")}, 'capacity', ${has("members", "capacity") ? `z.${u("capacity")}` : "null"}) order by z.${u("user")})
+      select jsonb_agg(jsonb_build_object('userId', z.${u("user")}, 'weight', z.${u("weight")}, 'active', z.${u("active")}, 'assignedCount', ${has("members", "assignedCount") ? `z.${u("assignedCount")}` : "null"}, 'lastAssignedAt', z.${u("lastAssignedAt")}, 'capacity', ${capacityOn ? `z.${u("capacity")}` : "null"}) order by z.${u("user")})
       from ${t("members")} z where z.${u("queue")} = ${row}.${q("id")}
     ), '[]'::jsonb))`;
 
@@ -353,7 +362,7 @@ function functions(ctx: BlockSqlContext, n: AssignmentNames): string {
 
   // With capacities, the load strategy fills members by their share of their
   // own limit; members without one follow, by their open items.
-  const capacityShare = has("members", "capacity")
+  const capacityShare = capacityOn
     ? `case when z.${u("capacity")} > 0 then ${fn("assignment_open_load")}(v_queue.${q("tenant")}, v_queue.${q("subjectType")}, z.${u("user")})::numeric / z.${u("capacity")} end nulls last, `
     : "";
 
@@ -414,7 +423,7 @@ begin
   if ${onLeave} then
     return false;
   end if;${
-    has("members", "capacity")
+    capacityOn
       ? `
   if exists (
     select 1 from ${t("members")} z
@@ -608,12 +617,12 @@ begin
       ${fail("ASSIGNMENT_MEMBER_INVALID", "Every member must be a member of the queue's organization", "22023")}
     end if;
     v_users := v_users || v_user;
-    insert into ${t("members")} (${u("queue")}, ${u("tenant")}, ${u("user")}, ${u("weight")}, ${u("active")}${has("members", "capacity") ? `, ${u("capacity")}` : ""})
-    values (v_queue.${q("id")}, v_queue.${q("tenant")}, v_user, coalesce((v_item ->> 'weight')::integer, 1), coalesce((v_item ->> 'active')::boolean, true)${has("members", "capacity") ? ", (v_item ->> 'capacity')::integer" : ""})
+    insert into ${t("members")} (${u("queue")}, ${u("tenant")}, ${u("user")}, ${u("weight")}, ${u("active")}${capacityOn ? `, ${u("capacity")}` : ""})
+    values (v_queue.${q("id")}, v_queue.${q("tenant")}, v_user, coalesce((v_item ->> 'weight')::integer, 1), coalesce((v_item ->> 'active')::boolean, true)${capacityOn ? ", (v_item ->> 'capacity')::integer" : ""})
     on conflict (${u("queue")}, ${u("user")}) do update set
       ${u("weight")} = excluded.${u("weight")},
       ${u("active")} = excluded.${u("active")}${
-        has("members", "capacity")
+        capacityOn
           ? `,
       ${u("capacity")} = excluded.${u("capacity")}`
           : ""

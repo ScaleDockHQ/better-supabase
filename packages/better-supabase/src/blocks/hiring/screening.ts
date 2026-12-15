@@ -1,6 +1,7 @@
 import type { AsyncResult } from "../../core/result.ts";
 import type { ApplicationDetail, Application } from "./hiring.ts";
 
+import { temporal } from "../../core/temporal-required.ts";
 import {
   isRecord,
   optionalInstant,
@@ -320,7 +321,7 @@ export function memoryJobPublisher(
       const publication: JobPublication = {
         jobId: job.id,
         externalId: `${name}-${job.id}`,
-        publishedAt: Temporal.Now.instant(),
+        publishedAt: temporal().Now.instant(),
       };
 
       published.set(job.id, publication);

@@ -145,9 +145,12 @@ ${renderPolicy(makePolicy({ table: t(table), name: index(table, "read"), command
   const st = (column: string): string =>
     pipelines === undefined ? column : pipelines.col("stages", column);
 
+  // The application key follows the application entity's name.
+  const applicationKey = ctx.naming.rename("applicationId");
+
   const overdue = rotting
     ? `coalesce((
-    select jsonb_agg(jsonb_build_object('applicationId', x.${a("id")}, 'jobId', x.${a("job")}, 'stageId', x.${a("stage")},
+    select jsonb_agg(jsonb_build_object('${applicationKey}', x.${a("id")}, 'jobId', x.${a("job")}, 'stageId', x.${a("stage")},
         'stageName', s.${st("name")}, 'ownerId', ${ctx.has("applications", "owner") ? `x.${a("owner")}` : "null::uuid"},
         'enteredAt', x.${a("stageEnteredAt")}, 'maxDays', s.${st("rottingAfterDays")},
         'overdueDays', floor(extract(epoch from now() - x.${a("stageEnteredAt")}) / 86400)::integer - s.${st("rottingAfterDays")})
@@ -355,7 +358,7 @@ begin
   where x.${a("tenant")} = applications_due_for_retention.tenant and ${state("x")} <> 'active'
   on conflict (${r("application")}) do nothing;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('applicationId', y.${r("application")}, 'retainUntil', y.${r("retainUntil")},
+    select jsonb_agg(jsonb_build_object('${applicationKey}', y.${r("application")}, 'retainUntil', y.${r("retainUntil")},
         'consentAt', y.${r("consentAt")}, 'askedAt', y.${r("askedAt")}, 'expired', y.${r("retainUntil")} <= now())
       order by y.${r("retainUntil")}, y.${r("application")})
     from ${t("retention")} y
@@ -395,7 +398,7 @@ begin
     ${r("consentAt")} = case when set_application_retention.until is null then ${t("retention")}.${r("consentAt")} else now() end,
     ${r("askedAt")} = case when set_application_retention.asked then now() else ${t("retention")}.${r("askedAt")} end
   returning * into v_kept;
-  return jsonb_build_object('applicationId', v_kept.${r("application")}, 'retainUntil', v_kept.${r("retainUntil")},
+  return jsonb_build_object('${applicationKey}', v_kept.${r("application")}, 'retainUntil', v_kept.${r("retainUntil")},
     'consentAt', v_kept.${r("consentAt")}, 'askedAt', v_kept.${r("askedAt")}, 'expired', v_kept.${r("retainUntil")} <= now());
 end;
 $$;

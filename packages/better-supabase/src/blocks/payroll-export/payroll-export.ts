@@ -163,8 +163,7 @@ export interface PayrollExport {
    * disappear. `previous` is `undefined` when no earlier run was exported.
    */
   checkOutput(
-    runId: string,
-    options?: PayrollComparisonOptions,
+    input: { readonly runId: string } & PayrollComparisonOptions,
   ): AsyncResult<PayrollOutputCheck>;
 }
 
@@ -349,7 +348,7 @@ export function createPayrollExport(
       call("check_payroll_run_input", { run_id: runId }, (value) =>
         openItemsOf(value, "check_payroll_run_input"),
       ),
-    checkOutput: (runId, comparison = {}) =>
+    checkOutput: ({ runId, ...comparison }) =>
       AsyncResult.from(async (): Promise<Result<PayrollOutputCheck>> => {
         const found = await get(runId);
 

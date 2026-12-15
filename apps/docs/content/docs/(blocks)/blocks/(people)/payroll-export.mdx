@@ -134,7 +134,7 @@ const open = await payroll.checkInput(run.id).orThrow();
 
 // Lines that moved more than 25 percent against the last exported run.
 const { previous, deviations } = await payroll
-  .checkOutput(run.id, { threshold: 0.25, minimumChange: 1 })
+  .checkOutput({ runId: run.id, threshold: 0.25, minimumChange: 1 })
   .orThrow();
 ```
 

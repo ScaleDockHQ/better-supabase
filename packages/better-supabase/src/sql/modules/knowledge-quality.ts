@@ -2,11 +2,12 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, revokeTable, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** Why a reader found a document not helpful. */
-export const KNOWLEDGE_FEEDBACK_REASONS = [
+const KNOWLEDGE_FEEDBACK_REASONS = [
   "outdated",
   "incorrect",
   "unclear",
@@ -67,6 +68,11 @@ export function qualitySql(ctx: BlockSqlContext): string {
   const id = ctx.idType;
   const manage = ctx.permission("manage", moduleOperations("knowledge").manage);
 
+  const readPermission = ctx.permission(
+    "read",
+    moduleOperations("knowledge").read,
+  );
+
   const chunkCount = ctx.has("documents", "chunkCount")
     ? `x.${d("chunkCount")}`
     : `(select count(*)::integer from ${ctx.table("chunks")} p where p.${ctx.col("chunks", "document")} = x.${d("id")})`;
@@ -112,7 +118,7 @@ create table if not exists ${reviews} (
   ${r("everyDays")} integer check (${r("everyDays")} between 1 and 3650),
   ${r("createdAt")} timestamptz not null default now()
 );
-create index if not exists ${name("reviews", "tenant_idx")} on ${reviews} (${r("tenant")});
+${ctx.owns("reviews") ? "" : `create unique index if not exists ${name("reviews", "document_key")} on ${reviews} (${r("document")});\n`}create index if not exists ${name("reviews", "tenant_idx")} on ${reviews} (${r("tenant")});
 create index if not exists ${name("reviews", "reviewed_by_idx")} on ${reviews} (${r("reviewedBy")}) where ${r("reviewedBy")} is not null;
 alter table ${reviews} enable row level security;
 ${revokeTable(reviews)}
@@ -133,7 +139,7 @@ create table if not exists ${feedback} (
   primary key (${f("document")}, ${f("user")}),
   constraint ${name("feedback", "vote_check")} check (${f("helpful")} or ${f("reason")} is not null)
 );
-create index if not exists ${name("feedback", "tenant_idx")} on ${feedback} (${f("tenant")});
+${ctx.owns("feedback") ? "" : `create unique index if not exists ${name("feedback", "vote_key")} on ${feedback} (${f("document")}, ${f("user")});\n`}create index if not exists ${name("feedback", "tenant_idx")} on ${feedback} (${f("tenant")});
 create index if not exists ${name("feedback", "user_idx")} on ${feedback} (${f("user")});
 alter table ${feedback} enable row level security;
 ${revokeTable(feedback)}
@@ -223,6 +229,7 @@ ${userGrant(`${fn("stale_knowledge_documents")}(${id}, integer)`)}
 
 -- Marks a document reviewed now, and optionally sets how often it should be.
 -- The owner, a manager of the tenant or the service role may review.
+-- @bsb-human-only
 create or replace function ${fn("review_knowledge_document")}(document_id uuid, every_days integer default null)
 returns jsonb
 language plpgsql
@@ -239,9 +246,15 @@ begin
   from ${documents} x
   where x.${d("id")} = review_knowledge_document.document_id;
 
+  if not (better_supabase.actor_may_write()) then
+    ${fail("ACTOR_READ_ONLY", "This session is read-only")}
+  end if;
+
   if v_doc.id is null then
     ${notFound}
   end if;
+
+  ${recordGuard({ scope: ctx.scope, tenant: "v_doc.tenant", read: { test: (tenant) => `coalesce(v_doc.owner = auth.uid(), false) or (${tenant} is not null and ${ctx.can("tenant", tenant, readPermission)})` }, missing: notFound, forbidden, service: SERVICE_CALLER })}
 
   if not (${SERVICE_CALLER} or coalesce(v_doc.owner = auth.uid(), false) or (v_doc.tenant is not null and ${ctx.can("tenant", "v_doc.tenant", manage)})) then
     ${forbidden}
