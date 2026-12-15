@@ -183,6 +183,28 @@ While a pause holds, the trigger refuses every transition with `STATE_PAUSED`, i
 
 `pause`, `resume` and `setFlag` run as the caller and are authorized like `transition`: the caller must be able to update the record. They write by updating the status column to its current value, so a `before update` trigger of your own on that column runs for them too. A machine without `lifecycle: true` refuses them with `STATE_LIFECYCLE_DISABLED`; `version` and `flags` need `lifecycle: true`.
 
+## Lock the status column
+
+`lock` makes the status column writable only inside the functions you designate. A machine with `lock: { setting: "app.order_transition" }` refuses every status change with `STATE_LOCKED` (Postgres `22023`) unless the transaction holds that setting, so a direct `update`, a board move or the block's own `transition()` can't bypass the functions that release stock or post to the books. A designated function opens the lock with `set_config('app.order_transition', 'on', true)` before it updates the status; the `true` keeps the setting for that transaction only. `lock: "app.order_transition"` is the short form, and `value` changes the unlocking value from `on`. The lock check runs after the import-run exemption and before the edge check, so an import run still sets any status, and an unlocked update still has to follow an edge, pass the guards and write its history row and event. The setting name needs a dot, as every custom Postgres setting does.
+
+```ts title="better-supabase.config.ts"
+machines: {
+  order: {
+    table: "public.orders",
+    column: "status",
+    initial: "draft",
+    transitions: { draft: ["confirmed"], confirmed: ["completed"] },
+    lock: { setting: "app.order_transition" },
+  },
+},
+```
+
+An app that raised its own error for this case moves to the library's code: catch `STATE_LOCKED` (the `hint` of the error) where it caught its own.
+
+## Delete the status rows with the record
+
+`cascade: true` deletes the machine's rows in `status_history`, `status_stages` and `subject_lifecycles` when its subject row is deleted, in an `after delete` trigger on the subject table. Without it the rows stay behind, which suits a machine whose history you keep for audit. A machine that keeps its history in your own table (`history`) leaves that table alone, and a machine another block contributes sets its own cleanup.
+
 ## Events
 
 | Type             | When                                            | Payload beyond `organizationId`, `subjectType`, `subjectId` |
