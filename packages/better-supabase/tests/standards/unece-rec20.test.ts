@@ -11,6 +11,13 @@ describe(`UN/ECE Recommendation 20 (${SPEC_PINS.unecerec20})`, () => {
     expect(unitCodeOf("hur")).toBe("HUR");
   });
 
+  it("writes the codes EN 16931 accepts for a hectare and a pair (BR-CL-23)", () => {
+    expect(unitCodeOf("ha")).toBe("H18");
+    expect(unitCodeOf("HAR")).toBe("H18");
+    expect(unitCodeOf("NPR")).toBe("PR");
+    expect(isUnitCode("HAR")).toBe(false);
+  });
+
   it("refuses a unit it can't name instead of guessing", () => {
     expect(unitCodeOf("bunch of things")).toBeUndefined();
   });

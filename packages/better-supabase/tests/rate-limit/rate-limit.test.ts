@@ -189,7 +189,7 @@ describe("rateLimited with a policy", () => {
       { policy: "login", rule: { max: 5, period: "1 minute" } },
     );
 
-    expect(response.headers.get("ratelimit")).toBe('"login";r=0;t=7');
+    expect(response.headers.get("ratelimit")).toBe('"login";a=0;w=7');
     expect(response.headers.get("ratelimit-policy")).toBe('"login";q=5;w=60');
     expect(await response.json()).toMatchObject({
       type: "https://iana.org/assignments/http-problem-types#quota-exceeded",

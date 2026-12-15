@@ -43,7 +43,7 @@ const pascal = (name: string): string =>
     .join("");
 
 /**
- * The OpenAPI 3.1 document of the entities: one path per collection and item,
+ * The OpenAPI 3.2 document of the entities: one path per collection and item,
  * the block's input schemas as components, and RFC 9457 Problem Details for
  * every error response.
  */
@@ -318,7 +318,7 @@ export const OPENAPI: EntityApiEmitter = {
         contents: [
           API_GENERATED_HEADER,
           "",
-          "/** The OpenAPI 3.1 document of the routes `gen api` writes. */",
+          "/** The OpenAPI 3.2 document of the routes `gen api` writes. */",
           `export const entityApiDocument: Readonly<Record<string, unknown>> = ${JSON.stringify(document, null, 2)};`,
           "",
         ].join("\n"),

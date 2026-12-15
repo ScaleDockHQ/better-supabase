@@ -32,6 +32,23 @@ const RESERVED = new Set([
   "...",
 ]);
 
+/**
+ * Claims a disclosure never carries (SD-JWT VC section 2.2.2.3, RFC 9901
+ * section 4.2.1). `sub` and `iat` may be in one.
+ */
+const ALWAYS_DISCLOSED = new Set([
+  "_sd",
+  "...",
+  "iss",
+  "nbf",
+  "exp",
+  "cnf",
+  "vct",
+  "vct#integrity",
+  "aka_vcts",
+  "status",
+]);
+
 /** Where a credential's revocation bit lives (Token Status List `status_list`). */
 export interface StatusReference {
   readonly idx: number;
@@ -47,7 +64,10 @@ export interface IssueSdJwtOptions {
    * `https://example.com/credentials/qualification`.
    */
   readonly vct: string;
-  /** The claims, without the registered ones this function sets. */
+  /**
+   * The claims, without the registered ones this function sets. List more
+   * general types the credential is also accepted as in `aka_vcts`.
+   */
   readonly claims: Readonly<Record<string, unknown>>;
   /** The top-level claim names a holder discloses one by one. */
   readonly disclosable?: readonly string[];
@@ -84,6 +104,10 @@ export async function issueSdJwt(options: IssueSdJwtOptions): Promise<string> {
   for (const name of disclosable) {
     if (!(name in options.claims)) {
       throw new TypeError(`The disclosable claim ${name} is not in claims`);
+    }
+
+    if (ALWAYS_DISCLOSED.has(name)) {
+      throw new TypeError(`The claim ${name} can't be selectively disclosable`);
     }
   }
 
@@ -259,7 +283,10 @@ export interface VerifySdJwtOptions {
   readonly now?: Temporal.Instant;
   /** Seconds of clock skew allowed on `exp`, `nbf` and the key binding `iat`. */
   readonly leewaySeconds?: number;
-  /** Fails unless the credential has this `vct`. */
+  /**
+   * Fails unless the credential has this type, in `vct` or in `aka_vcts`. The
+   * issuer asserts both; neither says that it may issue that type.
+   */
   readonly vct?: string;
   /** Fails unless a valid key binding JWT is there. */
   readonly requireKeyBinding?: boolean;
@@ -326,7 +353,20 @@ export async function verifySdJwt(
     throw new CredentialError("SD_JWT_CLAIMS", "The vct claim is missing");
   }
 
-  if (options.vct !== undefined && payload["vct"] !== options.vct) {
+  const also = payload["aka_vcts"];
+
+  if (
+    also !== undefined &&
+    !(isList(also) && also.every((type) => typeof type === "string"))
+  ) {
+    throw new CredentialError("SD_JWT_CLAIMS", "aka_vcts is a list of types");
+  }
+
+  if (
+    options.vct !== undefined &&
+    payload["vct"] !== options.vct &&
+    !also?.includes(options.vct)
+  ) {
     throw new CredentialError("SD_JWT_VCT", "The credential type differs");
   }
 
@@ -375,6 +415,13 @@ export async function verifySdJwt(
       throw new CredentialError(
         "SD_JWT_DISCLOSURE",
         `The disclosure of ${disclosure.name} matches no digest`,
+      );
+    }
+
+    if (ALWAYS_DISCLOSED.has(disclosure.name)) {
+      throw new CredentialError(
+        "SD_JWT_DISCLOSURE",
+        `The claim ${disclosure.name} can't be selectively disclosed`,
       );
     }
 

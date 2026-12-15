@@ -144,6 +144,7 @@ export type {
 export {
   berlinGroupFeed,
   type BerlinGroupFeedOptions,
+  type BerlinGroupVersion,
 } from "./berlin-group.ts";
 
 export {

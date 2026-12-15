@@ -172,7 +172,7 @@ describe("otlpLogs", () => {
     ]);
   });
 
-  it("retries only 429, 502, 503 and 504 and reports a partial success", () => {
+  it("retries only 408, 429, 502, 503 and 504 and reports a partial success", () => {
     const encoder = otlpLogs();
 
     const classify = (response: WebhookResponse) =>
@@ -182,6 +182,7 @@ describe("otlpLogs", () => {
       outcome: "retry",
       error: "HTTP 503",
     });
+    expect(classify({ status: 408, body: "" })?.outcome).toBe("retry");
     expect(classify({ status: 500, body: "" })).toEqual({
       outcome: "dead",
       error: "HTTP 500",

@@ -15,16 +15,10 @@ import { toBase64 } from "../core/base64.ts";
 import { roundDiv } from "../core/round-div.ts";
 import { temporal } from "../core/temporal-required.ts";
 import { el } from "../core/xml.ts";
+import { PEPPOL_BIS_CUSTOMIZATION, PEPPOL_BIS_PROFILE } from "./profiles.ts";
 import { isTaxCategoryCode, vatCategoryOf } from "./vat-categories.ts";
 
 export type { TaxCategoryCode } from "./vat-categories.ts";
-
-/** The EN 16931 specification identifier of Peppol BIS Billing 3.0 (BT-24). */
-export const PEPPOL_BIS_CUSTOMIZATION =
-  "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0";
-
-/** The Peppol business process of a billing document (BT-23). */
-export const PEPPOL_BIS_PROFILE = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
 
 const NAMESPACE = {
   Invoice: "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2",

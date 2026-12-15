@@ -21,7 +21,7 @@ const MAX_BYTES = 16 * 1024 * 1024;
 export type StatusBit = 0 | 1;
 
 /**
- * A one-bit status list. Bits are kept as Token Status List draft-21 writes
+ * A one-bit status list. Bits are kept as Token Status List draft-22 writes
  * them (index 0 is the least significant bit of byte 0); the W3C Bitstring
  * encoder reverses each byte, since that spec counts from the left.
  */
@@ -194,7 +194,7 @@ export interface StatusListTokenOptions {
   readonly ttl?: number;
 }
 
-/** A Status List Token (Token Status List draft-21, `statuslist+jwt`). */
+/** A Status List Token (Token Status List draft-22, `statuslist+jwt`). */
 export async function signStatusListToken(
   options: StatusListTokenOptions,
 ): Promise<string> {

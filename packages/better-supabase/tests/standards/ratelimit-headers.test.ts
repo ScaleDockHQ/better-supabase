@@ -10,7 +10,7 @@ import { SPEC_PINS } from "../../src/core/spec-pins.ts";
 
 describe("RateLimit header fields (draft-ietf-httpapi-ratelimit-headers)", () => {
   it("pins the draft revision", () => {
-    expect(SPEC_PINS.ratelimitHeaders).toBe("draft-11");
+    expect(SPEC_PINS.ratelimitHeaders).toBe("draft-12");
   });
 
   it("serializes RateLimit-Policy as a List of Strings with q, qu and w", () => {
@@ -25,18 +25,18 @@ describe("RateLimit header fields (draft-ietf-httpapi-ratelimit-headers)", () =>
     );
   });
 
-  it("serializes RateLimit with r and an optional t", () => {
+  it("serializes RateLimit with a and an optional w", () => {
     expect(
       rateLimitHeader([
         { policy: "api", remaining: 42 },
         { policy: "burst", remaining: 0, reset: 1.2 },
       ]),
-    ).toBe('"api";r=42, "burst";r=0;t=2');
+    ).toBe('"api";a=42, "burst";a=0;w=2');
   });
 
   it("escapes quotes and backslashes in policy names", () => {
     expect(rateLimitHeader([{ policy: 'a"b\\c', remaining: 1 }])).toBe(
-      '"a\\"b\\\\c";r=1',
+      '"a\\"b\\\\c";a=1',
     );
   });
 

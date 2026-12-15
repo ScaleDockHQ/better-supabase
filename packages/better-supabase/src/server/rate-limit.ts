@@ -225,6 +225,35 @@ function singleGate<I>(
   };
 }
 
+type Judged = readonly [RouteRateLimitHit, RateLimitVerdict | undefined];
+
+/**
+ * The hits to report. A field names a policy once, whatever its case, so of the
+ * hits that share a scope (one per user and one per IP) the one with the least
+ * left stays.
+ */
+function onePerPolicy(
+  hits: readonly RouteRateLimitHit[],
+  results: readonly RateLimitVerdict[],
+): readonly Judged[] {
+  const shown = new Map<string, Judged>();
+
+  const left = ([, result]: Judged): number =>
+    result?.allowed === true ? result.remaining : -1;
+
+  for (const [index, hit] of hits.entries()) {
+    const name = hit.scope.toLowerCase();
+    const judged: Judged = [hit, results[index]];
+    const seen = shown.get(name);
+
+    if (seen === undefined || left(judged) < left(seen)) {
+      shown.set(name, judged);
+    }
+  }
+
+  return [...shown.values()];
+}
+
 function multiGate<I>(
   options: MultiRateLimitOptions<I>,
 ): (input: I) => Promise<RateLimitOutcome> {
@@ -249,15 +278,15 @@ function multiGate<I>(
 
     const verdict = checked.data;
 
-    const policies = hits.flatMap((hit) =>
+    const shown = onePerPolicy(hits, verdict.results);
+
+    const policies = shown.flatMap(([hit]) =>
       hit.rule === undefined ? [] : [policyOf(hit.scope, hit.rule)],
     );
 
     const states = (reset?: number): RateLimitState[] =>
-      hits.map((hit, index) => {
-        const result = verdict.results[index];
-
-        return result === undefined || result.allowed
+      shown.map(([hit, result]) =>
+        result === undefined || result.allowed
           ? {
               policy: hit.scope,
               remaining: Math.max(0, result?.remaining ?? 0),
@@ -268,8 +297,8 @@ function multiGate<I>(
               ...(reset === undefined
                 ? {}
                 : { reset: Math.max(1, Math.ceil(result.retryAfter)) }),
-            };
-      });
+            },
+      );
 
     if (verdict.allowed) {
       return { kind: "allow", headers: limitHeaders(policies, states()) };

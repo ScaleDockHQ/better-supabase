@@ -8,6 +8,7 @@ import type { Checker, Tree } from "./ubl-tree.ts";
 
 import { isRecord, portOf } from "../core/block-helpers.ts";
 import { getXmlParser } from "../core/xml.ts";
+import { NLCIUS_CUSTOMIZATION, PEPPOL_BIS_CUSTOMIZATION } from "./profiles.ts";
 import {
   abs,
   attribute,
@@ -85,14 +86,6 @@ export function eInvoiceValidatorOf(
 
   return validator;
 }
-
-/** The Peppol BIS Billing 3.0 specification identifier (BT-24). */
-const BIS_CUSTOMIZATION =
-  "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0";
-
-/** The NLCIUS (SI-UBL 2.0) specification identifier. */
-export const NLCIUS_CUSTOMIZATION =
-  "urn:cen.eu:en16931:2017#compliant#urn:fdc:nen.nl:nlcius:v1.0";
 
 /** One rule `coreRulesValidator` checks, as the docs list them. */
 export interface EInvoiceRule {
@@ -527,7 +520,7 @@ function checkPeppol(
   const customization = text(root, "CustomizationID");
 
   if (
-    customization !== BIS_CUSTOMIZATION &&
+    customization !== PEPPOL_BIS_CUSTOMIZATION &&
     !(nlcius && customization === NLCIUS_CUSTOMIZATION)
   ) {
     check.fatal("PEPPOL-EN16931-R004", customization ?? "none");

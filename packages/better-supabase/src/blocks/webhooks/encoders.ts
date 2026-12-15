@@ -176,8 +176,8 @@ export interface OtlpLogsOptions {
 
 const SEVERITY_TEXT = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"];
 
-/** OTLP/HTTP retries 429, 502, 503 and 504 only. */
-const OTLP_RETRYABLE = new Set([429, 502, 503, 504]);
+/** OTLP/HTTP retries 408, 429, 502, 503 and 504 only. */
+const OTLP_RETRYABLE = new Set([408, 429, 502, 503, 504]);
 
 /**
  * OTLP/HTTP logs in the JSON encoding: one `ExportLogsServiceRequest` per

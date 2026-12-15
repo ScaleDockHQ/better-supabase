@@ -74,7 +74,7 @@ const valid = (
 describe("openapiFormat versions", () => {
   it("lists its versions with their pins", () => {
     expect(openapiFormat.apiVersion).toBe(1);
-    expect(openapiFormat.defaultVersion).toBe("3.1");
+    expect(openapiFormat.defaultVersion).toBe("3.2");
     expect(openapiFormat.versions).toEqual({
       "3.0": { pin: SPEC_PINS.openapi30, status: "legacy" },
       "3.1": { pin: SPEC_PINS.openapi31, status: "stable" },
@@ -415,10 +415,10 @@ describe("createOpenApi", () => {
   } as const;
 
   it("renders the requested version", () => {
-    expect(createOpenApi(betterSupabase, options).openapi).toBe("3.1.2");
+    expect(createOpenApi(betterSupabase, options).openapi).toBe("3.2.1");
     expect(
-      createOpenApi(betterSupabase, { ...options, version: "3.2" }).openapi,
-    ).toBe("3.2.1");
+      createOpenApi(betterSupabase, { ...options, version: "3.1" }).openapi,
+    ).toBe("3.1.2");
   });
 
   it("passes transform and overlays through and reports findings", () => {

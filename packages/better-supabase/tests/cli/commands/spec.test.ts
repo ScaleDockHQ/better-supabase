@@ -53,11 +53,11 @@ describe("spec emit", () => {
   it("writes the default OpenAPI output, then reuses the cache", async () => {
     const first = await spec("emit");
     expect(first.code).toBe(0);
-    expect(first.stdout).toContain("Created openapi.json (openapi 3.1)");
-    expect(await getJson("openapi.json")).toMatchObject({ openapi: "3.1.2" });
+    expect(first.stdout).toContain("Created openapi.json (openapi 3.2)");
+    expect(await getJson("openapi.json")).toMatchObject({ openapi: "3.2.1" });
     const second = await spec("emit");
     expect(second.stdout).toContain(
-      "Unchanged openapi.json (openapi 3.1, cached)",
+      "Unchanged openapi.json (openapi 3.2, cached)",
     );
 
     const manifest = await getJson(
@@ -141,7 +141,7 @@ describe("spec emit", () => {
         $schema:
           "https://unpkg.com/better-supabase/schemas/spec-manifest-v1.json",
         outputs: [
-          expect.objectContaining({ format: "openapi", version: "3.1" }),
+          expect.objectContaining({ format: "openapi", version: "3.2" }),
         ],
       },
     });

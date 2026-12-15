@@ -6014,6 +6014,7 @@
       "importAuditFile",
       "SAFT_NAMESPACE",
       "saftAdapter",
+      "XAF_4_NAMESPACE",
       "XAF_NAMESPACE",
       "xafAdapter"
     ],
@@ -6050,7 +6051,8 @@
       "ExportAuditFileResult",
       "ImportAuditFileOptions",
       "SaftOptions",
-      "XafOptions"
+      "XafOptions",
+      "XafVersion"
     ]
   },
   "./verifiable-credentials": {
@@ -13072,6 +13074,7 @@
       "BlockTransport",
       "BlockTransportMiddleware",
       "C2paAction",
+      "C2paAiDisclosure",
       "C2paIngredient",
       "C2paManifest",
       "C2paReader",
@@ -14268,6 +14271,7 @@
       "BankTransactionMatchedEventData",
       "BankTransactionStatus",
       "BerlinGroupFeedOptions",
+      "BerlinGroupVersion",
       "BlockHooks",
       "BlockTransport",
       "BlockTransportMiddleware",
