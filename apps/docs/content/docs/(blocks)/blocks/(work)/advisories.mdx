@@ -1,11 +1,11 @@
 ---
 title: Advisories
-description: Security advisories for a software vendor, with products and versions, CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements and CSAF 2.0 advisories served from /.well-known/csaf.
+description: Security advisories for a software vendor, with products and versions, CycloneDX or SPDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements and CSAF 2.0 advisories served from /.well-known/csaf.
 ---
 
 `advisories` is for a software vendor that has to track vulnerabilities in its
 own products, as the EU Cyber Resilience Act (CRA) asks. You register products
-and versions, import a CycloneDX bill of materials per version, track
+and versions, import a CycloneDX or SPDX bill of materials per version, track
 vulnerabilities, say per version whether a product is affected, and publish a
 CSAF 2.0 advisory that customers and scanners can fetch.
 
@@ -58,6 +58,33 @@ await db.advisories.importSbom({ versionId: version.id, bom }).orThrow();
 version's components. A component's `group` is prefixed to its name, so a
 Maven package keeps its coordinates. A document with more than 20,000
 components is refused.
+
+For an SPDX 3.0 JSON-LD document, pass the format:
+
+```ts
+await db.advisories
+  .importSbom({ versionId: version.id, bom, format: "spdx-3.0" })
+  .orThrow();
+```
+
+Every package of the document becomes a component, with its version, package
+URL, CPE, supplier, hashes and licenses. These rules decide what is stored:
+
+- The package that the document or its SBOM names as its only root is your own
+  product, so it is left out when there are other packages.
+- The concluded license is stored when there is one, otherwise the declared
+  license. A license of `NONE` or `NOASSERTION` is left out.
+- Files, snippets and other relationships are ignored, also the dependencies
+  between packages.
+- A package without a package URL is stored, but it does not match a
+  vulnerability. Many SPDX documents leave the package URL out, so check the
+  output of your SBOM tool.
+- The version of the document is stored as `SPDX-3.0.1` in `sbomSpec`, and its
+  `spdxId` as the serial number.
+
+SPDX 2.x has another structure and SPDX 3.1 is a preview, so both are refused.
+`parseSpdx` and `parseCycloneDx` read a document without storing it. They
+check what they read, not the whole document against its schema.
 
 ## Vulnerabilities and enrichment
 
@@ -195,6 +222,7 @@ does not sign documents, so its role is `csaf_publisher`.
 | Format    | Version                  |
 | --------- | ------------------------ |
 | CycloneDX | 1.4 to 1.7, read         |
+| SPDX      | 3.0, JSON-LD, read       |
 | OpenVEX   | 0.2.0, written           |
 | CSAF      | 2.0, written             |
 | OSV       | 1.9.3, read              |
