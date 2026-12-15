@@ -256,6 +256,39 @@ describe("authorize and requireTenant", () => {
       },
       { requireTenant: true },
     );
+    bsb.route(
+      {
+        requireTenant: true,
+        input: {
+          params: v.object({ id: v.string() }),
+          body: v.object({ count: v.number() }),
+        },
+        services: (ctx) => ({ tenant: ctx.tenant }),
+      },
+      ({ params, query, body, services }, ctx) => {
+        expectTypeOf(params).toEqualTypeOf<{ id: string }>();
+        expectTypeOf(query).toEqualTypeOf<Record<string, string | string[]>>();
+        expectTypeOf(body).toEqualTypeOf<{ count: number }>();
+        expectTypeOf(services).toEqualTypeOf<{ tenant: string }>();
+        expectTypeOf(ctx.tenant).toEqualTypeOf<string>();
+      },
+    );
+    bsb.route({}, ({ body, services }) => {
+      expectTypeOf(body).toEqualTypeOf<undefined>();
+      expectTypeOf(services).toEqualTypeOf<undefined>();
+    });
+    bsb.action(
+      {
+        input: v.object({ sent: v.boolean() }),
+        permissionFor: (input, { tenant }) => {
+          expectTypeOf(input).toEqualTypeOf<{ sent: boolean }>();
+          expectTypeOf(tenant).toEqualTypeOf<string | undefined>();
+
+          return input.sent ? "approve" : "write";
+        },
+      },
+      () => undefined,
+    );
     expectTypeOf(bsb.require({ requireTenant: true }))
       .resolves.toHaveProperty("tenant")
       .toEqualTypeOf<string>();
