@@ -100,8 +100,8 @@ export interface Api {
     format: F,
     options?: RenderOptions<F>,
   ): RenderResult<F>;
-  /** `render(openapiFormat, options)`, typed per version. Defaults to 3.1. */
-  openapi<V extends OpenApiVersion = "3.1">(
+  /** `render(openapiFormat, options)`, typed per version. Defaults to 3.2. */
+  openapi<V extends OpenApiVersion = "3.2">(
     options?: OpenApiRenderOptions<V>,
   ): OpenApiRenderResult<V>;
 }
@@ -145,7 +145,7 @@ interface Lowered {
  * ```ts
  * const api = defineApi(betterSupabase, { info, basePath: "/api" });
  * export const { procedures } = bsb.router(api, { meta: openapi });
- * const { document } = api.openapi({ version: "3.2" });
+ * const { document } = api.openapi();
  * ```
  */
 export function defineApi<Ref = string>(
@@ -258,7 +258,7 @@ export function defineApi<Ref = string>(
     blocks: publishedBlocks(source.options?.blocks, options.blocks),
     diagnostics: built.diagnostics,
     render,
-    openapi<V extends OpenApiVersion = "3.1">(
+    openapi<V extends OpenApiVersion = "3.2">(
       openapiOptions: OpenApiRenderOptions<V> = {},
     ): OpenApiRenderResult<V> {
       const { transform, version, overlays, applyOverlays } = openapiOptions;
@@ -283,7 +283,7 @@ export function defineApi<Ref = string>(
 
       return {
         format: "openapi",
-        // SAFETY: render() uses the requested version, or 3.1 when V is the default.
+        // SAFETY: render() uses the requested version, or 3.2 when V is the default.
         version: result.version as V,
         // SAFETY: openapiFormat.lower(model, V) returns OpenApiDocuments[V].
         document: result.document as OpenApiDocuments[V],

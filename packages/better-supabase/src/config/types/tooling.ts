@@ -152,7 +152,7 @@ export interface GenConfig {
   readonly entityPages?: EntityPagesGen;
   /**
    * What `better-supabase gen api` writes for block entities (ADR 1333): REST
-   * route handlers that call the block's client as the caller, an OpenAPI 3.1
+   * route handlers that call the block's client as the caller, an OpenAPI 3.2
    * document with Problem Details errors, and MCP tool definitions. The routes
    * and tools are the app's code: `gen api` rewrites a file only while its
    * `@bsb-hash` line matches its body, so an edited file is kept. Each entity

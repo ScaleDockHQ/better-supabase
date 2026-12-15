@@ -99,8 +99,8 @@ export interface OpenApiDocuments {
   readonly "3.3-preview": OpenApi33PreviewDocument;
 }
 
-/** An OpenAPI document of one version; 3.1 by default. */
-export type OpenApiDocument<V extends OpenApiVersion = "3.1"> =
+/** An OpenAPI document of one version; 3.2 by default. */
+export type OpenApiDocument<V extends OpenApiVersion = "3.2"> =
   OpenApiDocuments[V];
 
 export type AnyOpenApiDocument = OpenApiDocuments[OpenApiVersion];

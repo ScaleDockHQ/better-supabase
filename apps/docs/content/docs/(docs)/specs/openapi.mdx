@@ -11,14 +11,14 @@ something.
 | `version`       | `openapi` field | Status                     |
 | --------------- | --------------- | -------------------------- |
 | `"3.0"`         | `3.0.4`         | legacy, for older tools    |
-| `"3.1"`         | `3.1.2`         | the default                |
-| `"3.2"`         | `3.2.1`         | stable                     |
+| `"3.1"`         | `3.1.2`         | stable                     |
+| `"3.2"`         | `3.2.1`         | the default                |
 | `"3.3-preview"` | `3.3.0`         | preview, never the default |
 
 ```ts
 const legacy = api.openapi({ version: "3.0" }).document;
-const current = api.openapi().document; // 3.1
-const latest = api.openapi({ version: "3.2" }).document;
+const previous = api.openapi({ version: "3.1" }).document;
+const current = api.openapi().document; // 3.2
 ```
 
 The pinned spec versions and the conformance tests are on the
@@ -42,7 +42,7 @@ The pinned spec versions and the conformance tests are on the
 
 ## 3.1
 
-3.1 is the default and what `createOpenApi` renders without a `version`. It
+3.1 is for tools that don't read 3.2 yet, such as Stoplight Elements. It
 sets `jsonSchemaDialect` to JSON Schema 2020-12, which is the dialect of
 every generated schema.
 
@@ -62,7 +62,8 @@ The `x-better-supabase-` fields follow `extensionPrefix`.
 
 ## 3.2
 
-3.2 renders those fields natively:
+3.2 is the default and what `createOpenApi` renders without a `version`. It
+renders those fields natively:
 
 - `$self` on the document and `name` on each server.
 - Nested tags: `parent`, `kind` and `summary` on each tag.

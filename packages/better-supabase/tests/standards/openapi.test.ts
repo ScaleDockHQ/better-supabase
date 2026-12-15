@@ -47,18 +47,18 @@ function schemasIn(value: unknown, out: unknown[] = []): unknown[] {
   return out;
 }
 
-describe("OpenAPI 3.1", () => {
+describe("OpenAPI 3.2", () => {
   it("emits the pinned version (SPEC_PINS.openapi)", () => {
     expect(doc.openapi).toBe(SPEC_PINS.openapi);
-    expect(doc.openapi).toMatch(/^3\.1\.\d+$/);
+    expect(doc.openapi).toMatch(/^3\.2\.\d+$/);
   });
 
-  it("validates against the official OpenAPI 3.1 schema", () => {
-    const validate = validatorFor("openapi-3.1.json");
+  it("validates against the official OpenAPI 3.2 schema", () => {
+    const validate = validatorFor("openapi-3.2.json");
     expect(problems(validate, JSON.parse(JSON.stringify(doc)))).toEqual([]);
   });
 
-  it("declares the 2020-12 dialect (OAS 3.1 section 4.8.1 jsonSchemaDialect)", () => {
+  it("declares the 2020-12 dialect (the OpenAPI Object's jsonSchemaDialect)", () => {
     expect(doc.jsonSchemaDialect).toBe(
       "https://json-schema.org/draft/2020-12/schema",
     );

@@ -405,7 +405,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       {
         name: "api",
         description:
-          "Writes REST route handlers, an OpenAPI 3.1 document and MCP tools for the block entities in gen.entityApi, as code the app can edit",
+          "Writes REST route handlers, an OpenAPI 3.2 document and MCP tools for the block entities in gen.entityApi, as code the app can edit",
         docs: "/docs/cli/gen#gen-api",
         examples: [
           {

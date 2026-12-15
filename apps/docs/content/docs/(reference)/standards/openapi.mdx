@@ -28,7 +28,7 @@ export const api = defineApi(betterSupabase, {
 const { document, diagnostics } = api.openapi({ version: "3.2" });
 ```
 
-`api.openapi()` renders 3.1 when you pass no version. `createOpenApi` from
+`api.openapi()` renders 3.2 when you pass no version. `createOpenApi` from
 `better-supabase/spec` takes the same options plus `version` and returns
 the document directly; it throws when rendering finds an error. To write the
 documents to disk and check them in CI, run `better-supabase spec emit --check`.
@@ -38,8 +38,8 @@ documents to disk and check them in CI, run `better-supabase spec emit --check`.
 | Version       | Status  | `openapi` field             | Pin                          |
 | ------------- | ------- | --------------------------- | ---------------------------- |
 | `3.0`         | legacy  | `SPEC_PINS.openapi30`       | `SPEC_PINS.openapi30`        |
-| `3.1`         | default | `SPEC_PINS.openapi31`       | `SPEC_PINS.openapi31`        |
-| `3.2`         | stable  | `SPEC_PINS.openapi32`       | `SPEC_PINS.openapi32`        |
+| `3.1`         | stable  | `SPEC_PINS.openapi31`       | `SPEC_PINS.openapi31`        |
+| `3.2`         | default | `SPEC_PINS.openapi32`       | `SPEC_PINS.openapi32`        |
 | `3.3-preview` | preview | `3.3.0` (the draft's value) | `SPEC_PINS.openapi33Preview` |
 
 Each version is lowered from the same model, and the output of 3.0, 3.1 and
@@ -58,7 +58,7 @@ warning, and `QUERY` operations with `method-unsupported`.
 
 ### 3.1
 
-The default. Schemas are JSON Schema 2020-12, the 3.1 dialect, so nullable
+Schemas are JSON Schema 2020-12, the 3.1 dialect, so nullable
 columns become `["string", "null"]` and enums and CHECK unions become `enum`.
 Webhooks render under `webhooks`. Fields that 3.2 added travel as the
 registered `x-oai-*` extensions: `x-oai-$self`, a server's `x-oai-name`, a
@@ -68,10 +68,11 @@ prefix, `x-better-supabase-` by default.
 
 ### 3.2
 
-The same fields as native 3.2 fields: `$self`, named servers, nested tags
+The default. The same fields as native 3.2 fields: `$self`, named servers, nested tags
 with `parent`, `summary` and `kind`, `itemSchema` for streams,
 `oauth2MetadataUrl`, and the `query` method. A 3.2 document does not validate
-against the 3.1 schema, so pick it only when your tools read 3.2.
+against the 3.1 schema, so pass `version: "3.1"` for a tool that does not read
+3.2 yet.
 
 ## 3.3-preview
 
