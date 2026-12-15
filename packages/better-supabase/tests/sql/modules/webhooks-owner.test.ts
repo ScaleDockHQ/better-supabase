@@ -44,6 +44,21 @@ describe("webhook endpoint owner", () => {
     expect(own).toMatch(/if \(coalesce\(nullif\(\(select auth\.jwt\(\)\)/u);
   });
 
+  it("stamps the owner change on update only, so a new endpoint keeps it empty", () => {
+    const own = fn(render(), "own_webhook_endpoint");
+
+    const insert = own.slice(
+      own.indexOf("if tg_op = 'INSERT' then"),
+      own.indexOf("end if;", own.indexOf("if tg_op = 'INSERT' then")),
+    );
+
+    expect(insert).toContain('new."created_by" := auth.uid();');
+    expect(insert).not.toContain("owner_changed_at");
+    expect(
+      own.match(/"owner_changed_at" := clock_timestamp\(\)/gu),
+    ).toHaveLength(1);
+  });
+
   it("refuses to redeliver what was queued before the owner changed", () => {
     expect(fn(render(), "redeliver_webhook")).toContain(
       `d."owner_changed_at" > v_created`,
