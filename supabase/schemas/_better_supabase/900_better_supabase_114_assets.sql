@@ -1,6 +1,6 @@
 -- better-supabase module: assets
--- @bsb-block assets@2 managed
--- @bsb-hash sha256:33a43f41fcfb210c51fb5878a8a1959f413bc001cd95d5486491f275930b31e0
+-- @bsb-block assets@3 managed
+-- @bsb-hash sha256:462385f8c8b2d60a2d25c03f005b45891d112a37e1147f2494dbb01cb1769435
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1072,9 +1072,9 @@ begin
     raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
+    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'ownerName', z.owner_name, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)
     from (
-      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
+      select p.* from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p where p.asset = v_row."id"
       order by p.started_at desc, p.id
       limit least(greatest(coalesce(asset_ownership_history.page_size, 50), 1), 500)
     ) z
@@ -1103,8 +1103,8 @@ begin
   return coalesce((
     select jsonb_agg(z.item order by z.started_at desc, z.id)
     from (
-      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
-      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
+      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'locationId', x."location_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'tag', x."tag", 'serialNumber', x."serial_number", 'ownership', x."ownership", 'status', x."status", 'assigneeType', x."assignee_type", 'assigneeId', x."assignee_id", 'latitude', x."latitude", 'longitude', x."longitude", 'metadata', x."metadata", 'retiredAt', x."retired_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('acquisitionCost', x."acquisition_cost"::text, 'currency', x."currency", 'acquiredOn', x."acquired_on", 'usefulLifeMonths', x."useful_life_months", 'residualValue', x."residual_value"::text, 'depreciationMethod', x."depreciation_method", 'depreciationRateBps', x."depreciation_rate_bps", 'disposedOn', x."disposed_on", 'disposalAmount', x."disposal_amount"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'ownerName', p.owner_name, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x."id" as id
+      from (select y."id" as id, y."asset_id" as asset, y."assignee_type" as owner_type, y."assignee_id" as owner_id, y."ownership"::text as ownership, null::text as owner_name, y."note" as note, y."assigned_by" as changed_by, y."assigned_at" as started_at, y."released_at" as ended_at from "better_supabase"."asset_assignments" y where y."ownership" is not null) p
       join "better_supabase"."assets" x on x."id" = p.asset
       where p.id in (
         select y."id" from "better_supabase"."asset_assignments" y
