@@ -153,7 +153,12 @@ export {
   onBlockEvent,
 } from "../core/block-events.ts";
 
-export type { AppTableEventData } from "./app-table-events.ts";
+export { appTableEventSchema } from "./app-table-events.ts";
+
+export type {
+  AppTableEventData,
+  AppTableEventSchema,
+} from "./app-table-events.ts";
 
 export type {
   BlockEmit,
@@ -275,7 +280,10 @@ export {
   dbTransport,
   rpcTransport,
   sqlTransport,
+  withCause,
 } from "../core/block-transport.ts";
+
+export type { EventCause } from "../core/event-cause.ts";
 
 export type {
   BlockTransport,

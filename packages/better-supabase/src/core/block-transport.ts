@@ -1,9 +1,11 @@
 import type { SqlClient } from "../postgres/executor.ts";
 import type { ErrorMapper, RawDbError } from "./errors.ts";
+import type { EventCause } from "./event-cause.ts";
 import type { Executor } from "./executor.ts";
 
 import { encodeArguments } from "../ir/wire.ts";
 import { DbException } from "./db-exception.ts";
+import { causedQuery, causeHeaders } from "./event-cause.ts";
 import { isRecord } from "./guards.ts";
 import { sqlIdent } from "./template.ts";
 
@@ -13,11 +15,35 @@ import { sqlIdent } from "./template.ts";
  * object), which the block maps to a `DbError`.
  */
 export interface BlockTransport {
+  /** `cause` is what `withCause` set; a transport that can't pass it ignores it. */
   call(
     schema: string,
     fn: string,
     args: Readonly<Record<string, unknown>>,
+    cause?: EventCause,
   ): Promise<unknown>;
+}
+
+/**
+ * `transport` for work an event caused: every event its calls write names
+ * `causationId` as its cause and joins its chain. Automations pass the cause to
+ * `clients`, so build the clients over this transport there.
+ */
+export function withCause(
+  transport: BlockTransport,
+  cause: EventCause | undefined,
+): BlockTransport {
+  if (
+    cause === undefined ||
+    (cause.causationId === undefined && cause.correlationId === undefined)
+  ) {
+    return transport;
+  }
+
+  return {
+    call: (schema, fn, args, inner) =>
+      transport.call(schema, fn, args, { ...cause, ...inner }),
+  };
 }
 
 /**
@@ -26,7 +52,7 @@ export interface BlockTransport {
  */
 export function sqlTransport(client: SqlClient): BlockTransport {
   return {
-    async call(schema, fn, args) {
+    async call(schema, fn, args, cause) {
       const entries = Object.entries(encodeArguments(args));
 
       // pg sends an array as a Postgres array literal; an array of objects
@@ -44,9 +70,16 @@ export function sqlTransport(client: SqlClient): BlockTransport {
         .map(([name], index) => `${sqlIdent(name)} => $${String(index + 1)}`)
         .join(", ");
 
+      const text = `select ${sqlIdent(schema)}.${sqlIdent(fn)}(${list}) as value`;
+
+      const query =
+        cause === undefined
+          ? { text, params }
+          : causedQuery(text, params, cause);
+
       const [row] = await client.queryRaw<{ value: unknown }>(
-        `select ${sqlIdent(schema)}.${sqlIdent(fn)}(${list}) as value`,
-        params,
+        query.text,
+        query.params,
       );
 
       return row?.value ?? null;
@@ -71,10 +104,15 @@ export interface RpcClient {
   };
 }
 
+/** A supabase-js call, which takes headers before it is awaited. */
+interface RpcRequest extends PromiseLike<RpcResponse> {
+  setHeader?(name: string, value: string): unknown;
+}
+
 /** How `rpcTransport` calls the client: any schema, function and arguments. */
 interface UntypedRpcClient {
   schema(name: string): {
-    rpc(fn: string, args: Record<string, unknown>): PromiseLike<RpcResponse>;
+    rpc(fn: string, args: Record<string, unknown>): RpcRequest;
   };
 }
 
@@ -101,10 +139,16 @@ export function rpcTransport(
   const untyped: UntypedRpcClient = client;
 
   return {
-    async call(schema, fn, args) {
-      const { data, error } = await untyped
+    async call(schema, fn, args, cause) {
+      const request = untyped
         .schema(options.schema ?? schema)
         .rpc(fn, encodeArguments(args));
+
+      for (const [name, value] of causeHeaders(cause)) {
+        request.setHeader?.(name, value);
+      }
+
+      const { data, error } = await request;
 
       if (error) {
         const message =
@@ -147,7 +191,7 @@ export function dbTransport(
   options: DbTransportOptions = {},
 ): BlockTransport {
   return {
-    async call(schema, fn, args) {
+    async call(schema, fn, args, cause) {
       const executor = db.$executor;
 
       if (!executor.rpc) {
@@ -167,6 +211,7 @@ export function dbTransport(
       const result = await executor.rpc(fn, encodeArguments(args), {
         schema: options.schema ?? schema,
         errorMappers: [capture],
+        ...(cause === undefined ? {} : { cause }),
       });
 
       if (result.ok) {

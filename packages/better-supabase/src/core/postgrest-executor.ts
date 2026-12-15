@@ -16,6 +16,7 @@ import { compilePostgrest } from "../compile/postgrest.ts";
 import { invalidRequest } from "../ir/build.ts";
 import { encodeArguments } from "../ir/wire.ts";
 import { dbError, mapDbError, withMaxAffected } from "./errors.ts";
+import { causeHeaders } from "./event-cause.ts";
 import { chunkRead, queryLength, tooLong } from "./in-chunks.ts";
 import { err, ok, toDbError } from "./result.ts";
 import { deadline, isTimeout } from "./timeout.ts";
@@ -63,6 +64,7 @@ interface BuilderLike extends PromiseLike<PostgrestResponseLike> {
   single(): BuilderLike;
   maybeSingle(): BuilderLike;
   abortSignal(signal: AbortSignal): BuilderLike;
+  setHeader?(name: string, value: string): unknown;
   /** Postgrest-js 2.x: `Prefer: handling=strict, max-affected=<rows>`. */
   maxAffected?(rows: number): BuilderLike;
   /** Postgrest-js 2.x: retries idempotent requests on network errors, 503 and 520. */
@@ -952,6 +954,10 @@ export function postgrestExecutor(
             ? rpc(name, queryArgs(encoded), { get: true })
             : rpc(name, encoded)
         ) as BuilderLike;
+
+        for (const [header, value] of causeHeaders(context.cause)) {
+          called.setHeader?.(header, value);
+        }
 
         return columns === undefined ? called : called.select(columns);
       };

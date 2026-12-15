@@ -74,8 +74,9 @@ export async function GET(request: Request): Promise<Response> {
   // the quotes' `quotes.from_deal`); the app adds the ones only it can write.
   const actions = createActionRegistry([
     ...blockActions(blocks, {
-      clients: (tenant) => {
-        const scoped = admin.$with({ tenant });
+      // The cause links each event an action writes to the one that ran it.
+      clients: (tenant, cause) => {
+        const scoped = admin.$with({ tenant, cause });
 
         return {
           inbox: scoped.inbox,

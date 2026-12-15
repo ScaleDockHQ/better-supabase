@@ -24,6 +24,8 @@ const event = (
   key: null,
   actorId: null,
   createdAt: Temporal.Instant.from("2026-11-29T00:00:00Z"),
+  schemaVersion: 1,
+  correlationId: "e1",
   ...input,
 });
 
