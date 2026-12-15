@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { resolveConfig } from "../../src/config/resolve.ts";
+import { moduleLayout } from "../../src/sql/layout.ts";
 import { moduleBody, renderBlocks } from "../../src/sql/render.ts";
 
 const sqlOf = (postgresMajor?: number): string =>
@@ -32,5 +34,13 @@ describe("the id default of block tables", () => {
 
     expect(body).toContain("= gen_random_uuid()");
     expect(defaults(body)).toEqual(["uuidv7"]);
+  });
+
+  it("follows sql.postgresMajor in the config", () => {
+    const layoutOf = (sql: object) =>
+      moduleLayout(resolveConfig({ database: { sql } }, "/app"));
+
+    expect(layoutOf({ postgresMajor: 18 }).postgresMajor).toBe(18);
+    expect(layoutOf({})).not.toHaveProperty("postgresMajor");
   });
 });
