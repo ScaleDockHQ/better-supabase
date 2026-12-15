@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecord } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { hideDefinition } from "./custom-fields-guard.ts";
 
@@ -39,11 +40,7 @@ declare
   v_tenant ${ctx.idType};
   v_archived timestamptz;
 begin
-  select ${ctx.col("definitions", "tenant")}, ${archivedAt} into v_tenant, v_archived from ${definitions} where ${ctx.col("definitions", "id")} = ${name}.definition;
-  if not found then
-    ${fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")}
-  end if;
-  ${hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"))}
+  ${loadRecord(`select ${ctx.col("definitions", "tenant")}, ${archivedAt} into v_tenant, v_archived from ${definitions} where ${ctx.col("definitions", "id")} = ${name}.definition;`, fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"), hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
   end if;

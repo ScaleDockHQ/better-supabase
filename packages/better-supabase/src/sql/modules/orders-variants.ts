@@ -1,6 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
+import { loadRecord } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { columns, hiddenGuard } from "./orders-shared.ts";
 
@@ -73,11 +74,7 @@ declare
   v_order record;
   v_root record;
 begin
-  select * into v_order from ${orders} x where x.${o("id")} = set_order_variant.id for update;
-  if not found then
-    ${missing}
-  end if;
-  ${hiddenGuard(n, n.manage, `v_order.${o("tenant")}`, missing)}
+  ${loadRecord(`select * into v_order from ${orders} x where x.${o("id")} = set_order_variant.id for update;`, missing, hiddenGuard(n, n.manage, `v_order.${o("tenant")}`, missing))}
   if set_order_variant.variant_of is null then
     update ${orders} x set ${o("variantOf")} = null, ${o("variantLabel")} = null, ${o("isSelected")} = true
     where x.${o("id")} = v_order.${o("id")};
@@ -115,11 +112,7 @@ as $$
 declare
   v_order record;
 begin
-  select * into v_order from ${orders} x where x.${o("id")} = select_order_variant.id;
-  if not found then
-    ${missing}
-  end if;
-  ${hiddenGuard(n, n.manage, `v_order.${o("tenant")}`, missing)}
+  ${loadRecord(`select * into v_order from ${orders} x where x.${o("id")} = select_order_variant.id;`, missing, hiddenGuard(n, n.manage, `v_order.${o("tenant")}`, missing))}
   if ${group("v_order")} = v_order.${o("id")} and not exists (
     select 1 from ${orders} s where s.${o("variantOf")} = v_order.${o("id")}) then
     ${fail("ORDER_VARIANT_INVALID", "this order has no variants", "22023")}
@@ -148,11 +141,7 @@ as $$
 declare
   v_order record;
 begin
-  select * into v_order from ${orders} x where x.${o("id")} = list_order_variants.id;
-  if not found then
-    ${missing}
-  end if;
-  ${hiddenGuard(n, n.read, `v_order.${o("tenant")}`, missing)}
+  ${loadRecord(`select * into v_order from ${orders} x where x.${o("id")} = list_order_variants.id;`, missing, hiddenGuard(n, n.read, `v_order.${o("tenant")}`, missing))}
   return (select coalesce(jsonb_agg(${rowJson("x")} order by x.${o("placedAt")}, x.${o("id")}), '[]'::jsonb)
     from ${orders} x where ${group("x")} = ${group("v_order")});
 end;

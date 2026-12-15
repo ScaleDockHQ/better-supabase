@@ -22,6 +22,7 @@ import {
 } from "../list-template.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
 import { declareRead } from "../reads.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -587,11 +588,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${tenant} into v_tenant from ${tags} where ${id} = update_tag.tag_id;
-  if not found then
-    ${fail("TAG_NOT_FOUND", "tag not found", "P0002")}
-  end if;
-  ${hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002"))}
+  ${loadRecord(`select ${tenant} into v_tenant from ${tags} where ${id} = update_tag.tag_id;`, fail("TAG_NOT_FOUND", "tag not found", "P0002"), hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", update)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
   end if;
@@ -632,11 +629,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${tenant} into v_tenant from ${tags} where ${id} = delete_tag.tag_id;
-  if not found then
-    ${fail("TAG_NOT_FOUND", "tag not found", "P0002")}
-  end if;
-  ${hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002"))}
+  ${loadRecord(`select ${tenant} into v_tenant from ${tags} where ${id} = delete_tag.tag_id;`, fail("TAG_NOT_FOUND", "tag not found", "P0002"), hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", remove)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
   end if;
@@ -737,11 +730,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select t.${tenant} into v_tenant from ${tags} t where t.${id} = get_tag.tag_id;
-  if not found then
-    return null;
-  end if;
-  ${hidden("return null;")}
+  ${loadRecord(`select t.${tenant} into v_tenant from ${tags} t where t.${id} = get_tag.tag_id;`, `return null;`, hidden("return null;"))}
   return (select ${tagJson(ctx, "t", extras)} from ${tags} t where t.${id} = get_tag.tag_id);
 end;
 $$;
@@ -918,11 +907,7 @@ begin
   if rank_tag.rank is null or rank_tag.rank !~ ${RANK_KEY_PATTERN} then
     ${fail("TAG_RANK_INVALID", "not a rank key", "22023")}
   end if;
-  select ${tenant} into v_tenant from ${tags} where ${id} = rank_tag.tag_id;
-  if not found then
-    ${fail("TAG_NOT_FOUND", "tag not found", "P0002")}
-  end if;
-  ${hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002"))}
+  ${loadRecord(`select ${tenant} into v_tenant from ${tags} where ${id} = rank_tag.tag_id;`, fail("TAG_NOT_FOUND", "tag not found", "P0002"), hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
   end if;

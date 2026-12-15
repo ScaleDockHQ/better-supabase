@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   fail,
   SERVICE_CALLER,
@@ -285,11 +286,7 @@ as $$
 declare
   v_row ${orders}%rowtype;
 begin
-  select * into v_row from ${orders} x where x.${o("id")} = approve_medication_order.order_id for update;
-  if not found then
-    ${fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002")}
-  end if;
-  ${medicationGuard(ctx, `v_row.${o("tenant")}`, fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002"), prescribe, "not allowed to prescribe medication")}
+  ${loadRecord(`select * into v_row from ${orders} x where x.${o("id")} = approve_medication_order.order_id for update;`, fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002"), medicationGuard(ctx, `v_row.${o("tenant")}`, fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002"), prescribe, "not allowed to prescribe medication"))}
   if approve_medication_order.signature_id is null then
     ${fail("MEDICATION_SIGNATURE_INVALID", "approving an order needs a signature", "22023")}
   end if;
@@ -458,11 +455,7 @@ as $$
 declare
   v_medication ${medications}%rowtype;
 begin
-  select * into v_medication from ${medications} x where x.${m("id")} = archive_medication.medication_id;
-  if not found then
-    ${medicationNotFound}
-  end if;
-  ${medicationGuard(ctx, `v_medication.${m("tenant")}`, medicationNotFound, prescribe, "not allowed to change the medication catalog")}
+  ${loadRecord(`select * into v_medication from ${medications} x where x.${m("id")} = archive_medication.medication_id;`, medicationNotFound, medicationGuard(ctx, `v_medication.${m("tenant")}`, medicationNotFound, prescribe, "not allowed to change the medication catalog"))}
   if v_medication.${m("archivedAt")} is not null then
     return ${medicationJson(ctx, "v_medication")};
   end if;
@@ -486,11 +479,7 @@ as $$
 declare
   v_medication ${medications}%rowtype;
 begin
-  select * into v_medication from ${medications} x where x.${m("id")} = restore_medication.medication_id;
-  if not found then
-    ${medicationNotFound}
-  end if;
-  ${medicationGuard(ctx, `v_medication.${m("tenant")}`, medicationNotFound, prescribe, "not allowed to change the medication catalog")}
+  ${loadRecord(`select * into v_medication from ${medications} x where x.${m("id")} = restore_medication.medication_id;`, medicationNotFound, medicationGuard(ctx, `v_medication.${m("tenant")}`, medicationNotFound, prescribe, "not allowed to change the medication catalog"))}
   if v_medication.${m("archivedAt")} is null then
     return ${medicationJson(ctx, "v_medication")};
   end if;
@@ -679,11 +668,7 @@ declare
   v_row ${orders}%rowtype;
   v_attrs jsonb := coalesce(update_medication_order.attrs, '{}'::jsonb);${ORDER_FIELDS}
 begin
-  select * into v_row from ${orders} x where x.${o("id")} = update_medication_order.order_id for update;
-  if not found then
-    ${orderNotFound}
-  end if;
-  ${medicationGuard(ctx, `v_row.${o("tenant")}`, orderNotFound, prescribe, "not allowed to prescribe medication")}
+  ${loadRecord(`select * into v_row from ${orders} x where x.${o("id")} = update_medication_order.order_id for update;`, orderNotFound, medicationGuard(ctx, `v_row.${o("tenant")}`, orderNotFound, prescribe, "not allowed to prescribe medication"))}
   if v_row.${o("status")} = 'stopped' then
     ${inactive}
   end if;
@@ -717,11 +702,7 @@ declare
   v_row ${orders}%rowtype;
   v_status text := case when coalesce(pause_medication_order.paused, true) then 'paused' else 'active' end;
 begin
-  select * into v_row from ${orders} x where x.${o("id")} = pause_medication_order.order_id for update;
-  if not found then
-    ${orderNotFound}
-  end if;
-  ${medicationGuard(ctx, `v_row.${o("tenant")}`, orderNotFound, prescribe, "not allowed to prescribe medication")}
+  ${loadRecord(`select * into v_row from ${orders} x where x.${o("id")} = pause_medication_order.order_id for update;`, orderNotFound, medicationGuard(ctx, `v_row.${o("tenant")}`, orderNotFound, prescribe, "not allowed to prescribe medication"))}
   if v_row.${o("status")} = 'stopped' then
     ${inactive}
   end if;
@@ -755,11 +736,7 @@ declare
   v_row ${orders}%rowtype;
   v_reason text := nullif(trim(stop_medication_order.reason), '');
 begin
-  select * into v_row from ${orders} x where x.${o("id")} = stop_medication_order.order_id for update;
-  if not found then
-    ${orderNotFound}
-  end if;
-  ${medicationGuard(ctx, `v_row.${o("tenant")}`, orderNotFound, prescribe, "not allowed to prescribe medication")}
+  ${loadRecord(`select * into v_row from ${orders} x where x.${o("id")} = stop_medication_order.order_id for update;`, orderNotFound, medicationGuard(ctx, `v_row.${o("tenant")}`, orderNotFound, prescribe, "not allowed to prescribe medication"))}
   if v_reason is null then
     ${reasonRequired}
   end if;

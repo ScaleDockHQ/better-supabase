@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -941,11 +941,7 @@ declare
   v_changes jsonb := coalesce(amend_observation.changes, '{}'::jsonb);
   v_reason text := nullif(trim(amend_observation.reason), '');
 begin
-  select * into v_old from ${observations} x where x.${o("id")} = amend_observation.observation_id for update;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden(`v_old.${o("tenant")}`, notFound, recordPermission, "not allowed to amend this observation")}
+  ${loadRecord(`select * into v_old from ${observations} x where x.${o("id")} = amend_observation.observation_id for update;`, notFound, hidden(`v_old.${o("tenant")}`, notFound, recordPermission, "not allowed to amend this observation"))}
   if not (${allowed(`v_old.${o("tenant")}`, recordPermission)} and ${subject(`v_old.${o("tenant")}`, `v_old.${o("subjectType")}`, `v_old.${o("subjectId")}`)}) then
     ${forbidden("not allowed to amend this observation")}
   end if;
@@ -984,11 +980,7 @@ declare
   v_def ${definitions}%rowtype;
   v_reason text := nullif(trim(mark_observation_error.reason), '');
 begin
-  select * into v_row from ${observations} x where x.${o("id")} = mark_observation_error.observation_id for update;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden(`v_row.${o("tenant")}`, notFound, recordPermission, "not allowed to correct this observation")}
+  ${loadRecord(`select * into v_row from ${observations} x where x.${o("id")} = mark_observation_error.observation_id for update;`, notFound, hidden(`v_row.${o("tenant")}`, notFound, recordPermission, "not allowed to correct this observation"))}
   if not (${allowed(`v_row.${o("tenant")}`, recordPermission)} and ${subject(`v_row.${o("tenant")}`, `v_row.${o("subjectType")}`, `v_row.${o("subjectId")}`)}) then
     ${forbidden("not allowed to correct this observation")}
   end if;
