@@ -34,18 +34,30 @@ grows past the slack around it. `update` rewrites a number only when the
 measurement leaves that slack; a movement inside it keeps the number already in
 the file, so two pull requests do not both rewrite the same line.
 
-| File                                     | Measures                                                                                                                                                    | Check                                                      | Rewrite                                                                                                              |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `tests/bundle/baseline.json`             | The gzip closure of every subpath, the CLI startup entry (`better-supabase --version`) and the content mapper startup, with 5 percent or 256 bytes of slack | `pnpm size`                                                | `pnpm --filter @better-supabase/bundle run update`, which raises and lowers                                          |
-| `tests/bundle/baseline-shipped.json`     | The min and gzip size of the app-shaped consumers (`CONSUMERS` in `bundle.test.ts`), with the same slack                                                    | `pnpm size`                                                | The same `update`                                                                                                    |
-| `tests/next-build/baseline.json`         | The First Load JS of every route of the Next.js example (raw with 128 bytes of slack, gzip and brotli with 0.25 percent)                                    | `pnpm turbo run test --filter=@better-supabase/next-build` | `pnpm --filter @better-supabase/next-build run update`, which adds routes and lowers numbers; a raise is a hand edit |
-| `tests/next-build/server-baseline.json`  | The raw bytes of every route's server chunks, with 512 bytes of slack                                                                                       | The same test                                              | The same `update`; a raise is a hand edit or a reset (empty the file and run `update`)                               |
-| `tests/next-build/payload-baseline.json` | The raw and gzip size of four prerendered HTML and RSC payloads, with 1 percent of slack                                                                    | The same test                                              | The same `update`                                                                                                    |
-| `tests/types/perf/baseline.json`         | Types, instantiations and check time per profile and compiler, `gen` and `upgrade` times and counts, and the `AsyncResult` runtime case                     | `pnpm typecheck:perf`                                      | `pnpm --filter @better-supabase/types-perf update`                                                                   |
+| File                                     | Measures                                                                                                                                                    | Check                                                      | Rewrite                                                                         |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `tests/bundle/baseline.json`             | The gzip closure of every subpath, the CLI startup entry (`better-supabase --version`) and the content mapper startup, with 5 percent or 256 bytes of slack | `pnpm size`                                                | `pnpm --filter @better-supabase/bundle run update`, which raises and lowers     |
+| `tests/bundle/baseline-shipped.json`     | The min and gzip size of the app-shaped consumers (`CONSUMERS` in `bundle.test.ts`), with the same slack                                                    | `pnpm size`                                                | The same `update`                                                               |
+| `tests/next-build/baseline.json`         | The First Load JS of every route of the Next.js example (raw with 128 bytes of slack, gzip and brotli with 0.25 percent)                                    | `pnpm turbo run test --filter=@better-supabase/next-build` | `pnpm regen next-build`, which downloads the numbers CI measured on this commit |
+| `tests/next-build/server-baseline.json`  | The raw bytes of every route's server chunks, with 512 bytes of slack                                                                                       | The same test                                              | The same `pnpm regen next-build`                                                |
+| `tests/next-build/payload-baseline.json` | The raw and gzip size of four prerendered HTML and RSC payloads, with 1 percent of slack                                                                    | The same test                                              | The same `pnpm regen next-build`                                                |
+| `tests/types/perf/baseline.json`         | Types, instantiations and check time per profile and compiler, `gen` and `upgrade` times and counts, and the `AsyncResult` runtime case                     | `pnpm typecheck:perf`                                      | `pnpm --filter @better-supabase/types-perf update`                              |
 
 `tests/next-build/scale-baseline.json` is not read by any test. The next-build
 baselines change only from numbers CI measured (`docs/agents/archive/example-findings.md`),
 because a local build differs from a CI build by a few hundred raw bytes.
+
+CI measures them. The `next build` job of `verify.yml` runs `update:ci`
+(`NEXT_BUILD_UPDATE=ci`, CI only) after the tests, passing or failing. That mode
+also raises a number that grew past its slack, and the job uploads the three
+files as the `next-build-baselines` artifact. `pnpm regen next-build` (`scripts/fetch-ci-baselines.ts`)
+downloads the artifact of the newest finished CI run on `HEAD` and prints how
+many numbers moved, so the commit message can name the cause. Every failure of
+the next-build test says to push, wait with `pnpm ci:wait` and run that command.
+A local `update` still lowers numbers and adds routes, and it never raises one.
+The history motivating this: `server-baseline.json` changed in 354 commits, 145
+of them with a baseline word in the subject, each one a number typed from a failed
+CI log or guessed.
 
 A perf-sensitive change updates the bundle baseline (with the CLI startup
 entry), the type baseline and the benchmark baselines, and puts the before and
@@ -162,13 +174,16 @@ rule for who may move a number. An accidental growth is fixed, not raised (ADR
   hold.
 - Delete the absorbed ADRs. Code, docs and other ADRs cite their numbers, so
   they move to `archive/` and keep them.
-- Let the next-build update raise numbers. A raise would then need no review,
-  and the check exists so that someone looks at each growth.
+- Let a local next-build update raise numbers. A raise would then need no
+  review, and a local build is not CI's build. The CI mode raises, but its output
+  lands in the working tree as a diff the author commits with the cause.
+- Widen the slack until machines agree. The slack is the policy of a number
+  (ADR 0639), and widening it hides real growth.
 
 ## Consequences
 
 The active index loses eighteen bookkeeping rows, and a baseline raise costs one commit
 message instead of a file. The history of a number lives in `git log` of its
 baseline file, so a reviewer reads the commit, not an ADR. Revisit this record
-when a baseline file is added or removed, when a slack changes, or when the
+when a baseline file is added or removed, when a slack changes, or when a local
 next-build update starts to raise numbers.
