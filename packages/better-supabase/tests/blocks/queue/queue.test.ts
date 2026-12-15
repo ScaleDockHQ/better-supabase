@@ -3655,7 +3655,7 @@ describe("createWebhookInbox", () => {
       source: "stripe",
       worker: "w1",
       logger: { debug() {}, info() {}, warn() {}, error() {} },
-      onDead: (message, error) => {
+      onDead: ({ message, error }) => {
         dead.push([message.id, error]);
         throw new Error("sink down");
       },

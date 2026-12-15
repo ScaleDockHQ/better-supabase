@@ -1559,7 +1559,7 @@ await crm.process(async (message) => {
 A message whose worker died during its last attempt is marked dead by the
 next `process` instead of running again.
 
-`onDead(message, error)` runs once when a message of the source is marked dead:
+`onDead({ message, error })` runs once when a message of the source is marked dead:
 its last attempt failed, or the handler returned `{ permanent: true }`. Use it
 to mark a channel unhealthy or alert someone, instead of reacting to every
 failed attempt. A throwing `onDead` is logged and never changes the message's

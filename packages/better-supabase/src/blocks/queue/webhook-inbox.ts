@@ -131,10 +131,10 @@ export interface WebhookInboxOptions<
    * as the message's last error. A failing `onDead` is logged and never changes
    * the message's status or the `process` result.
    */
-  readonly onDead?: (
-    message: WebhookInboxMessage<unknown, FieldsOf<S>>,
-    error: string,
-  ) => PromiseLike<void> | void;
+  readonly onDead?: (dead: {
+    readonly message: WebhookInboxMessage<unknown, FieldsOf<S>>;
+    readonly error: string;
+  }) => PromiseLike<void> | void;
   /**
    * The largest body `receive` reads; a larger one gets 413 without being read
    * to the end. Defaults to 1 MiB.
@@ -682,12 +682,12 @@ export function createWebhookInbox<
 
             if (dead && options.onDead !== undefined) {
               try {
-                await options.onDead(
+                await options.onDead({
                   // SAFETY: a message whose extra columns failed the schema
                   // has no parsed fields; the handler gets an empty set.
-                  message ?? messageOf({} as ExtraFields<F>),
+                  message: message ?? messageOf({} as ExtraFields<F>),
                   error,
-                );
+                });
               } catch (cause) {
                 logger.error("webhook-inbox onDead failed", { cause });
               }
