@@ -95,7 +95,8 @@ await rfqs.award(rfq.id, comparison.quotes[0].quoteId, { location }).orThrow();
 `rejected`. With the inventory block and a `location`, a draft purchase order
 for the supplier at the quoted unit prices is created and its id is kept on the
 request; every line then needs a `variantId`. A location without the inventory
-block is refused. `cancelRfq` takes a reason and works on a request that is not
+block, or with its `purchaseOrderFunctions` set to `false` or `"unchecked"`, is
+refused. `cancelRfq` takes a reason and works on a request that is not
 awarded.
 
 ## Errors

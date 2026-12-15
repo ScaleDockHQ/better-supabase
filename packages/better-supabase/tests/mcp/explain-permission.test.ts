@@ -73,10 +73,65 @@ describe("explainPermissionTool", () => {
     await expect(t.run({ key: "tasks.write" } as never, user)).resolves.toEqual(
       { allowed: false, userId: "u1", key: "tasks.write", reason: "no grant" },
     );
-    expect(explain).toHaveBeenCalledWith("u1", "tasks.write");
+    expect(explain).toHaveBeenCalledWith("u1", "tasks.write", {
+      context: user,
+    });
 
     await t.run({ key: "tasks.read", userId: "u2" } as never, user);
-    expect(explain).toHaveBeenLastCalledWith("u2", "tasks.read");
+    expect(explain).toHaveBeenLastCalledWith("u2", "tasks.read", {
+      context: user,
+    });
+  });
+
+  it("takes the tenant under the argument name the app gives", async () => {
+    const { explain: ask } = tool();
+
+    // SAFETY: the tool calls only `explain`.
+    const permissions = { explain: ask } as unknown as Permissions;
+
+    const t = explainPermissionTool({
+      permissions,
+      tenant: { argument: "workspaceId", required: true },
+    });
+
+    expect(t.info.inputSchema).toMatchObject({
+      properties: { workspaceId: { type: "string" } },
+      required: ["key", "workspaceId"],
+    });
+
+    await t.run({ key: "tasks.read", workspaceId: "t2" } as never, user);
+    expect(ask).toHaveBeenCalledWith({
+      userId: "u1",
+      key: "tasks.read",
+      tenant: "t2",
+    });
+    expect(() => t.run({ key: "tasks.read" } as never, user)).toThrow(
+      /needs a workspaceId/,
+    );
+  });
+
+  it("ignores a tenant and a userId the tool does not take", async () => {
+    const explain = vi.fn(() => ({ allowed: true }));
+    const t = explainPermissionTool({ explain, self: true });
+
+    expect(Object.keys(t.info.inputSchema["properties"] as object)).toEqual([
+      "key",
+    ]);
+    expect(t.info.description).toMatch(/^Says why you hold/);
+
+    await t.run(
+      { key: "tasks.read", userId: "u2", tenant: "t2" } as never,
+      user,
+    );
+    expect(explain).toHaveBeenCalledWith("u1", "tasks.read", { context: user });
+  });
+
+  it("refuses a tenant argument named as another argument", () => {
+    for (const argument of ["key", "userId", "", "a b", "__proto__"]) {
+      expect(() =>
+        explainPermissionTool({ explain: () => null, tenant: { argument } }),
+      ).toThrow(/can't name the tenant argument/);
+    }
   });
 
   it("prefers the explain function over the permissions client", async () => {

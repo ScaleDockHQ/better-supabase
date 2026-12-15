@@ -1,6 +1,6 @@
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:1f9d33a6654a322f6df0f318f29652475951c6f4ecd395671ded92121cca8fc5
+-- @bsb-hash sha256:d421e3e434478d877ea07f31932e92ab5e27ae90a6d889e9b39a3818ed2a8d7d
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2460,8 +2460,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -2488,13 +2489,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
