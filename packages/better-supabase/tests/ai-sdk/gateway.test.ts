@@ -197,6 +197,51 @@ describe("problem429", () => {
     });
   });
 
+  it("takes the decision of another limiter", async () => {
+    const plain = problem429({ retryAfter: 11.2 });
+
+    expect(plain.status).toBe(429);
+    expect(plain.headers.get("content-type")).toBe("application/problem+json");
+    expect(plain.headers.get("retry-after")).toBe("12");
+    expect(await plain.json()).toMatchObject({
+      status: 429,
+      kind: "rate_limited",
+      detail: "Too many requests.",
+      retryAfter: 12,
+    });
+
+    const full = problem429(
+      {
+        kind: "quota_exceeded",
+        retryAfter: 0,
+        detail: "The plan's messages are used up.",
+        code: "PLAN_LIMIT",
+        policy: "messages",
+        quota: 100,
+        window: 60,
+      },
+      undefined,
+      { extra: { plan: "free" } },
+    );
+
+    expect(full.headers.get("retry-after")).toBe("1");
+    expect(full.headers.get("ratelimit")).toBe('"messages";a=0;w=1');
+    expect(full.headers.get("ratelimit-policy")).toBe('"messages";q=100;w=60');
+    expect(await full.json()).toMatchObject({
+      kind: "quota_exceeded",
+      code: "PLAN_LIMIT",
+      detail: "The plan's messages are used up.",
+      "violated-policies": ["messages"],
+      plan: "free",
+    });
+
+    const quota = problem429({ kind: "quota_exceeded", retryAfter: 1 });
+
+    expect(await quota.json()).toMatchObject({
+      detail: "The quota is used up.",
+    });
+  });
+
   it("builds a quota error from a usage status", async () => {
     const response = problem429(
       status(),
