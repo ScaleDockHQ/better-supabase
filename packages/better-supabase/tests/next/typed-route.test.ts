@@ -10,7 +10,7 @@ import { err, ok } from "../../src/core/result.ts";
 import { createNext } from "../../src/next/index.ts";
 import {
   queryObject,
-  readRouteInput,
+  parseRouteInput,
   routeValue,
 } from "../../src/next/typed-route.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
@@ -42,7 +42,7 @@ describe("queryObject", () => {
   });
 });
 
-describe("readRouteInput", () => {
+describe("parseRouteInput", () => {
   const Body = v.object({ title: v.string() });
 
   it("validates each section and passes the others through", async () => {
@@ -53,7 +53,7 @@ describe("readRouteInput", () => {
     });
 
     expect(
-      await readRouteInput(
+      await parseRouteInput(
         request,
         { id: "c1" },
         {
@@ -78,7 +78,7 @@ describe("readRouteInput", () => {
       body: JSON.stringify({ title: 1 }),
     });
 
-    const read = await readRouteInput(
+    const read = await parseRouteInput(
       request,
       { id: 1 },
       { params: v.object({ id: v.string() }), body: Body },
@@ -96,7 +96,7 @@ describe("readRouteInput", () => {
   });
 
   it("refuses a body that is not JSON and reads forms as objects", async () => {
-    const broken = await readRouteInput(
+    const broken = await parseRouteInput(
       new Request("https://app.test/x", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -114,7 +114,7 @@ describe("readRouteInput", () => {
     const form = new FormData();
     form.append("title", "Hi");
     expect(
-      await readRouteInput(
+      await parseRouteInput(
         new Request("https://app.test/x", { method: "POST", body: form }),
         {},
         { body: Body },
@@ -124,7 +124,7 @@ describe("readRouteInput", () => {
 
   it("never reads the body of a GET, and keeps text bodies as text", async () => {
     expect(
-      await readRouteInput(
+      await parseRouteInput(
         new Request("https://app.test/x"),
         {},
         { body: v.optional(v.string()) },
@@ -132,7 +132,7 @@ describe("readRouteInput", () => {
     ).toMatchObject({ ok: true, data: { body: undefined } });
 
     expect(
-      await readRouteInput(
+      await parseRouteInput(
         new Request("https://app.test/x", {
           method: "PUT",
           headers: { "content-type": "text/plain" },

@@ -910,7 +910,10 @@ crashed call frees it. With `wait`, a repeat that arrives while the first call
 runs waits up to that many milliseconds for its data instead of answering
 `conflict` at once. Bring another store by implementing `IdempotencyCacheStore`
 (`get`, `set`, and optionally `delete`, `lease` and `release`), or another
-protocol by implementing `IdempotencyClaims`.
+protocol by implementing `IdempotencyClaims`. Outside Next.js the same claims
+guard any handler: the Hono example's `src/idempotency.ts` runs
+`POST /api/customers/:id/archive` once per `Idempotency-Key` with `begin`,
+`complete` and `release`.
 
 ### Block actions
 

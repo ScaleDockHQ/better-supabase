@@ -4,6 +4,7 @@ import type { StandardSchemaV1 } from "../core/standard.ts";
 import { dbError, dbErrorOf } from "../core/errors.ts";
 import { err, ok, toDbError } from "../core/result.ts";
 import { toIssues } from "../core/standard.ts";
+import { formDataObject } from "../server/kit.ts";
 import { isResult } from "../server/respond.ts";
 
 /** The Standard Schema validators of a typed route's input. */
@@ -35,33 +36,18 @@ type SectionValues = {
 
 const READS_ONLY: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 
-/**
- * Search params or form fields as an object; a repeated key becomes an array.
- * Typed by the two methods it calls, so a runtime's own `FormData` fits.
- */
-function entriesObject<V>(source: {
-  keys(): Iterable<string>;
-  getAll(key: string): V[];
-}): Record<string, V | V[]> {
-  const out: Record<string, V | V[]> = {};
-
-  for (const key of new Set(source.keys())) {
-    const values = source.getAll(key);
-    const [first] = values;
-
-    if (first !== undefined) {
-      out[key] = values.length > 1 ? values : first;
-    }
-  }
-
-  return out;
-}
-
 /** The search params as an object; a repeated key becomes an array. */
 export function queryObject(
   search: URLSearchParams,
 ): Record<string, string | string[]> {
-  return entriesObject(search);
+  const out: Record<string, string | string[]> = {};
+
+  for (const key of new Set(search.keys())) {
+    const values = search.getAll(key);
+    out[key] = values.length > 1 ? values : (values[0] ?? "");
+  }
+
+  return out;
 }
 
 function invalidBody(message: string): DbError {
@@ -88,7 +74,11 @@ async function readBody(
     type.startsWith("application/x-www-form-urlencoded")
   ) {
     try {
-      return { ok: true, data: entriesObject(await request.formData()) };
+      const form: unknown = await request.formData();
+
+      // SAFETY: `formData()` returns the runtime's `FormData`, which some lib
+      // settings type apart from the DOM one `formDataObject` names.
+      return { ok: true, data: formDataObject(form as FormData) };
     } catch {
       return { ok: false, error: invalidBody("The form data is not valid") };
     }
@@ -118,7 +108,7 @@ async function readBody(
  * came. Every failing section reports its issues in one `validation` error, the
  * path of each issue starting with the section's name.
  */
-export async function readRouteInput(
+export async function parseRouteInput(
   request: Request,
   params: unknown,
   schemas: RouteInputSchemas | undefined,
@@ -288,7 +278,7 @@ export async function runTypedRoute(
   rethrow: (cause: unknown) => void,
 ): Promise<unknown> {
   const { input, services, problem } = parts;
-  const read = await readRouteInput(request, ctx.params, input);
+  const read = await parseRouteInput(request, ctx.params, input);
 
   if (!read.ok) {
     return err(read.error);

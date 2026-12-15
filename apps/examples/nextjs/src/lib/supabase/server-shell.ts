@@ -5,7 +5,6 @@ import "server-only";
 import { AsyncResult, ok } from "better-supabase";
 import { permissionsAuthorizer } from "better-supabase/blocks/permissions";
 import { createNext } from "better-supabase/next";
-import { cacheIdempotency } from "better-supabase/server";
 
 import { env } from "@/env";
 
@@ -62,18 +61,13 @@ async function myPermissions(): Promise<readonly string[] | undefined> {
  * block's tables over the service connection the Workflow SDK shares. A form
  * that `experimental.useOffline` replays after a dropped connection, or a
  * double click, gets the first call's data back instead of writing twice.
- * Without `WORKFLOW_POSTGRES_URL` the keys live in the durable cache store
- * instead (`cacheIdempotency`), which waits up to ten seconds for a submit
- * another request is still running.
+ * Without `WORKFLOW_POSTGRES_URL` the option is left out and `idempotent` has
+ * no effect.
  */
-function idempotentActions() {
-  return {
-    actions: {
-      idempotency: env.WORKFLOW_POSTGRES_URL
-        ? lazyIdempotency()
-        : cacheIdempotency({ store: durableCacheStore(), wait: 10_000 }),
-    } satisfies NextActions,
-  };
+function idempotentActions(): { readonly actions?: NextActions } {
+  return env.WORKFLOW_POSTGRES_URL
+    ? { actions: { idempotency: lazyIdempotency() } }
+    : {};
 }
 
 /**
