@@ -22,8 +22,8 @@ import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { RecordRef } from "../../schema/types.ts";
 import type { BlockOptions } from "../shared.ts";
 import type { DispatchBookings } from "./bookings.ts";
-import type { DispatchProposals } from "./route-proposal.ts";
 import type { DispatchPlanning } from "./planning-client.ts";
+import type { DispatchProposals } from "./route-proposal.ts";
 import type { WorkOrderPriority, WorkOrderStatus } from "./statuses.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
@@ -54,8 +54,8 @@ import {
 } from "../shared.ts";
 import { bookingClient } from "./bookings.ts";
 import { workOrderListSurface } from "./lists.ts";
-import { proposalClient } from "./route-proposal.ts";
 import { planningMethods } from "./planning-client.ts";
+import { proposalClient } from "./route-proposal.ts";
 import { slaWeightedOptimizer } from "./sla-ordering.ts";
 import { WORK_ORDER_PRIORITIES, WORK_ORDER_STATUSES } from "./statuses.ts";
 

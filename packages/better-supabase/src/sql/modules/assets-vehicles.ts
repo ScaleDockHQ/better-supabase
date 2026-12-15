@@ -7,11 +7,7 @@ import { fail, lockTable, SERVICE_CALLER, userGrant } from "../shared.ts";
 const VEHICLE_REPORT_KINDS = ["apk", "okr"] as const;
 
 /** Whether a vehicle report reached the registry. */
-const VEHICLE_REPORT_STATUSES = [
-  "pending",
-  "reported",
-  "rejected",
-] as const;
+const VEHICLE_REPORT_STATUSES = ["pending", "reported", "rejected"] as const;
 
 const list = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
