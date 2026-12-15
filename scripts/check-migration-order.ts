@@ -27,7 +27,12 @@ export function folderOf(path: string): string | undefined {
   return VALIDATION.exec(path)?.[1];
 }
 
-/** The migrations in `added` that sort before the newest one in `base`. */
+/**
+ * The migrations in `added` that sort before the newest one in `base`. A name
+ * that is already in `base` is skipped: while a merge of the base branch is not
+ * committed yet, its migrations still diff as added from the old fork, but they
+ * are not new on this branch.
+ */
 export function outOfOrder(
   base: readonly string[],
   added: readonly string[],
@@ -36,7 +41,7 @@ export function outOfOrder(
 
   return newest === undefined
     ? []
-    : added.filter((name) => name < newest).toSorted();
+    : added.filter((name) => name < newest && !base.includes(name)).toSorted();
 }
 
 /** File names per migrations folder. */

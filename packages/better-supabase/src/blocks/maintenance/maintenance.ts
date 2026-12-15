@@ -68,6 +68,11 @@ export interface MaintenancePlan {
   readonly kind: MaintenancePlanKind;
   readonly assetId?: string;
   readonly everyDays?: number;
+  /**
+   * Days before the plan falls due that its work order opens: the plan counts
+   * as `due` from `nextDueAt` less `leadDays`. 0 opens it on the due date.
+   */
+  readonly leadDays: number;
   readonly meterId?: string;
   /** A decimal string. */
   readonly everyValue?: string;
@@ -147,6 +152,12 @@ export interface MaintenancePlanInput {
   readonly kind: MaintenancePlanKind;
   /** Required for a time plan. */
   readonly everyDays?: number;
+  /**
+   * Opens the work order this many days before the plan falls due, 0 to 365.
+   * Default 0. It moves the date of a time, rrule or time_or_meter plan; a
+   * meter plan has its own `meterMargin` filter.
+   */
+  readonly leadDays?: number;
   /** Required for a meter plan. */
   readonly meterId?: string;
   /** Required for a meter plan, a decimal string. */
@@ -386,6 +397,7 @@ function planOf(value: unknown, fn: string): MaintenancePlan {
       "plan status",
     ),
     tz: optionalText(row["tz"]) ?? "UTC",
+    leadDays: typeof row["leadDays"] === "number" ? row["leadDays"] : 0,
     requiredQualifications: keysOf(row["requiredQualifications"]),
     due: row["due"] === true,
     ...optional("nextDueValue", optionalText(row["nextDueValue"])),

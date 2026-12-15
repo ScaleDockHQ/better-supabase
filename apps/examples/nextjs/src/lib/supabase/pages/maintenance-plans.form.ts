@@ -8,6 +8,7 @@ export const maintenancePlansCreateForm = defineEntityForm({
     { name: "title", label: "Title", kind: "text", optional: false, nullable: false, minLength: 1, maxLength: 200 },
     { name: "kind", label: "Kind", kind: "enum", optional: false, nullable: false, values: ["time", "meter", "rrule", "time_or_meter"] },
     { name: "everyDays", label: "Every days", kind: "number", optional: true, nullable: false, minimum: 1, description: "A time plan falls due this many days after the last one." },
+    { name: "leadDays", label: "Lead days", kind: "number", optional: true, nullable: false, minimum: 0, maximum: 365, description: "Opens the work order this many days before the due date." },
     { name: "meterId", label: "Meter id", kind: "uuid", optional: true, nullable: false },
     { name: "everyValue", label: "Every value", kind: "text", optional: true, nullable: false, description: "A meter plan falls due this many units after the last one." },
     { name: "rrule", label: "Rrule", kind: "text", optional: true, nullable: false, maxLength: 500, description: "An rrule plan's RFC 5545 rule, for example `FREQ=MONTHLY;BYDAY=1MO`." },

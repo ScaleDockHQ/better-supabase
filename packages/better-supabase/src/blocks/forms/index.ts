@@ -105,3 +105,15 @@ export { formsBlock } from "./manifest.ts";
 export { formsEvents } from "./events.ts";
 
 export type { FormsEvents } from "./events.ts";
+
+export {
+  co2Equivalent,
+  FGAS_LEAK_CHECK,
+  FIELD_FORM_TEMPLATES,
+  type FormTemplate,
+  GASKETEL_INSPECTION,
+  leakCheckIntervalMonths,
+  REFRIGERANT_GWP,
+  TOOLBOX_MEETING,
+  VCA_SITE_CHECK,
+} from "./work-templates.ts";

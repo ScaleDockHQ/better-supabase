@@ -29,7 +29,7 @@ const SUPABASE = resolve(
 const DB_PORT = 56_422;
 
 // The round trip uses its own Docker stack on fixed ports, whatever engine the shell selects.
-const ENV = { ...process.env, SUPABASE_EXPERIMENTAL_STACK: "0" };
+const ENV = { ...process.env, SUPABASE_EXPERIMENTAL_STACK_ENABLED: "0" };
 
 // read-sets and vector-search render nothing without app config; pgtap is a test file.
 const NAMES = Object.keys(SQL_MODULES).filter(

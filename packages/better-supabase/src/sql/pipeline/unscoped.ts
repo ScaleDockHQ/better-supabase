@@ -16,8 +16,9 @@ const DESCRIPTION =
 
 /**
  * An event trigger, or a trigger on a table of the `auth` schema, with the
- * comment lines just above it. Kept apart for supabase/cli#7903, where a scoped
- * declarative sync drops event triggers.
+ * comment lines just above it. Kept apart because a scoped declarative sync
+ * leaves out a trigger on an `auth` table, and an event trigger before CLI
+ * 3.6.0 or when the schema of its function is not listed (supabase/cli#7903).
  */
 const UNSCOPED =
   /(?:^--[^\n]*\n)*(?:^drop event trigger [^;]*;[ \t]*\n)*^create (?:event trigger [^;]*|(?:or replace )?(?:constraint )?trigger [^;]*?\bon\s+"?auth"?\.[^;]*);[ \t]*\n?/gim;

@@ -1115,7 +1115,7 @@
     "brotli": 454549
   },
   "/[locale]/(app)/settings/security/page": {
-    "raw": 1419351,
+    "raw": 1419543,
     "gzip": 455875,
     "brotli": 396053
   },

@@ -219,3 +219,23 @@ describe("defineBetterResultErrors", () => {
     defineBetterResultErrors(Br, { not_found: Needy }, DbFailure);
   });
 });
+
+describe("defineBetterResultErrors rules", () => {
+  class RuleConflict {
+    readonly message = "";
+  }
+
+  class Fallback {
+    readonly message = "";
+  }
+
+  const converter = defineBetterResultErrors(Br, {}, Fallback, {
+    rules: [{ when: () => true, to: RuleConflict }],
+  });
+
+  it("adds the rule classes to the error type", () => {
+    expectTypeOf(converter(result)).toEqualTypeOf<
+      BetterResultValue<{ id: string }, Fallback | RuleConflict>
+    >();
+  });
+});

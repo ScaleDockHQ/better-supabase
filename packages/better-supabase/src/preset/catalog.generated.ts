@@ -5073,6 +5073,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "escalations": "escalations",
               "criteria": "criteria",
               "targets": "targets",
+              "priorityMatrix": "priority_matrix",
               "calendar": "calendar_id",
               "archivedAt": "archived_at",
               "createdAt": "created_at",
@@ -10880,6 +10881,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "dtstart": "dtstart",
               "tz": "tz",
               "requiredQualifications": "required_qualifications",
+              "leadDays": "lead_days",
               "archivedAt": "archived_at",
               "createdBy": "created_by",
               "createdAt": "created_at",
@@ -11667,6 +11669,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "variant_size": {
             "table": "sizes",
             "singular": "variant_size"
+          },
+          "tyre_set": {
+            "table": "tyreSets",
+            "singular": "tyre_set"
           }
         },
         "tables": {
@@ -11769,6 +11775,28 @@ export const PRESET_CATALOG: PresetCatalog = {
               "tenant": "tenant_id",
               "variant": "variant_id",
               "size": "size",
+              "updatedAt": "updated_at"
+            }
+          },
+          "tyreSets": {
+            "name": "tyre_sets",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "asset": "asset_id",
+              "label": "label",
+              "season": "season",
+              "brand": "brand",
+              "size": "size",
+              "treadDepth": "tread_depth_tenths_mm",
+              "measuredOn": "measured_on",
+              "stored": "stored",
+              "storageLabel": "storage_label",
+              "storedOn": "stored_on",
+              "swapDueOn": "swap_due_on",
+              "note": "note",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
           }
@@ -20128,6 +20156,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "AssetTransferredEventData"
+        },
+        {
+          "name": "AssetVehicle"
+        },
+        {
+          "name": "AssetVehicleInput"
+        },
+        {
+          "name": "AssetVehicles"
         }
       ],
       "record": [],
@@ -24918,6 +24955,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "DispatchRoutePlannedEventData"
+        },
+        {
+          "name": "UnassignedWorkOrder"
         },
         {
           "name": "WorkOrder",
@@ -30384,6 +30424,13 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "minimum": 1,
                 "description": "A time plan falls due this many days after the last one."
               },
+              "leadDays": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 0,
+                "maximum": 365,
+                "description": "Opens the work order this many days before the due date."
+              },
               "meterId": {
                 "kind": "uuid",
                 "optional": true
@@ -30460,6 +30507,12 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "type": "integer",
                   "minimum": 1,
                   "description": "A time plan falls due this many days after the last one."
+                },
+                "leadDays": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 365,
+                  "description": "Opens the work order this many days before the due date."
                 },
                 "meterId": {
                   "type": "string",
@@ -31485,6 +31538,12 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "PutawayRuleInput"
+        },
+        {
+          "name": "TyreSet"
+        },
+        {
+          "name": "TyreSetInput"
         }
       ],
       "entitySchemas": {
@@ -31822,10 +31881,22 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "WarrantyClaim"
         },
         {
+          "name": "WarrantyClaimCredit"
+        },
+        {
+          "name": "WarrantyClaimCreditedEventData"
+        },
+        {
           "name": "WarrantyClaimDecidedEventData"
         },
         {
           "name": "WarrantyClaimEventData"
+        },
+        {
+          "name": "WarrantyClaimFeedback"
+        },
+        {
+          "name": "WarrantyClaimFeedbackEventData"
         },
         {
           "name": "WarrantyClaimInput"
@@ -31850,7 +31921,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "warranty_claim.submitted",
           "warranty_claim.decided",
           "warranty_claim.closed",
-          "warranty_claim.received"
+          "warranty_claim.received",
+          "warranty_claim.feedback_added",
+          "warranty_claim.credited"
         ]
       },
       "entityLists": {
@@ -37715,6 +37788,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "FormSubmissionStatus"
         },
         {
+          "name": "FormTemplate"
+        },
+        {
           "name": "FormUpdate",
           "fields": true
         },
@@ -43020,6 +43096,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         {
           "name": "SlaPolicyInput",
           "fields": true
+        },
+        {
+          "name": "SlaPolicyMatch"
         }
       ],
       "record": [
