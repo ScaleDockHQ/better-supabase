@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join, matchesGlob } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { Command } from "./artifact-registry.ts";
@@ -10,6 +10,7 @@ import {
   HAND_KEPT_SNAPSHOTS,
   isInputOf,
   isOutputOf,
+  matchesPattern,
   reachedBy,
 } from "./artifact-registry.ts";
 import { artifactSteps, GENERATED } from "./check-changed.ts";
@@ -188,7 +189,7 @@ describe("the generated artifact registry", () => {
   it("matches a committed file with every output glob", () => {
     const empty = ARTIFACTS.flatMap((artifact) =>
       artifact.outputs
-        .filter((glob) => !tracked.some((file) => matchesGlob(file, glob)))
+        .filter((glob) => !tracked.some((file) => matchesPattern(file, glob)))
         .map((glob) => `${artifact.name}: ${glob}`),
     );
 

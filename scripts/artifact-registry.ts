@@ -562,8 +562,22 @@ export const HAND_KEPT_SNAPSHOTS: readonly string[] = [
   "tests/validation-single-tenant/snapshot.json",
 ];
 
+/** The part of a glob before its first wildcard, which every match starts with. */
+const literalPrefix = (glob: string): string => {
+  const wildcard = glob.search(/[*?[{!]/);
+
+  return wildcard === -1 ? glob : glob.slice(0, wildcard);
+};
+
+/**
+ * `matchesGlob` behind a prefix test. The prefix settles most pairs, and the
+ * guard test asks this about every tracked file and every glob.
+ */
+export const matchesPattern = (file: string, glob: string): boolean =>
+  file.startsWith(literalPrefix(glob)) && matchesGlob(file, glob);
+
 const matchesAny = (file: string, globs: readonly string[]): boolean =>
-  globs.some((glob) => matchesGlob(file, glob));
+  globs.some((glob) => matchesPattern(file, glob));
 
 export const isOutputOf = (artifact: Artifact, file: string): boolean =>
   matchesAny(file, artifact.outputs);
