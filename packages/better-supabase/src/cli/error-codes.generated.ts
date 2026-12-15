@@ -1659,6 +1659,7 @@ export const ERROR_CODES = [
   {"code":"STATE_LIFECYCLE_DISABLED","message":"the machine has no lifecycle; set lifecycle: true"},
   {"code":"STATE_LIFECYCLE_INVALID","message":"unknown lifecycle change"},
   {"code":"STATE_LIFECYCLE_UNPUBLISHED","message":"the machine"},
+  {"code":"STATE_LOCKED","message":"the status changes only inside the functions that own it"},
   {"code":"STATE_MACHINE_UNKNOWN","message":"unknown subject"},
   {"code":"STATE_PAUSED","message":"the record is paused; resume it first"},
   {"code":"STATE_PAUSE_INVALID","message":"a pause must end in the future"},

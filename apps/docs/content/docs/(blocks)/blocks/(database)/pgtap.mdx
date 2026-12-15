@@ -40,6 +40,7 @@ rollback;
 | `tests.create_user(email, app_metadata, user_metadata)` | Inserts a confirmed user and returns its id                              |
 | `tests.authenticate_as(user_id, claims)`                | Switches to `authenticated` with the user's claims                       |
 | `tests.authenticate_as_anon()`                          | Switches to `anon`                                                       |
+| `tests.authenticate_as_service()`                       | Switches to `service_role` with its claims                               |
 | `tests.clear_authentication()`                          | Switches back to the test runner's role                                  |
 | `tests.every_table_has_rls(schema)`                     | Lists every table in the schema without row level security               |
 | `tests.rls_enabled(schema)`                             | The same check as `every_table_has_rls`                                  |
