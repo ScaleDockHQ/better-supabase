@@ -648,19 +648,16 @@ async function enrichmentOf(
   if (record !== undefined) {
     const vectors = record.severity.map((entry) => parseCvss(entry.score));
 
-    const parsed = vectors.find(
-      (entry) => entry.ok && entry.data.baseScore !== undefined,
-    );
+    // A record with both lines keeps its 3.x score, the only one CSAF 2.0 has a
+    // field for.
+    const scored =
+      vectors.find((entry) => entry.ok && entry.data.version !== "4.0") ??
+      vectors.find((entry) => entry.ok);
 
-    const any = parsed ?? vectors.find((entry) => entry.ok);
-
-    if (any?.ok) {
-      enrichment["cvssVector"] = any.data.vector;
-      enrichment["cvssVersion"] = any.data.version;
-
-      if (any.data.baseScore !== undefined) {
-        enrichment["cvssScore"] = any.data.baseScore;
-      }
+    if (scored?.ok) {
+      enrichment["cvssVector"] = scored.data.vector;
+      enrichment["cvssVersion"] = scored.data.version;
+      enrichment["cvssScore"] = scored.data.baseScore;
     }
 
     Object.assign(

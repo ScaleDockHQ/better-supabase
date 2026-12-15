@@ -2,8 +2,9 @@ import type { Result } from "../../core/result.ts";
 
 import { dbError } from "../../core/errors.ts";
 import { err, ok } from "../../core/result.ts";
+import { baseScoreV4 } from "./cvss4.ts";
 
-/** The qualitative rating of a CVSS score (CVSS 3.1 section 5). */
+/** The qualitative rating of a CVSS score (3.1 section 5, 4.0 section 6). */
 export type CvssSeverity = "none" | "low" | "medium" | "high" | "critical";
 
 /** A parsed CVSS vector string. */
@@ -15,13 +16,12 @@ export interface CvssScore {
   /** Every metric in the vector, such as `{ AV: "N", AC: "L" }`. */
   readonly metrics: Readonly<Record<string, string>>;
   /**
-   * The base score of a 3.x vector. A 4.0 vector is validated and parsed but
-   * not scored: its score comes from a lookup over macro vectors that the block
-   * does not carry, so take it from the source that published it.
+   * The base score: the 3.x formula, or the CVSS-B score of a 4.0 vector.
+   * Temporal, threat and environmental metrics do not change it.
    */
-  readonly baseScore: number | undefined;
-  /** The rating of `baseScore`; `undefined` when there is no score. */
-  readonly severity: CvssSeverity | undefined;
+  readonly baseScore: number;
+  /** The rating of `baseScore`. */
+  readonly severity: CvssSeverity;
 }
 
 const V3_BASE: Readonly<Record<string, readonly string[]>> = {
@@ -162,7 +162,7 @@ function metricsOf(
       value === undefined ||
       rest.length > 0 ||
       !/^[A-Za-z]{1,3}$/u.test(key) ||
-      !/^[A-Za-z0-9]{1,3}$/u.test(value)
+      !/^[A-Za-z0-9]{1,5}$/u.test(value)
     ) {
       return invalid(`"${part}" is not a CVSS metric`);
     }
@@ -239,9 +239,8 @@ function baseScoreV3(
 /**
  * Parses a CVSS 3.0, 3.1 or 4.0 vector string, such as
  * `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`. Every base metric must be
- * there with a value its version allows, and temporal and environmental metrics
- * are accepted by name. A 3.x vector gets its base score and rating; a 4.0
- * vector does not (see `CvssScore.baseScore`). A bad vector is a `validation`
+ * there with a value its version allows, and temporal, threat, environmental
+ * and supplemental metrics are accepted by name. A bad vector is a `validation`
  * error.
  */
 export function parseCvss(input: string): Result<CvssScore> {
@@ -268,20 +267,10 @@ export function parseCvss(input: string): Result<CvssScore> {
     return checked;
   }
 
-  if (version === "4.0") {
-    return ok({
-      version,
-      vector,
-      metrics: metrics.data,
-      baseScore: undefined,
-      severity: undefined,
-    });
-  }
-
-  const baseScore = baseScoreV3(
-    metrics.data,
-    version === "3.1" ? roundUp31 : roundUp30,
-  );
+  const baseScore =
+    version === "4.0"
+      ? baseScoreV4(metrics.data)
+      : baseScoreV3(metrics.data, version === "3.1" ? roundUp31 : roundUp30);
 
   return ok({
     version,

@@ -70,10 +70,10 @@ await db.advisories
   .orThrow();
 ```
 
-The block parses the CVSS vector. A 3.0 or 3.1 vector gets its base score and
-severity. A 4.0 vector is validated and stored, but not scored: the 4.0
-score comes from a lookup table the block does not carry, so it keeps the
-vector and the score stays empty until a source provides it.
+The block parses the CVSS vector and stores its base score and severity. A 3.0
+or 3.1 vector is scored with the formula, a 4.0 vector with FIRST's lookup table
+of the specification. A vulnerability keeps one vector: when OSV has both, the
+3.x one, because a CSAF 2.0 advisory has no field for a 4.0 score.
 
 `enrichDue` runs on the hourly `enrich` schedule. It reads the CISA KEV
 catalog once, then OSV (summary, severity, affected packages) and EPSS (the
@@ -192,14 +192,14 @@ does not sign documents, so its role is `csaf_publisher`.
 
 ## Specifications
 
-| Format    | Version                        |
-| --------- | ------------------------------ |
-| CycloneDX | 1.4 to 1.7, read               |
-| OpenVEX   | 0.2.0, written                 |
-| CSAF      | 2.0, written                   |
-| OSV       | 1.9, read                      |
-| CVSS      | 3.0 and 3.1 scored, 4.0 parsed |
-| EPSS      | v5, read                       |
+| Format    | Version                  |
+| --------- | ------------------------ |
+| CycloneDX | 1.4 to 1.7, read         |
+| OpenVEX   | 0.2.0, written           |
+| CSAF      | 2.0, written             |
+| OSV       | 1.9.3, read              |
+| CVSS      | 3.0, 3.1 and 4.0, scored |
+| EPSS      | v5, read                 |
 
 The versions are pinned in `SPEC_PINS` and listed on the
 [standards](/docs/standards) page.

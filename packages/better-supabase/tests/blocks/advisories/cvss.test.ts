@@ -54,14 +54,14 @@ describe("parseCvss scoring", () => {
     ).toBe("H");
   });
 
-  it("parses a 4.0 vector without a score", () => {
+  it("scores a 4.0 vector", () => {
     const vector =
       "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:A";
 
     expect(parseCvss(vector).data).toMatchObject({
       version: "4.0",
-      baseScore: undefined,
-      severity: undefined,
+      baseScore: 9.3,
+      severity: "critical",
     });
   });
 });

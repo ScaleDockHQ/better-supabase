@@ -50,6 +50,7 @@
     "skills",
     "testing",
     "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
     "README.md"
   ],
   "type": "module",
