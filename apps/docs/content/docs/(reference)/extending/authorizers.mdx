@@ -299,8 +299,9 @@ const bsb = createHono(betterSupabase, {
 The id is read only when the option is set, must match
 `[A-Za-z0-9._:;,@/+=-]` and be at most 256 characters, and is never part of
 the subject. An MCP tool call that needs approval returns a tool error with
-`structuredContent: { code: "APPROVAL_REQUIRED", approval: { id } }`. The
-client resumes with `_meta.approval` on the next `tools/call` (or the header).
+`structuredContent: { code: "APPROVAL_REQUIRED", approval: { id } }`, or, with
+`approval.elicitation`, asks the user to open the approval page and resumes
+with a signed state ([MCP approvals](/docs/frameworks/mcp#approvals)).
 The tool stays in `tools/list`, since the caller may call it once approved.
 
 In an AI agent run (`better-supabase/ai-sdk/agents`), `context.untrusted` is

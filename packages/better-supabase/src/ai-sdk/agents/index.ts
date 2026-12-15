@@ -37,11 +37,14 @@ export {
   type AgentUntrustedCheck,
   assertToolDelegated,
   authorizedToolOutcome,
-  type ToolDelegation,
-  toolDelegated,
 } from "./authorization.ts";
 
-export { type AgentActOptions, agentClaims } from "../../auth/actor.ts";
+export {
+  type AgentActOptions,
+  agentClaims,
+  type ToolDelegation,
+  toolDelegated,
+} from "../../auth/actor.ts";
 
 export type {
   AuthorizationActor,

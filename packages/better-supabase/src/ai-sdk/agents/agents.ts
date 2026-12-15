@@ -49,6 +49,7 @@ import type {
   AgentUntrustedCheck,
 } from "./authorization.ts";
 
+import { toolDelegated } from "../../auth/actor.ts";
 import { effectsNeedApproval } from "../../config/authorization.ts";
 import { DbException } from "../../core/db-exception.ts";
 import { emitDecision } from "../../core/decision.ts";
@@ -61,7 +62,6 @@ import {
   assertModelAllowed,
   assertToolDelegated,
   authorizedToolOutcome,
-  toolDelegated,
   toolPermitted,
 } from "./authorization.ts";
 

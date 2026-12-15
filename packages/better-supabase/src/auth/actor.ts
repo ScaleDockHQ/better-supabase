@@ -313,6 +313,36 @@ export function invalidActorError(): DbError {
   );
 }
 
+/** The part of an actor `toolDelegated` reads. */
+export interface ToolDelegation {
+  readonly kind: string;
+  readonly tools?: readonly string[];
+}
+
+/**
+ * Whether an agent level lists `toolName` in its tools. An agent without
+ * `tools` was delegated none, so it may call nothing; every other actor may
+ * call the tool.
+ */
+export function toolDelegated(
+  actor: ToolDelegation | undefined,
+  toolName: string,
+): boolean {
+  return actor?.kind !== "agent" || (actor.tools?.includes(toolName) ?? false);
+}
+
+/**
+ * The 403 for a tool outside an agent's `act.tools`
+ * (`AGENT_TOOL_NOT_DELEGATED`).
+ */
+export function undelegatedToolError(toolName: string): DbError {
+  return dbError(
+    "forbidden",
+    `The agent was not delegated the tool ${toolName}.`,
+    { code: "AGENT_TOOL_NOT_DELEGATED" },
+  );
+}
+
 /**
  * OpenID Connect scopes that ask for identity claims or a refresh token. They
  * grant no permission, so `delegationOf` leaves them out.

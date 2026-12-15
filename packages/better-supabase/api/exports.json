@@ -2847,6 +2847,7 @@
       "untrustedText"
     ],
     "types": [
+      "ApprovalElicitation",
       "AuthorizationActor",
       "BetterMcp",
       "BudgetedResultOptions",
@@ -2856,8 +2857,10 @@
       "ExplainPermissionToolOptions",
       "GuardOptions",
       "ListBudget",
+      "McpApprovalOptions",
       "McpOptions",
       "McpTool",
+      "PendingApproval",
       "ProtocolServer",
       "ResourceMetadataInput",
       "ResourceRouteOptions",
@@ -2892,24 +2895,31 @@
     ],
     "types": [
       "AllowedCaller",
+      "ApprovalElicitation",
+      "ApprovalRequest",
       "BetterMcpAuth",
       "BetterMcpServer",
+      "BetterMcpServerOptions",
       "BetterToolCallback",
       "BetterToolConfig",
       "BetterToolContext",
       "BetterToolExtra",
       "ExplainPermissionInput",
       "ExplainPermissionRegistration",
+      "GatedTool",
       "GuardOptions",
+      "McpApprovalOptions",
       "McpAuthOptions",
       "McpFetchHandler",
+      "PendingApproval",
       "SupabaseMcpFeature",
       "SupabaseMcpHandlerOptions",
       "SupabaseMcpLoaders",
       "SupabaseMcpModule",
       "SupabaseMcpPlatformModule",
       "SupabaseMcpScope",
-      "ToolRegistrar"
+      "ToolRegistrar",
+      "ToolVerdict"
     ]
   },
   "./webmcp": {

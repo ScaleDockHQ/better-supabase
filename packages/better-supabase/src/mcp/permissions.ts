@@ -10,6 +10,12 @@ import type { RequestContext } from "../core/plugin.ts";
 import type { Result } from "../core/result.ts";
 
 import {
+  actorOf,
+  invalidActorError,
+  toolDelegated,
+  undelegatedToolError,
+} from "../auth/actor.ts";
+import {
   checkPermission,
   outcomesOfMany,
   runtimeOfContext,
@@ -68,7 +74,9 @@ export function toolPermission(
 
 /** The hint that makes a tool a read. */
 interface ToolHints {
-  readonly annotations?: { readonly readOnlyHint?: boolean };
+  readonly annotations?:
+    | { readonly readOnlyHint?: boolean | undefined }
+    | undefined;
 }
 
 /** A tool as the authorizer sees it. */
@@ -95,6 +103,26 @@ export function contextOf(db: unknown): RequestContext | undefined {
 
   // SAFETY: `$context` on a connected client is the request's RequestContext.
   return db.$context as RequestContext | undefined;
+}
+
+/**
+ * The refusal for an agent whose token does not delegate the tool
+ * (`act.tools`), or `undefined`. An agent without `act.tools` was delegated
+ * none; a user, an OAuth client or a support session is not limited by it.
+ */
+export function undelegatedTool(
+  context: RequestContext | undefined,
+  name: string,
+): DbError | undefined {
+  const outcome = actorOf(context?.claims ?? {});
+
+  if (!outcome.ok) {
+    return invalidActorError();
+  }
+
+  return toolDelegated(outcome.actor, name)
+    ? undefined
+    : undelegatedToolError(name);
 }
 
 /** The tool's name and permission, as the authorizer sees them. */

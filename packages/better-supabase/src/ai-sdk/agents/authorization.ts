@@ -1,6 +1,10 @@
 import type { LanguageModel } from "ai";
 
-import type { AgentActOptions, SessionActor } from "../../auth/actor.ts";
+import type {
+  AgentActOptions,
+  SessionActor,
+  ToolDelegation,
+} from "../../auth/actor.ts";
 import type { Agent } from "../../blocks/agents/agents.ts";
 import type { AuthorizationOperation } from "../../config/authorization.ts";
 import type {
@@ -11,6 +15,7 @@ import type {
 import type { OperationTable } from "../../core/operations.ts";
 import type { RequestContext } from "../../core/plugin.ts";
 
+import { toolDelegated, undelegatedToolError } from "../../auth/actor.ts";
 import {
   checkPermission,
   outcomesOfMany,
@@ -86,24 +91,6 @@ export function agentRunContext(
   });
 }
 
-/** The part of an actor `assertToolDelegated` reads. */
-export interface ToolDelegation {
-  readonly kind: string;
-  readonly tools?: readonly string[];
-}
-
-/**
- * Whether an agent level lists `toolName` in its tools. An agent without
- * `tools` was delegated none, so it may call nothing; every other actor may
- * call the tool.
- */
-export function toolDelegated(
-  actor: ToolDelegation | undefined,
-  toolName: string,
-): boolean {
-  return actor?.kind !== "agent" || (actor.tools?.includes(toolName) ?? false);
-}
-
 /**
  * Throws a forbidden `DbException` (`AGENT_TOOL_NOT_DELEGATED`) when the actor
  * is an agent whose `act.tools` does not list `toolName`.
@@ -113,13 +100,7 @@ export function assertToolDelegated(
   toolName: string,
 ): void {
   if (!toolDelegated(actor, toolName)) {
-    throw new DbException(
-      dbError(
-        "forbidden",
-        `The agent was not delegated the tool ${toolName}.`,
-        { code: "AGENT_TOOL_NOT_DELEGATED" },
-      ),
-    );
+    throw new DbException(undelegatedToolError(toolName));
   }
 }
 

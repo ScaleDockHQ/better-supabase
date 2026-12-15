@@ -339,10 +339,14 @@ const handler = createMcpHandler(() => {
     new McpServer({ name: "crm", version: "0.1.0" }),
     auth,
   );
-  server.registerTool("count_customers", {}, async ({ db }) => {
-    const count = await db.customers.count().orThrow();
-    return { content: [{ type: "text", text: String(count) }] };
-  });
+  server.registerTool(
+    "count_customers",
+    { permission: null },
+    async ({ db }) => {
+      const count = await db.customers.count().orThrow();
+      return { content: [{ type: "text", text: String(count) }] };
+    },
+  );
   return server;
 });
 
