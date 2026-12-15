@@ -9,7 +9,7 @@ import {
   triggerGrant,
   userGrant,
 } from "../shared.ts";
-import { templateRowPolicies } from "../template-rows-sql.ts";
+import { templateRowPolicies } from "../template-row-policies.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import { templateTypes } from "./templates-types.ts";
 

@@ -26,11 +26,11 @@ import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { searchColumnSql } from "../search-column.ts";
 import { extraFieldsArg, schemaPreamble, triggerGrant } from "../shared.ts";
+import { templateRowPoliciesSql } from "../template-row-policies.ts";
 import {
   sourceTemplateColumnSql,
   templateColumnSql,
   templateGuardSql,
-  templateRowPoliciesSql,
 } from "../template-rows-sql.ts";
 import { invoiceAccountingSources } from "./invoices-accounting.ts";
 import {

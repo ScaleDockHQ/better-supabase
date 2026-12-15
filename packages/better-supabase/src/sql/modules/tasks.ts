@@ -17,12 +17,12 @@ import { entityType } from "../resolved-names.ts";
 import { orShared } from "../scope.ts";
 import { searchColumnSql } from "../search-column.ts";
 import { fail, schemaPreamble, triggerGrant } from "../shared.ts";
+import { templateRowPoliciesSql } from "../template-row-policies.ts";
 import {
   liveRowsIndex,
   sourceTemplateColumnSql,
   templateColumnSql,
   templateGuardSql,
-  templateRowPoliciesSql,
 } from "../template-rows-sql.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";

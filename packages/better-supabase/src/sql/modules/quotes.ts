@@ -21,11 +21,11 @@ import {
 import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, schemaPreamble, triggerGrant } from "../shared.ts";
+import { templateRowPoliciesSql } from "../template-row-policies.ts";
 import {
   sourceTemplateColumnSql,
   templateColumnSql,
   templateGuardSql,
-  templateRowPoliciesSql,
 } from "../template-rows-sql.ts";
 import { shippedAutomation } from "./automation-defaults.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
