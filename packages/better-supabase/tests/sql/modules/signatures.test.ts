@@ -74,6 +74,10 @@ describe("signatures module", () => {
       "sign_signature",
       "seal_signature",
       "get_signature_request",
+      "require_signature_verification",
+      "verify_signature_code",
+      "attach_signature_voicelog",
+      "list_signature_proofs",
       "page_signature_requests",
     ]);
   });

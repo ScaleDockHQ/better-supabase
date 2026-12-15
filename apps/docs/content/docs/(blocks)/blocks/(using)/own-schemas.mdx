@@ -326,6 +326,10 @@ may be your own enum or domain.
   - `better_supabase.comment_tasks`: `message_id`, `tenant_id`, `task_id`
 - `commissions`
   - `better_supabase.commission_plans`: `id`, `tenant_id`, `name`, `kind`, `rate_bps`, `tiers`, `archived_at`, `created_at`, `updated_at`
+  - `better_supabase.commission_plan_versions`: `id`, `tenant_id`, `plan_id`, `version`, `name`, `kind`, `rate_bps`, `tiers`, `clawback_days`, `created_at`
+  - `better_supabase.commission_payout_plans`: `id`, `tenant_id`, `name`, `hold_days`, `archived_at`, `created_at`, `updated_at`
+  - `better_supabase.commission_payout_assignments`: `id`, `tenant_id`, `plan_id`, `seller_id`, `starts_on`, `ends_on`, `created_at`
+  - `better_supabase.commission_clawbacks`: `id`, `tenant_id`, `commission_id`, `seller_id`, `amount`, `currency`, `cancelled_on`, `reason`, `status`, `statement_id`, `ledger_transaction_id`, `created_at`
   - `better_supabase.commission_assignments`: `id`, `tenant_id`, `plan_id`, `seller_id`, `subject_type`, `subject_id`, `starts_on`, `ends_on`, `created_at`
   - `better_supabase.commissions`: `id`, `tenant_id`, `plan_id`, `seller_id`, `source_type`, `source_id`, `basis`, `amount`, `currency`, `occurred_on`, `status`, `statement_id`, `ledger_transaction_id`, `reversed_at`, `created_at`
   - `better_supabase.commission_statements`: `id`, `tenant_id`, `seller_id`, `currency`, `starts_on`, `ends_on`, `status`, `total`, `ledger_transaction_id`, `finalized_at`, `paid_at`, `paid_by`, `created_at`
@@ -793,6 +797,10 @@ may be your own enum or domain.
   - `better_supabase.job_leases`: `scope`, `key`, `holder`, `state`, `expires_at`
   - `better_supabase.job_schedules`: `job_name`, `schedule`, `timezone`, `queue`, `payload`, `next_run`, `last_run`, `lock_expires_at`, `created_at`, `tenant`, `first_after`, `probe`
 - `quotes`
+  - `better_supabase.quote_alternative_sets`: `id`, `tenant_id`, `deal_id`, `accepted_quote_id`, `created_at`
+  - `better_supabase.quote_alternatives`: `quote_id`, `tenant_id`, `set_id`, `label`
+  - `better_supabase.quote_line_groups`: `id`, `tenant_id`, `quote_id`, `key`, `title`, `hide_detail`, `position`
+  - `better_supabase.quote_line_terms`: `line_id`, `tenant_id`, `group_key`, `billing_method`, `pricing`, `continues`
   - `better_supabase.quotes`: `id`, `tenant_id`, `number`, `identifier`, `revision`, `title`, `owner_id`, `currency`, `status`, `valid_until`, `token_hash`, `sent_at`, `decided_at`, `decided_by`, `created_at`, `updated_at`, `subtotal`, `tax_total`, `total`; typed: `status`
   - `better_supabase.quote_lines`: `id`, `tenant_id`, `parent_id`, `description`, `quantity`, `unit_amount`, `position`; typed: `product_type`, `discount_kind`
   - `better_supabase.quote_versions`: `id`, `tenant_id`, `quote_id`, `revision`, `snapshot`, `total`, `currency`, `published_at`
@@ -888,6 +896,7 @@ may be your own enum or domain.
 - `signatures`
   - `better_supabase.signature_requests`: `id`, `tenant_id`, `subject_type`, `subject_id`, `version_id`, `content_hash`, `signers`, `sign_order`, `status`, `approval_request_id`, `message`, `requested_by`, `created_at`, `completed_at`
   - `better_supabase.signatures`: `id`, `request_id`, `tenant_id`, `signer`, `method`, `typed_name`, `image_attachment_id`, `signed_hash`, `ip`, `user_agent`, `signed_at`, `hash_alg`, `aal`, `amr`, `seal`, `timestamp_token`, `sealed_at`
+  - `better_supabase.signature_proofs`: `id`, `request_id`, `tenant_id`, `signer`, `kind`, `status`, `channel`, `destination_hash`, `code_hash`, `expires_at`, `attempts`, `max_attempts`, `result`, `path`, `ip`, `user_agent`, `verified_at`, `created_at`
 - `signing-keys`
   - `better_supabase.signing_keys`: `id`, `owner_type`, `owner_id`, `kid`, `alg`, `public_jwk`, `vault_secret_id`, `state`, `publish_expires_at`; typed: `alg`, `state`
 - `sla`

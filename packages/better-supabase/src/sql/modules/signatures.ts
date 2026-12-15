@@ -37,6 +37,13 @@ import {
   JCS_HASH_ALG,
   LEGACY_HASH_ALG,
 } from "./signatures-evidence.ts";
+import {
+  proofCompletion,
+  proofFunctions,
+  proofRequestColumns,
+  proofsOn,
+  proofTable,
+} from "./signatures-proof.ts";
 
 const SUBJECT_PAYLOAD = ["organizationId", "subjectType", "subjectId"] as const;
 
@@ -58,6 +65,18 @@ const EVENTS: BlockSqlEvents<SignaturesEvents> = {
     payload: [...SUBJECT_PAYLOAD, "id", "signer"],
   },
   "signature_request.cancelled": {
+    subject: "signature-requests",
+    payload: [...SUBJECT_PAYLOAD, "id"],
+  },
+  "signature_request.verification_started": {
+    subject: "signature-requests",
+    payload: [...SUBJECT_PAYLOAD, "id", "verification"],
+  },
+  "signature_request.verified": {
+    subject: "signature-requests",
+    payload: [...SUBJECT_PAYLOAD, "id", "verification"],
+  },
+  "signature_request.expired": {
     subject: "signature-requests",
     payload: [...SUBJECT_PAYLOAD, "id"],
   },
@@ -84,7 +103,7 @@ const NAMES: BlockSqlNames = {
       name: "signature_requests",
       app: {},
       lifecycle: { tenant: "tenant", user: "requestedBy", export: true },
-      optional: ["meaning"],
+      optional: ["meaning", "verification", "verificationTtl", "verifyBy"],
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -98,6 +117,9 @@ const NAMES: BlockSqlNames = {
         approval: "approval_request_id",
         message: "message",
         meaning: "meaning",
+        verification: "verification",
+        verificationTtl: "verification_ttl",
+        verifyBy: "verify_until",
         requestedBy: "requested_by",
         createdAt: "created_at",
         completedAt: "completed_at",
@@ -125,6 +147,32 @@ const NAMES: BlockSqlNames = {
         seal: "seal",
         timestampToken: "timestamp_token",
         sealedAt: "sealed_at",
+      },
+    },
+    proofs: {
+      name: "signature_proofs",
+      app: {},
+      optionalTable: true,
+      lifecycle: { tenant: "tenant", user: "signer", export: true },
+      columns: {
+        id: "id",
+        request: "request_id",
+        tenant: "tenant_id",
+        signer: "signer",
+        kind: "kind",
+        status: "status",
+        channel: "channel",
+        destinationHash: "destination_hash",
+        codeHash: "code_hash",
+        expiresAt: "expires_at",
+        attempts: "attempts",
+        maxAttempts: "max_attempts",
+        result: "result",
+        path: "path",
+        ip: "ip",
+        userAgent: "user_agent",
+        verifiedAt: "verified_at",
+        createdAt: "created_at",
       },
     },
   },
@@ -273,7 +321,7 @@ function build(ctx: BlockSqlContext): string {
   const extra = extraFieldsArg(extras);
 
   const requestJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'subjectType', ${row}.${r("subjectType")}, 'subjectId', ${row}.${r("subjectId")}, 'versionId', ${row}.${r("version")}, 'contentHash', ${row}.${r("contentHash")}, 'signers', to_jsonb(${row}.${r("signers")}), 'order', ${row}.${r("order")}, 'status', ${row}.${r("status")}, 'approvalRequestId', ${row}.${r("approval")}, 'message', ${row}.${r("message")}, 'meaning', ${meaning(row)}, 'requestedBy', ${row}.${r("requestedBy")}, 'createdAt', ${row}.${r("createdAt")}, 'completedAt', ${row}.${r("completedAt")}${extraFieldsJson(row, extras)})`;
+    `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'subjectType', ${row}.${r("subjectType")}, 'subjectId', ${row}.${r("subjectId")}, 'versionId', ${row}.${r("version")}, 'contentHash', ${row}.${r("contentHash")}, 'signers', to_jsonb(${row}.${r("signers")}), 'order', ${row}.${r("order")}, 'status', ${row}.${r("status")}, 'approvalRequestId', ${row}.${r("approval")}, 'message', ${row}.${r("message")}, 'meaning', ${meaning(row)}, 'requiredProofs', ${proofsOn(ctx) ? `to_jsonb(${row}.${r("verification")})` : "null::jsonb"}, 'verifyBy', ${proofsOn(ctx) ? `${row}.${r("verifyBy")}` : "null::timestamptz"}, 'requestedBy', ${row}.${r("requestedBy")}, 'createdAt', ${row}.${r("createdAt")}, 'completedAt', ${row}.${r("completedAt")}${extraFieldsJson(row, extras)})`;
 
   const signatureJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${s("id")}, 'requestId', ${row}.${s("request")}, 'signer', ${row}.${s("signer")}, 'method', ${row}.${s("method")}, 'typedName', ${row}.${s("typedName")}, 'imageAttachmentId', ${row}.${s("image")}, 'signedHash', ${row}.${s("signedHash")}, 'hashAlg', ${row}.${s("hashAlg")}, 'aal', ${row}.${s("aal")}, 'amr', to_jsonb(${row}.${s("amr")}), 'seal', ${row}.${s("seal")}, 'timestampToken', ${row}.${s("timestampToken")}, 'sealedAt', ${row}.${s("sealedAt")}, 'ip', ${row}.${s("ip")}, 'userAgent', ${row}.${s("userAgent")}, 'signedAt', ${row}.${s("signedAt")})`;
@@ -410,7 +458,7 @@ function build(ctx: BlockSqlContext): string {
   ${r("contentHash")} text not null,
   ${r("signers")} uuid[] not null check (cardinality(${r("signers")}) between 1 and ${String(MAX_SIGNERS)} and array_position(${r("signers")}, null) is null),
   ${r("order")} text not null default 'parallel' check (${r("order")} in ('parallel', 'sequential')),
-  ${r("status")} text not null default 'pending' check (${r("status")} in ('pending', 'completed', 'declined', 'cancelled')),
+  ${r("status")} text not null default 'pending',
   ${r("approval")} uuid,
   ${r("message")} text check (${r("message")} is null or length(${r("message")}) <= 2000),
   ${r("meaning")} text,
@@ -420,7 +468,7 @@ function build(ctx: BlockSqlContext): string {
 );
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 alter table ${requests} add column if not exists ${r("meaning")} text;
-create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_subject_idx`)} on ${requests} (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")});
+${proofRequestColumns(ctx)}create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_subject_idx`)} on ${requests} (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")});
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_version_idx`)} on ${requests} (${r("version")});
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_created_idx`)} on ${requests} (${r("tenant")}, ${r("createdAt")} desc, ${r("id")} desc);
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_signers_idx`)} on ${requests} using gin (${r("signers")});
@@ -456,6 +504,7 @@ alter table ${signatures} add column if not exists ${s("timestampToken")} text c
 alter table ${signatures} add column if not exists ${s("sealedAt")} timestamptz;
 ${lockTable(signatures, { read: true })}
 ${renderPolicy(makePolicy({ table: signatures, name: ctx.naming.rename("signatures_read"), command: "select", roles: ["authenticated"], using: `${ctx.scope.check(s("tenant"), read)} or ${s("signer")} = (select auth.uid())` }), { target: signatures })}
+${ctx.hasTable("proofs") ? proofTable(ctx, read) : ""}
 `
     : "";
 
@@ -473,6 +522,25 @@ ${renderPolicy(makePolicy({ table: signatures, name: ctx.naming.rename("signatur
     };
 
     return `case when ${row}.${s("hashAlg")} = ${sqlString(JCS_HASH_ALG)} then ${evidenceHashSql(parts)} else ${legacyHash(parts)} end`;
+  };
+
+  const plainComplete = `update ${requests} x set ${r("status")} = 'completed', ${r("completedAt")} = v_at
+      where x.${r("id")} = v_req.${r("id")}
+      returning * into v_req;
+    ${requestRecord("signature_request.completed", "v_req", `, 'versionId', v_req.${r("version")}, 'meaning', ${meaning("v_req")}`, false)}`;
+
+  const kit = {
+    ctx,
+    requests,
+    r,
+    fn,
+    requestJson,
+    requestRecord,
+    notFound,
+    forbidden,
+    seenRequest,
+    manage,
+    meaning,
   };
 
   return `${schemaPreamble(ctx)}
@@ -694,10 +762,11 @@ begin
   returning * into v_row;
   ${requestRecord("signature_request.signed", "v_req", `, 'signatureId', v_row.${s("id")}, 'signer', v_me, 'method', v_row.${s("method")}`, `'signed ' || v_req.${r("subjectType")} || ' ' || v_req.${r("subjectId")}`)}${approvalStep}
   if v_count + 1 >= cardinality(v_req.${r("signers")}) then
-    update ${requests} x set ${r("status")} = 'completed', ${r("completedAt")} = v_at
-      where x.${r("id")} = v_req.${r("id")}
-      returning * into v_req;
-    ${requestRecord("signature_request.completed", "v_req", `, 'versionId', v_req.${r("version")}, 'meaning', ${meaning("v_req")}`, false)}
+    ${
+      proofsOn(ctx)
+        ? proofCompletion(kit, plainComplete, "v_at")
+        : plainComplete
+    }
   end if;
   ${ctx.hook("after_signature_sign", [
     ["uuid", `v_row.${s("id")}`],
@@ -890,7 +959,7 @@ begin
 end;
 $$;
 ${userGrant(`${fn("page_signature_requests")}(${ctx.idType}, jsonb)`)}
-`;
+${proofsOn(ctx) ? proofFunctions(kit) : ""}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -922,6 +991,26 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     { name: "get_signature_request", args: ["uuid"], returns: "jsonb" },
+    ...(proofsOn(ctx)
+      ? [
+          {
+            name: "require_signature_verification",
+            args: ["uuid", "text[]", "integer"],
+            returns: "jsonb",
+          },
+          {
+            name: "verify_signature_code",
+            args: ["uuid", "text"],
+            returns: "jsonb",
+          },
+          {
+            name: "attach_signature_voicelog",
+            args: ["uuid", "text", "uuid"],
+            returns: "jsonb",
+          },
+          { name: "list_signature_proofs", args: ["uuid"], returns: "jsonb" },
+        ]
+      : []),
     {
       name: "page_signature_requests",
       args: ["{id}", "jsonb"],
@@ -937,7 +1026,14 @@ export const SIGNATURES: BlockSqlDefinition = {
   description:
     "Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.",
   requires: ["memberships", "permissions", "versions"],
-  integrates: ["approvals", "attachments", "outbox", "audit"],
+  integrates: [
+    "approvals",
+    "attachments",
+    "outbox",
+    "audit",
+    "deals",
+    "quotes",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,

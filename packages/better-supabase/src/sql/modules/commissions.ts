@@ -16,6 +16,7 @@ import {
 import { commissionSql } from "./commissions-sql.ts";
 import { commissionStatements } from "./commissions-statements.ts";
 import { commissionTables } from "./commissions-tables.ts";
+import { termsFunctions, termsOn, termsTables } from "./commissions-terms.ts";
 import { COMMISSION_PERIOD_KIND } from "./commissions-values.ts";
 
 const plan = {
@@ -56,6 +57,20 @@ const EVENTS: BlockSqlEvents<CommissionsEvents> = {
   "commission_plan.updated": plan,
   "commission.accrued": entry,
   "commission.reversed": entry,
+  "commission.recovered": {
+    subject: "commissions",
+    payload: [
+      "organizationId",
+      "id",
+      "commissionId",
+      "sellerId",
+      "sourceType",
+      "sourceId",
+      "amount",
+      "currency",
+      "status",
+    ],
+  },
   "commission_statement.finalized": statement,
   "commission_statement.paid": statement,
 };
@@ -95,6 +110,77 @@ const NAMES: BlockSqlNames = {
         archivedAt: "archived_at",
         createdAt: "created_at",
         updatedAt: "updated_at",
+        clawbackDays: "clawback_days",
+        version: "version",
+      },
+      optional: ["clawbackDays", "version"],
+    },
+    planVersions: {
+      name: "commission_plan_versions",
+      app: {},
+      optionalTable: true,
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        plan: "plan_id",
+        version: "version",
+        name: "name",
+        kind: "kind",
+        rateBps: "rate_bps",
+        tiers: "tiers",
+        clawbackDays: "clawback_days",
+        createdAt: "created_at",
+      },
+    },
+    payoutPlans: {
+      name: "commission_payout_plans",
+      app: {},
+      optionalTable: true,
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        name: "name",
+        holdDays: "hold_days",
+        archivedAt: "archived_at",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
+    },
+    payoutAssignments: {
+      name: "commission_payout_assignments",
+      app: {},
+      optionalTable: true,
+      lifecycle: { tenant: "tenant", user: "seller", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        plan: "plan_id",
+        seller: "seller_id",
+        startsOn: "starts_on",
+        endsOn: "ends_on",
+        createdAt: "created_at",
+      },
+    },
+    clawbacks: {
+      name: "commission_clawbacks",
+      app: {},
+      optionalTable: true,
+      lifecycle: { tenant: "tenant", user: "seller", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        commission: "commission_id",
+        seller: "seller_id",
+        amount: "amount",
+        currency: "currency",
+        cancelledOn: "cancelled_on",
+        reason: "reason",
+        status: "status",
+        statement: "statement_id",
+        ledgerTransaction: "ledger_transaction_id",
+        createdAt: "created_at",
       },
     },
     assignments: {
@@ -133,7 +219,10 @@ const NAMES: BlockSqlNames = {
         ledgerTransaction: "ledger_transaction_id",
         reversedAt: "reversed_at",
         createdAt: "created_at",
+        payableOn: "payable_on",
+        planVersion: "plan_version",
       },
+      optional: ["payableOn", "planVersion"],
     },
     statements: {
       name: "commission_statements",
@@ -165,11 +254,45 @@ function build(ctx: BlockSqlContext): string {
 
   const k = commissionSql(ctx);
 
-  return `${schemaPreamble(ctx)}${commissionTables(k)}${commissionAccrual(k)}${commissionStatements(k)}${accruesInvoices(ctx) ? invoiceCommissionSql(ctx, k) : ""}`;
+  return `${schemaPreamble(ctx)}${commissionTables(k)}${termsTables(k)}${commissionAccrual(k)}${commissionStatements(k)}${termsFunctions(k)}${accruesInvoices(ctx) ? invoiceCommissionSql(ctx, k) : ""}`;
 }
 
-function contract(): readonly BlockSqlContractFunction[] {
+function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   return [
+    ...(termsOn(ctx)
+      ? [
+          {
+            name: "set_commission_plan_clawback",
+            args: ["uuid", "integer"],
+            returns: "jsonb",
+          },
+          {
+            name: "list_commission_plan_versions",
+            args: ["uuid"],
+            returns: "jsonb",
+          },
+          {
+            name: "upsert_commission_payout_plan",
+            args: ["{id}", "text", "integer", "uuid", "boolean"],
+            returns: "jsonb",
+          },
+          {
+            name: "assign_commission_payout_plan",
+            args: ["{id}", "uuid", "uuid", "date", "date"],
+            returns: "jsonb",
+          },
+          {
+            name: "clawback_commissions",
+            args: ["{id}", "text", "text", "date", "text"],
+            returns: "jsonb",
+          },
+          {
+            name: "list_commission_clawbacks",
+            args: ["{id}", "uuid"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
     {
       name: "upsert_commission_plan",
       args: ["{id}", "text", "text", "integer", "jsonb", "uuid", "boolean"],

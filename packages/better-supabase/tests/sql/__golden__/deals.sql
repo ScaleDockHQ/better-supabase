@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:099705579bc3bbc1cebf611c503277e7089cbf034f92f410f06063f6e075d83d
+-- @bsb-hash sha256:de39141eca0df221b2790f9c6d727e4faf105fec10901566d6aacff244865675
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -483,6 +483,47 @@ end;
 $$;
 revoke execute on function "better_supabase"."close_deal"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."close_deal"(uuid, text, text) to authenticated, service_role;
+
+-- Moves a deal to its pipeline's first success stage with no permission
+-- check, for the signed-in decision of a customer's own acceptance: the
+-- signatures and quotes modules call it once the customer consented. Only
+-- functions of this schema can call it. Returns null for an unknown deal
+-- and the unchanged deal when it is already won.
+create or replace function "better_supabase"."mark_deal_won"(deal uuid, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."deals";
+  v_stage uuid;
+begin
+  select * into v_row from "better_supabase"."deals" x where x."id" = mark_deal_won.deal for update;
+  if v_row."id" is null then
+    return null;
+  end if;
+  if v_row."outcome" = 'won' then
+    return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'amount', v_row."amount"::text, 'existing_amount', v_row."existing_amount"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "better_supabase"."deal_contacts" ck where ck."deal_id" = v_row."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = v_row."id"), '[]'::jsonb));
+  end if;
+  select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+  where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null
+    and st."outcome" = 'success'
+  order by st."rank" collate "C" limit 1;
+  if v_stage is null then
+    raise exception 'the pipeline has no stage for that outcome' using errcode = 'P0002', hint = 'DEAL_STAGE_MISSING';
+  end if;
+  update "better_supabase"."deals" x set "stage_id" = v_stage,
+    "note" = coalesce(nullif(trim(mark_deal_won.reason), ''), x."note")
+  where x."id" = v_row."id";
+  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "better_supabase"."deal_contacts" ck where ck."deal_id" = x."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = x."id"), '[]'::jsonb)) from "better_supabase"."deals" x where x."id" = v_row."id");
+end;
+$$;
+revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
 -- Opens a closed deal again in stage, or its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)
@@ -1585,7 +1626,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:57c0817c8097357bb1411a5ff32f1d912a798dccd03fdad2621717c8dfd3191c
+-- @bsb-hash sha256:cc4f965cdef86fc5882d977c040200b30713dd0dce9387be28f88677c30037b8
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2091,6 +2132,47 @@ end;
 $$;
 revoke execute on function "better_supabase"."close_deal"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."close_deal"(uuid, text, text) to authenticated, service_role;
+
+-- Moves a deal to its pipeline's first success stage with no permission
+-- check, for the signed-in decision of a customer's own acceptance: the
+-- signatures and quotes modules call it once the customer consented. Only
+-- functions of this schema can call it. Returns null for an unknown deal
+-- and the unchanged deal when it is already won.
+create or replace function "better_supabase"."mark_deal_won"(deal uuid, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."deals";
+  v_stage uuid;
+begin
+  select * into v_row from "better_supabase"."deals" x where x."id" = mark_deal_won.deal for update;
+  if v_row."id" is null then
+    return null;
+  end if;
+  if v_row."outcome" = 'won' then
+    return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'amount', v_row."amount"::text, 'existing_amount', v_row."existing_amount"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "better_supabase"."deal_contacts" ck where ck."deal_id" = v_row."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = v_row."id"), '[]'::jsonb));
+  end if;
+  select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+  where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null
+    and st."outcome" = 'success'
+  order by st."rank" collate "C" limit 1;
+  if v_stage is null then
+    raise exception 'the pipeline has no stage for that outcome' using errcode = 'P0002', hint = 'DEAL_STAGE_MISSING';
+  end if;
+  update "better_supabase"."deals" x set "stage_id" = v_stage,
+    "note" = coalesce(nullif(trim(mark_deal_won.reason), ''), x."note")
+  where x."id" = v_row."id";
+  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "better_supabase"."deal_contacts" ck where ck."deal_id" = x."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = x."id"), '[]'::jsonb)) from "better_supabase"."deals" x where x."id" = v_row."id");
+end;
+$$;
+revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
 -- Opens a closed deal again in stage, or its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)
@@ -3353,7 +3435,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:335a5ef2de9e42af23ee775559ea0c0f4b2d9b19c29f6c60810f56c009161cfc
+-- @bsb-hash sha256:4f0e417cfaa55cf4717459a2d328c7e3122a25af976806e015b30f2a6ef5a346
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3840,6 +3922,47 @@ end;
 $$;
 revoke execute on function "app_private"."close_deal"(uuid, text, text) from public, anon;
 grant execute on function "app_private"."close_deal"(uuid, text, text) to authenticated, service_role;
+
+-- Moves a deal to its pipeline's first success stage with no permission
+-- check, for the signed-in decision of a customer's own acceptance: the
+-- signatures and quotes modules call it once the customer consented. Only
+-- functions of this schema can call it. Returns null for an unknown deal
+-- and the unchanged deal when it is already won.
+create or replace function "app_private"."mark_deal_won"(deal uuid, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."deals";
+  v_stage uuid;
+begin
+  select * into v_row from "app_private"."deals" x where x."id" = mark_deal_won.deal for update;
+  if v_row."id" is null then
+    return null;
+  end if;
+  if v_row."outcome" = 'won' then
+    return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'amount', v_row."amount"::text, 'existing_amount', v_row."existing_amount"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "app_private"."deal_contacts" ck where ck."deal_id" = v_row."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "app_private"."deal_members" cm where cm."deal_id" = v_row."id"), '[]'::jsonb));
+  end if;
+  select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+  where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null
+    and st."outcome" = 'success'
+  order by st."rank" collate "C" limit 1;
+  if v_stage is null then
+    raise exception 'the pipeline has no stage for that outcome' using errcode = 'P0002', hint = 'DEAL_STAGE_MISSING';
+  end if;
+  update "app_private"."deals" x set "stage_id" = v_stage,
+    "note" = coalesce(nullif(trim(mark_deal_won.reason), ''), x."note")
+  where x."id" = v_row."id";
+  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "app_private"."deal_contacts" ck where ck."deal_id" = x."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "app_private"."deal_members" cm where cm."deal_id" = x."id"), '[]'::jsonb)) from "app_private"."deals" x where x."id" = v_row."id");
+end;
+$$;
+revoke execute on function "app_private"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
 -- Opens a closed deal again in stage, or its pipeline's first open stage.
 create or replace function "app_private"."reopen_deal"(deal uuid, stage uuid)
@@ -4942,7 +5065,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:f604b173e750126e317c411f147df8195cea06d1e9ec8804cebd85f530e4bcde
+-- @bsb-hash sha256:21bd817ffa0af4a8638221083edc8d25c914fd8310a87c80e3a8a5671e03656c
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5424,6 +5547,47 @@ end;
 $$;
 revoke execute on function "better_supabase"."close_deal"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."close_deal"(uuid, text, text) to authenticated, service_role;
+
+-- Moves a deal to its pipeline's first success stage with no permission
+-- check, for the signed-in decision of a customer's own acceptance: the
+-- signatures and quotes modules call it once the customer consented. Only
+-- functions of this schema can call it. Returns null for an unknown deal
+-- and the unchanged deal when it is already won.
+create or replace function "better_supabase"."mark_deal_won"(deal uuid, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."deals";
+  v_stage uuid;
+begin
+  select * into v_row from "better_supabase"."deals" x where x."id" = mark_deal_won.deal for update;
+  if v_row."id" is null then
+    return null;
+  end if;
+  if v_row."outcome" = 'won' then
+    return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'amount', v_row."amount"::text, 'existing_amount', v_row."existing_amount"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "better_supabase"."deal_contacts" ck where ck."deal_id" = v_row."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = v_row."id"), '[]'::jsonb));
+  end if;
+  select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+  where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null
+    and st."outcome" = 'success'
+  order by st."rank" collate "C" limit 1;
+  if v_stage is null then
+    raise exception 'the pipeline has no stage for that outcome' using errcode = 'P0002', hint = 'DEAL_STAGE_MISSING';
+  end if;
+  update "better_supabase"."deals" x set "stage_id" = v_stage,
+    "note" = coalesce(nullif(trim(mark_deal_won.reason), ''), x."note")
+  where x."id" = v_row."id";
+  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "better_supabase"."deal_contacts" ck where ck."deal_id" = x."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = x."id"), '[]'::jsonb)) from "better_supabase"."deals" x where x."id" = v_row."id");
+end;
+$$;
+revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
 -- Opens a closed deal again in stage, or its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)
@@ -6680,7 +6844,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:db66cfd3b4147e98ec1328d14baf8b1fc1a9188adaea19c090fcf9a21055e906
+-- @bsb-hash sha256:e8187b95ca13f631a6259479d91ca243a3c62008ef3c761b16af9c1b2a649b28
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7154,6 +7318,47 @@ end;
 $$;
 revoke execute on function "better_supabase"."close_deal"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."close_deal"(uuid, text, text) to authenticated, service_role;
+
+-- Moves a deal to its pipeline's first success stage with no permission
+-- check, for the signed-in decision of a customer's own acceptance: the
+-- signatures and quotes modules call it once the customer consented. Only
+-- functions of this schema can call it. Returns null for an unknown deal
+-- and the unchanged deal when it is already won.
+create or replace function "better_supabase"."mark_deal_won"(deal uuid, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."deals";
+  v_stage uuid;
+begin
+  select * into v_row from "better_supabase"."deals" x where x."id" = mark_deal_won.deal for update;
+  if v_row."id" is null then
+    return null;
+  end if;
+  if v_row."outcome" = 'won' then
+    return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'number', v_row."number"::text, 'identifier', v_row."identifier", 'name', v_row."name", 'company_type', v_row."company_type", 'company_id', v_row."company_id", 'motion', v_row."motion", 'priority', v_row."priority", 'owner_id', v_row."owner_id", 'product', v_row."product", 'seats', v_row."seats", 'amount', v_row."amount"::text, 'existing_amount', v_row."existing_amount"::text, 'currency', v_row."currency", 'value_period', v_row."value_period", 'amount_source', v_row."amount_source", 'pipeline_id', v_row."pipeline_id", 'stage_id', v_row."stage_id", 'stage_entered_at', v_row."stage_entered_at", 'outcome', v_row."outcome", 'probability', v_row."probability", 'forecast_category', v_row."forecast_category", 'opened_on', v_row."opened_on", 'expected_close_on', v_row."expected_close_on", 'slipped_from', v_row."slipped_from", 'push_count', v_row."push_count", 'closed_at', v_row."closed_at", 'next_step', v_row."next_step", 'next_at', v_row."next_at", 'next_kind', v_row."next_kind", 'flags', v_row."flags", 'source', v_row."source", 'note', v_row."note", 'lost_reason', v_row."lost_reason", 'locked', v_row."locked", 'rank', v_row."rank", 'archived_at', v_row."archived_at", 'created_by', v_row."created_by", 'created_at', v_row."created_at") || jsonb_build_object('updated_at', v_row."updated_at", 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "better_supabase"."deal_contacts" ck where ck."deal_id" = v_row."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = v_row."id"), '[]'::jsonb));
+  end if;
+  select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+  where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null
+    and st."outcome" = 'success'
+  order by st."rank" collate "C" limit 1;
+  if v_stage is null then
+    raise exception 'the pipeline has no stage for that outcome' using errcode = 'P0002', hint = 'DEAL_STAGE_MISSING';
+  end if;
+  update "better_supabase"."deals" x set "stage_id" = v_stage,
+    "note" = coalesce(nullif(trim(mark_deal_won.reason), ''), x."note")
+  where x."id" = v_row."id";
+  return (select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'number', x."number"::text, 'identifier', x."identifier", 'name', x."name", 'company_type', x."company_type", 'company_id', x."company_id", 'motion', x."motion", 'priority', x."priority", 'owner_id', x."owner_id", 'product', x."product", 'seats', x."seats", 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'currency', x."currency", 'value_period', x."value_period", 'amount_source', x."amount_source", 'pipeline_id', x."pipeline_id", 'stage_id', x."stage_id", 'stage_entered_at', x."stage_entered_at", 'outcome', x."outcome", 'probability', x."probability", 'forecast_category', x."forecast_category", 'opened_on', x."opened_on", 'expected_close_on', x."expected_close_on", 'slipped_from', x."slipped_from", 'push_count', x."push_count", 'closed_at', x."closed_at", 'next_step', x."next_step", 'next_at', x."next_at", 'next_kind', x."next_kind", 'flags', x."flags", 'source', x."source", 'note', x."note", 'lost_reason', x."lost_reason", 'locked', x."locked", 'rank', x."rank", 'archived_at', x."archived_at", 'created_by', x."created_by", 'created_at', x."created_at") || jsonb_build_object('updated_at', x."updated_at", 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "better_supabase"."deal_contacts" ck where ck."deal_id" = x."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = x."id"), '[]'::jsonb)) from "better_supabase"."deals" x where x."id" = v_row."id");
+end;
+$$;
+revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
 -- Opens a closed deal again in stage, or its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)
@@ -8255,7 +8460,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:99a81940c7bdf7f42c461f23f9e5e822709a87888f9d05b29f6a8802a031d803
+-- @bsb-hash sha256:ded3fdf5dadd0dcb2230051741e9f37f7c9430b3d4b41ee3ce756b30f28cb81f
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8737,6 +8942,47 @@ end;
 $$;
 revoke execute on function "better_supabase"."close_deal"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."close_deal"(uuid, text, text) to authenticated, service_role;
+
+-- Moves a deal to its pipeline's first success stage with no permission
+-- check, for the signed-in decision of a customer's own acceptance: the
+-- signatures and quotes modules call it once the customer consented. Only
+-- functions of this schema can call it. Returns null for an unknown deal
+-- and the unchanged deal when it is already won.
+create or replace function "better_supabase"."mark_deal_won"(deal uuid, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."deals";
+  v_stage uuid;
+begin
+  select * into v_row from "better_supabase"."deals" x where x."id" = mark_deal_won.deal for update;
+  if v_row."id" is null then
+    return null;
+  end if;
+  if v_row."outcome" = 'won' then
+    return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'amount', v_row."amount"::text, 'existing_amount', v_row."existing_amount"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "better_supabase"."deal_contacts" ck where ck."deal_id" = v_row."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = v_row."id"), '[]'::jsonb));
+  end if;
+  select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+  where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null
+    and st."outcome" = 'success'
+  order by st."rank" collate "C" limit 1;
+  if v_stage is null then
+    raise exception 'the pipeline has no stage for that outcome' using errcode = 'P0002', hint = 'DEAL_STAGE_MISSING';
+  end if;
+  update "better_supabase"."deals" x set "stage_id" = v_stage,
+    "note" = coalesce(nullif(trim(mark_deal_won.reason), ''), x."note")
+  where x."id" = v_row."id";
+  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
+      'contacts', coalesce((select jsonb_agg(jsonb_build_object('type', ck."contact_type", 'id', ck."contact_id", 'role', ck."role", 'primary', ck."is_primary") order by ck."is_primary" desc, ck."contact_id") from "better_supabase"."deal_contacts" ck where ck."deal_id" = x."id"), '[]'::jsonb),
+      'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = x."id"), '[]'::jsonb)) from "better_supabase"."deals" x where x."id" = v_row."id");
+end;
+$$;
+revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
 -- Opens a closed deal again in stage, or its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)

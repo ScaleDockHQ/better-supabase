@@ -105,4 +105,53 @@ end;
 $$;`),
     ).resolves.toBeUndefined();
   });
+
+  it("versions plans, holds payouts and claws back inside the term", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_plan jsonb;
+  v_pp jsonb;
+  v_c1 jsonb;
+  v_c2 jsonb;
+  v_c3 jsonb;
+  v_st jsonb;
+  v_claws jsonb;
+  v_next jsonb;
+begin
+  ${SERVICE}
+  v_plan := better_supabase.upsert_commission_plan('${TENANT}', 'Flat', 'flat', 1000, null);
+  perform better_supabase.assign_commission_plan('${TENANT}', (v_plan ->> 'id')::uuid, '${ALICE}');
+  perform better_supabase.set_commission_plan_clawback((v_plan ->> 'id')::uuid, 30);
+  if jsonb_array_length(better_supabase.list_commission_plan_versions((v_plan ->> 'id')::uuid)) < 2 then
+    raise exception 'versions %', better_supabase.list_commission_plan_versions((v_plan ->> 'id')::uuid);
+  end if;
+  v_c1 := better_supabase.accrue_commission('${TENANT}', '${ALICE}', 'invoices', 'a', 100000, 'EUR', '2099-03-05');
+  v_c2 := better_supabase.accrue_commission('${TENANT}', '${ALICE}', 'invoices', 'b', 100000, 'EUR', '2099-03-06');
+  v_c3 := better_supabase.accrue_commission('${TENANT}', '${ALICE}', 'invoices', 'c', 100000, 'EUR', '2099-03-07');
+  v_st := better_supabase.build_commission_statement('${TENANT}', '${ALICE}', 'EUR', '2099-03-01', '2099-03-31');
+  if (v_st ->> 'total')::bigint <> 30000 then raise exception 'statement %', v_st; end if;
+  -- invoice a is cancelled while its statement is open: reversed
+  v_claws := better_supabase.clawback_commissions('${TENANT}', 'invoices', 'a', '2099-03-20', 'cancelled');
+  if v_claws -> 0 ->> 'status' <> 'reversed' then raise exception 'open %', v_claws; end if;
+  -- outside the term: nothing
+  v_claws := better_supabase.clawback_commissions('${TENANT}', 'invoices', 'b', '2099-06-20', 'late');
+  if jsonb_array_length(v_claws) <> 0 then raise exception 'late %', v_claws; end if;
+  v_st := better_supabase.build_commission_statement('${TENANT}', '${ALICE}', 'EUR', '2099-03-01', '2099-03-31');
+  if (v_st ->> 'total')::bigint <> 20000 then raise exception 'after reversal %', v_st; end if;
+  v_st := better_supabase.finalize_commission_statement((v_st ->> 'id')::uuid);
+  v_st := better_supabase.pay_commission_statement((v_st ->> 'id')::uuid);
+  -- invoice c is cancelled after payout: netted on the next statement
+  v_claws := better_supabase.clawback_commissions('${TENANT}', 'invoices', 'c', '2099-04-02', 'cancelled');
+  if v_claws -> 0 ->> 'status' <> 'netted' then raise exception 'paid %', v_claws; end if;
+  perform better_supabase.accrue_commission('${TENANT}', '${ALICE}', 'invoices', 'd', 100000, 'EUR', '2099-04-10');
+  v_next := better_supabase.build_commission_statement('${TENANT}', '${ALICE}', 'EUR', '2099-04-01', '2099-04-30');
+  if (v_next ->> 'total')::bigint <> 0 then raise exception 'netted %', v_next; end if;
+  v_pp := better_supabase.upsert_commission_payout_plan('${TENANT}', 'Held', 15);
+  perform better_supabase.assign_commission_payout_plan('${TENANT}', (v_pp ->> 'id')::uuid, '${ALICE}');
+  if better_supabase.commission_payout_hold('${TENANT}', '${ALICE}', '2099-05-01') <> 15 then raise exception 'hold'; end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
 });

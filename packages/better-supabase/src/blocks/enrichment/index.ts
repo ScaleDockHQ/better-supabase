@@ -22,6 +22,28 @@ export {
 } from "./providers.ts";
 
 export {
+  createFakeBusinessRegistry,
+  createFakeCreditScoreNotifier,
+  createFakeCreditScores,
+  diffRegistryRecords,
+  monitorCreditScore,
+  refreshBusinessRegistry,
+  type BusinessRegistryPort,
+  type CreditScore,
+  type CreditScoreAlert,
+  type CreditScoreCheck,
+  type CreditScoreNotifier,
+  type CreditScorePort,
+  type FakeBusinessRegistry,
+  type FakeCreditScoreNotifier,
+  type FakeCreditScores,
+  type RegistryAddress,
+  type RegistryChange,
+  type RegistryRecord,
+  type RegistryRefresh,
+} from "./monitoring.ts";
+
+export {
   extendBlock,
   withBlockHooks,
   wrapTransport,
