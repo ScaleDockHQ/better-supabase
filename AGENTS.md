@@ -22,8 +22,8 @@ a rule.
   `verify` locally only to reproduce a CI failure.
 - `pnpm fix` (`ultracite fix`), `pnpm lint`, `pnpm typecheck`, `pnpm test`
   (no coverage; `pnpm --filter better-supabase test:coverage` is for thresholds).
-- `pnpm supabase:start`, `pnpm supabase:reset`, `pnpm supabase:test`, then
-  `pnpm test:integration` against the running stack.
+- `pnpm supabase:start`, `pnpm supabase:reset:library`, `pnpm supabase:test`,
+  then `pnpm test:integration` on the stack.
 - `pnpm regen` rewrites stale generated files; `pnpm dev:portless` serves the
   apps on HTTPS `.localhost` URLs.
 
