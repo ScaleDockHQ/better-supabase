@@ -119,6 +119,23 @@ turns it into entries for the [usage block](/docs/blocks/usage)
 returns a `quota_exceeded` error with `retryAfter` when the meter is used up.
 `problem429(error)` is the RFC 9457 response for it, with `Retry-After`. A third argument, `{ extra, headers, format }`, adds members and headers to the answer.
 
+A limit of your own rate limiter or billing service works too. Pass the seconds
+until the caller may try again, and what else you know about the limit:
+
+```ts
+import { problem429 } from "better-supabase/ai-sdk";
+
+return problem429({
+  kind: "quota_exceeded", // or "rate_limited", the default
+  retryAfter: 3600,
+  detail: "The plan's messages for this month are used up.",
+  code: "PLAN_LIMIT",
+});
+```
+
+With `policy`, and optionally `quota` and `window`, the answer also carries the
+`RateLimit` and `RateLimit-Policy` fields.
+
 ## Thread summaries
 
 `summarizeWith(model, options)` is the summarizer
