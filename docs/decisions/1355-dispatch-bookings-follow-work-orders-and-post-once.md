@@ -11,8 +11,8 @@ that takes two visits or two technicians could not be planned, timed or billed
 as it happened. Dynamics 365 Field Service keeps the work order apart from its
 bookings, derives the work order's status from them, computes time and cost
 from a booking journal and ends in a Posted step that creates the invoice
-lines. BS-I25 asks for the same in bsb, as the base for CentraKit's adoption of
-`dispatch`.
+lines. BS-I25 asks for the same in bsb, as the base for a consuming app's
+adoption of `dispatch`.
 
 ## Decision
 

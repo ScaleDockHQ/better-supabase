@@ -389,14 +389,14 @@ The `approvals: "block"` option moves the decision onto the
 call (tool, input, run and chat), and each waiting call is filed as an
 approval request:
 
-| Request field  | Value                                                                        |
-| -------------- | ---------------------------------------------------------------------------- |
-| `subject_type` | `approvalSubject`, default `ai_tool_approval` (CentraKit uses `chat-thread`) |
-| `subject_id`   | the approval id, so parallel calls of one tool in a chat each get a request  |
-| `action`       | the tool's name                                                              |
-| `requested_by` | the chat's owner                                                             |
-| `payload`      | `{ chatId, tool, toolCallId, runId, input }`                                 |
-| `fingerprint`  | the fingerprint of the tool's name and input                                 |
+| Request field  | Value                                                                       |
+| -------------- | --------------------------------------------------------------------------- |
+| `subject_type` | `approvalSubject`, default `ai_tool_approval`                               |
+| `subject_id`   | the approval id, so parallel calls of one tool in a chat each get a request |
+| `action`       | the tool's name                                                             |
+| `requested_by` | the chat's owner                                                            |
+| `payload`      | `{ chatId, tool, toolCallId, runId, input }`                                |
+| `fingerprint`  | the fingerprint of the tool's name and input                                |
 
 `request_id` on the approval points at the request. The request follows the
 tenant's approval rules for the subject type and the tool: their steps decide

@@ -120,7 +120,7 @@ const NULL_DEPRECIATION = Object.fromEntries(
   ].map((column) => [column, null]),
 );
 
-const CENTRAKIT: AnyBlocksConfig = {
+const ADOPTED: AnyBlocksConfig = {
   assets: {
     tables: {
       assets: "public.customer_assets",
@@ -161,18 +161,18 @@ const CENTRAKIT: AnyBlocksConfig = {
   },
 };
 
-const CENTRAKIT_FILES = files(CENTRAKIT, {
+const ADOPTED_FILES = files(ADOPTED, {
   "public.customer_assets": "app.sql",
   "public.customer_locations": "app.sql",
 });
 
 const OVER_APP: LiteLayout = {
-  migrations: [ROLES, CUSTOMERS, APP, ...sqlOf(CENTRAKIT_FILES, "schema")],
+  migrations: [ROLES, CUSTOMERS, APP, ...sqlOf(ADOPTED_FILES, "schema")],
   seed: [
     `insert into public.customers values ('${FIRST}', '${TENANT}', 'First farm'), ('${SECOND}', '${TENANT}', 'Second farm');
 insert into public.customer_assets (id, organization_id, customer_id, name, ownership, created_at)
 values ('${KEPT}', '${TENANT}', '${FIRST}', 'Existing tractor', 'customer', now() - interval '1 year');`,
-    ...sqlOf(CENTRAKIT_FILES, "data"),
+    ...sqlOf(ADOPTED_FILES, "data"),
   ],
 };
 

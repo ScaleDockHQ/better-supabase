@@ -40,5 +40,5 @@ a job is not covered: rejected, the reference systems only warn.
 
 Holidays and included hours per period are not modeled. Warranty creation on
 delivery needs the caller (an order or shipment handler) to call
-`grant_warranty`. The ticket and quote line hooks of CentraKit call
-`entitlement_price` themselves; there is no database trigger for them.
+`grant_warranty`. The ticket and quote line hooks of a consuming
+app call `entitlement_price` themselves; there is no database trigger for them.
