@@ -92,6 +92,34 @@ describe("tyre hotel client", () => {
     });
   });
 
+  it("reads a bare set and uses the default filters and window", async () => {
+    const bare = {
+      id: "s2",
+      organizationId: "org-1",
+      assetId: "car1",
+      label: "Summer",
+      season: "summer",
+    };
+
+    const t = fieldsTransport({
+      list_tyre_sets: () => [bare],
+      list_tyre_swaps_due: () => [],
+    });
+
+    const warehouse = createWarehouse({ transport: t, tenant: "org-1" });
+    const [set] = await warehouse.tyreSets().orThrow();
+
+    expect(set).toEqual({
+      ...bare,
+      stored: false,
+      belowMinimum: false,
+      swapDue: false,
+    });
+    expect(await warehouse.tyreSwapsDue().orThrow()).toEqual([]);
+    expect(t.calls[0]?.[1]).toEqual({ tenant: "org-1", filters: {} });
+    expect(t.calls[1]?.[1]).toEqual({ tenant: "org-1", days_ahead: 14 });
+  });
+
   it("finds the next swap date of a season", () => {
     const from = temporal().PlainDate.from("2026-10-20");
 

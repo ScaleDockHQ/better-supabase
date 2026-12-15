@@ -226,6 +226,45 @@ describe("assets vehicle client", () => {
     });
   });
 
+  it("reads every optional vehicle and report field, and refuses a report without a date", async () => {
+    const full = {
+      ...VEHICLE,
+      model: "Focus",
+      colour: "blue",
+      vin: "WF0XXXGCDX1234567",
+      firstRegisteredOn: "2019-03-01",
+    };
+
+    const fake = fakeTransport({
+      get_asset_vehicle: full,
+      list_vehicle_reports: [{ ...REPORT, reference: "R-1", message: "ok" }],
+      record_vehicle_report: { ...REPORT, performedOn: null },
+    });
+
+    const assets = createAssets({ transport: fake.transport, tenant: "org-1" });
+    const vehicle = await assets.vehicleByPlate("AB-12-CD").orThrow();
+
+    expect(vehicle).toMatchObject({
+      model: "Focus",
+      colour: "blue",
+      vin: "WF0XXXGCDX1234567",
+    });
+    expect(vehicle?.firstRegisteredOn?.toString()).toBe("2019-03-01");
+
+    const [report] = await assets.vehicleReports().orThrow();
+
+    expect(report).toMatchObject({ reference: "R-1", message: "ok" });
+    await expect(
+      assets
+        .recordVehicleReport({
+          assetId: "a1",
+          kind: "apk",
+          performedOn: Temporal.PlainDate.from("2026-12-01"),
+        })
+        .orThrow(),
+    ).rejects.toThrow("without performedOn");
+  });
+
   it("answers who owned an asset at a date from its history", async () => {
     const fake = fakeTransport({
       asset_ownership_history: [
