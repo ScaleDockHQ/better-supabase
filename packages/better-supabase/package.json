@@ -3192,6 +3192,7 @@
     "eve": "catalog:",
     "expo-server": "catalog:",
     "express": "catalog:",
+    "fast-check": "catalog:",
     "fast-xml-parser": "catalog:",
     "fastest-levenshtein": "catalog:",
     "fastify": "catalog:",
