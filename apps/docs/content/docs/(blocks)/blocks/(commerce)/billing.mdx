@@ -552,7 +552,8 @@ events from the [outbox](/docs/blocks/outbox) to `seatSink()` to keep it in
 step:
 
 ```ts title="app/api/cron/outbox/route.ts"
-await outbox.register("billing-seats", {
+await outbox.register({
+  consumer: "billing-seats",
   types: [
     "organization.member_added",
     "organization.member_removed",

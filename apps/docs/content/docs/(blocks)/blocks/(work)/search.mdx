@@ -257,7 +257,7 @@ is set. A trash table that moves rows elsewhere emits events instead, and
 transport for it.
 
 ```ts
-outbox.relay("search", searchSink(search));
+outbox.relay({ consumer: "search", sink: searchSink(search) });
 ```
 
 | Event              | Action    |

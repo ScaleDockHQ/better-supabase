@@ -571,11 +571,14 @@ with `INVENTORY_TRANSFER_STATUS`.
 
 ```ts
 const order = await inventory
-  .savePurchaseOrder(organizationId, {
-    locationId: warehouse.id,
-    supplier: { type: "company", id: supplierId },
-    currency: "EUR",
-    lines: [{ variantId, quantity: 100, unitCost: money(450n, "EUR") }],
+  .savePurchaseOrder({
+    organizationId,
+    input: {
+      locationId: warehouse.id,
+      supplier: { type: "company", id: supplierId },
+      currency: "EUR",
+      lines: [{ variantId, quantity: 100, unitCost: money(450n, "EUR") }],
+    },
   })
   .orThrow();
 
@@ -601,6 +604,11 @@ installed, a supplier whose `supplier_status` is `blocked` can't get a
 purchase order: saving or placing one fails with
 `PURCHASE_ORDER_SUPPLIER_BLOCKED`. Without contacts the module stores the pair
 and doesn't check it.
+
+Creating an order records `purchase_order.created`, and saving a draft again
+`purchase_order.updated`. Pass an `idempotencyKey` next to `input`, with the
+`idempotency` option on `createInventory`, so a repeated request returns the first
+order instead of a second one.
 
 ### Numbers and canceled quantities
 
@@ -664,18 +672,21 @@ and saving the draft rebuilds the order's tax lines, one per code and rate:
 
 ```ts
 await inventory
-  .savePurchaseOrder(organizationId, {
-    locationId: warehouse.id,
-    currency: "EUR",
-    lines: [
-      {
-        variantId,
-        quantity: 100,
-        unitCost: money(450n, "EUR"),
-        taxRateBps: 2100,
-        taxCode: "NL-21",
-      },
-    ],
+  .savePurchaseOrder({
+    organizationId,
+    input: {
+      locationId: warehouse.id,
+      currency: "EUR",
+      lines: [
+        {
+          variantId,
+          quantity: 100,
+          unitCost: money(450n, "EUR"),
+          taxRateBps: 2100,
+          taxCode: "NL-21",
+        },
+      ],
+    },
   })
   .orThrow();
 
