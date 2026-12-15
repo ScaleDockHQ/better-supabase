@@ -121,6 +121,7 @@ import { requestCache } from "./request-memo.ts";
 import { requestRecording } from "./request-recording.ts";
 import { adminForRequest, verifyOption } from "./request-stats.ts";
 import { RESOURCES_HOST } from "./resources.ts";
+import { routeOverloads } from "./route-overloads.ts";
 import { scopeMembers } from "./scope.ts";
 import { cacheKeyOf, parkUntilResponseEnds } from "./session-handle.ts";
 import {
@@ -130,7 +131,6 @@ import {
 } from "./session-tags.ts";
 import { AUTH_FLOWS_HOST } from "./sign-in.ts";
 import { taintObject, taintResolution, taintedAdmin } from "./taint.ts";
-import { routeOverloads } from "./typed-route.ts";
 import { gateUserOf } from "./user.ts";
 import { withContextFactory } from "./with-context.ts";
 

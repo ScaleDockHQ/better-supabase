@@ -1,12 +1,9 @@
-import type { NextRequest } from "next/server.js";
-
 import type { DbError, ValidationIssue } from "../core/errors.ts";
 import type { StandardSchemaV1 } from "../core/standard.ts";
 
 import { dbError, dbErrorOf } from "../core/errors.ts";
 import { err, ok, toDbError } from "../core/result.ts";
 import { toIssues } from "../core/standard.ts";
-import { formDataObject } from "../server/kit.ts";
 import { isResult } from "../server/respond.ts";
 
 /** The Standard Schema validators of a typed route's input. */
@@ -38,18 +35,33 @@ type SectionValues = {
 
 const READS_ONLY: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 
+/**
+ * Search params or form fields as an object; a repeated key becomes an array.
+ * Typed by the two methods it calls, so a runtime's own `FormData` fits.
+ */
+function entriesObject<V>(source: {
+  keys(): Iterable<string>;
+  getAll(key: string): V[];
+}): Record<string, V | V[]> {
+  const out: Record<string, V | V[]> = {};
+
+  for (const key of new Set(source.keys())) {
+    const values = source.getAll(key);
+    const [first] = values;
+
+    if (first !== undefined) {
+      out[key] = values.length > 1 ? values : first;
+    }
+  }
+
+  return out;
+}
+
 /** The search params as an object; a repeated key becomes an array. */
 export function queryObject(
   search: URLSearchParams,
 ): Record<string, string | string[]> {
-  const out: Record<string, string | string[]> = {};
-
-  for (const key of new Set(search.keys())) {
-    const values = search.getAll(key);
-    out[key] = values.length > 1 ? values : (values[0] ?? "");
-  }
-
-  return out;
+  return entriesObject(search);
 }
 
 function invalidBody(message: string): DbError {
@@ -76,7 +88,7 @@ async function readBody(
     type.startsWith("application/x-www-form-urlencoded")
   ) {
     try {
-      return { ok: true, data: formDataObject(await request.formData()) };
+      return { ok: true, data: entriesObject(await request.formData()) };
     } catch {
       return { ok: false, error: invalidBody("The form data is not valid") };
     }
@@ -256,82 +268,50 @@ export function routeValue(
   return isResult(data) ? data : ok(data);
 }
 
-/** A route handler with the handler-first signature of `bsb.route`. */
-type PlainRoute = (
-  handler: (request: NextRequest, ctx: never) => unknown,
-  options?: never,
-) => (
-  request: NextRequest,
-  segment: { readonly params: Promise<unknown> },
-) => Promise<Response>;
-
 /** What the options-first form of `bsb.route` reads of its options. */
-interface TypedRouteParts {
-  readonly input?: RouteInputSchemas;
-  readonly services?: (ctx: never) => unknown;
-  readonly problem?: RouteProblemMapper;
+export interface TypedRouteParts {
+  readonly input?: RouteInputSchemas | undefined;
+  readonly services?: ((ctx: never) => unknown) | undefined;
+  readonly problem?: RouteProblemMapper | undefined;
 }
 
 /**
- * The options-first form on top of the handler-first one: reads and validates
- * the input, builds the services, runs the handler and maps its errors.
+ * One call of an options-first route: reads and validates the input, builds the
+ * services, runs the handler and maps its errors. `rethrow` sees a thrown error
+ * first, so Next's control flow passes through.
  */
-function typedRoute(
-  plain: PlainRoute,
-  rethrow: (cause: unknown) => void,
-  options: TypedRouteParts,
+export async function runTypedRoute(
+  request: Request,
+  ctx: { readonly params: unknown },
+  parts: TypedRouteParts,
   handler: (input: never, ctx: never) => unknown,
-): ReturnType<PlainRoute> {
-  const { input, services, problem, ...guardOptions } = options;
-
-  const run = async (
-    request: NextRequest,
-    ctx: { readonly params: unknown },
-  ): Promise<unknown> => {
-    const read = await readRouteInput(request, ctx.params, input);
-
-    if (!read.ok) {
-      return err(read.error);
-    }
-
-    try {
-      // SAFETY: `ctx` is the route's context, which `services` and the handler
-      // are typed to take; the input holds the validated sections.
-      const value: unknown = await handler(
-        { ...read.data, services: services?.(ctx as never), request } as never,
-        ctx as never,
-      );
-
-      return routeValue(value, problem);
-    } catch (cause) {
-      rethrow(cause);
-
-      const mapped = problem && !dbErrorOf(cause) ? problem(cause) : undefined;
-
-      if (mapped === undefined) {
-        throw cause;
-      }
-
-      return mapped instanceof Response ? mapped : err(mapped);
-    }
-  };
-
-  // SAFETY: the guard options are the route options without the typed parts.
-  return plain(run, guardOptions as never);
-}
-
-/**
- * `bsb.route` with both forms, told apart by the first argument: a handler
- * first, or the typed options first.
- */
-export function routeOverloads(
-  plain: PlainRoute,
   rethrow: (cause: unknown) => void,
-): (first: unknown, second?: unknown) => ReturnType<PlainRoute> {
-  // SAFETY: a function first is the handler-first form (a handler and its
-  // options); anything else is the options-first form (options, a handler).
-  return (first, second) =>
-    typeof first === "function"
-      ? plain(first as never, second as never)
-      : typedRoute(plain, rethrow, first as TypedRouteParts, second as never);
+): Promise<unknown> {
+  const { input, services, problem } = parts;
+  const read = await readRouteInput(request, ctx.params, input);
+
+  if (!read.ok) {
+    return err(read.error);
+  }
+
+  try {
+    // SAFETY: `ctx` is the route's context, which `services` and the handler
+    // are typed to take; the input holds the validated sections.
+    const value: unknown = await handler(
+      { ...read.data, services: services?.(ctx as never), request } as never,
+      ctx as never,
+    );
+
+    return routeValue(value, problem);
+  } catch (cause) {
+    rethrow(cause);
+
+    const mapped = problem && !dbErrorOf(cause) ? problem(cause) : undefined;
+
+    if (mapped === undefined) {
+      throw cause;
+    }
+
+    return mapped instanceof Response ? mapped : err(mapped);
+  }
 }
