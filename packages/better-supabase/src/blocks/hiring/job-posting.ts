@@ -1,9 +1,9 @@
 import type { CalendarAttendee } from "../calendar/ics.ts";
-import type { JsonLd } from "../content/seo.ts";
+import type { JsonLd } from "../content/json-ld.ts";
 import type { Interview, Job } from "./hiring.ts";
 
 import { toIcs } from "../calendar/ics.ts";
-import { jsonLdScript } from "../content/seo.ts";
+import { jsonLdScript, nodeId } from "../content/json-ld.ts";
 
 /** The `employmentType` values Google reads on a `JobPosting`. */
 export type JobEmploymentType =
@@ -58,6 +58,8 @@ export interface JobPostingSalary {
 }
 
 export interface JobPostingOptions {
+  /** The node's `@id`. Default `url` with `#job`. */
+  readonly id?: string;
   /** The posting's page. */
   readonly url?: string;
   /** Where the work is. Needed unless `remote` is set. */
@@ -129,6 +131,7 @@ export function jobPostingJsonLd(
   return {
     "@context": "https://schema.org",
     "@type": "JobPosting",
+    ...nodeId(options.id, options.url, "job"),
     title: job.title,
     description,
     identifier: {

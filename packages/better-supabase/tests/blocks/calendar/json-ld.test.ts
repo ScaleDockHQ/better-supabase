@@ -4,7 +4,7 @@ import {
   eventJsonLd,
   reservationJsonLd,
 } from "../../../src/blocks/calendar/json-ld.ts";
-import { jsonLdScript } from "../../../src/blocks/content/seo.ts";
+import { jsonLdScript } from "../../../src/blocks/content/json-ld.ts";
 
 const at = (text: string): Temporal.Instant => Temporal.Instant.from(text);
 
@@ -104,6 +104,25 @@ describe("reservationJsonLd", () => {
       underName: { "@type": "Person", name: "Sam", email: "sam@x.test" },
       reservationFor: { "@type": "Service", name: "Court 3" },
       provider: { "@type": "Organization", name: "Club" },
+    });
+  });
+
+  it("names the reservation and its event after their pages", () => {
+    expect(
+      reservationJsonLd({
+        reservationId: "B-12",
+        status: "confirmed",
+        underName: "Jane Doe",
+        url: "https://site.example/bookings/b-12",
+        reservationFor: {
+          id: "https://site.example/#workshop",
+          name: "Workshop",
+          startsAt: at("2027-03-27T09:00:00Z"),
+        },
+      }),
+    ).toMatchObject({
+      "@id": "https://site.example/bookings/b-12#reservation",
+      reservationFor: { "@id": "https://site.example/#workshop" },
     });
   });
 });

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { PublishedContentEntry } from "../../../src/blocks/content/content.ts";
 
+import { jsonLdScript } from "../../../src/blocks/content/json-ld.ts";
 import {
   articleJsonLd,
   breadcrumbJsonLd,
-  jsonLdScript,
   SITEMAP_MAX_URL_LENGTH,
   sitemapChunks,
   sitemapIndexXml,
@@ -167,5 +167,32 @@ describe("structured data", () => {
     expect(text).not.toContain("</script>");
     expect(text).not.toContain("<");
     expect(JSON.parse(text).headline).toBe("Hello </script>");
+  });
+
+  it("names each node after its page and links the publisher", () => {
+    const url = "https://site.example/en/x?ref=1";
+
+    expect(
+      articleJsonLd(entry(), {
+        url,
+        publisher: { name: "Site", id: "https://site.example/#organization" },
+      }),
+    ).toMatchObject({
+      "@id": `${url}#article`,
+      publisher: { "@id": "https://site.example/#organization" },
+    });
+    expect(
+      articleJsonLd(entry(), { url, id: "https://site.example/#a" })["@id"],
+    ).toBe("https://site.example/#a");
+    expect(
+      breadcrumbJsonLd([
+        { name: "Home", url: "https://site.example/" },
+        { name: "X", url },
+      ])["@id"],
+    ).toBe(`${url}#breadcrumb`);
+    expect(breadcrumbJsonLd([])).not.toHaveProperty("@id");
+    expect(() => articleJsonLd(entry(), { url, id: "#article" })).toThrow(
+      /absolute IRI/,
+    );
   });
 });
