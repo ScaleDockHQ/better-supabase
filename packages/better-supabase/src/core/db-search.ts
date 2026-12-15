@@ -199,6 +199,7 @@ export function searchTable(
       k,
       ...(args.filter === undefined ? {} : { filter: args.filter }),
       ...(args.text === undefined ? {} : { text_query: args.text }),
+      ...(args.efSearch === undefined ? {} : { ef_search: args.efSearch }),
     };
 
     const hint = (error: DbError): DbError =>

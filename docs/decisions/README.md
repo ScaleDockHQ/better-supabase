@@ -772,6 +772,10 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1412](1412-mark-generated-text-on-the-row-that-holds-it.md) | `ai_origin` columns on content entries and posts, and a receipt per shown AI notice in a chat | accepted | 2026-12-15 |
 | [1413](1413-own-genai-telemetry-integration.md) | `genAiTelemetry` emits the GenAI spans and metrics of release 0.1.0 with content off by default | accepted | 2026-12-15 |
 | [1414](1414-score-sampled-runs-in-a-scheduled-job.md) | A monitor scores a deterministic sample of finished ai-chat runs and keeps verdicts without text | accepted | 2026-12-15 |
+| [1415](1415-index-vectors-by-bit-and-measure-the-recall.md) | `index: "binary"` stores one bit per dimension and re-scores, and `recallProbe` measures what it costs | accepted | 2026-12-15 |
+| [1416](1416-verify-signed-agents-in-the-agent-checkout-block.md) | `verifyAgentSignature` reads Web Bot Auth signatures, and `requireSignedAgent` refuses a checkout without one | accepted | 2026-12-15 |
+| [1417](1417-describe-exports-from-the-database-catalog.md) | The exporter reads the types and keys of an export from Postgres and writes DCAT, CSVW and JSON Schema files next to the data, without database comments | accepted | 2026-12-15 |
+| [1418](1418-say-when-the-budget-picks-a-cheaper-model.md) | A budget tier returns the cheaper model with a downgrade record, tags the call and drops the old fallbacks, so no answer changes model in silence | accepted | 2026-12-15 |
 
 ## Archive
 

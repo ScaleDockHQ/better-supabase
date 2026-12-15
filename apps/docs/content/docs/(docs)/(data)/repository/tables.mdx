@@ -276,7 +276,8 @@ immutable, which Postgres requires for a generated column.
 `embedding` keeps a vector column current from the table's text columns. The
 config key is `appTables.<name>.embedding` with `content` (own plain `text`
 columns, not encrypted), `dimensions` (up to 4000 for `halfvec`, 2000 for
-`vector`), and optionally `type` (`halfvec` by default), `schedule` (`10 seconds`)
+`vector`), and optionally `type` (`halfvec` by default), `index` (`full`, or `binary`
+for a [smaller index](/docs/blocks/knowledge#a-smaller-vector-index)), `schedule` (`10 seconds`)
 and `batch` (20). It adds an `embedding` column with an HNSW cosine index, a
 trigger that clears the vector and queues the row on a pgmq queue when the content
 changes, a pg_cron job that posts the queued rows to your worker through pg_net,

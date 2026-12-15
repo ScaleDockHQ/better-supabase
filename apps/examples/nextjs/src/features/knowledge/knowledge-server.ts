@@ -41,6 +41,16 @@ export function knowledge(supabase: RpcClient): Knowledge {
   });
 }
 
+/** The knowledge block as the service role, for jobs that act for nobody. */
+export function createServiceKnowledge(): Knowledge {
+  return createKnowledge({
+    transport: service(),
+    service: service(),
+    schema: API_SCHEMA,
+    embedder: embedder(),
+  });
+}
+
 /** The memory block acting as the caller. */
 export function memory(supabase: RpcClient): Memory {
   return createMemory({

@@ -21,6 +21,11 @@ export type TextSearchParams<M extends AnyModels, T extends keyof M> = Pick<
   readonly filter?: Readonly<Record<string, unknown>>;
   /** The text query a `hybrid` entry ranks with full-text search. */
   readonly text?: string;
+  /**
+   * `hnsw.ef_search` for this search, 1 to 1000 (pgvector's default is 40). A
+   * higher value finds more of the true neighbours and takes longer.
+   */
+  readonly efSearch?: number;
   /** Adds `$score` to each row: the entry's similarity, fused and boosted. */
   readonly score?: boolean;
 };
@@ -35,6 +40,7 @@ export interface SearchInput {
   readonly k?: number;
   readonly filter?: Readonly<Record<string, unknown>>;
   readonly text?: string;
+  readonly efSearch?: number;
   readonly score?: boolean;
   readonly select?: readonly string[];
   readonly include?: Readonly<Record<string, unknown>>;

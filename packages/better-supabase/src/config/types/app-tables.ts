@@ -228,6 +228,11 @@ export interface AppTableEmbedding {
   readonly dimensions: number;
   /** `halfvec` (the default) or `vector`. */
   readonly type?: "vector" | "halfvec";
+  /**
+   * `full` (the default), or `binary` for an index of one bit per dimension.
+   * Set the same `index` on the table's `vectorSearch` entry.
+   */
+  readonly index?: "full" | "binary";
   /** The pg_cron schedule of the drain job. Defaults to `10 seconds`. */
   readonly schedule?: string;
   /** Rows one drain sends to the worker, 1 to 200. Defaults to 20. */

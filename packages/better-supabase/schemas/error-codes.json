@@ -1895,7 +1895,7 @@
   },
   {
     "code": "DATA_EXPORT_FORBIDDEN",
-    "message": "Sign in to export data"
+    "message": "Only the service role runs exports"
   },
   {
     "code": "DATA_EXPORT_FORMAT",

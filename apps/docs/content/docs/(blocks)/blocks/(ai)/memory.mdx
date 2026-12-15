@@ -38,8 +38,8 @@ included. Changing organization memory needs the manage permission.
 
 Rename the keys with `blocks.memory.permissions.read` and `.manage`.
 The `maxContent` option (100,000 characters by default) limits one memory,
-and `dimensions` and `type` set the embedding column as in
-[knowledge](/docs/blocks/knowledge). `maxItems` keeps at most that many
+and `dimensions`, `type`, `index` and `rescore` set the embedding column and its
+index as in [knowledge](/docs/blocks/knowledge#a-smaller-vector-index). `maxItems` keeps at most that many
 archival facts per user (or per shared namespace) in a tenant: saving one
 more forgets the oldest, as `forget` does. Core memory files don't count.
 

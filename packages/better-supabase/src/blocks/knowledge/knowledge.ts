@@ -248,7 +248,33 @@ export interface KnowledgeSearchOptions {
    * search.
    */
   readonly priorityOrder?: boolean;
+  /**
+   * `hnsw.ef_search` for this search, 1 to 1000 (pgvector's default is 40). A
+   * higher value finds more of the true neighbours and takes longer;
+   * `recallProbe` measures what it buys.
+   */
+  readonly efSearch?: number;
   readonly signal?: AbortSignal;
+}
+
+/** What `recallProbe` measured over a sample of stored chunks. */
+export interface KnowledgeRecall {
+  /** The chunks used as queries; fewer than asked for when there are fewer. */
+  readonly sampled: number;
+  readonly k: number;
+  /** The average share of the true `k` nearest chunks found, in basis points. */
+  readonly recallBps: number | undefined;
+  /** The lowest share of one query. */
+  readonly worstBps: number | undefined;
+  /**
+   * `false` when Postgres chose an exact plan, so the recall is not the
+   * index's.
+   */
+  readonly indexUsed: boolean;
+  /** The average time of one query through the index, in milliseconds. */
+  readonly indexMs: number | undefined;
+  /** The average time of the exact search. */
+  readonly exactMs: number | undefined;
 }
 
 export interface ChunkOptions {
@@ -429,6 +455,21 @@ export interface Knowledge {
       query: string | KnowledgeQuery;
     } & KnowledgeSearchOptions,
   ): AsyncResult<readonly KnowledgeHit[]>;
+  /**
+   * Runs the vector part of `search` with a random sample of stored chunks as
+   * queries and compares it with an exact search (service role). The exact half
+   * reads every chunk of the organization, so run it off peak. A question is
+   * usually further from the stored text than that text is from itself, so the
+   * recall of real questions can be lower.
+   */
+  recallProbe(options?: {
+    readonly organizationId?: string;
+    /** Default 50, at most 1000. */
+    readonly sample?: number;
+    /** Default 8, as `search`. */
+    readonly k?: number;
+    readonly efSearch?: number;
+  }): AsyncResult<KnowledgeRecall>;
   /**
    * Marks documents embedded by another model (or every document when `model`
    * is unset) pending again (service role). Returns how many.
@@ -681,6 +722,23 @@ function hitOf(value: unknown): KnowledgeHit {
         : `${textOf(row["document_id"])}#${Number(row["idx"])}`,
     organizationId:
       typeof tenantOf(row) === "string" ? String(tenantOf(row)) : undefined,
+  };
+}
+
+function recallOf(value: unknown): KnowledgeRecall {
+  const row = recordOf(value, "probe_knowledge_recall");
+
+  const optional = (key: string): number | undefined =>
+    row[key] === null || row[key] === undefined ? undefined : Number(row[key]);
+
+  return {
+    sampled: Number(row["sampled"]),
+    k: Number(row["k"]),
+    recallBps: optional("recall_bps"),
+    worstBps: optional("worst_bps"),
+    indexUsed: row["index_used"] === true,
+    indexMs: optional("index_ms"),
+    exactMs: optional("exact_ms"),
   };
 }
 
@@ -1150,11 +1208,23 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
             priority_order:
               (searchOptions.priorityOrder ?? options.priorityOrder) !== false,
             model: value === undefined ? undefined : queryModel,
+            ef_search: searchOptions.efSearch,
           },
           (rows) => recordsOf(rows, "knowledge_search").map(hitOf),
         ),
       );
     },
+    recallProbe: (probe = {}) =>
+      service(
+        "probe_knowledge_recall",
+        {
+          tenant: probe.organizationId,
+          sample: probe.sample,
+          k: probe.k,
+          ef_search: probe.efSearch,
+        },
+        recallOf,
+      ),
     reembed: (reembedOptions = {}) =>
       service(
         "reembed_knowledge",

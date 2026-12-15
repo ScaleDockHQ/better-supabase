@@ -351,6 +351,16 @@ export type VectorSearchConfig =
       /** The column's pgvector type. Defaults to `vector`. */
       readonly type?: "vector" | "halfvec";
       /**
+       * `binary` searches an index of one bit per dimension and re-scores the
+       * candidates on the stored vector; it needs `dimensions`. Defaults to
+       * `full`.
+       */
+      readonly index?: "full" | "binary";
+      /** The size of the column's vectors, for `index: "binary"`. */
+      readonly dimensions?: number;
+      /** With `index: "binary"`: candidates per requested row. Defaults to 4. */
+      readonly rescore?: number;
+      /**
        * The primary key column `db.$search({ score: true })` merges by.
        * Defaults to `id`.
        */

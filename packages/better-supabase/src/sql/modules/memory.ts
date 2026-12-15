@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { embeddingColumn } from "../embedding-column.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   raise,
@@ -11,7 +12,8 @@ import {
   userGrant,
   revokeTable,
 } from "../shared.ts";
-import { embeddingColumn, textSearchConfig } from "./knowledge.ts";
+import { nearestSql, vectorIndexSql } from "../vector-index.ts";
+import { textSearchConfig } from "./knowledge.ts";
 import { DOCUMENTS, memoryDocumentsSql } from "./memory-documents.ts";
 import { capSql, memoryLimits, purgeSql, SHARED } from "./memory-limits.ts";
 import { memoryPagesSql } from "./memory-pages.ts";
@@ -82,6 +84,8 @@ const NAMES: BlockSqlNames = {
   },
   options: [
     "dimensions",
+    "index",
+    "rescore",
     "type",
     "textSearch",
     "maxContent",
@@ -448,7 +452,19 @@ create index if not exists ${ctx.naming.rename("memories_tenant_idx")} on ${memo
 create index if not exists ${ctx.naming.rename("memories_chat_idx")} on ${memories} (${m.chat}) where ${m.chat} is not null;
 create index if not exists ${ctx.naming.rename("memories_project_idx")} on ${memories} (${m.project}) where ${m.project} is not null;
 ${subject ? `create index if not exists ${ctx.naming.rename("memories_subject_idx")} on ${memories} (${m.subjectType}, ${m.subjectId}) where ${m.subjectId} is not null;\n` : ""}${memory("deletedAt") ? `create index if not exists ${ctx.naming.rename("memories_deleted_idx")} on ${memories} (${m.deletedAt}) where ${m.deletedAt} is not null;\n` : ""}${memory("expiresAt") ? `create index if not exists ${ctx.naming.rename("memories_expires_idx")} on ${memories} (${m.expiresAt}) where ${m.expiresAt} is not null;\n` : ""}create index if not exists ${ctx.naming.rename("memories_superseded_idx")} on ${memories} (${m.supersededBy}) where ${m.supersededBy} is not null;
-${memory("createdBy") ? `create index if not exists ${ctx.naming.rename("memories_created_by_idx")} on ${memories} (${m.createdBy}) where ${m.createdBy} is not null;\n` : ""}create index if not exists ${ctx.naming.rename("memories_embedding_idx")} on ${memories} using hnsw (${m.embedding} ${embedding.opclass});
+${memory("createdBy") ? `create index if not exists ${ctx.naming.rename("memories_created_by_idx")} on ${memories} (${m.createdBy}) where ${m.createdBy} is not null;\n` : ""}${vectorIndexSql(
+    embedding.target,
+    {
+      table: memories,
+      dropFrom: ctx.rerunnable
+        ? sqlIdent(ctx.tableName("memories").schema)
+        : undefined,
+      column: m.embedding,
+      opclass: embedding.opclass,
+      fullName: ctx.naming.rename("memories_embedding_idx"),
+      binaryName: ctx.naming.rename("memories_embedding_bit_idx"),
+    },
+  )}
 ${memory("tsv") ? `create index if not exists ${ctx.naming.rename("memories_tsv_idx")} on ${memories} using gin (${m.tsv});\n` : ""}create index if not exists ${ctx.naming.rename("memories_pending_embedding_idx")} on ${memories} (${m.updatedAt})
   where ${m.embedding} is null and ${m.supersededBy} is null${live("")};
 alter table ${memories} enable row level security;
@@ -469,7 +485,20 @@ create table if not exists ${messageEmbeddings} (
   primary key (${e.chat}, ${e.message})
 );${unique("messageEmbeddings", "message", `${e.chat}, ${e.message}`)}
 create index if not exists ${sqlIdent(`${ctx.tableName("messageEmbeddings").name}_user_idx`)} on ${messageEmbeddings} (${e.user}, ${e.tenant});
-create index if not exists ${sqlIdent(`${ctx.tableName("messageEmbeddings").name}_embedding_idx`)} on ${messageEmbeddings} using hnsw (${e.embedding} ${embedding.opclass});
+${vectorIndexSql(embedding.target, {
+  table: messageEmbeddings,
+  dropFrom: ctx.rerunnable
+    ? sqlIdent(ctx.tableName("messageEmbeddings").schema)
+    : undefined,
+  column: e.embedding,
+  opclass: embedding.opclass,
+  fullName: sqlIdent(
+    `${ctx.tableName("messageEmbeddings").name}_embedding_idx`,
+  ),
+  binaryName: sqlIdent(
+    `${ctx.tableName("messageEmbeddings").name}_embedding_bit_idx`,
+  ),
+})}
 alter table ${messageEmbeddings} enable row level security;
 ${revokeTable(messageEmbeddings)}
 grant select on ${messageEmbeddings} to authenticated;
@@ -777,11 +806,14 @@ begin${namespace("memory_search", false)}
       and (memory_search.origins is null or ${memory("origin") ? `x.${m.origin}` : "'user'"} = any(memory_search.origins))
   ),
   vector_hits as materialized (
-    select t.${m.id} as id, t.${m.embedding} ${embedding.distance} memory_search.query_embedding as distance
-    from ${memories} t
-    where memory_search.query_embedding is not null and t.${m.embedding} is not null and t.${m.model} = memory_search.model and t.${m.id} in (select scoped.id from scoped)
-    order by t.${m.embedding} ${embedding.distance} memory_search.query_embedding
-    limit v_candidates
+    ${nearestSql(embedding.target, {
+      columns: [[`t.${m.id}`, "id"]],
+      from: `${memories} t`,
+      column: `t.${m.embedding}`,
+      query: "memory_search.query_embedding",
+      where: `memory_search.query_embedding is not null and t.${m.embedding} is not null and t.${m.model} = memory_search.model and t.${m.id} in (select scoped.id from scoped)`,
+      limit: "v_candidates",
+    })}
   ),
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
@@ -971,13 +1003,19 @@ begin
   from (
     select n.*, row_number() over (order by n.distance) as rank
     from (
-      select x.${e.chat} as chat_id, x.${e.message} as message_id, x.${e.embedding} ${embedding.distance} recall_ai_messages.query_embedding as distance
-      from ${messageEmbeddings} x
-      where x.${e.user} = v_user and x.${e.tenant} = recall_ai_messages.tenant
-        and x.${e.model} = recall_ai_messages.model
-        and x.${e.chat} is distinct from recall_ai_messages.exclude_chat
-      order by x.${e.embedding} ${embedding.distance} recall_ai_messages.query_embedding
-      limit least(greatest(recall_ai_messages.k, 1), 50)
+      ${nearestSql(embedding.target, {
+        columns: [
+          [`x.${e.chat}`, "chat_id"],
+          [`x.${e.message}`, "message_id"],
+        ],
+        from: `${messageEmbeddings} x`,
+        column: `x.${e.embedding}`,
+        query: "recall_ai_messages.query_embedding",
+        where: `x.${e.user} = v_user and x.${e.tenant} = recall_ai_messages.tenant
+      and x.${e.model} = recall_ai_messages.model
+      and x.${e.chat} is distinct from recall_ai_messages.exclude_chat`,
+        limit: "least(greatest(recall_ai_messages.k, 1), 50)",
+      }).replaceAll("\n    ", "\n      ")}
     ) n
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);

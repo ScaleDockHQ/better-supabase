@@ -35,7 +35,7 @@
     "security-definer-functions": 24
   },
   "ai-chat": {
-    "security-definer-functions": 458,
+    "security-definer-functions": 470,
     "row-triggers": 48,
     "fractional-number-column": 1,
     "table-without-created-at": 4
@@ -405,13 +405,13 @@
     "row-triggers": 6
   },
   "invoices": {
-    "security-definer-functions": 444,
+    "security-definer-functions": 450,
     "row-triggers": 42,
     "fractional-number-column": 2,
     "table-without-created-at": 1
   },
   "knowledge": {
-    "security-definer-functions": 85,
+    "security-definer-functions": 91,
     "row-triggers": 12,
     "table-without-created-at": 1
   },
