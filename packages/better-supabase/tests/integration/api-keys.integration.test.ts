@@ -115,6 +115,7 @@ describe.skipIf(!live)("api-keys", () => {
       await keys.verify(ci.token).orThrow();
       expect(await keys.verify(ci.token).orThrow()).toMatchObject({
         status: "rate_limited",
+        limit: 2,
       });
       const tampered = `${ci.token.slice(0, -1)}${ci.token.endsWith("x") ? "y" : "x"}`;
       expect(await keys.verify(tampered).orThrow()).toEqual({

@@ -486,6 +486,7 @@ $$;
 ${serviceGrant(`${fn("open_ai_pending_input")}(uuid, jsonb)`)}
 
 -- Answers a question once; the chat's owner or the service role.
+-- @bsb-human-only
 create or replace function ${fn("answer_ai_pending_input")}(id uuid, answer jsonb)
 returns jsonb
 language plpgsql

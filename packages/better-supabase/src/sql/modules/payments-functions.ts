@@ -618,6 +618,7 @@ ${userGrant(`${fn("list_payments")}(${idType}, jsonb)`)}
 -- after the refunds so far and those still pending. The same
 -- idempotency_key returns the refund it opened first. The TypeScript client
 -- then asks the provider and calls sync_payment_refund.
+-- @bsb-human-only
 create or replace function ${fn("open_payment_refund")}(payment_id uuid, amount bigint default null, reason text default null,
   idempotency_key text default null)
 returns jsonb

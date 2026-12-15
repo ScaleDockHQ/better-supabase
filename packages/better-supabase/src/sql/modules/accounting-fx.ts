@@ -107,6 +107,7 @@ ${serviceGrant(`${fn("list_accounting_fx_targets")}()`)}
 -- Revaluing a date twice returns the first entry. Returns the entry, its
 -- reversal and one row per account and currency; entry_id is null when
 -- nothing needs adjusting.
+-- @bsb-human-only
 create or replace function ${fn("revalue_accounting_currencies")}(tenant ${idType}, as_of date, reverse_on date default null)
 returns jsonb
 language plpgsql

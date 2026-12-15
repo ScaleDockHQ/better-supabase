@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:4e168c64eb690ff445bf4b8f3680bd622f971a6a958e293c722f64f1bf550aae
+-- @bsb-hash sha256:fb3d748cdbc28515706b47f5c41a18929e71c16cc660df056bad29e0dbbc877f
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -246,6 +246,7 @@ grant execute on function "better_supabase"."apply_to_job"(uuid, jsonb, text, uu
 
 -- Ends an application: hired, rejected (with a reason) or withdrawn. It
 -- moves to the job pipeline's first stage of that category.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_application"(application uuid, outcome text, reason text)
 returns jsonb
 language plpgsql
@@ -256,6 +257,9 @@ declare
   v_row "better_supabase"."applications";
   v_stage uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -324,6 +328,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
 language plpgsql
@@ -334,6 +339,9 @@ declare
   v_row "better_supabase"."applications";
   v_card "better_supabase"."application_scorecards";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -558,7 +566,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:edfd301cd8d46715cd1c2966332363e47c9adb39d010a0af9a1a77b524c909b6
+-- @bsb-hash sha256:c575f0c740ed24e974c40cdcbf5b207634c76729eaeaf7aa8c90534ffe643a66
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -803,6 +811,7 @@ grant execute on function "better_supabase"."apply_to_job"(uuid, jsonb, text, uu
 
 -- Ends an application: hired, rejected (with a reason) or withdrawn. It
 -- moves to the job pipeline's first stage of that category.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_application"(application uuid, outcome text, reason text)
 returns jsonb
 language plpgsql
@@ -813,6 +822,9 @@ declare
   v_row "better_supabase"."applications";
   v_stage uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -881,6 +893,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
 language plpgsql
@@ -891,6 +904,9 @@ declare
   v_row "better_supabase"."applications";
   v_card "better_supabase"."application_scorecards";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1124,7 +1140,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:5f52e901071dcd39674074c3d3e687d81aec15836eda538d461c970cb6405d09
+-- @bsb-hash sha256:cc8eecae23b108b5e3ac9fb60c7a57e0f7f23ef9214ab2b63d2a134f01c7b4ff
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1374,6 +1390,7 @@ grant execute on function "app_private"."apply_to_job"(uuid, jsonb, text, uuid) 
 
 -- Ends an application: hired, rejected (with a reason) or withdrawn. It
 -- moves to the job pipeline's first stage of that category.
+-- @bsb-human-only
 create or replace function "app_private"."close_application"(application uuid, outcome text, reason text)
 returns jsonb
 language plpgsql
@@ -1384,6 +1401,9 @@ declare
   v_row "app_private"."applications";
   v_stage uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1452,6 +1472,7 @@ grant execute on function "app_private"."close_application"(uuid, text, text) to
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- @bsb-human-only
 create or replace function "app_private"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
 language plpgsql
@@ -1462,6 +1483,9 @@ declare
   v_row "app_private"."applications";
   v_card "app_private"."application_scorecards";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1686,7 +1710,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:a0e2070b0b453542ce33fd0a979b99796f71a19623d99a9b3ef045fd60c23e4c
+-- @bsb-hash sha256:4771c36df159d64226f226dd5d24540692a741f687d25c1430f9c0a7933eb766
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1931,6 +1955,7 @@ grant execute on function "better_supabase"."apply_to_job"(uuid, jsonb, text, uu
 
 -- Ends an application: hired, rejected (with a reason) or withdrawn. It
 -- moves to the job pipeline's first stage of that category.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_application"(application uuid, outcome text, reason text)
 returns jsonb
 language plpgsql
@@ -1941,6 +1966,9 @@ declare
   v_row "better_supabase"."applications";
   v_stage uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2009,6 +2037,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
 language plpgsql
@@ -2019,6 +2048,9 @@ declare
   v_row "better_supabase"."applications";
   v_card "better_supabase"."application_scorecards";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2332,7 +2364,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:515ed5e380c26466372a2d8599cab35a476171cc5d375efa78c02d5b3e1efbc5
+-- @bsb-hash sha256:fd03113a75135945c03d6e1b891d14f66f5be22d66a13c0d0746d2196f86466f
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2567,6 +2599,7 @@ grant execute on function "better_supabase"."apply_to_job"(uuid, jsonb, text, uu
 
 -- Ends an application: hired, rejected (with a reason) or withdrawn. It
 -- moves to the job pipeline's first stage of that category.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_application"(application uuid, outcome text, reason text)
 returns jsonb
 language plpgsql
@@ -2577,6 +2610,9 @@ declare
   v_row "better_supabase"."applications";
   v_stage uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2645,6 +2681,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
 language plpgsql
@@ -2655,6 +2692,9 @@ declare
   v_row "better_supabase"."applications";
   v_card "better_supabase"."application_scorecards";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2886,7 +2926,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:b9e011618147b9cd2f456ae8051b4ce64ab1eafd9f37107567da3193de8dc601
+-- @bsb-hash sha256:bf8c0ec40d8aaa92f0d001f44e868e91f5bf49f4d52c95a8d157019ed7e66af2
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3131,6 +3171,7 @@ grant execute on function "better_supabase"."apply_to_job"(uuid, jsonb, text, uu
 
 -- Ends an application: hired, rejected (with a reason) or withdrawn. It
 -- moves to the job pipeline's first stage of that category.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_application"(application uuid, outcome text, reason text)
 returns jsonb
 language plpgsql
@@ -3141,6 +3182,9 @@ declare
   v_row "better_supabase"."applications";
   v_stage uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3209,6 +3253,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
 language plpgsql
@@ -3219,6 +3264,9 @@ declare
   v_row "better_supabase"."applications";
   v_card "better_supabase"."application_scorecards";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

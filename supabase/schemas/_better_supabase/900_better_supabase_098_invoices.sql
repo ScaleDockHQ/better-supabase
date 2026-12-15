@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:11f58329534dc262ba93a3a1ef0eaee26034d34e26402f3d29f4ff3042a1cbca
+-- @bsb-hash sha256:e4167026a422f4984ce6cd70310cb679bff305d6d2f3b70272334fca1af079d6
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2112,6 +2112,7 @@ grant execute on function "better_supabase"."credit_invoice"(uuid, jsonb, text, 
 -- error. Its number stays taken. Needs invoices.manage. The reason and actor
 -- go to the state machine's history.
 
+-- @bsb-human-only
 create or replace function "better_supabase"."void_invoice"(invoice uuid, reason text, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -2123,6 +2124,9 @@ declare
   v_original "better_supabase"."invoices";
   v_issued boolean;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2208,6 +2212,7 @@ grant execute on function "better_supabase"."void_invoice"(uuid, text, jsonb) to
 -- Writes an open invoice off as uncollectible. Needs invoices.manage. The
 -- reason and actor go to the state machine's history.
 
+-- @bsb-human-only
 create or replace function "better_supabase"."write_off_invoice"(invoice uuid, reason text default null, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -2217,6 +2222,9 @@ as $$
 declare
   v_row "better_supabase"."invoices";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

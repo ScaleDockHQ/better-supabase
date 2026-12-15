@@ -390,15 +390,30 @@ export function applyActorWriteGuards(
 /**
  * A function a user calls to decide something on someone's behalf: approving,
  * rejecting or signing off a request. An agent or OAuth client acting for the
- * user may prepare such a decision but never make it (ADR 1357).
+ * user may prepare such a decision but never make it (ADR 1357). These names
+ * are human-only without a marker.
  */
 const APPROVAL_FUNCTION = /^(?:decide|approve|reject|sign_off|countersign)_/;
 
 /**
- * Adds the principal check to every approval function a user may call, so a
- * block that adds one refuses a delegated caller by default. A function that
- * already checks (`ACTOR_APPROVAL_FORBIDDEN`) is left as it is, and a `language
- * sql` function has no `begin` to put the check after.
+ * The line a module writes right above `create function` when only a person may
+ * call that function: it signs, confirms, reviews, pays, posts or refunds in
+ * someone's name (ADR 1395). `guardApprovals` adds the check; the marker stays
+ * in the file for whoever reads it.
+ */
+export const HUMAN_ONLY_MARKER = "-- @bsb-human-only";
+
+/** Whether the line right above the statement at `index` is the marker. */
+function markedHumanOnly(sql: string, index: number): boolean {
+  return sql.slice(0, index).endsWith(`${HUMAN_ONLY_MARKER}\n`);
+}
+
+/**
+ * Adds the principal check to every approval function a user may call and to
+ * every function marked human-only, so a block that adds one refuses a
+ * delegated caller by default. A function that already checks
+ * (`ACTOR_APPROVAL_FORBIDDEN`) is left as it is. A `language sql` function has
+ * no `begin` to put the check after, so marking one is an error.
  */
 function guardApprovals(sql: string): string {
   const granted = grantedFunctionNames(sql);
@@ -432,12 +447,20 @@ function guardApprovals(sql: string): string {
     const name = functionName(header);
     const body = sql.slice(bodyStart, bodyEnd);
     const begin = /\bbegin\b/i.exec(body);
+    const marked = markedHumanOnly(sql, at);
+
+    if (marked && begin === null) {
+      throw new TypeError(
+        `${name ?? "a function"} is marked ${HUMAN_ONLY_MARKER}, which needs a plpgsql body`,
+      );
+    }
 
     out +=
-      name !== undefined &&
-      APPROVAL_FUNCTION.test(name) &&
-      granted.has(name) &&
-      /\bsecurity\s+definer\b/i.test(header) &&
+      (marked ||
+        (name !== undefined &&
+          APPROVAL_FUNCTION.test(name) &&
+          granted.has(name) &&
+          /\bsecurity\s+definer\b/i.test(header))) &&
       !body.includes(ACTOR_APPROVAL_FORBIDDEN) &&
       begin !== null
         ? `${body.slice(0, begin.index + begin[0].length)}

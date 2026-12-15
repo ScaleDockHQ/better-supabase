@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:57d949ff5986d651fba7ca4a9e39788ecce6076bb66a7b6a5f726812e50f0db3
+-- @bsb-hash sha256:8c32a02a67ffa446b7fd19b8f285c3cd7a03297c5a7c74b3286a7330119d4246
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -557,6 +557,7 @@ revoke execute on function "better_supabase"."block_rental_asset"(uuid, uuid, ti
 grant execute on function "better_supabase"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
 
 -- Turns a quote into a reservation that holds the asset.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_rental"(rental_id uuid)
 returns jsonb
 language plpgsql
@@ -566,6 +567,9 @@ as $$
 declare
   v_row "better_supabase"."rentals"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -920,6 +924,7 @@ grant execute on function "better_supabase"."add_rental_line"(uuid, text, text, 
 -- receivable against rental income in one transaction, the deposit pays what
 -- it can of the balance when apply_deposit, and the rest of the deposit goes
 -- back to the renter.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_rental"(rental_id uuid, apply_deposit boolean default true)
 returns jsonb
 language plpgsql
@@ -933,6 +938,9 @@ declare
   v_held bigint;
   v_apply bigint := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1628,7 +1636,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:11a57e059701ba56a0915e66fe60bed4ed3946dc4fe636607a37ff94063a1535
+-- @bsb-hash sha256:64d9b5a21337fdff8a87d087c16aa6feb5777e47f5755e8f478dd9ba6fc3b432
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2224,6 +2232,7 @@ revoke execute on function "better_supabase"."block_rental_asset"(uuid, uuid, ti
 grant execute on function "better_supabase"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
 
 -- Turns a quote into a reservation that holds the asset.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_rental"(rental_id uuid)
 returns jsonb
 language plpgsql
@@ -2233,6 +2242,9 @@ as $$
 declare
   v_row "better_supabase"."rentals"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2627,6 +2639,7 @@ grant execute on function "better_supabase"."add_rental_line"(uuid, text, text, 
 -- receivable against rental income in one transaction, the deposit pays what
 -- it can of the balance when apply_deposit, and the rest of the deposit goes
 -- back to the renter.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_rental"(rental_id uuid, apply_deposit boolean default true)
 returns jsonb
 language plpgsql
@@ -2640,6 +2653,9 @@ declare
   v_held bigint;
   v_apply bigint := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3369,7 +3385,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:d76e69ffe3f3f8e2b35736e4bc52ee5e65f1621ac10155ac538ee9a839ad5e39
+-- @bsb-hash sha256:8e713f6d671e28f9fa2991c3b6fd3fe675c2f1cc4ed485767308f75e30fe9945
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3930,6 +3946,7 @@ revoke execute on function "app_private"."block_rental_asset"(uuid, uuid, timest
 grant execute on function "app_private"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
 
 -- Turns a quote into a reservation that holds the asset.
+-- @bsb-human-only
 create or replace function "app_private"."confirm_rental"(rental_id uuid)
 returns jsonb
 language plpgsql
@@ -3939,6 +3956,9 @@ as $$
 declare
   v_row "app_private"."rentals"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4293,6 +4313,7 @@ grant execute on function "app_private"."add_rental_line"(uuid, text, text, nume
 -- receivable against rental income in one transaction, the deposit pays what
 -- it can of the balance when apply_deposit, and the rest of the deposit goes
 -- back to the renter.
+-- @bsb-human-only
 create or replace function "app_private"."close_rental"(rental_id uuid, apply_deposit boolean default true)
 returns jsonb
 language plpgsql
@@ -4306,6 +4327,9 @@ declare
   v_held bigint;
   v_apply bigint := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5001,7 +5025,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:8a9da04e36eb0fabc3110f97553fe3092ca417f8f5ad8dcb0fe0f1fda3394ae6
+-- @bsb-hash sha256:931210534aed315247f46ffcd2461a253d9cc11400524c518f838dc973929471
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5557,6 +5581,7 @@ revoke execute on function "better_supabase"."block_rental_asset"(uuid, uuid, ti
 grant execute on function "better_supabase"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
 
 -- Turns a quote into a reservation that holds the asset.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_rental"(rental_id uuid)
 returns jsonb
 language plpgsql
@@ -5566,6 +5591,9 @@ as $$
 declare
   v_row "better_supabase"."rentals"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5920,6 +5948,7 @@ grant execute on function "better_supabase"."add_rental_line"(uuid, text, text, 
 -- receivable against rental income in one transaction, the deposit pays what
 -- it can of the balance when apply_deposit, and the rest of the deposit goes
 -- back to the renter.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_rental"(rental_id uuid, apply_deposit boolean default true)
 returns jsonb
 language plpgsql
@@ -5933,6 +5962,9 @@ declare
   v_held bigint;
   v_apply bigint := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6791,7 +6823,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:682c00c5296d00df1d0fe1acbb8e6045f57ce86e5a44bad82a14b3b9a02b557d
+-- @bsb-hash sha256:9cc936a181a3d3e68c8391545d1b7b38bda9a0fc138386638c18285e53d89281
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7321,6 +7353,7 @@ revoke execute on function "better_supabase"."block_rental_asset"(uuid, uuid, ti
 grant execute on function "better_supabase"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
 
 -- Turns a quote into a reservation that holds the asset.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_rental"(rental_id uuid)
 returns jsonb
 language plpgsql
@@ -7330,6 +7363,9 @@ as $$
 declare
   v_row "better_supabase"."rentals"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7684,6 +7720,7 @@ grant execute on function "better_supabase"."add_rental_line"(uuid, text, text, 
 -- receivable against rental income in one transaction, the deposit pays what
 -- it can of the balance when apply_deposit, and the rest of the deposit goes
 -- back to the renter.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_rental"(rental_id uuid, apply_deposit boolean default true)
 returns jsonb
 language plpgsql
@@ -7697,6 +7734,9 @@ declare
   v_held bigint;
   v_apply bigint := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8392,7 +8432,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:ea7ad42cc4a190e3734dd7917a3a05b986171e5b45cce2c62f9743a43437685f
+-- @bsb-hash sha256:8bdb0836a43579923ae41ddff47941468230ec4aedf9783c16adeec8878d21b3
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8948,6 +8988,7 @@ revoke execute on function "better_supabase"."block_rental_asset"(uuid, uuid, ti
 grant execute on function "better_supabase"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
 
 -- Turns a quote into a reservation that holds the asset.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_rental"(rental_id uuid)
 returns jsonb
 language plpgsql
@@ -8957,6 +8998,9 @@ as $$
 declare
   v_row "better_supabase"."rentals"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -9311,6 +9355,7 @@ grant execute on function "better_supabase"."add_rental_line"(uuid, text, text, 
 -- receivable against rental income in one transaction, the deposit pays what
 -- it can of the balance when apply_deposit, and the rest of the deposit goes
 -- back to the renter.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_rental"(rental_id uuid, apply_deposit boolean default true)
 returns jsonb
 language plpgsql
@@ -9324,6 +9369,9 @@ declare
   v_held bigint;
   v_apply bigint := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

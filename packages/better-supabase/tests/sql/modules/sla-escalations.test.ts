@@ -110,7 +110,7 @@ declare
 begin
   ${SERVICE}
   begin
-    perform better_supabase.upsert_sla_policy('${TENANT}', null, '{"subjectType":"ticket","name":"Bad","resolutionMinutes":60,"escalations":[{"at":50,"action":"fly"}]}'::jsonb);
+    perform better_supabase.upsert_sla_policy('${TENANT}', null, '{"subjectType":"ticket","name":"Bad","resolutionMinutes":60,"escalations":[{"atBps":5000,"action":"fly"}]}'::jsonb);
     raise exception 'a bad ladder was accepted';
   exception when others then
     if sqlerrm not like '%escalations%' then raise; end if;
@@ -118,9 +118,9 @@ begin
   v_policy := better_supabase.upsert_sla_policy('${TENANT}', null, jsonb_build_object(
     'subjectType', 'ticket', 'name', 'Default', 'resolutionMinutes', 60,
     'escalations', jsonb_build_array(
-      jsonb_build_object('at', 50, 'action', 'notify'),
-      jsonb_build_object('at', 100, 'action', 'reassign', 'target', '${BOB}'),
-      jsonb_build_object('at', 150, 'action', 'page'))));
+      jsonb_build_object('atBps', 5000, 'action', 'notify'),
+      jsonb_build_object('atBps', 10000, 'action', 'reassign', 'target', '${BOB}'),
+      jsonb_build_object('atBps', 15000, 'action', 'page'))));
   insert into public.tickets (id, organization_id, owner_id) values ('${TICKET}', '${TENANT}', '${ALICE}');
   update better_supabase.sla_clocks set started_at = now() - interval '2 hours', due_at = now() - interval '1 hour';
   v_count := better_supabase.check_sla_clocks();

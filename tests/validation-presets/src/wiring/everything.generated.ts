@@ -142,6 +142,7 @@ import { enrichmentBlock } from "better-supabase/blocks/enrichment";
 import { fieldHistoryBlock } from "better-supabase/blocks/field-history";
 import { forecastsBlock } from "better-supabase/blocks/forecasts";
 import { metricsBlock } from "better-supabase/blocks/metrics";
+import { mfaBlock } from "better-supabase/blocks/mfa";
 import { notificationsBlock } from "better-supabase/blocks/notifications";
 import { numberingBlock } from "better-supabase/blocks/numbering";
 import { oauthServerBlock } from "better-supabase/blocks/oauth-server";
@@ -334,6 +335,7 @@ export const blockSet = defineBlocks(blockConfig, {
   fieldHistory: fieldHistoryBlock,
   forecasts: forecastsBlock,
   metrics: metricsBlock,
+  mfa: mfaBlock,
   notifications: notificationsBlock,
   numbering: numberingBlock,
   oauthServer: oauthServerBlock,

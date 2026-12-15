@@ -195,6 +195,15 @@ export interface InviteCodeEventData {
   readonly role?: string | null;
 }
 
+/** `sign_in_policy.updated`: what the organization now asks of a session. */
+export interface SignInPolicyEventData {
+  readonly organizationId: string;
+  readonly requiredAal: "aal1" | "aal2";
+  readonly phishingResistant: boolean;
+  readonly requireSso: boolean;
+  readonly userId: string | null;
+}
+
 /** `sso_provider.*`, from the sso module. */
 export interface SsoProviderEventData {
   readonly organizationId: string;

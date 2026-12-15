@@ -714,6 +714,7 @@ ${userGrant(`${fn("apply_to_job")}(uuid, jsonb, text, uuid${appFields.type})`)}
 
 -- Ends an application: hired, rejected (with a reason) or withdrawn. It
 -- moves to the job pipeline's first stage of that category.
+-- @bsb-human-only
 create or replace function ${fn("close_application")}(application uuid, outcome text, reason text)
 returns jsonb
 language plpgsql
@@ -760,7 +761,8 @@ ${userGrant(`${fn("close_application")}(uuid, text, text)`)}
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to ${ratingMax} and a recommendation. Submitting again replaces it.
-${scoreRows ? `drop function if exists ${fn("submit_scorecard")}(uuid, integer, text, text);\n` : ""}create or replace function ${fn("submit_scorecard")}(application uuid, rating integer, recommendation text, notes text${scoreRows ? ", scores jsonb default null" : ""})
+${scoreRows ? `drop function if exists ${fn("submit_scorecard")}(uuid, integer, text, text);\n` : ""}-- @bsb-human-only
+create or replace function ${fn("submit_scorecard")}(application uuid, rating integer, recommendation text, notes text${scoreRows ? ", scores jsonb default null" : ""})
 returns jsonb
 language plpgsql
 security definer

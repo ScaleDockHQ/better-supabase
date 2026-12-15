@@ -23,12 +23,13 @@ Writes the complete Data API privileges of the tables and functions in the `expo
 
 ## mfa
 
-mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). options.policies writes the policy on every table.
+mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). options.policies writes the policy on every table, and options.signInPolicies lets each organization require MFA, a passkey or single sign-on.
 
 - Title: MFA enforcement
 - Docs: https://bettersupabase.com/docs/blocks/mfa
-- Client: `better-supabase/blocks/mfa`
+- Client: `mfaBlock` from `better-supabase/blocks/mfa`
 - Modes: `managed`
+- Works with: `memberships`, `permissions`, `sso`
 
 ## permissions
 
@@ -39,7 +40,7 @@ can(), tenant_ids_with() and is_platform(): one permission contract for policies
 - Client: `permissionsBlock` from `better-supabase/blocks/permissions`
 - Modes: `managed`, `custom`
 - Requires: `memberships`
-- Works with: `invitations`, `organizations`, `memberships`
+- Works with: `invitations`, `organizations`, `memberships`, `mfa`
 
 ## sessions
 

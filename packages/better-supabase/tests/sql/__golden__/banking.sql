@@ -1864,7 +1864,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:b0ac8cd9160221970234d28a0bb30eb055b3522be278352a6853db5d90c50a11
+-- @bsb-hash sha256:f8f3257c6d73d4e69790b17fc497a2ea7675daabb7e0581ed5dfdb45437f7eef
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3559,6 +3559,7 @@ grant execute on function "better_supabase"."page_payment_batches"(uuid, jsonb) 
 -- Posts a draft batch: its bills count as paid, pending the bank's
 -- confirmation. Bills that still need approval refuse the post. Reconciling the
 -- bank transaction (a match of target type payment_batch) closes the items.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_payment_batch"(batch_id uuid)
 returns jsonb
 language plpgsql
@@ -3569,6 +3570,9 @@ declare
   v_batch "better_supabase"."payment_batches"%rowtype;
   v_item record;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

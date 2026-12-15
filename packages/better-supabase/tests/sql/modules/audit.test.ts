@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { BlockConfig } from "../../../src/config/blocks.ts";
 
+import {
+  ACTOR_METADATA,
+  IMPERSONATING,
+} from "../../../src/sql/modules/audit-row.ts";
 import { resolveBlocks } from "../../../src/sql/registry.ts";
 import { moduleBody, renderBlocks } from "../../../src/sql/render.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
@@ -389,7 +393,7 @@ describe("audit value mapping", () => {
       `execute pg_catalog.format('insert into "public"."activity_log" (%s) select %s from pg_catalog.jsonb_populate_record(null::"public"."activity_log", $1) returning "id"', entry_columns, entry_columns)`,
     );
     expect(sql).toContain(
-      "'metadata', coalesce(metadata, '{}') - array['ticketId']::text[],",
+      `'metadata', coalesce(metadata, '{}') - array['ticketId']::text[] || ${ACTOR_METADATA},`,
     );
     expect(sql).toContain(
       `'columns', jsonb_build_object('ticket_id', l."ticket_id")`,
@@ -402,7 +406,7 @@ describe("audit value mapping", () => {
           keepMappedMetadata: true,
         },
       }),
-    ).toContain("'metadata', coalesce(metadata, '{}'),");
+    ).toContain(`'metadata', coalesce(metadata, '{}') || ${ACTOR_METADATA},`);
     expect(appAudit(APP_LOG)).not.toContain("entry_row");
     expect(sql).toContain(
       "request_id text default null,\n  scope text default null",
@@ -523,13 +527,13 @@ describe("audit value mapping", () => {
       "  support_session uuid default null,\n  impersonated_by uuid default null,\n  impersonation_reason text default null,\n  summary_key text default null,\n  summary_params jsonb default null\n)",
     );
     expect(sql).toContain(
-      "coalesce(audit_event.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub'",
+      `coalesce(audit_event.impersonated_by, case when ${IMPERSONATING} and auth.jwt() -> 'act' ->> 'sub'`,
     );
     expect(sql).toContain(
-      "coalesce(audit_event.impersonation_reason, auth.jwt() -> 'act' ->> 'reason')",
+      `coalesce(audit_event.impersonation_reason, case when ${IMPERSONATING} then auth.jwt() -> 'act' ->> 'reason' end)`,
     );
     expect(sql).toContain(
-      "coalesce(audit_event.support_session, case when auth.jwt() -> 'act' ->> 'session_id'",
+      `coalesce(audit_event.support_session, case when ${IMPERSONATING} and auth.jwt() -> 'act' ->> 'session_id'`,
     );
     expect(sql).toContain(
       "coalesce(audit_event_trusted.support_session, case when",

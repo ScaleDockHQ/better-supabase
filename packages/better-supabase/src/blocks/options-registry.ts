@@ -76,6 +76,7 @@ import type { MembershipsSqlOptions } from "./memberships/options.ts";
 import type { MemorySqlOptions } from "./memory/options.ts";
 import type { MessagingSqlOptions } from "./messaging/options.ts";
 import type { MetricsSqlOptions } from "./metrics/options.ts";
+import type { MfaSqlOptions } from "./mfa/options.ts";
 import type { ModerationSqlOptions } from "./moderation/options.ts";
 import type { NotificationsSqlOptions } from "./notifications/options.ts";
 import type { NumberingSqlOptions } from "./numbering/options.ts";
@@ -439,7 +440,7 @@ export interface BlockOptionsRegistry {
   readonly memory: MemorySqlOptions;
   readonly messaging: MessagingSqlOptions;
   readonly metrics: MetricsSqlOptions;
-  readonly mfa: None;
+  readonly mfa: MfaSqlOptions;
   readonly moderation: ModerationSqlOptions;
   readonly notifications: NotificationsSqlOptions;
   readonly numbering: NumberingSqlOptions;

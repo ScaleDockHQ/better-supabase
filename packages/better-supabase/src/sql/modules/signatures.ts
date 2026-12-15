@@ -671,6 +671,7 @@ end;
 $$;
 revoke execute on function ${fn("signature_verification")}(uuid) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function ${fn("sign_signature")}(request_id uuid, method text, typed_name text default null, image_attachment_id uuid default null)
 returns jsonb
 language plpgsql
@@ -780,6 +781,7 @@ ${userGrant(`${fn("sign_signature")}(uuid, text, text, uuid)`)}
 -- Stores the seal and RFC 3161 timestamp token an app's SignatureSealer made
 -- over the signature's hash, once: the signer or the service role, and only
 -- while the signature has none.
+-- @bsb-human-only
 create or replace function ${fn("seal_signature")}(signature_id uuid, seal text default null, timestamp_token text default null)
 returns jsonb
 language plpgsql
@@ -810,6 +812,7 @@ $$;
 ${userGrant(`${fn("seal_signature")}(uuid, text, text)`)}
 
 -- A signer refuses; the request closes for everyone.
+-- @bsb-human-only
 create or replace function ${fn("decline_signature_request")}(request_id uuid, reason text default null)
 returns jsonb
 language plpgsql

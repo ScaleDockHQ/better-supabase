@@ -165,6 +165,7 @@ ${userGrant(`${fn("list_accounting_opening_balances")}(${idType}, integer)`)}
 -- the year's first day, in journal_id or the first general journal. The
 -- balances must add up to zero. Posting twice returns the same entry. Carried
 -- balances aren't posted: the entries of the closed year already hold them.
+-- @bsb-human-only
 create or replace function ${fn("post_accounting_opening_balances")}(tenant ${idType}, fiscal_year integer, journal_id uuid default null)
 returns jsonb
 language plpgsql

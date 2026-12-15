@@ -31,6 +31,7 @@ import { subjectsOption } from "../subjects.ts";
 import {
   chargeFunctionsSql,
   chargeTablesSql,
+  thresholdBpsUpgrade,
 } from "./billable-time-charges.ts";
 import {
   costsProjects,
@@ -226,7 +227,7 @@ const NAMES: BlockSqlNames = {
         refId: "ref_id",
         dueOn: "due_on",
         recurrence: "recurrence",
-        percent: "percent",
+        thresholdBps: "threshold_bps",
         amount: "amount",
         currency: "currency",
         markupBps: "markup_bps",
@@ -1091,6 +1092,15 @@ export const BILLABLE_TIME: BlockSqlDefinition = {
   integrates: ["outbox", "audit", "tasks", "accounting"],
   target: "schema",
   modes: ["managed", "custom"],
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "billing_charge_rules.percent numeric(5, 2) becomes threshold_bps integer in basis points (10000 is 100 percent). The step converts each stored percentage and the trigger key of every charge a percentage created, so a threshold that was billed does not bill again.",
+      sql: thresholdBpsUpgrade,
+    },
+  ],
   names: NAMES,
   contract,
   build,

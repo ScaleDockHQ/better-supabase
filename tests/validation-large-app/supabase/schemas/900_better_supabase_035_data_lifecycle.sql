@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@10 managed
--- @bsb-hash sha256:dba6bfeca0b1e1ee2d24a4c015d8cffde8ffe21582c2504e704b5993e0828272
+-- @bsb-hash sha256:53ca54d8126753282e05edbeea29b00d1a13623c193e89b179d3976f37f40fc0
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -731,6 +731,7 @@ $$;
 
 -- Records that the requester's identity was checked (Art. 12(6)); method says
 -- how, for example "signed in" or "ID document".
+-- @bsb-human-only
 create or replace function "better_supabase"."verify_data_subject_request"(id uuid, method text)
 returns jsonb
 language plpgsql
@@ -741,6 +742,9 @@ as $$
 declare
   v_row "better_supabase"."data_subject_requests";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -829,6 +833,7 @@ $$;
 -- restricted until lift_data_subject_restriction; objection records whether
 -- processing stopped or which compelling grounds override it (Art. 21(1)).
 -- resolution is required for all four.
+-- @bsb-human-only
 create or replace function "better_supabase"."fulfil_data_subject_request"(id uuid, resolution text default null)
 returns jsonb
 language plpgsql
@@ -841,6 +846,9 @@ declare
   v_export jsonb;
   v_export_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -896,6 +904,7 @@ $$;
 
 -- Refuses a request with its reason (Art. 12(4)): the requester gets it with
 -- the right to complain to the supervisory authority.
+-- @bsb-human-only
 create or replace function "better_supabase"."refuse_data_subject_request"(id uuid, reason text)
 returns jsonb
 language plpgsql
@@ -906,6 +915,9 @@ as $$
 declare
   v_row "better_supabase"."data_subject_requests";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

@@ -1,8 +1,10 @@
 import type { BookingsEvents } from "../../blocks/bookings/events.ts";
 import type { BlockSqlEvents, BlockSqlTableSpec } from "../context.ts";
+import type { BlockSqlUpgrade } from "../module-types.ts";
 import type { Parts } from "./bookings-public.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { percentToBpsStep } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   conflict,
@@ -116,7 +118,7 @@ export const CAPACITY_TABLES: Readonly<Record<string, BlockSqlTableSpec>> = {
       service: "service_id",
       tenant: "tenant_id",
       confirmation: "confirmation",
-      autoConfirmPercent: "auto_confirm_percent",
+      autoConfirmBps: "auto_confirm_bps",
       depositAmount: "deposit_amount",
       currency: "currency",
       unpaidHoldFor: "unpaid_hold_for",
@@ -172,7 +174,7 @@ export const CAPACITY_TABLES: Readonly<Record<string, BlockSqlTableSpec>> = {
 };
 
 /** The policy a service has without a row: the block's behavior before policies. */
-const POLICY_DEFAULTS = `jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00')`;
+const POLICY_DEFAULTS = `jsonb_build_object('confirmation', 'auto', 'autoConfirmBps', 10000, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00')`;
 
 /**
  * The tables and the trigger that keeps every booking's first seat in
@@ -262,7 +264,7 @@ create table if not exists ${p.policies} (
   ${po("service")} uuid primary key references ${p.services} (${s("id")}) on delete cascade,
   ${po("tenant")} ${ctx.idType} not null,
   ${po("confirmation")} text not null default 'auto' check (${po("confirmation")} in ('auto', 'manual')),
-  ${po("autoConfirmPercent")} integer not null default 100 check (${po("autoConfirmPercent")} between 0 and 100),
+  ${po("autoConfirmBps")} integer not null default 10000 check (${po("autoConfirmBps")} between 0 and 10000),
   ${po("depositAmount")} bigint not null default 0 check (${po("depositAmount")} >= 0),
   ${po("currency")} text check (${po("currency")} ~ '^[A-Z]{3}$'),
   ${po("unpaidHoldFor")} interval not null default interval '24 hours' check (${po("unpaidHoldFor")} >= interval '1 hour' and ${po("unpaidHoldFor")} <= interval '72 hours'),
@@ -449,7 +451,7 @@ function chargeJson(p: Parts, alias: string): string {
 function policyJson(p: Parts, alias: string): string {
   const { po } = p;
 
-  return `jsonb_build_object('confirmation', ${alias}.${po("confirmation")}, 'autoConfirmPercent', ${alias}.${po("autoConfirmPercent")}, 'depositAmount', ${alias}.${po("depositAmount")}::text, 'currency', ${alias}.${po("currency")}, 'unpaidHoldFor', ${alias}.${po("unpaidHoldFor")}::text, 'cancelWindow', ${alias}.${po("cancelWindow")}::text, 'lateCancel', ${alias}.${po("lateCancel")}, 'lateCancelFee', ${alias}.${po("lateCancelFee")}::text, 'noShowFee', ${alias}.${po("noShowFee")}::text, 'waitlist', ${alias}.${po("waitlist")}, 'offerFor', ${alias}.${po("offerFor")}::text, 'waitlistLock', ${alias}.${po("waitlistLock")}::text)`;
+  return `jsonb_build_object('confirmation', ${alias}.${po("confirmation")}, 'autoConfirmBps', ${alias}.${po("autoConfirmBps")}, 'depositAmount', ${alias}.${po("depositAmount")}::text, 'currency', ${alias}.${po("currency")}, 'unpaidHoldFor', ${alias}.${po("unpaidHoldFor")}::text, 'cancelWindow', ${alias}.${po("cancelWindow")}::text, 'lateCancel', ${alias}.${po("lateCancel")}, 'lateCancelFee', ${alias}.${po("lateCancelFee")}::text, 'noShowFee', ${alias}.${po("noShowFee")}::text, 'waitlist', ${alias}.${po("waitlist")}, 'offerFor', ${alias}.${po("offerFor")}::text, 'waitlistLock', ${alias}.${po("waitlistLock")}::text)`;
 }
 
 /** The seat helpers `booking_slots` and `place_booking` call. */
@@ -608,12 +610,12 @@ begin
   end if;
   v_old := ${fn("get_booking_policy")}(save_booking_policy.service);
   v_item := v_old || jsonb_strip_nulls(v_item - 'currency') || case when v_item ? 'currency' then jsonb_build_object('currency', v_item -> 'currency') else '{}'::jsonb end;
-  insert into ${p.policies} (${po("service")}, ${po("tenant")}, ${po("confirmation")}, ${po("autoConfirmPercent")}, ${po("depositAmount")}, ${po("currency")}, ${po("unpaidHoldFor")}, ${po("cancelWindow")}, ${po("lateCancel")}, ${po("lateCancelFee")}, ${po("noShowFee")}, ${po("waitlist")}, ${po("offerFor")}, ${po("waitlistLock")}, ${po("updatedAt")})
-  values (save_booking_policy.service, v_tenant, v_item ->> 'confirmation', (v_item ->> 'autoConfirmPercent')::integer, (v_item ->> 'depositAmount')::bigint, upper(v_item ->> 'currency'),
+  insert into ${p.policies} (${po("service")}, ${po("tenant")}, ${po("confirmation")}, ${po("autoConfirmBps")}, ${po("depositAmount")}, ${po("currency")}, ${po("unpaidHoldFor")}, ${po("cancelWindow")}, ${po("lateCancel")}, ${po("lateCancelFee")}, ${po("noShowFee")}, ${po("waitlist")}, ${po("offerFor")}, ${po("waitlistLock")}, ${po("updatedAt")})
+  values (save_booking_policy.service, v_tenant, v_item ->> 'confirmation', (v_item ->> 'autoConfirmBps')::integer, (v_item ->> 'depositAmount')::bigint, upper(v_item ->> 'currency'),
     (v_item ->> 'unpaidHoldFor')::interval, (v_item ->> 'cancelWindow')::interval, v_item ->> 'lateCancel', (v_item ->> 'lateCancelFee')::bigint, (v_item ->> 'noShowFee')::bigint,
     (v_item ->> 'waitlist')::boolean, (v_item ->> 'offerFor')::interval, (v_item ->> 'waitlistLock')::interval, now())
   on conflict (${po("service")}) do update set
-    ${po("confirmation")} = excluded.${po("confirmation")}, ${po("autoConfirmPercent")} = excluded.${po("autoConfirmPercent")},
+    ${po("confirmation")} = excluded.${po("confirmation")}, ${po("autoConfirmBps")} = excluded.${po("autoConfirmBps")},
     ${po("depositAmount")} = excluded.${po("depositAmount")}, ${po("currency")} = excluded.${po("currency")},
     ${po("unpaidHoldFor")} = excluded.${po("unpaidHoldFor")}, ${po("cancelWindow")} = excluded.${po("cancelWindow")},
     ${po("lateCancel")} = excluded.${po("lateCancel")}, ${po("lateCancelFee")} = excluded.${po("lateCancelFee")},
@@ -1039,3 +1041,18 @@ revoke all on function ${fn("claim_booking_waitlist_offer")}(text) from public;
 grant execute on function ${fn("claim_booking_waitlist_offer")}(text) to anon, authenticated, service_role;
 `;
 }
+
+/** Version 2 to 3: the auto-confirm share is stored in basis points. */
+export const autoConfirmBpsUpgrade: BlockSqlUpgrade = {
+  from: 2,
+  description:
+    "booking_policies.auto_confirm_percent becomes auto_confirm_bps in basis points (10000 is every seat); the step multiplies each stored percentage by 100. save_booking_policy and get_booking_policy use autoConfirmBps.",
+  sql: (ctx) =>
+    percentToBpsStep(ctx, {
+      table: "policies",
+      was: "auto_confirm_percent",
+      column: "autoConfirmBps",
+      defaultBps: 10_000,
+      checks: (column) => [`${column} between 0 and 10000`],
+    }),
+};

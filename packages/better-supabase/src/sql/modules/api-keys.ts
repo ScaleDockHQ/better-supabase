@@ -381,7 +381,8 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     if hits > found.${c("rateLimit")} then
       return jsonb_build_object(
         'status', 'rate_limited',
-        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer)
+        'retry_after', greatest(1, ceil(extract(epoch from started + interval '1 minute' - now()))::integer),
+        'limit', found.${c("rateLimit")}
       );
     end if;${touches ? `\n  elsif ${due("found")} then\n    ${touchOnly}` : ""}
   end if;`
@@ -610,7 +611,8 @@ end;
 $$;
 
 -- Server-side: checks a presented key and counts the request. Returns
--- { status: 'ok', key } or { status: 'invalid' | 'rate_limited', retry_after }.
+-- { status: 'ok', key } or { status: 'invalid' }, or
+-- { status: 'rate_limited', retry_after, limit } with the key's requests per minute.
 -- It never raises for a bad key, so the counter update commits.
 create or replace function ${fn("verify_api_key")}(public_id text, secret_hash text)
 returns jsonb
@@ -730,7 +732,7 @@ export const API_KEYS: BlockSqlDefinition = {
   requires: ["memberships", "permissions"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 5,
+  version: 6,
   names: NAMES,
   contract,
   upgrades: [
@@ -738,6 +740,12 @@ export const API_KEYS: BlockSqlDefinition = {
       from: 4,
       description:
         "create_api_key and rotate_api_key refuse a scope the caller can't reach in the key's tenant (API_KEY_SCOPE_NOT_HELD), for signed-in users too: better_supabase.can_reach, which counts a permission held only through shares when the provider sets functions.idsReaching; * and prefix.* need every key they stand for. Stored keys are not re-checked: the api-keys docs page has the query that finds keys whose scopes exceed their creator's.",
+      sql: () => "",
+    },
+    {
+      from: 5,
+      description:
+        "verify_api_key returns the key's limit in its rate_limited answer, so a 429 can send RateLimit-Policy. No stored value changes.",
       sql: () => "",
     },
   ],

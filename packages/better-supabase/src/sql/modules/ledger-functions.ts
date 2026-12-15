@@ -363,6 +363,7 @@ ${userGrant(`${fn("close_ledger_account")}(uuid)`)}
 
 -- Posts a balanced transaction to the app's own accounts. Accounts a block
 -- manages (stock, leave, receivables) only move through that block.
+-- @bsb-human-only
 create or replace function ${fn("post_ledger_transaction")}(tenant ${idType}, kind text, lines jsonb, reference_type text default null, reference_id text default null, memo text default null, idempotency_key text default null, effective_at timestamptz default null, metadata jsonb default null)
 returns jsonb
 language plpgsql
@@ -395,6 +396,7 @@ ${userGrant(`${fn("post_ledger_transaction")}(${idType}, text, jsonb, text, text
 
 -- Posts the opposite of a transaction. A transaction is reversed at most
 -- once, and a reversal can't be reversed.
+-- @bsb-human-only
 create or replace function ${fn("reverse_ledger_transaction")}(transaction_id uuid, memo text default null)
 returns jsonb
 language plpgsql
@@ -578,6 +580,7 @@ end;
 $$;
 revoke execute on function ${fn("ledger_capture")}(uuid, uuid, bigint, text, text) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function ${fn("capture_ledger_hold")}(hold_id uuid, to_account uuid, amount bigint default null, kind text default 'ledger.capture', memo text default null)
 returns jsonb
 language plpgsql

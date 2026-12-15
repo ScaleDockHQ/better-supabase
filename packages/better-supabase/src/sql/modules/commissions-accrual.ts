@@ -428,6 +428,7 @@ ${userGrant(`${fn("accrue_commission")}(${idType}, uuid, text, text, bigint, tex
 -- Reverses an accrued commission, for example after a refund. The ledger gets
 -- the opposite transaction. A commission on a finalized or paid statement
 -- can't be reversed. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function ${fn("reverse_commission")}(commission_id uuid, reason text default null)
 returns jsonb
 language plpgsql

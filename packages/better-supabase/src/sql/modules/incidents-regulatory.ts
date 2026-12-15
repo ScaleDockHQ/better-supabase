@@ -438,6 +438,7 @@ ${userGrant(`${fn("list_incident_filings")}(${idType}, boolean)`)}
 -- Records that a filing was submitted to the authority: when, by whom and the
 -- reference the authority gave. A later stage's deadline then counts from it,
 -- and the reminder for the filing is removed.
+-- @bsb-human-only
 create or replace function ${fn("submit_incident_filing")}(incident_id uuid, regime text, stage text, reference text default null, notes text default null, submitted_at timestamptz default null)
 returns jsonb
 language plpgsql

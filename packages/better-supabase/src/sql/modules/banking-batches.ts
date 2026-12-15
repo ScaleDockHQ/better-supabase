@@ -497,6 +497,7 @@ ${userGrant(`${fn("page_payment_batches")}(${idType}, jsonb)`)}
 -- Posts a draft batch: its bills count as paid, pending the bank's
 -- confirmation. Bills that still need approval refuse the post. Reconciling the
 -- bank transaction (a match of target type payment_batch) closes the items.
+-- @bsb-human-only
 create or replace function ${fn("post_payment_batch")}(batch_id uuid)
 returns jsonb
 language plpgsql

@@ -8,6 +8,7 @@ import { apiWrappers } from "./api-schema.ts";
 import { clientFunctions } from "./client-functions.ts";
 import { checkOptions } from "./context.ts";
 import { eventTriggersOf } from "./event-triggers.ts";
+import { withIdDefaults } from "./id-default.ts";
 import {
   applyIndexSkips,
   indexSkipOf,
@@ -267,19 +268,26 @@ export function renderBlocks(
 
   // App table policies take the read-only check like every block policy, so a
   // read-only support or agent session can't write through them either.
-  const appFiles = appTablesFiles(layout, installed).map((file) =>
-    file.kind === "schema"
-      ? {
-          ...file,
-          contents:
-            layout.rerunnable === true
-              ? rerunnableDdl(guardBelowHeader(file.contents, layout))
-              : staticDdl(guardBelowHeader(file.contents, layout), new Set(), {
-                  keepIfNotExists: true,
-                }),
-        }
-      : file,
-  );
+  const appFiles = appTablesFiles(layout, installed)
+    .map((file) => ({
+      ...file,
+      contents: withIdDefaults(file.contents, layout),
+    }))
+    .map((file) =>
+      file.kind === "schema"
+        ? {
+            ...file,
+            contents:
+              layout.rerunnable === true
+                ? rerunnableDdl(guardBelowHeader(file.contents, layout))
+                : staticDdl(
+                    guardBelowHeader(file.contents, layout),
+                    new Set(),
+                    { keepIfNotExists: true },
+                  ),
+          }
+        : file,
+    );
 
   const prelude = preludeFile(
     layout,

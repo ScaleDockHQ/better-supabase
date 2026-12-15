@@ -478,6 +478,7 @@ ${userGrant(`${fn("list_acknowledgement_assignments")}(text, text)`)}
 -- The caller acknowledges the record's current version. version_id, when
 -- given, must still be the current one; signature_id names the caller's
 -- completed signature on it. A second call keeps the first acknowledgement.
+-- @bsb-human-only
 create or replace function ${fn("acknowledge")}(subject_type text, subject_id text, version_id uuid default null, signature_id uuid default null)
 returns jsonb
 language plpgsql

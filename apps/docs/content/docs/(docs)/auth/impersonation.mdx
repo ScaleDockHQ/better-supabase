@@ -618,11 +618,18 @@ always agree:
 
 An agent's `tools` and `read_only` default closed: a missing or empty `tools`
 list delegates no tool, and an agent is read-only unless `read_only` is
-`false` (`agentClaims` writes both). Approvals refuse any caller with an `act`
+`false` (`agentClaims` writes both). Decisions refuse any caller with an `act`
 claim or a `client_id`: `caller_is_principal()` in SQL is true only for the
-user acting alone, and every decide function checks it
-(`ACTOR_APPROVAL_FORBIDDEN`), so an agent or client never approves its own
-request.
+user acting alone, and every function that decides for a person checks it
+(`ACTOR_APPROVAL_FORBIDDEN`). That covers more than approvals: signing,
+confirming an order, reviewing, paying, posting to the books and refunding
+(`sign_signature`, `confirm_draft_order`, `post_payment_batch`,
+`create_refund` and so on). An agent prepares the step, and the person or a
+server job with the service role finishes it.
+[ADR 1395](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1395-mark-functions-only-a-person-may-call.md)
+lists the functions that stay open to agents, with the reasons. In the audit
+log an agent or client is the actor, and `impersonated_by` is set only for a
+support or impersonation session.
 
 An `oauth-client` actor is limited to the scopes the user delegated, and so
 is an `agent` on a token that carries a `scope`: the `scopes` guard option

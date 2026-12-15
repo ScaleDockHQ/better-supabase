@@ -202,7 +202,7 @@ time on its page, with `setRate` and `invoice` writes.
 | `INVOICE_NOT_FOUND`              | `invoicedEntries` named an invoice outside the organization                                                        |
 | `TIME_ENTRY_INVOICED`            | the entry is on an invoice; void the invoice to change it                                                          |
 | `TASK_PROJECT_NOT_FOUND`         | `projectCosts` named a project the caller can't read                                                               |
-| `CHARGE_INVALID`                 | `fireCharges` or `approveCharges` got a missing or invalid trigger, record, percent, cost or id list               |
+| `CHARGE_INVALID`                 | `fireCharges` or `approveCharges` got a missing or invalid trigger, record, threshold, cost or id list             |
 | `CHARGE_RULE_INVALID`            | the rule lacks what its kind and trigger need                                                                      |
 | `CHARGE_SUBJECT_INVALID`         | the rule's record is unknown or not in the organization                                                            |
 | `CHARGE_RULE_NOT_FOUND`          | no such rule you can change                                                                                        |
@@ -223,7 +223,7 @@ prices or invoices work does not approve it by default.
 | Trigger      | Fires when                                                  | Rule fields                             |
 | ------------ | ----------------------------------------------------------- | --------------------------------------- |
 | `completion` | the record named by `ref` completes                         | `ref`, `amount`                         |
-| `percent`    | `fireCharges` reports a percent at or above the rule's      | `ref`, `percent`, `amount`              |
+| `percent`    | `fireCharges` reports a share at or above the rule's        | `ref`, `thresholdBps`, `amount`         |
 | `date`       | `fireCharges({ trigger: "date" })` runs on or after `dueOn` | `dueOn`, optional `recurrence`          |
 | `source`     | `fireCharges` reports an `expense` or `purchase` cost       | `kind`, `markupBps`, optional `subject` |
 
@@ -260,6 +260,9 @@ const { invoiceId } = await db.billableTime
   .invoiceCharges({ subject: { type: "customer", id: customerId } })
   .orThrow();
 ```
+
+`thresholdBps` is progress in basis points, so `5000` fires a `percent` rule
+at 50 percent: `fireCharges({ trigger: "percent", ref, thresholdBps: 5000 })`.
 
 A charge is unique per rule and trigger key, so a task that completes twice,
 or a trigger that fires twice, creates one charge. With the tasks block, a

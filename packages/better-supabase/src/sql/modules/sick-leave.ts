@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { percentToBpsStep } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   conflict,
@@ -32,7 +33,7 @@ const CASE_PAYLOAD = [
   "startedOn",
   "expectedReturnOn",
   "returnedOn",
-  "percent",
+  "absenceBps",
   "status",
 ] as const;
 
@@ -63,7 +64,7 @@ const NAMES: BlockSqlNames = {
         expectedReturnOn: "expected_return_on",
         returnedOn: "returned_on",
         status: "status",
-        percent: "percent",
+        absenceBps: "absence_bps",
         note: "note",
         reportedBy: "reported_by",
         createdAt: "created_at",
@@ -79,7 +80,7 @@ const NAMES: BlockSqlNames = {
         tenant: "tenant_id",
         case: "case_id",
         on: "on_date",
-        percent: "percent",
+        absenceBps: "absence_bps",
         expectedReturnOn: "expected_return_on",
         note: "note",
         createdBy: "created_by",
@@ -111,8 +112,9 @@ create table if not exists ${cases} (
   ${k("expectedReturnOn")} date,
   ${k("returnedOn")} date,
   ${k("status")} text not null default 'open' check (${k("status")} in ('open', 'recovered')),
-  -- How much of the person's work is out: 100 is fully sick, 50 half.
-  ${k("percent")} integer not null default 100 check (${k("percent")} between 1 and 100),
+  -- How much of the person's work is out, in basis points: 10000 is fully
+  -- sick, 5000 half.
+  ${k("absenceBps")} integer not null default 10000 check (${k("absenceBps")} between 1 and 10000),
   ${k("note")} text check (${k("note")} is null or length(${k("note")}) <= 500),
   ${k("reportedBy")} uuid,
   ${k("createdAt")} timestamptz not null default now(),
@@ -127,14 +129,14 @@ ${lockTable(cases, { read: true })}
 drop policy if exists ${index("cases", "read")} on ${cases};
 ${renderPolicy(makePolicy({ table: cases, name: index("cases", "read"), command: "select", roles: ["authenticated"], using: `${ctx.scope.check(k("tenant"), read)} or ${k("userId")} = (select auth.uid())` }), { target: cases })}
 
--- The changes to a case: the percentage and the expected return as they were
+-- The changes to a case: the share of work out and the expected return as they were
 -- set on a day, kept so the history of the absence can be read back.
 create table if not exists ${updates} (
   ${u("id")} uuid primary key default gen_random_uuid(),
   ${u("tenant")} ${ctx.idType} not null,
   ${u("case")} uuid not null references ${cases} (${k("id")}) on delete cascade,
   ${u("on")} date not null,
-  ${u("percent")} integer not null check (${u("percent")} between 1 and 100),
+  ${u("absenceBps")} integer not null check (${u("absenceBps")} between 1 and 10000),
   ${u("expectedReturnOn")} date,
   ${u("note")} text check (${u("note")} is null or length(${u("note")}) <= 500),
   ${u("createdBy")} uuid,
@@ -182,16 +184,16 @@ function functions(ctx: BlockSqlContext): string {
   const caseJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${k("id")}, 'organizationId', ${row}.${k("tenant")}, 'userId', ${row}.${k("userId")},
       'startedOn', ${row}.${k("startedOn")}, 'expectedReturnOn', ${row}.${k("expectedReturnOn")}, 'returnedOn', ${row}.${k("returnedOn")},
-      'status', ${row}.${k("status")}, 'percent', ${row}.${k("percent")}, 'note', ${row}.${k("note")},
+      'status', ${row}.${k("status")}, 'absenceBps', ${row}.${k("absenceBps")}, 'note', ${row}.${k("note")},
       'reportedBy', ${row}.${k("reportedBy")}, 'createdAt', ${row}.${k("createdAt")}, 'updatedAt', ${row}.${k("updatedAt")},
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y.${u("on")}, 'percent', y.${u("percent")},
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y.${u("on")}, 'absenceBps', y.${u("absenceBps")},
         'expectedReturnOn', y.${u("expectedReturnOn")}, 'note', y.${u("note")}) order by y.${u("on")}, y.${u("createdAt")}), '[]'::jsonb)
         from ${updates} y where y.${u("case")} = ${row}.${k("id")})${extraFieldsJson(row, extras)})`;
 
   const event = (type: string, row: string, summary: string): string =>
     ctx.record({
       type,
-      payload: `jsonb_build_object('organizationId', ${row}.${k("tenant")}, 'id', ${row}.${k("id")}, 'userId', ${row}.${k("userId")}, 'startedOn', ${row}.${k("startedOn")}, 'expectedReturnOn', ${row}.${k("expectedReturnOn")}, 'returnedOn', ${row}.${k("returnedOn")}, 'percent', ${row}.${k("percent")}, 'status', ${row}.${k("status")})`,
+      payload: `jsonb_build_object('organizationId', ${row}.${k("tenant")}, 'id', ${row}.${k("id")}, 'userId', ${row}.${k("userId")}, 'startedOn', ${row}.${k("startedOn")}, 'expectedReturnOn', ${row}.${k("expectedReturnOn")}, 'returnedOn', ${row}.${k("returnedOn")}, 'absenceBps', ${row}.${k("absenceBps")}, 'status', ${row}.${k("status")})`,
       subject: `'sick-leave-cases/' || ${row}.${k("id")}::text`,
       tenant: `${row}.${k("tenant")}`,
       audit: {
@@ -210,15 +212,15 @@ function functions(ctx: BlockSqlContext): string {
       or (${row}.${k("userId")} = (select auth.uid()) and ${ctx.can("tenant", `${row}.${k("tenant")}`, report)}))`;
 
   const history = (row: string, on: string, note: string): string =>
-    `insert into ${updates} (${u("tenant")}, ${u("case")}, ${u("on")}, ${u("percent")}, ${u("expectedReturnOn")}, ${u("note")}, ${u("createdBy")})
-  values (${row}.${k("tenant")}, ${row}.${k("id")}, ${on}, ${row}.${k("percent")}, ${row}.${k("expectedReturnOn")}, ${note}, (select auth.uid()));`;
+    `insert into ${updates} (${u("tenant")}, ${u("case")}, ${u("on")}, ${u("absenceBps")}, ${u("expectedReturnOn")}, ${u("note")}, ${u("createdBy")})
+  values (${row}.${k("tenant")}, ${row}.${k("id")}, ${on}, ${row}.${k("absenceBps")}, ${row}.${k("expectedReturnOn")}, ${note}, (select auth.uid()));`;
 
   return `
 -- Reports a person sick from started_on (today by default): fully, or for a
--- share of their work (percent). The person is the caller by default; reporting
+-- share of their work (absence_bps). The person is the caller by default; reporting
 -- for someone else needs sick_leave.manage. A person has one open case.
 ${extra.drop(fn("report_sick"), `${idType}, uuid, date, date, integer, text`)}
-create or replace function ${fn("report_sick")}(tenant ${idType}, user_id uuid default null, started_on date default null, expected_return_on date default null, percent integer default 100, note text default null${extra.param})
+create or replace function ${fn("report_sick")}(tenant ${idType}, user_id uuid default null, started_on date default null, expected_return_on date default null, absence_bps integer default 10000, note text default null${extra.param})
 returns jsonb
 language plpgsql
 security definer
@@ -237,15 +239,15 @@ begin
     ${forbidden}
   end if;
   begin
-    insert into ${cases} (${k("tenant")}, ${k("userId")}, ${k("startedOn")}, ${k("expectedReturnOn")}, ${k("percent")}, ${k("note")}, ${k("reportedBy")})
+    insert into ${cases} (${k("tenant")}, ${k("userId")}, ${k("startedOn")}, ${k("expectedReturnOn")}, ${k("absenceBps")}, ${k("note")}, ${k("reportedBy")})
     values (report_sick.tenant, v_user, coalesce(report_sick.started_on, current_date), report_sick.expected_return_on,
-      coalesce(report_sick.percent, 100), nullif(trim(report_sick.note), ''), (select auth.uid()))
+      coalesce(report_sick.absence_bps, 10000), nullif(trim(report_sick.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
     when unique_violation then
       ${conflict("SICK_LEAVE_CASE_OPEN", "the person already has an open sick leave case")}
     when check_violation then
-      ${invalid("the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters")}
+      ${invalid("the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters")}
   end;${writeExtraColumns(cases, extras, "report_sick.fields", `x.${k("id")} = v_row.${k("id")}`, "v_row")}
   ${history("v_row", `v_row.${k("startedOn")}`, "null")}
   ${event("sick_leave.reported", "v_row", "reported sick leave")}
@@ -256,7 +258,7 @@ ${userGrant(`${fn("report_sick")}(${idType}, uuid, date, date, integer, text${ex
 
 -- Changes an open case: the share of work out and the expected return, as of a
 -- day (today by default). What it leaves out stays as it was.
-create or replace function ${fn("update_sick_leave")}(case_id uuid, percent integer default null, expected_return_on date default null, note text default null, on_date date default null)
+create or replace function ${fn("update_sick_leave")}(case_id uuid, absence_bps integer default null, expected_return_on date default null, note text default null, on_date date default null)
 returns jsonb
 language plpgsql
 security definer
@@ -274,13 +276,13 @@ begin
     ${conflict("SICK_LEAVE_CASE_CLOSED", "the person has recovered; report a new case")}
   end if;
   begin
-    update ${cases} x set ${k("percent")} = coalesce(update_sick_leave.percent, x.${k("percent")}),
+    update ${cases} x set ${k("absenceBps")} = coalesce(update_sick_leave.absence_bps, x.${k("absenceBps")}),
       ${k("expectedReturnOn")} = coalesce(update_sick_leave.expected_return_on, x.${k("expectedReturnOn")}),
       ${k("note")} = coalesce(nullif(trim(update_sick_leave.note), ''), x.${k("note")}), ${k("updatedAt")} = now()
     where x.${k("id")} = v_row.${k("id")} returning * into v_row;
   exception
     when check_violation then
-      ${invalid("the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters")}
+      ${invalid("the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters")}
   end;
   ${history("v_row", "coalesce(update_sick_leave.on_date, current_date)", "nullif(trim(update_sick_leave.note), '')")}
   ${event("sick_leave.updated", "v_row", "updated sick leave")}
@@ -450,6 +452,33 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ];
 }
 
+/** Version 1 to 2: `percent` becomes `absence_bps` on cases and updates. */
+function absenceBpsUpgrade(ctx: BlockSqlContext): string {
+  const report = `${ctx.fn("report_sick")}(${ctx.idType}, uuid, date, date, integer, text`;
+
+  return [
+    percentToBpsStep(ctx, {
+      table: "cases",
+      was: "percent",
+      column: "absenceBps",
+      defaultBps: 10_000,
+      checks: (column) => [`${column} between 1 and 10000`],
+    }),
+    percentToBpsStep(ctx, {
+      table: "updates",
+      was: "percent",
+      column: "absenceBps",
+      checks: (column) => [`${column} between 1 and 10000`],
+    }),
+    // Postgres keeps the argument names of a function it replaces.
+    `drop function if exists ${report});
+drop function if exists ${report}, jsonb);
+drop function if exists ${ctx.fn("update_sick_leave")}(uuid, integer, date, text, date);`,
+  ]
+    .filter((statement) => statement !== "")
+    .join("\n");
+}
+
 export const SICK_LEAVE: BlockSqlDefinition = {
   name: "sick-leave",
   scopes: ["tenant"],
@@ -460,7 +489,15 @@ export const SICK_LEAVE: BlockSqlDefinition = {
   integrates: ["outbox", "audit", "public-holidays"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 1,
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "sick_leave_cases.percent and sick_leave_updates.percent become absence_bps in basis points (10000 is fully sick); the step multiplies each stored percentage by 100. report_sick and update_sick_leave take absence_bps instead of percent.",
+      sql: absenceBpsUpgrade,
+    },
+  ],
   names: NAMES,
   contract,
   build,
