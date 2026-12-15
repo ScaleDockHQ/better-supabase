@@ -28,8 +28,11 @@ types in `<schema>/types/`, and the `storage.objects` policies in
 2. Run `pnpm supabase:diff <name>` and review the new migration. The stack can
    keep running: the sync diffs the files against the migration history in a
    shadow database, not against the live one.
-3. Run `pnpm supabase:reset`, `pnpm supabase:test` and `pnpm test:integration`,
-   then `pnpm regen`.
+3. Run `pnpm supabase:reset:library`, `pnpm supabase:test` and
+   `pnpm test:integration`, then `pnpm regen`. The pgTAP files run on the
+   library seed only, as in CI: the example rows that `pnpm supabase:reset`
+   loads reuse their ids, so `pnpm supabase:test` and `pnpm block:prove`
+   refuse a database that holds them.
 
 `database.yml` runs the same sync and fails when it writes a migration, so a
 schema edit without its migration never reaches `main`.

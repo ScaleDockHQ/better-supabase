@@ -288,7 +288,9 @@ function stepLine(step: StepResult): string {
 
       const result = `${String(step.passed)} passed, ${String(step.failed)} failed${skipped}`;
 
-      return `- ${step.kind}: ${step.status === "passed" ? "passed" : "FAILED"}, ${plural(step.files, "file")}, ${result} (${step.seconds.toFixed(1)} s)`;
+      const note = step.note === undefined ? "" : `; ${step.note}`;
+
+      return `- ${step.kind}: ${step.status === "passed" ? "passed" : "FAILED"}, ${plural(step.files, "file")}, ${result} (${step.seconds.toFixed(1)} s)${note}`;
     }
 
     default: {
@@ -297,6 +299,36 @@ function stepLine(step: StepResult): string {
       return exhaustive;
     }
   }
+}
+
+const FIXTURE_DIR = "supabase/schemas/_better_supabase/";
+
+/**
+ * The entries whose SQL emitters `changed` touches while none of their modules'
+ * fixture files changed: the stack installs `supabase/schemas`, so its pgTAP
+ * run proves the committed SQL, not the changed emitter.
+ */
+export function staleFixtureEntries(
+  entries: readonly BlockEntry[],
+  changed: readonly string[],
+): readonly string[] {
+  const fixtureChanged = (module: string): boolean =>
+    changed.some(
+      (file) =>
+        file.startsWith(FIXTURE_DIR) &&
+        file.endsWith(`_${module.replaceAll("-", "_")}.sql`),
+    );
+
+  return entries
+    .filter(
+      (entry) =>
+        repoPaths(entry, "sources").some(
+          (source) =>
+            source.startsWith(`${ROOTS.sources}sql/`) &&
+            changed.includes(source),
+        ) && !entry.modules.some(fixtureChanged),
+    )
+    .map((entry) => entry.name);
 }
 
 /** The summary an agent pastes into a pull request. */

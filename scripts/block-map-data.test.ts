@@ -10,6 +10,7 @@ import {
   formatSummary,
   parseBlockMap,
   ROOTS,
+  staleFixtureEntries,
 } from "./block-map-data.ts";
 import {
   goldenFilter,
@@ -207,5 +208,22 @@ describe("the block map", () => {
         "- integration: none exists for this block",
       ].join("\n"),
     );
+  });
+
+  it("names the blocks whose changed SQL the fixture does not install yet", () => {
+    const emitter = "packages/better-supabase/src/sql/modules/outbox.ts";
+
+    expect(staleFixtureEntries(MAP.blocks, [emitter])).toEqual(["outbox"]);
+    expect(
+      staleFixtureEntries(MAP.blocks, [
+        emitter,
+        "supabase/schemas/_better_supabase/900_better_supabase_023_outbox.sql",
+      ]),
+    ).toEqual([]);
+    expect(
+      staleFixtureEntries(MAP.blocks, [
+        "packages/better-supabase/src/blocks/outbox/index.ts",
+      ]),
+    ).toEqual([]);
   });
 });
