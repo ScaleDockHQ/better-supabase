@@ -5,6 +5,7 @@ import {
   localLinks,
   pnpmScripts,
   problemsFor,
+  regenNames,
 } from "./check-agent-docs.ts";
 
 describe("pnpmScripts", () => {
@@ -40,5 +41,28 @@ describe("problemsFor", () => {
     expect(
       problemsFor({ "AGENTS.md": text }, new Set(), () => false),
     ).toHaveLength(3);
+  });
+
+  it("reports a regen entry the registry lacks", () => {
+    expect(
+      problemsFor(
+        { ".agents/rules/x.mdc": "`pnpm regen catalog gone`" },
+        new Set(["regen"]),
+        () => true,
+        new Set(["catalog"]),
+      ),
+    ).toEqual([
+      ".agents/rules/x.mdc names `pnpm regen gone`, which `pnpm regen --list` lacks",
+    ]);
+  });
+});
+
+describe("regenNames", () => {
+  it("reads every name and skips flags and placeholders", () => {
+    expect(
+      regenNames(
+        "`pnpm regen exports bundle`, `pnpm regen --all`, `pnpm regen <name>`",
+      ),
+    ).toEqual(["exports", "bundle"]);
   });
 });

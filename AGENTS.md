@@ -24,7 +24,7 @@ a rule.
   (no coverage; `pnpm --filter better-supabase test:coverage` is for thresholds).
 - `pnpm supabase:start`, `pnpm supabase:reset`, `pnpm supabase:test`, then
   `pnpm test:integration` against the running stack.
-- `pnpm db:gen` regenerates the typed clients; `pnpm dev:portless` serves the
+- `pnpm regen` rewrites stale generated files; `pnpm dev:portless` serves the
   apps on HTTPS `.localhost` URLs.
 
 Every other script, with what it checks, is in
@@ -92,8 +92,8 @@ agent needs it twice.
 
 | Change                                 | Also update                                                                                                                                                                                                         |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A subpath                              | exports map, `tsdown.config.ts`, size baseline, export snapshot, README table                                                                                                                                       |
-| A public export                        | `api/exports.json` (`vitest run tests/exports.test.ts -u`), review the diff                                                                                                                                         |
+| A subpath                              | exports map, `tsdown.config.ts`, `pnpm regen exports bundle`, README table                                                                                                                                          |
+| A public export                        | `pnpm regen exports`, review the `api/exports.json` diff                                                                                                                                                            |
 | An env key                             | the app's `env.ts`, all three Vercel environments, `turbo.json`, `.env.example`                                                                                                                                     |
 | A CLI command or flag                  | its docs page under `cli/`, the help snapshot, the changeset                                                                                                                                                        |
 | A dependency bump                      | the catalog pin, "Pre-release pins", the changeset or commit note, an ADR                                                                                                                                           |

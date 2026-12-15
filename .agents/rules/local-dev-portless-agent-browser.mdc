@@ -18,7 +18,7 @@ paths:
 
 In a linked git worktree, Portless puts the last segment of the branch name
 in front of each host: on `perf/dx-build-ci` the marketing site is
-`https://dx-build-ci.www.localhost`. `pnpm portless get www` prints the URL for
+`https://dx-build-ci.www.localhost`. `pnpm exec portless get www` prints the URL for
 the current checkout, and two worktrees never take over each other's hosts.
 
 Supabase runs on ports the CLI picks for each checkout and branch; `pnpm supabase:start` writes `SUPABASE_URL` and the checkout's site URLs to `.env.development.local`.

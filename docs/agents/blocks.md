@@ -316,7 +316,7 @@ never add a new block to one.
 
 `package.json` `exports` and `publishConfig.exports`, the entry list in
 `tsdown.config.ts`, `tests/bundle/baseline.json` (`pnpm size`), the export
-snapshot (`vitest run tests/exports.test.ts -u`, then review
+snapshot (`pnpm regen exports`, then review
 `api/exports.json`). The docs page that imports the subpath is what
 `scripts/docs-drift.ts` checks.
 
@@ -405,7 +405,7 @@ prioritized list at the top of the roadmap page
 A block that adds the list contract follows ADR 1292 and the five-step recipe
 under "The list contract" in `apps/docs/content/docs/(reference)/extending/blocks.mdx`.
 Three things trip it: a list also needs a `get` (add the SQL function, its
-contract, the client method, then `pnpm client-functions`), a
+contract, the client method, then `pnpm regen client-functions`), a
 new `security-definer-functions` count raises `tests/sql/practices-baseline.json`
 for that module, and the example's `better-supabase upgrade` rewrites the
 `900_*.sql` schema files that the migration is diffed from.
@@ -413,5 +413,5 @@ for that module, and the example's `better-supabase upgrade` rewrites the
 - Never merge generated files by hand (`api/exports.json`,
   `tests/bundle/baseline.json`, fixtures, the examples' `src/lib/supabase/*`);
   regenerate them after each rebase.
-- On a rebase conflict in `docs/decisions/README.md`, run `pnpm adrs`; in the
+- On a rebase conflict in `docs/decisions/README.md`, run `pnpm regen adr-index`; in the
   changelogs, keep both sides.

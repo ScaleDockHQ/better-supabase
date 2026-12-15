@@ -234,8 +234,11 @@
     "//#check:agent-docs": {
       "inputs": [
         "scripts/check-agent-docs.ts",
+        "scripts/artifact-registry.ts",
         "AGENTS.md",
-        "docs/agents/commands.md",
+        "CONTRIBUTING.md",
+        ".agents/rules/*.mdc",
+        "docs/agents/*.md",
         "package.json"
       ]
     },

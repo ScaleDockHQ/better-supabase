@@ -1,12 +1,19 @@
 // Fails when AGENTS.md outgrows its budget, links a file that does not exist,
-// or when AGENTS.md or docs/agents/commands.md name a `pnpm <script>` that
-// package.json does not define. Run with `node scripts/check-agent-docs.ts`.
-import { existsSync, readFileSync } from "node:fs";
+// or when AGENTS.md, CONTRIBUTING.md, a rule or a docs/agents page names a
+// `pnpm <script>` that package.json does not define or a `pnpm regen <name>`
+// that scripts/artifact-registry.ts lacks. Run with
+// `node scripts/check-agent-docs.ts`.
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { exit } from "node:process";
 import * as v from "valibot";
 
+import { ARTIFACTS } from "./artifact-registry.ts";
+
 export const AGENTS_BUDGET_BYTES = 16_000;
+
+/** The documents whose relative links are checked. */
+const LINKED = ["AGENTS.md", "docs/agents/commands.md"];
 
 /** The script names a document runs as `pnpm <name>`, minus built-in commands. */
 export const pnpmScripts = (text: string): string[] => {
@@ -35,6 +42,15 @@ export const pnpmScripts = (text: string): string[] => {
   ];
 };
 
+/** The entry names a document passes to `pnpm regen`. */
+export const regenNames = (text: string): string[] => [
+  ...new Set(
+    [...text.matchAll(/`pnpm regen ((?:[a-z][\w-]* ?)+)`/g)].flatMap((match) =>
+      (match[1] ?? "").trim().split(" "),
+    ),
+  ),
+];
+
 /** The repo-relative link targets of a Markdown document, anchors removed. */
 export const localLinks = (text: string): string[] =>
   [...text.matchAll(/\]\((?!https?:|#|mailto:)([^)#\s]+)/g)].map(
@@ -45,6 +61,7 @@ export function problemsFor(
   files: Record<string, string>,
   scripts: ReadonlySet<string>,
   exists: (path: string) => boolean,
+  entries: ReadonlySet<string> = new Set(),
 ): string[] {
   const problems: string[] = [];
   const agents = files["AGENTS.md"] ?? "";
@@ -56,7 +73,10 @@ export function problemsFor(
   }
 
   for (const [path, text] of Object.entries(files)) {
-    for (const link of localLinks(text)) {
+    // Links are checked in the documents written for readers.
+    const links = LINKED.includes(path) ? localLinks(text) : [];
+
+    for (const link of links) {
       if (!exists(join(dirname(path), link))) {
         problems.push(`${path} links ${link}, which does not exist`);
       }
@@ -69,13 +89,27 @@ export function problemsFor(
         );
       }
     }
+
+    for (const name of regenNames(text)) {
+      if (!entries.has(name)) {
+        problems.push(
+          `${path} names \`pnpm regen ${name}\`, which \`pnpm regen --list\` lacks`,
+        );
+      }
+    }
   }
 
   return problems;
 }
 
 function main(): void {
-  const paths = ["AGENTS.md", "docs/agents/commands.md"];
+  const paths = [
+    ...LINKED,
+    "CONTRIBUTING.md",
+    ...globSync(".agents/rules/*.mdc"),
+    // `docs/agents/archive` keeps past audits as they were written.
+    ...globSync("docs/agents/*.md").filter((path) => !LINKED.includes(path)),
+  ];
 
   const files = Object.fromEntries(
     paths.map((path) => [path, readFileSync(path, "utf-8")]),
@@ -90,6 +124,7 @@ function main(): void {
     files,
     new Set(Object.keys(manifest.scripts)),
     existsSync,
+    new Set(ARTIFACTS.map((artifact) => artifact.name)),
   );
 
   if (problems.length > 0) {
