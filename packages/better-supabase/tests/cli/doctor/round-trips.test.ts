@@ -149,3 +149,28 @@ describe("BS609 receiver types", () => {
     ).toHaveLength(1);
   });
 });
+
+describe("BS609 through a result view", () => {
+  it("counts reads through a withBetterResult view of the client", () => {
+    const findings = check([
+      {
+        path: "src/app/page.tsx",
+        text: [
+          'import { withBetterResult } from "better-supabase/better-result";',
+          "export default async function Page() {",
+          "  const rdb = withBetterResult(db, { Result, mapError });",
+          "  const [a, b, c] = await Promise.all([",
+          "    rdb.customers.list(),",
+          "    rdb.orders.list({ limit: 5 }),",
+          "    rdb.invoices.count(),",
+          "  ]);",
+          "}",
+        ].join("\n"),
+      },
+    ]);
+
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toContain("3 database reads");
+    expect(findings[0]?.message).toContain("customers: s.customers.list(),");
+  });
+});
