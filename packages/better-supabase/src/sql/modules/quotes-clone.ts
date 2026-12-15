@@ -3,7 +3,12 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlString } from "../../core/template.ts";
 import { fail, userGrant } from "../shared.ts";
 import { quoteTemplatesOn } from "./quotes-kit.ts";
-import { cloneTenant, headerPairs, partyPairs } from "./templates-clone.ts";
+import {
+  afterCloneHook,
+  cloneTenant,
+  headerPairs,
+  partyPairs,
+} from "./templates-clone.ts";
 
 /** `clone_quote`: a new quote from a quote or a template, with its lines. */
 export function cloneQuoteSql(
@@ -109,7 +114,7 @@ export function cloneQuoteSql(
       parentKey
     }, v_id${linesTenant}))).*`,
     `  from ${lines} l where l.${parent} = clone_quote.source;`,
-    `  ${ctx.hook("after_quote_clone", [["uuid", "v_id"]])}`,
+    `  ${afterCloneHook(ctx, "after_quote_clone", { created: "v_id", source: "clone_quote.source", overrides: "clone_quote.overrides" })}`,
     "  return v_created;",
     "end;",
     "$$;",

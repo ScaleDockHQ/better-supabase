@@ -232,6 +232,12 @@ export function otherDecider(
     readonly chain: boolean;
     readonly employee?: string;
     readonly also?: string;
+    /**
+     * A relation of `(bsb_tenant, bsb_user)`: the active members who hold
+     * `permission`, read once for a set of records (`approverHolders`), so the
+     * check doesn't ask the access model for every member of every record.
+     */
+    readonly holders?: string;
   },
 ): string | undefined {
   const employees = employeesOf(ctx);
@@ -263,10 +269,15 @@ export function otherDecider(
       ? ""
       : ` and om.${m("user")} is distinct from ${args.also}`;
 
+  const holds =
+    args.holders === undefined
+      ? ctx.scope.canUser(`om.${m("user")}`, args.tenant, args.permission)
+      : `exists (select 1 from ${args.holders} h where h.bsb_tenant = om.${m("tenant")} and h.bsb_user = om.${m("user")})`;
+
   return `exists (
       select 1 from ${members.table("memberships")} om
       where om.${m("tenant")} = ${args.tenant} and om.${m("user")} is distinct from ${args.requester}${also}${activeMembership(ctx, "om")}
-        and (${[manager, chain === "" ? "" : `om.${m("user")} in ${chain}`, ctx.scope.canUser(`om.${m("user")}`, args.tenant, args.permission)].filter((check) => check !== "").join(" or ")})
+        and (${[manager, chain === "" ? "" : `om.${m("user")} in ${chain}`, holds].filter((check) => check !== "").join(" or ")})
     )`;
 }
 

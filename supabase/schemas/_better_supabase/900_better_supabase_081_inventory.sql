@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:89dc4098bd9285ee5400e0c55b95a5ecad8e0dd137076ee9d18d1eed4a7d5194
+-- @bsb-hash sha256:91b030f10843a12e8bb4a17863882afffb8a2f545d9d19d9ea7c4bd22b4eda5f
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1533,6 +1533,90 @@ end;
 $$;
 revoke execute on function "better_supabase"."transfer_allocation"(uuid, text, text, text, numeric) from public, anon;
 grant execute on function "better_supabase"."transfer_allocation"(uuid, text, text, text, numeric) to authenticated, service_role;
+
+-- Releases one document line across its open allocations, newest first,
+-- through release_allocation, which checks the reserve permission for each.
+-- Without a quantity every allocation of the line is released. With one, the
+-- line needs that much less: each allocation gives up to what it has left,
+-- backorder before held stock, as a partial release_allocation does. Returns
+-- how much it released.
+create or replace function "better_supabase"."release_line_allocations"(tenant uuid, document_type text, line_id text, quantity numeric default null)
+returns numeric
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_left numeric := release_line_allocations.quantity;
+  v_part numeric;
+  v_released numeric := 0;
+begin
+  if release_line_allocations.quantity is not null and release_line_allocations.quantity < 0 then
+    raise exception 'the quantity can''t be negative' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
+  end if;
+  for v_row in
+    select x."id" as id, x."quantity" - x."fulfilled" as open_quantity, x."allocated" as allocated
+    from "better_supabase"."stock_allocations" x
+    where x."tenant_id" = release_line_allocations.tenant and x."document_type" = release_line_allocations.document_type
+      and x."line_id" = release_line_allocations.line_id and x."status" = 'open'
+    order by x."created_at" desc, x."id" desc
+  loop
+    exit when v_left is not null and v_left <= 0;
+    v_part := case when v_left is null then v_row.open_quantity else least(v_row.open_quantity, v_left) end;
+    continue when v_part <= 0;
+    perform "better_supabase"."release_allocation"(v_row.id, case when v_part = v_row.open_quantity then null else v_part end);
+    v_released := v_released + v_part;
+    v_left := v_left - v_part;
+  end loop;
+  return v_released;
+end;
+$$;
+revoke execute on function "better_supabase"."release_line_allocations"(uuid, text, text, numeric) from public, anon;
+grant execute on function "better_supabase"."release_line_allocations"(uuid, text, text, numeric) to authenticated, service_role;
+
+-- Moves up to quantity of the held stock of one document line to another line
+-- (a quote line that became an order line), oldest allocation first, through
+-- transfer_allocation, which checks the reserve permission for each. Each
+-- allocation gives at most what it holds, so backorders stay with the source.
+-- With mergeTransfers the stock joins the target line's open allocation.
+-- Returns how much it moved.
+create or replace function "better_supabase"."transfer_line_allocations"(tenant uuid, from_document_type text, from_line_id text, to_document_type text, to_document_id text, to_line_id text, quantity numeric)
+returns numeric
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_left numeric := transfer_line_allocations.quantity;
+  v_take numeric;
+  v_moved numeric := 0;
+begin
+  if transfer_line_allocations.to_document_type is null or transfer_line_allocations.to_document_id is null or transfer_line_allocations.to_line_id is null then
+    raise exception 'a transfer names the target document type, id and line' using errcode = '22023', hint = 'INVENTORY_DOCUMENT_INVALID';
+  end if;
+  if transfer_line_allocations.quantity is null or transfer_line_allocations.quantity <= 0 then
+    return 0;
+  end if;
+  for v_row in
+    select x."id" as id, x."quantity" - x."fulfilled" as open_quantity, x."allocated" as allocated
+    from "better_supabase"."stock_allocations" x
+    where x."tenant_id" = transfer_line_allocations.tenant and x."document_type" = transfer_line_allocations.from_document_type
+      and x."line_id" = transfer_line_allocations.from_line_id and x."status" = 'open' and x."allocated" > 0
+    order by x."created_at", x."id"
+  loop
+    exit when v_left <= 0;
+    v_take := least(v_row.allocated, v_left);
+    perform "better_supabase"."transfer_allocation"(v_row.id, transfer_line_allocations.to_document_type, transfer_line_allocations.to_document_id, transfer_line_allocations.to_line_id, v_take);
+    v_left := v_left - v_take;
+    v_moved := v_moved + v_take;
+  end loop;
+  return v_moved;
+end;
+$$;
+revoke execute on function "better_supabase"."transfer_line_allocations"(uuid, text, text, text, text, text, numeric) from public, anon;
+grant execute on function "better_supabase"."transfer_line_allocations"(uuid, text, text, text, text, text, numeric) to authenticated, service_role;
 
 -- A document's allocations, oldest first.
 create or replace function "better_supabase"."list_allocations"(tenant uuid, document_type text, document_id text)
@@ -4226,6 +4310,72 @@ $$;
 revoke execute on function "better_supabase"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) from public, anon;
 grant execute on function "better_supabase"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) to authenticated, service_role;
 
+-- Stock per variant, summed over the locations that take stock: on hand,
+-- allocated (reserved and held), available, backordered (what open
+-- allocations still wait for), incoming and the reorder point (the variant-wide
+-- one, else the sum of the level points), with a status: backordered, out, low
+-- or in_stock. One entry per requested variant, in the order of the ids, zero
+-- for a variant without stock. Runs as the caller.
+create or replace function "better_supabase"."inventory_variant_levels"(tenant uuid, variant_ids uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with wanted as (
+    select w.id, min(w.n) as n
+    from unnest($2) with ordinality as w(id, n)
+    where w.id is not null
+    group by w.id
+  ),
+  stock as (
+    select y."variant_id" as variant, sum(y."on_hand") as on_hand,
+      sum(y."reserved" + y."held") as allocated, sum(y."available") as available,
+      sum(y."incoming") as incoming, sum(y."reorder_point") as reorder_point
+    from "better_supabase"."stock_levels" y
+    join "better_supabase"."inventory_locations" l on l."id" = y."location_id" and l."active"
+    where y."tenant_id" = $1 and y."variant_id" = any ($2)
+    group by y."variant_id"
+  ),
+  backorders as (
+    select x."variant_id" as variant, sum(x."backordered") as quantity
+    from "better_supabase"."stock_allocations" x
+    where x."tenant_id" = $1 and x."variant_id" = any ($2)
+      and x."status" = 'open'
+    group by x."variant_id"
+  ),
+  points as (select null::uuid as variant, null::numeric as reorder_point where false),
+  levels as (
+    select wanted.id as variant, wanted.n,
+      coalesce(stock.on_hand, 0) as on_hand, coalesce(stock.allocated, 0) as allocated,
+      coalesce(stock.available, 0) as available, coalesce(backorders.quantity, 0) as backordered,
+      coalesce(stock.incoming, 0) as incoming, coalesce(points.reorder_point, stock.reorder_point) as reorder_point
+    from wanted
+    left join stock on stock.variant = wanted.id
+    left join backorders on backorders.variant = wanted.id
+    left join points on points.variant = wanted.id
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'variantId', levels.variant,
+    'onHand', levels.on_hand::text,
+    'allocated', levels.allocated::text,
+    'available', levels.available::text,
+    'backordered', levels.backordered::text,
+    'incoming', levels.incoming::text,
+    'reorderPoint', levels.reorder_point::text,
+    'status', case
+      when levels.backordered > 0 then 'backordered'
+      when levels.available <= 0 then 'out'
+      when levels.reorder_point is not null and levels.available <= levels.reorder_point then 'low'
+      else 'in_stock'
+    end
+  ) order by levels.n), '[]'::jsonb)
+  from levels
+$$;
+revoke execute on function "better_supabase"."inventory_variant_levels"(uuid, uuid[]) from public, anon;
+grant execute on function "better_supabase"."inventory_variant_levels"(uuid, uuid[]) to authenticated, service_role;
+
 -- A keyset page of the organization's stock levels, emptiest first (ADR 1077).
 -- Row security decides what the caller sees. filters is { status (in_stock,
 -- low, out), variantId, locationId (each a value or a list), search (a variant
@@ -6529,6 +6679,24 @@ as $$ select "better_supabase"."transfer_allocation"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."transfer_allocation"(uuid, text, text, text, numeric) from public, anon;
 grant execute on function "api"."transfer_allocation"(uuid, text, text, text, numeric) to authenticated, service_role;
 
+create or replace function "api"."release_line_allocations"(tenant uuid, document_type text, line_id text, quantity numeric default null)
+returns numeric
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."release_line_allocations"($1, $2, $3, $4) $$;
+revoke execute on function "api"."release_line_allocations"(uuid, text, text, numeric) from public, anon;
+grant execute on function "api"."release_line_allocations"(uuid, text, text, numeric) to authenticated, service_role;
+
+create or replace function "api"."transfer_line_allocations"(tenant uuid, from_document_type text, from_line_id text, to_document_type text, to_document_id text, to_line_id text, quantity numeric)
+returns numeric
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."transfer_line_allocations"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."transfer_line_allocations"(uuid, text, text, text, text, text, numeric) from public, anon;
+grant execute on function "api"."transfer_line_allocations"(uuid, text, text, text, text, text, numeric) to authenticated, service_role;
+
 create or replace function "api"."list_allocations"(tenant uuid, document_type text, document_id text)
 returns jsonb
 language sql
@@ -6952,6 +7120,16 @@ set search_path = ''
 as $$ select "better_supabase"."list_inventory_movements"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 revoke execute on function "api"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) from public, anon;
 grant execute on function "api"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) to authenticated, service_role;
+
+create or replace function "api"."inventory_variant_levels"(tenant uuid, variant_ids uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."inventory_variant_levels"($1, $2) $$;
+revoke execute on function "api"."inventory_variant_levels"(uuid, uuid[]) from public, anon;
+grant execute on function "api"."inventory_variant_levels"(uuid, uuid[]) to authenticated, service_role;
 
 create or replace function "api"."page_inventory_levels"(tenant uuid, filters jsonb default '{}')
 returns jsonb
