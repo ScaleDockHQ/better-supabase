@@ -4908,7 +4908,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [
         "warranty_claim.closed",
         "warranty_claim.created",
+        "warranty_claim.credited",
         "warranty_claim.decided",
+        "warranty_claim.feedback_added",
         "warranty_claim.received",
         "warranty_claim.submitted"
       ],

@@ -9,6 +9,8 @@ export {
   type SlaOptions,
   type SlaPolicy,
   type SlaPolicyInput,
+  type SlaPolicyMatch,
+  type SlaPriorityMatrix,
   type SlaState,
   type SlaTarget,
 } from "./sla.ts";
@@ -28,6 +30,8 @@ export {
   type BlockTransport,
   type RpcClient,
 } from "../../core/block-transport.ts";
+
+export { priorityFromMatrix } from "./priority-matrix.ts";
 
 export { slaBlock } from "./manifest.ts";
 

@@ -9,6 +9,7 @@ import type { CountOptions, FacetOptions } from "../../core/entity-list.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type {
   WarrantyDecision,
+  WarrantyFeedbackStatus,
   WarrantyLineKind,
   WarrantyStatus,
 } from "../../sql/modules/warranty-values.ts";
@@ -19,6 +20,7 @@ import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
 import {
   WARRANTY_DECISIONS,
+  WARRANTY_FEEDBACK_STATUSES,
   WARRANTY_LINE_KINDS,
   WARRANTY_STATUSES,
 } from "../../sql/modules/warranty-values.ts";
@@ -31,6 +33,7 @@ import {
   optionalText,
   recordOf,
   recordsOf,
+  requiredInstant,
   textOf,
 } from "../shared.ts";
 import { warrantyClaimListSurface } from "./lists.ts";
@@ -45,6 +48,13 @@ export interface WarrantyClaimLineInput {
   readonly amount: bigint;
   /** The serial of the part replaced, such as a battery's. */
   readonly serial?: string;
+  /**
+   * A `labour` line's manufacturer labour-time code, such as the code of the
+   * repair in the manufacturer's labour-time guide.
+   */
+  readonly labourCode?: string;
+  /** A `labour` line's allowed minutes under `labourCode`. */
+  readonly labourMinutes?: number;
 }
 
 /** A claim line as stored. */
@@ -55,6 +65,29 @@ export interface WarrantyClaimLine {
   readonly quantity: string;
   readonly amount: bigint;
   readonly serial?: string;
+  readonly labourCode?: string;
+  readonly labourMinutes?: number;
+}
+
+/** What the manufacturer reported back on a claim. */
+export interface WarrantyClaimFeedback {
+  readonly id: string;
+  readonly status: WarrantyFeedbackStatus;
+  readonly message?: string;
+  readonly reference?: string;
+  readonly recordedBy?: string;
+  readonly createdAt: Temporal.Instant;
+}
+
+/** An amount credited back onto the record a claim came from. */
+export interface WarrantyClaimCredit {
+  readonly id: string;
+  readonly claimId: string;
+  readonly source: { readonly type: string; readonly id: string };
+  readonly amount: bigint;
+  readonly currency: string;
+  readonly note?: string;
+  readonly createdAt: Temporal.Instant;
 }
 
 /** What `createClaim` takes. `amount` is minor units. */
@@ -114,6 +147,10 @@ export interface WarrantyClaim {
   readonly approvedAmount?: bigint;
   /** What the supplier paid or credited so far. */
   readonly receivedAmount: bigint;
+  /** What was credited back onto the source record so far. */
+  readonly creditedAmount: bigint;
+  /** The manufacturer's feedback, oldest first. */
+  readonly feedback: readonly WarrantyClaimFeedback[];
   readonly lines: readonly WarrantyClaimLine[];
 }
 
@@ -152,6 +189,35 @@ export interface Warranty {
     claimId: string;
     amount: bigint;
   }): AsyncResult<WarrantyClaim>;
+  /**
+   * Files what the manufacturer reported back on a submitted claim. A
+   * `reference`, such as the manufacturer's claim number, replaces the claim's.
+   * Needs `warranty.decide`.
+   */
+  recordFeedback(input: {
+    claimId: string;
+    status: WarrantyFeedbackStatus;
+    message?: string;
+    reference?: string;
+  }): AsyncResult<WarrantyClaim>;
+  /**
+   * Books an amount back onto the record the claim came from, such as its work
+   * order. The claim needs a `source`, and the credits stay within what the
+   * manufacturer paid. Needs `warranty.decide`.
+   */
+  credit(input: {
+    claimId: string;
+    amount: bigint;
+    note?: string;
+  }): AsyncResult<WarrantyClaim>;
+  /**
+   * The credits booked back onto one record, such as a work order, oldest
+   * first. Needs `warranty.read`.
+   */
+  creditsOf(source: {
+    readonly type: string;
+    readonly id: string;
+  }): AsyncResult<readonly WarrantyClaimCredit[]>;
   /**
    * Claims of the caller's organization, newest first. Needs `warranty.read`.
    *
@@ -212,13 +278,54 @@ function claimOf(value: unknown, fn: string): WarrantyClaim {
       ? {}
       : { approvedAmount: bigintOf(approved, "approvedAmount") }),
     receivedAmount: bigintOf(row["receivedAmount"] ?? "0", "receivedAmount"),
+    creditedAmount: bigintOf(row["creditedAmount"] ?? "0", "creditedAmount"),
+    feedback: recordsOf(row["feedback"] ?? [], fn).map((item) =>
+      feedbackOf(item, fn),
+    ),
     lines: recordsOf(row["lines"] ?? [], fn).map((line) => lineOf(line, fn)),
+  };
+}
+
+function feedbackOf(value: unknown, fn: string): WarrantyClaimFeedback {
+  const row = recordOf(value, fn);
+  const message = optionalText(row["message"]);
+  const reference = optionalText(row["reference"]);
+  const recordedBy = optionalText(row["recordedBy"]);
+
+  return {
+    id: textOf(row["id"]),
+    status: enumOrThrow(
+      row["status"],
+      WARRANTY_FEEDBACK_STATUSES,
+      "feedback status",
+    ),
+    createdAt: requiredInstant(row["createdAt"], "createdAt"),
+    ...(message === undefined ? {} : { message }),
+    ...(reference === undefined ? {} : { reference }),
+    ...(recordedBy === undefined ? {} : { recordedBy }),
+  };
+}
+
+function creditOf(value: unknown, fn: string): WarrantyClaimCredit {
+  const row = recordOf(value, fn);
+  const note = optionalText(row["note"]);
+
+  return {
+    id: textOf(row["id"]),
+    claimId: textOf(row["claimId"]),
+    source: { type: textOf(row["sourceType"]), id: textOf(row["sourceId"]) },
+    amount: bigintOf(row["amount"], "amount"),
+    currency: textOf(row["currency"]),
+    createdAt: requiredInstant(row["createdAt"], "createdAt"),
+    ...(note === undefined ? {} : { note }),
   };
 }
 
 function lineOf(value: unknown, fn: string): WarrantyClaimLine {
   const row = recordOf(value, fn);
   const serial = optionalText(row["serial"]);
+  const labourCode = optionalText(row["labourCode"]);
+  const labourMinutes = row["labourMinutes"];
 
   return {
     id: textOf(row["id"]),
@@ -227,6 +334,8 @@ function lineOf(value: unknown, fn: string): WarrantyClaimLine {
     quantity: textOf(row["quantity"]),
     amount: bigintOf(row["amount"], "amount"),
     ...(serial === undefined ? {} : { serial }),
+    ...(labourCode === undefined ? {} : { labourCode }),
+    ...(typeof labourMinutes === "number" ? { labourMinutes } : {}),
   };
 }
 
@@ -237,6 +346,10 @@ const linesArg = (lines: readonly WarrantyClaimLineInput[]) =>
     quantity: line.quantity ?? "1",
     amount: line.amount.toString(),
     ...(line.serial === undefined ? {} : { serial: line.serial }),
+    ...(line.labourCode === undefined ? {} : { labourCode: line.labourCode }),
+    ...(line.labourMinutes === undefined
+      ? {}
+      : { labourMinutes: line.labourMinutes }),
   }));
 
 /**
@@ -322,6 +435,38 @@ export function createWarranty(options: WarrantyOptions): Warranty {
         "record_warranty_claim_receipt",
         { claim_id: claimId, amount: amount.toString() },
         claim("record_warranty_claim_receipt"),
+      ),
+    recordFeedback: ({ claimId, status, message, reference }) =>
+      call(
+        "record_warranty_feedback",
+        {
+          claim_id: claimId,
+          status: enumOrThrow(status, WARRANTY_FEEDBACK_STATUSES, "status"),
+          message: message ?? null,
+          reference: reference ?? null,
+        },
+        claim("record_warranty_feedback"),
+      ),
+    credit: ({ claimId, amount, note }) =>
+      call(
+        "credit_warranty_claim",
+        { claim_id: claimId, amount: amount.toString(), note: note ?? null },
+        claim("credit_warranty_claim"),
+      ),
+    creditsOf: (source) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "list_warranty_credits",
+          {
+            tenant: organizationId,
+            source_type: source.type,
+            source_id: source.id,
+          },
+          (value) =>
+            recordsOf(value, "list_warranty_credits").map((row) =>
+              creditOf(row, "list_warranty_credits"),
+            ),
+        ),
       ),
     list: (list = {}) =>
       tenant().andThen((organizationId) =>
