@@ -263,6 +263,15 @@ export const POSTS: BlockSqlDefinition = {
   integrates: ["outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "posts gains ai_model, ai_generated_at, ai_reviewed_by and ai_reviewed_at, which aiOrigin on create and update writes. Stored posts keep them empty.",
+      sql: () => "",
+    },
+  ],
   names: NAMES,
   contract,
   build,

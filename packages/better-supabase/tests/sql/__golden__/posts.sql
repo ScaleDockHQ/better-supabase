@@ -1,6 +1,6 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
--- @bsb-block posts@1 managed
+-- @bsb-block posts@2 managed
 -- @bsb-hash sha256:713baaa7bd7d517e3acd1606bbdce589ab4827da1cd981334fcdf4f3106d2838
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -1415,20 +1415,20 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
--- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
+-- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('posts', 1, 'managed')
+values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
--- @bsb-block posts@1 managed
+-- @bsb-block posts@2 managed
 -- @bsb-hash sha256:76f42d6cdd104bb1588a3341781e89d59c4d4b6c7bb2c2f71bd3af940aa45bbb
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2927,20 +2927,20 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
--- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
+-- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('posts', 1, 'managed')
+values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
--- @bsb-block posts@1 managed
+-- @bsb-block posts@2 managed
 -- @bsb-hash sha256:4a9c585eba56b1713fd18eb2ace5b76775f7ef9da015e3d7c7ad2b2322063e6c
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -4360,20 +4360,20 @@ create trigger bsb_updated_at before update on "app_private"."posts"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
--- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
+-- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('posts', 1, 'managed')
+values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
--- @bsb-block posts@1 managed
+-- @bsb-block posts@2 managed
 -- @bsb-hash sha256:2997e30de12ebc1b51bd82de5d63b0fb85fa6a4d86e8c4fe37c4c1504635395b
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -5923,20 +5923,20 @@ grant execute on function "api"."page_post_boards"(uuid, jsonb) to authenticated
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
--- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
+-- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('posts', 1, 'managed')
+values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
--- @bsb-block posts@1 managed
+-- @bsb-block posts@2 managed
 -- @bsb-hash sha256:cff2487cc51503186c96e28d27955d12e0bc0bed6d0abc98f1464756bda9d8d3
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -7342,20 +7342,20 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
--- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
+-- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('posts', 1, 'managed')
+values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
--- @bsb-block posts@1 managed
+-- @bsb-block posts@2 managed
 -- @bsb-hash sha256:fa7768904bc7188a0e828e04fa44b1e4bf882d635ceee9c6752d1d348a935b3b
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -8770,13 +8770,13 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
--- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
+-- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('posts', 1, 'managed')
+values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

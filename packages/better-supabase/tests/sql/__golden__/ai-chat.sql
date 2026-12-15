@@ -1,6 +1,6 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@8 managed
+-- @bsb-block ai-chat@9 managed
 -- @bsb-hash sha256:56f17f2d0a0f86f6e1ee18d1e1930c324361457f7ff72e2bcad966cdef79a282
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -4087,20 +4087,20 @@ create trigger bsb_updated_at before update on "better_supabase"."ai_harness_ses
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
+-- @bsb-hash sha256:d5b368e3adac73315664e8bc58e696a1ca7bd23195f4f33a441674345a6cc68e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 8, 'managed')
+values ('ai-chat', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@8 managed
+-- @bsb-block ai-chat@9 managed
 -- @bsb-hash sha256:ea965c9c58ca7f318050666794a96a26e00a8f6435b9ece829f1bba2d5d1c52a
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -8149,20 +8149,20 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
+-- @bsb-hash sha256:d5b368e3adac73315664e8bc58e696a1ca7bd23195f4f33a441674345a6cc68e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 8, 'managed')
+values ('ai-chat', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@8 managed
+-- @bsb-block ai-chat@9 managed
 -- @bsb-hash sha256:29194f67547d7bd35093174663b1eeb9893879af2384780b0cbc25dbca1bbc79
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -12254,20 +12254,20 @@ create trigger bsb_updated_at before update on "app_private"."ai_harness_session
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
+-- @bsb-hash sha256:d5b368e3adac73315664e8bc58e696a1ca7bd23195f4f33a441674345a6cc68e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 8, 'managed')
+values ('ai-chat', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@8 managed
+-- @bsb-block ai-chat@9 managed
 -- @bsb-hash sha256:3cc8550baef543174f57dce7671daefb6170f7472e8b1ad7518e032e0ea27c7f
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -17073,20 +17073,20 @@ grant execute on function "api"."list_ai_run_handoffs"(uuid) to authenticated, s
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
+-- @bsb-hash sha256:d5b368e3adac73315664e8bc58e696a1ca7bd23195f4f33a441674345a6cc68e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 8, 'managed')
+values ('ai-chat', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@8 managed
+-- @bsb-block ai-chat@9 managed
 -- @bsb-hash sha256:cb6385a1500d1eb148b0eae843f0366cf92cc30aaf1da150a00ba288da174e58
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -21119,20 +21119,20 @@ create trigger bsb_updated_at before update on "better_supabase"."ai_harness_ses
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
+-- @bsb-hash sha256:d5b368e3adac73315664e8bc58e696a1ca7bd23195f4f33a441674345a6cc68e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 8, 'managed')
+values ('ai-chat', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@8 managed
+-- @bsb-block ai-chat@9 managed
 -- @bsb-hash sha256:70deec4423627afa49a1be356057eefc1f0892144034aad66f5871e53e0f5611
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -25219,13 +25219,13 @@ create trigger bsb_updated_at before update on "better_supabase"."ai_harness_ses
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
+-- @bsb-hash sha256:d5b368e3adac73315664e8bc58e696a1ca7bd23195f4f33a441674345a6cc68e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 8, 'managed')
+values ('ai-chat', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

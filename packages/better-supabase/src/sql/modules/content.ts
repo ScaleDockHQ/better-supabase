@@ -209,8 +209,14 @@ export const CONTENT: BlockSqlDefinition = {
   integrates: ["approvals", "versions", "attachments", "outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
   upgrades: [
+    {
+      from: 2,
+      description:
+        "content_entries gains ai_model, ai_generated_at, ai_reviewed_by and ai_reviewed_at, which aiOrigin on create and update writes. Stored entries keep them empty.",
+      sql: () => "",
+    },
     {
       from: 1,
       description:

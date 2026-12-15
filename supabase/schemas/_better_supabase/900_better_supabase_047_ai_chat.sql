@@ -1,5 +1,5 @@
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@8 managed
+-- @bsb-block ai-chat@9 managed
 -- @bsb-hash sha256:5c6275691d8d0325b30a2bbdd1f44c0216b58093f651b5f150f8b00cb89e7988
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.

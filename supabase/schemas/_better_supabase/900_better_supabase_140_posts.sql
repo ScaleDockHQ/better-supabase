@@ -1,5 +1,5 @@
 -- better-supabase module: posts
--- @bsb-block posts@1 managed
+-- @bsb-block posts@2 managed
 -- @bsb-hash sha256:4c54c2b8380c541abcaa1895e17b2b618329ef7385a1160e156177f9270c6066
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.

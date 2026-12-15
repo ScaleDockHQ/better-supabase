@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@6 managed
--- @bsb-hash sha256:d2dc0e2fc023c9c9148240dcb1189eaa7d0b7b7bd38d61d2d1fecfd78cdfa806
+-- @bsb-block invoices@7 managed
+-- @bsb-hash sha256:7332462ba814666580ee75d4b8c762b9f4e52f62ad0260c8b88b583e6e0b7962
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3357,6 +3357,12 @@ begin
   if v_from in ('ready', 'unmatched') then
     raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
   end if;
+  if v_delivery."direction" = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
+    -- To accept or reject a supplier's invoice is a decision.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  end if;
   v_to := case
     when v_code = 'RE' then 'rejected'
     when v_code in ('CA', 'AP', 'PD') then 'approved'
@@ -5145,7 +5151,7 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deli
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:ba0e886a243bb25a66a0fb9f9c781c95259af5bc0da6821dddd5c03555a793b8
+-- @bsb-hash sha256:466092827b0767e2509086966e1e3fd13a2cdc4e58e77aa3d45b859488caca4f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -5159,14 +5165,14 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 6, 'managed')
+values ('invoices', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@6 managed
--- @bsb-hash sha256:7dc00e53aec16df0cd1c6bd73f01ec9cbcb8ae05aa82b8028b3ed0ac217ab061
+-- @bsb-block invoices@7 managed
+-- @bsb-hash sha256:a53c707c5b5dc2c834bfb2ece124b796162356bc386e23a2fd6e62f4e23f6916
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8930,6 +8936,12 @@ begin
   if v_from in ('ready', 'unmatched') then
     raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
   end if;
+  if v_delivery."direction" = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
+    -- To accept or reject a supplier's invoice is a decision.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  end if;
   v_to := case
     when v_code = 'RE' then 'rejected'
     when v_code in ('CA', 'AP', 'PD') then 'approved'
@@ -11527,7 +11539,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:ba0e886a243bb25a66a0fb9f9c781c95259af5bc0da6821dddd5c03555a793b8
+-- @bsb-hash sha256:466092827b0767e2509086966e1e3fd13a2cdc4e58e77aa3d45b859488caca4f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -11541,14 +11553,14 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 6, 'managed')
+values ('invoices', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@6 managed
--- @bsb-hash sha256:607a080afc354e6c02ee9c2a832ee8b37fa34521539045171931c033277d1bb2
+-- @bsb-block invoices@7 managed
+-- @bsb-hash sha256:7d48f8a23bd358c8e2934eeed1a6e411331c2053fd5710052266a819b4b4c488
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14909,6 +14921,12 @@ begin
   if v_from in ('ready', 'unmatched') then
     raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
   end if;
+  if v_delivery."direction" = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
+    -- To accept or reject a supplier's invoice is a decision.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  end if;
   v_to := case
     when v_code = 'RE' then 'rejected'
     when v_code in ('CA', 'AP', 'PD') then 'approved'
@@ -16697,7 +16715,7 @@ create trigger bsb_updated_at before update on "app_private"."e_invoice_deliveri
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:55ea4da243fdbe851541dfe9fbbf302549399e70d2c6dfdaaf6672801916445d
+-- @bsb-hash sha256:4c61e1c66db61d7a52ec085d2d10ab8fe5ebe6635bc1ceb7e1fee825614c1469
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -16711,14 +16729,14 @@ select "app_private"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 6, 'managed')
+values ('invoices', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@6 managed
--- @bsb-hash sha256:bdfcf7fe5d70d15a1d94aaa3b94b39944bd8e698974da8373ca8e48336df888c
+-- @bsb-block invoices@7 managed
+-- @bsb-hash sha256:8581d2091bd3f4f35f8017a01a229fa09e733b4382b18f74d6fa0b205f000d69
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20074,6 +20092,12 @@ begin
   if v_from in ('ready', 'unmatched') then
     raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
   end if;
+  if v_delivery."direction" = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
+    -- To accept or reject a supplier's invoice is a decision.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  end if;
   v_to := case
     when v_code = 'RE' then 'rejected'
     when v_code in ('CA', 'AP', 'PD') then 'approved'
@@ -22477,7 +22501,7 @@ grant execute on function "api"."document_totals_by_billing_party"(uuid) to auth
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:ba0e886a243bb25a66a0fb9f9c781c95259af5bc0da6821dddd5c03555a793b8
+-- @bsb-hash sha256:466092827b0767e2509086966e1e3fd13a2cdc4e58e77aa3d45b859488caca4f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -22491,14 +22515,14 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 6, 'managed')
+values ('invoices', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@6 managed
--- @bsb-hash sha256:dd7015e29429fd43477017d519f71041a9bb0a0029100949ad165fea8e0bafdc
+-- @bsb-block invoices@7 managed
+-- @bsb-hash sha256:feeeaa776cc9693f000267081e4a7daeb67b5240901ce06bbccdc2901ebd42de
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -25817,6 +25841,12 @@ begin
   if v_from in ('ready', 'unmatched') then
     raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
   end if;
+  if v_delivery."direction" = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
+    -- To accept or reject a supplier's invoice is a decision.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  end if;
   v_to := case
     when v_code = 'RE' then 'rejected'
     when v_code in ('CA', 'AP', 'PD') then 'approved'
@@ -27602,7 +27632,7 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deli
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:ba0e886a243bb25a66a0fb9f9c781c95259af5bc0da6821dddd5c03555a793b8
+-- @bsb-hash sha256:466092827b0767e2509086966e1e3fd13a2cdc4e58e77aa3d45b859488caca4f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -27616,14 +27646,14 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 6, 'managed')
+values ('invoices', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
--- @bsb-block invoices@6 managed
--- @bsb-hash sha256:d22c95a91db9d5edde5384c136df186618ef306a4c535c053ae218f91ca69e2b
+-- @bsb-block invoices@7 managed
+-- @bsb-hash sha256:7870030a3c0495af1566b2d054873839d3363ee89debaebe8096a7bc10f9af5d
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30979,6 +31009,12 @@ begin
   if v_from in ('ready', 'unmatched') then
     raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
   end if;
+  if v_delivery."direction" = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
+    -- To accept or reject a supplier's invoice is a decision.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  end if;
   v_to := case
     when v_code = 'RE' then 'rejected'
     when v_code in ('CA', 'AP', 'PD') then 'approved'
@@ -32767,7 +32803,7 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deli
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:6ee9b0b0b1bc9f63eaafb8ae9815a586793ddbb97fffb33cd4d80298693f2c3e
+-- @bsb-hash sha256:2a55c7ce85b8964f0abe66f77ab590353ce67e25d7b3f20916857dd286d6dc24
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -32781,6 +32817,6 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 6, 'managed')
+values ('invoices', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

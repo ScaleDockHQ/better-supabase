@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
--- @bsb-block invoices@6 managed
--- @bsb-hash sha256:2bd51460ae27d3fc1bbc0f20b433387baa18b13429e7735e7f7f0ae3176172b1
+-- @bsb-block invoices@7 managed
+-- @bsb-hash sha256:29839952cd0c45a6d7d5b56060686f1a2b27ec2b606f3c11ec522258ebb5085d
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4093,6 +4093,12 @@ begin
   v_from := v_delivery."state";
   if v_from in ('ready', 'unmatched') then
     raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
+  end if;
+  if v_delivery."direction" = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
+    -- To accept or reject a supplier's invoice is a decision.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   end if;
   v_to := case
     when v_code = 'RE' then 'rejected'

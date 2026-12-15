@@ -1,5 +1,5 @@
 -- better-supabase module: content
--- @bsb-block content@2 managed
+-- @bsb-block content@3 managed
 -- @bsb-hash sha256:52217af6d65f82500125ca7ab28cb0259849468010d888ebe75a926f09c007fc
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.

@@ -1,7 +1,7 @@
 -- Participant ids and the e-invoice delivery log. Ann (…a1) owns Acme (…0001);
 -- Carl (…a3) owns Globex (…0002).
 begin;
-select plan(33);
+select plan(35);
 
 select set_config(
   'request.jwt.claims',
@@ -188,6 +188,25 @@ select is(
   1,
   'the rejection records its own event'
 );
+
+-- An agent that acts for Ann says it is working on a supplier's invoice, and
+-- can't accept it for her.
+update better_supabase.e_invoice_deliveries set state = 'delivered', invoice_id = current_setting('test.invoice')::uuid
+where id = current_setting('test.unmatched')::uuid;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"*","act":{"kind":"agent","sub":"agent-1","read_only":false},"app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}', true);
+set local role authenticated;
+select is(
+  better_supabase.record_e_invoice_response(current_setting('test.unmatched')::uuid, 'IP') ->> 'changed',
+  'true',
+  'an agent may say an invoice is in process'
+);
+select throws_ok(
+  format($$select better_supabase.record_e_invoice_response(%L::uuid, 'AP')$$, current_setting('test.unmatched')),
+  '42501',
+  'Only the user may do this, not an agent or client acting for them',
+  'an agent may not accept a supplier''s invoice'
+);
+reset role;
 
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 set local role service_role;

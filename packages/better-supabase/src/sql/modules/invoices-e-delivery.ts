@@ -17,7 +17,7 @@ import {
 } from "../../blocks/invoices/e-delivery-states.ts";
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { fail, userGrant } from "../shared.ts";
+import { actorApprovalForbidden, fail, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
 const INVOICE = [
@@ -543,6 +543,10 @@ begin
   v_from := v_delivery.${d("state")};
   if v_from in ('ready', 'unmatched') then
     ${fail("E_INVOICE_DELIVERY_STATE", "only a document that was sent or received has a response", "55000")}
+  end if;
+  if v_delivery.${d("direction")} = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
+    -- To accept or reject a supplier's invoice is a decision.
+    ${actorApprovalForbidden()}
   end if;
   v_to := case
     when v_code = 'RE' then 'rejected'
