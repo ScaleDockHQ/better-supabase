@@ -27,6 +27,8 @@ export const RELATED_IMPORTER_CAP = 3;
 
 const SOURCE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
+const MIGRATION = /^supabase\/migrations\/[^/]+\.sql$/;
+
 const FORMATTED =
   /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc|md|mdx|css|yml|yaml)$/;
 
@@ -347,6 +349,20 @@ export const planSteps = (files: string[]): Step[] => {
       command: bin("oxfmt"),
       args: ["--check", "--no-error-on-unmatched-pattern", ...formatted],
       cwd: repoRoot,
+    });
+  }
+
+  // The migrations the branch adds or edits, linted as the database workflow
+  // lints them (squawk with .squawk.toml), so a lint finding fails here first.
+  const migrations = files.filter((file) => MIGRATION.test(file));
+
+  if (migrations.length > 0) {
+    steps.push({
+      name: `squawk ${migrations.length} migrations`,
+      command: bin("squawk"),
+      args: migrations,
+      cwd: repoRoot,
+      hint: "Fix the migration, or regenerate it from supabase/schemas. .squawk.toml lists the rules the Supabase CLI makes moot; an ignore comment in the migration needs the reason.",
     });
   }
 
