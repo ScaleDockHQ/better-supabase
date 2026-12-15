@@ -246,6 +246,49 @@ const asymmetricSigner = standardWebhooksAsymmetric({
 const publicKey = webhookPublicKey(created.publicKey); // "whpk_…"
 ```
 
+## Sign requests as an agent
+
+`signedFetch` is a `fetch` that signs every request with the owner's key
+([RFC 9421](https://www.rfc-editor.org/rfc/rfc9421), in the Web Bot Auth
+profile), so a site can tell which agent calls it. Pass it to any client that
+takes a `fetch`.
+
+```ts
+import { signedFetch } from "better-supabase/blocks/signing-keys";
+
+const owner = { type: "app", id: "web-agent" };
+
+const agentFetch = signedFetch({
+  signer: keys.signer({ owner }),
+  signatureAgent: "https://agent.example.com",
+});
+
+await agentFetch("https://shop.example.com/api/agent-checkout/sessions", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ cartId, protocol: "acp" }),
+});
+```
+
+The signature covers the method, the whole URL and a digest of the body, carries
+a new nonce and expires after `expiresIn` seconds (60 by default). A redirect
+inside the same origin is signed again for its own URL. A redirect to another
+origin throws a `TypeError`, so neither the body nor a signature goes there.
+
+Serve the public keys on the origin you named as `signatureAgent`, without
+sign-in:
+
+```ts title="src/app/.well-known/http-message-signatures-directory/route.ts"
+import { agentKeyDirectory } from "better-supabase/blocks/signing-keys";
+
+export const GET = () => agentKeyDirectory({ keys, owner });
+```
+
+Use an owner of its own for this key and not the one that signs tokens. The key's
+`kid` has to be its JWK thumbprint, which it is for keys in Vault; a key provider
+with other ids throws. To check such requests on your side, see
+[signed agent requests](/docs/blocks/agent-checkout#signed-agent-requests).
+
 ## Events
 
 | Type                  | When                                          |

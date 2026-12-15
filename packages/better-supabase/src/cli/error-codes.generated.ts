@@ -477,7 +477,7 @@ export const ERROR_CODES = [
   {"code":"CUSTOM_FIELD_VALUE_NOT_FOUND","message":"field value not found"},
   {"code":"DAM_USAGE_RIGHT_NOT_FOUND","message":"no such usage right"},
   {"code":"DATA_ANONYMIZE_FORBIDDEN","message":"Only the service role anonymizes rows"},
-  {"code":"DATA_EXPORT_FORBIDDEN","message":"Sign in to export data"},
+  {"code":"DATA_EXPORT_FORBIDDEN","message":"Only the service role runs exports"},
   {"code":"DATA_EXPORT_FORMAT","message":"format must be ndjson or csv"},
   {"code":"DATA_EXPORT_NOT_FOUND","message":"No running export has this id"},
   {"code":"DATA_EXPORT_SUBJECT","message":"The exports table has no subject_type and subject_id columns"},

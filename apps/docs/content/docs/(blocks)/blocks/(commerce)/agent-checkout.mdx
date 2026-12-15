@@ -1,6 +1,6 @@
 ---
 title: Agent checkout
-description: Checkout sessions for shopping agents (ACP and UCP), signed spending mandates (AP2) and an x402 payment-required helper.
+description: Checkout sessions for shopping agents (ACP and UCP), signed agent requests (Web Bot Auth), signed spending mandates (AP2) and an x402 payment-required helper.
 ---
 
 `agent-checkout` lets an AI agent buy from your store. A checkout session is a
@@ -53,7 +53,7 @@ const checkout = createAgentCheckout({
   orders,
   signing: {
     keys: signingKeys,
-    owner: { kind: "organization", id: organizationId },
+    owner: { type: "organization", id: organizationId },
   },
 });
 
@@ -121,6 +121,105 @@ The block signs and verifies the credential and stores it, but not the full AP2
 delegation chain or SD-JWT selective disclosure, and the amount claims are this
 block's own. [ADR 0189](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0189-agent-checkout.md)
 records the choices.
+
+## Signed agent requests
+
+A checkout route answers anyone who has a token. `verifyAgentSignature` also
+tells you which agent made the request, from its HTTP message signature
+([RFC 9421](https://www.rfc-editor.org/rfc/rfc9421)) in the
+[Web Bot Auth](https://datatracker.ietf.org/doc/draft-ietf-webbotauth-httpsig-protocol/)
+profile. The agent is the URL that publishes the key. The signature does not say
+who the user is or what the agent may do, so keep your sign-in, permissions and
+mandates.
+
+```ts
+import {
+  agentSignatureResponse,
+  createAgentCheckout,
+  createKeyDirectory,
+  verifyAgentSignature,
+} from "better-supabase/blocks/agent-checkout";
+
+const directory = createKeyDirectory(); // one per process: it caches keys
+
+export async function POST(request: Request) {
+  const agent = await verifyAgentSignature(request, {
+    origin: "https://shop.example.com",
+    directory,
+    seen: (id, until) => usedSignatures.add(id, until),
+  });
+
+  if (!agent.ok) {
+    return agentSignatureResponse(agent.error);
+  }
+
+  const checkout = createAgentCheckout({
+    transport,
+    tenant: organizationId,
+    agent: agent.data, // { agent, keyId, createdAt, expiresAt, ... }
+    requireSignedAgent: true,
+  });
+  // ...
+}
+```
+
+With `requireSignedAgent: true`, `createSession`, `updateSession`,
+`cancelSession` and `completeSession` fail with `AGENT_SIGNATURE_REQUIRED` unless
+`agent` is the object `verifyAgentSignature` returned. A copy or an object you
+build yourself does not count. `withSignedAgent(handler, options)` wraps a Request
+handler and sends the refusals for you.
+
+| Option         | What it does                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `origin`       | The public origin of your server. The signature is checked against it and not against the `Host` header, also behind a proxy   |
+| `directory`    | Finds the agent's keys                                                                                                         |
+| `seen`         | Records a signature in one atomic step and answers whether it was used before. Without it a signature works until it expires   |
+| `coverage`     | `request` (default) wants the method, path, query and body covered. `authority` accepts the host alone, to recognize a crawler |
+| `maxLifetime`  | The longest a signature may live, in seconds. Default 3600                                                                     |
+| `tolerance`    | How far the agent's clock may run ahead, in seconds. Default 60                                                                |
+| `maxBodyBytes` | The largest signed body it reads. Default 1 MiB                                                                                |
+
+Use `seen` on every route that changes something. The example app keeps used
+signatures in the [rate limiter](/docs/rate-limit), with one hit in two hours. A
+store that fails refuses the request.
+
+| Hint                             | Status | Meaning                                                            |
+| -------------------------------- | ------ | ------------------------------------------------------------------ |
+| `AGENT_SIGNATURE_MISSING`        | 403    | No signature with the tag `web-bot-auth`                           |
+| `AGENT_SIGNATURE_MALFORMED`      | 400    | The fields can't be parsed, or a required parameter is missing     |
+| `AGENT_SIGNATURE_COVERAGE`       | 403    | The signature leaves out a part of the request, or names one twice |
+| `AGENT_SIGNATURE_EXPIRED`        | 403    | It expired, starts later or lives longer than `maxLifetime`        |
+| `AGENT_KEY_UNRESOLVED`           | 403    | The agent's URL can't be read or does not publish the key          |
+| `AGENT_SIGNATURE_INVALID`        | 403    | The signature or the body digest does not match                    |
+| `AGENT_SIGNATURE_REPLAYED`       | 429    | The signature was used before                                      |
+| `AGENT_SIGNATURE_BODY_TOO_LARGE` | 400    | The body is larger than `maxBodyBytes`                             |
+
+A 403 and a 429 carry `Accept-Signature`, which tells the agent what to sign.
+
+### Where the keys come from
+
+`createKeyDirectory` reads `/.well-known/http-message-signatures-directory` on the
+origin the request names, or a JWK Set URL when the request says
+`type=jwks_uri`. The URL comes from the caller, so a read goes to public HTTPS
+addresses only, follows no redirect, and stops after 3 seconds, 64 KiB or 50 keys.
+Pass `allowAgents` to read the directories of known agents only. DNS can change
+between the check and the connection; send these requests through an egress proxy
+when that matters to you.
+
+Keys are cached for as long as the directory's `Cache-Control` says, at most a
+day. A directory that can't be read keeps its cached keys for an hour. A directory
+that answers without the key removes it.
+
+### What is not covered
+
+- RSA and HMAC signatures, and signature agents of type `cimd`.
+- The [Visa Trusted Agent Protocol](https://developer.visa.com/capabilities/trusted-agent-protocol).
+  It also uses RFC 9421, with its own tags and its own key store.
+- The agent on the stored session. Write it to your own audit log when you need
+  it later.
+
+To sign the requests your own agent sends, use
+[`signedFetch`](/docs/blocks/signing-keys#sign-requests-as-an-agent).
 
 ## Charging for an API route with x402
 
