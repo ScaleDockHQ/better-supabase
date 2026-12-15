@@ -4,9 +4,11 @@
 pg_version = "17.0"
 assume_in_transaction = true
 excluded_rules = [
-  # A transaction can't build or drop an index concurrently.
-  "require-concurrent-index-creation",
-  "require-concurrent-index-deletion",
+  # The Supabase CLI 3.5 commits the statements before a concurrent index
+  # build or drop and runs it on its own, outside the migration's
+  # transaction. So squawk asks for `concurrently` on a table the migration
+  # didn't create, as doctor BS229 does, and the build may sit in any file.
+  "ban-concurrent-index-creation-in-transaction",
   # Migrations run once, in order; pg-delta writes plain statements.
   "prefer-robust-stmts",
   # The schema chooses its integer widths; these are style, not safety.
