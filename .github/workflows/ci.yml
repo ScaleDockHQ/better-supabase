@@ -150,20 +150,22 @@ jobs:
     strategy:
       fail-fast: false
       # Vitest shards by file count, not duration. The pg-delta round trip takes about two
-      # minutes on its own (the other files take seconds), so it gets its own job. Three shards
-      # took 4.5 to 5.3 minutes (p50).
+      # minutes on its own and the shadow baseline six (the other files take seconds), so each
+      # gets its own job. With the shadow baseline in it, shard 2 took 11 of its 12 minutes.
       matrix:
         include:
           - name: 1/4
-            args: --shard=1/4 --exclude=tests/integration/pgdelta-roundtrip.integration.test.ts
+            args: --shard=1/4 --exclude=tests/integration/{pgdelta-roundtrip,shadow-baseline}.integration.test.ts
           - name: 2/4
-            args: --shard=2/4 --exclude=tests/integration/pgdelta-roundtrip.integration.test.ts
+            args: --shard=2/4 --exclude=tests/integration/{pgdelta-roundtrip,shadow-baseline}.integration.test.ts
           - name: 3/4
-            args: --shard=3/4 --exclude=tests/integration/pgdelta-roundtrip.integration.test.ts
+            args: --shard=3/4 --exclude=tests/integration/{pgdelta-roundtrip,shadow-baseline}.integration.test.ts
           - name: 4/4
-            args: --shard=4/4 --exclude=tests/integration/pgdelta-roundtrip.integration.test.ts
+            args: --shard=4/4 --exclude=tests/integration/{pgdelta-roundtrip,shadow-baseline}.integration.test.ts
           - name: pg-delta round trip
             args: tests/integration/pgdelta-roundtrip.integration.test.ts
+          - name: shadow baseline
+            args: tests/integration/shadow-baseline.integration.test.ts
     steps:
       - uses: actions/checkout@v7
         with:
