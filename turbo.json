@@ -203,6 +203,17 @@
     "//#check:migration-order": {
       "cache": false
     },
+    "//#check:changesets": {
+      "inputs": [
+        "scripts/check-changesets.ts",
+        ".changeset/**",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/*/package.json",
+        "apps/**/package.json",
+        "tests/**/package.json"
+      ]
+    },
     "//#check:prose": {
       "inputs": [
         "scripts/check-prose.ts",

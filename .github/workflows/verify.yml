@@ -51,7 +51,7 @@ jobs:
               lint lint:root typecheck:tooling check:prose check:skills check:test-budget check:adrs check:agent-docs
           - lane: checks
             tasks: >-
-              check:app-architecture check:empty-translations check:example-coverage
+              check:app-architecture check:changesets check:empty-translations check:example-coverage
               check:migration-order check:naming check:no-permdock
               recipes:check skill-references:check test:scripts catalog:check client-functions:check error-codes:check docs:drift knip
           # The generated lanes were one job of 6.5 minutes (p50): the Next.js example's gen:check and

@@ -58,7 +58,9 @@ Supabase packages).
    it in the folder's `meta.json` and in `TOPIC_PAGES` of
    `scripts/docs-drift.ts`. Add a line to the layout lists in
    `CONTRIBUTING.md` and `README.md`.
-6. Add a changeset for the new package, and run `pnpm install` so the lockfile
+6. Add a changeset that names `better-supabase` and mentions the new package in
+   its text (`pnpm check:changesets` refuses one that names a private package),
+   and run `pnpm install` so the lockfile
    knows the workspace.
 7. Run `pnpm check`, `pnpm knip`, `turbo boundaries`, `pnpm docs:drift` and
    `pnpm check:prose`, and in the package `pnpm build` and `pnpm check:publish`.

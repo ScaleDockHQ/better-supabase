@@ -26,7 +26,10 @@ copy it, do not start from an empty folder.
    `scripts/ci-changes.ts`, a docs page under
    `apps/docs/content/docs/(blocks)/blocks/` (state the provider API version
    and docs URL) with a `TOPIC_PAGES` entry in `scripts/docs-drift.ts`, the layout lists in `CONTRIBUTING.md` and
-   `README.md`, and a changeset that names the package.
+   `README.md`, and a changeset that names
+   `better-supabase` and mentions the adapter in its text. Changesets does not
+   version private packages, so one that names the adapter breaks the release
+   (`pnpm check:changesets` fails on it).
 7. Check with `pnpm check`, `pnpm knip`, `turbo boundaries`, `pnpm docs:drift`,
    `pnpm check:prose`, then `pnpm build` and `pnpm check:publish` in the
    package. Keep `"private": true` until publishing is enabled for the scope.
