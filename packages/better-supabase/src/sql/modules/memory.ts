@@ -455,7 +455,7 @@ alter table ${memories} enable row level security;
 ${revokeTable(memories)}
 grant select on ${memories} to authenticated;
 grant all on ${memories} to service_role;
-${renderPolicy(makePolicy({ table: memories, name: ctx.naming.rename("memories_read"), command: "select", roles: ["authenticated"], using: `(${m.owner} = (select auth.uid()) or (${m.owner} is null and ${ctx.scope.check(m.tenant, read)}))${live("")}` }), { target: memories })}
+${renderPolicy(makePolicy({ table: memories, name: ctx.naming.rename("memories_read"), command: "select", roles: ["authenticated"], using: `((${m.owner} = (select auth.uid()) and ${limits.tenantless ? `(${m.tenant} is null or ${ctx.scope.check(m.tenant, read)})` : ctx.scope.check(m.tenant, read)}) or (${m.owner} is null and ${ctx.scope.check(m.tenant, read)}))${live("")}` }), { target: memories })}
 
 -- One embedding per message, so an assistant can recall earlier chats.
 -- Temporary chats get none.
