@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { BlockConfig } from "../../src/config/blocks.ts";
 
-import { schemaFileWith } from "../../../../scripts/build-client-functions.ts";
 import { apiWrappers } from "../../src/sql/api-schema.ts";
 import { clientFunctions } from "../../src/sql/client-functions.ts";
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
+import { schemaFileWith } from "../fixtures/schema-file-with.ts";
 
 const schemaFile = (name: string, api: NonNullable<BlockConfig["api"]>) =>
   renderBlocks([name], { modules: { [name]: { api } } }).find(
