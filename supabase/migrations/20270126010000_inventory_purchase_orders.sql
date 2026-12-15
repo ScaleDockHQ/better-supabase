@@ -1,7 +1,12 @@
 SET local check_function_bodies = off;
 
+-- The wrapper is created again below with the exchange_rate argument.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "api"."upsert_purchase_order"(uuid, uuid, uuid, text, text, text, timestamp WITH time zone, jsonb, text, text);
 
+-- Created again below with exchange_rate, which has a default, so a call without it
+-- still works. Two signatures would make that call ambiguous.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."upsert_purchase_order"(uuid, uuid, uuid, text, text, text, timestamp WITH time zone, jsonb, text, text);
 
 CREATE OR REPLACE FUNCTION api.upsert_purchase_order (
