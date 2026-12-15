@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:fb3d748cdbc28515706b47f5c41a18929e71c16cc660df056bad29e0dbbc877f
+-- @bsb-hash sha256:c08eb6f9f41903158b01564739fa6ef729d9bc40384a89b73975de705a06aaa0
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -469,6 +469,313 @@ $$;
 revoke execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) from public, anon;
 grant execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) to authenticated, service_role;
 
+-- Knockout questions of a job: an answer outside accepted rejects the
+-- application.
+create table "better_supabase"."job_knockout_questions" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "job_id" uuid not null,
+  "position" integer not null constraint bsb_job_knockout_questions_position_check check ("position" >= 0 and "position" <= 50),
+  "question" text not null constraint bsb_job_knockout_questions_question_check check (char_length("question") >= 1 and char_length("question") <= 500),
+  "accepted" jsonb not null constraint bsb_job_knockout_questions_accepted_check check (jsonb_typeof("accepted") = 'array' and jsonb_array_length("accepted") >= 1 and jsonb_array_length("accepted") <= 20),
+  "created_at" timestamptz not null default now(),
+  foreign key ("job_id") references "better_supabase"."job_openings" ("id") on delete cascade
+);
+create index "job_knockout_questions_job_idx" on "better_supabase"."job_knockout_questions" ("job_id", "position");
+alter table "better_supabase"."job_knockout_questions" enable row level security;
+revoke all on "better_supabase"."job_knockout_questions" from public, anon, authenticated;
+grant select on "better_supabase"."job_knockout_questions" to authenticated;
+grant all on "better_supabase"."job_knockout_questions" to service_role;
+create policy bsb_job_knockout_questions_read on "better_supabase"."job_knockout_questions"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- A candidate's answer to one knockout question, and whether it passed.
+create table "better_supabase"."application_knockout_answers" (
+  "tenant_id" uuid not null,
+  "application_id" uuid not null,
+  "question_id" uuid not null,
+  "answer" jsonb not null,
+  "passed" boolean not null,
+  "recorded_at" timestamptz not null default now(),
+  primary key ("application_id", "question_id"),
+  foreign key ("application_id") references "better_supabase"."applications" ("id") on delete cascade,
+  foreign key ("question_id") references "better_supabase"."job_knockout_questions" ("id") on delete cascade
+);
+create index "application_knockout_answers_question_idx" on "better_supabase"."application_knockout_answers" ("question_id");
+alter table "better_supabase"."application_knockout_answers" enable row level security;
+revoke all on "better_supabase"."application_knockout_answers" from public, anon, authenticated;
+grant select on "better_supabase"."application_knockout_answers" to authenticated;
+grant all on "better_supabase"."application_knockout_answers" to service_role;
+create policy bsb_application_knockout_answers_read on "better_supabase"."application_knockout_answers"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- How long a closed application is kept: retain_until, extended when the
+-- candidate consents, and when the candidate was asked.
+create table "better_supabase"."application_retention" (
+  "application_id" uuid primary key,
+  "tenant_id" uuid not null,
+  "retain_until" timestamptz not null,
+  "consent_at" timestamptz,
+  "asked_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  foreign key ("application_id") references "better_supabase"."applications" ("id") on delete cascade
+);
+create index "application_retention_due_idx" on "better_supabase"."application_retention" ("tenant_id", "retain_until");
+alter table "better_supabase"."application_retention" enable row level security;
+revoke all on "better_supabase"."application_retention" from public, anon, authenticated;
+grant select on "better_supabase"."application_retention" to authenticated;
+grant all on "better_supabase"."application_retention" to service_role;
+create policy bsb_application_retention_read on "better_supabase"."application_retention"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- The active applications that stayed in their stage longer than the stage's
+-- rotting_after_days, oldest first: the digest of what is late.
+create or replace function "better_supabase"."overdue_applications"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', overdue_applications.tenant, 'hiring.read'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', x."id", 'jobId', x."job_id", 'stageId', x."stage_id",
+        'stageName', s."name", 'ownerId', x."owner_id",
+        'enteredAt', x."stage_entered_at", 'maxDays', s."rotting_after_days",
+        'overdueDays', floor(extract(epoch from now() - x."stage_entered_at") / 86400)::integer - s."rotting_after_days")
+      order by x."stage_entered_at", x."id")
+    from "better_supabase"."applications" x
+    join "better_supabase"."pipeline_stages" s on s."id" = x."stage_id"
+    where x."tenant_id" = overdue_applications.tenant and x."state" = 'active'
+      and s."rotting_after_days" is not null
+      and x."stage_entered_at" < now() - make_interval(days => s."rotting_after_days")
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."overdue_applications"(uuid) from public, anon;
+grant execute on function "better_supabase"."overdue_applications"(uuid) to authenticated, service_role;
+
+-- Replaces a job's knockout questions with questions, a list of
+-- { question, accepted } where accepted lists the answers that pass. Needs
+-- hiring.manage.
+create or replace function "better_supabase"."save_knockout_questions"(job uuid, questions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_job "better_supabase"."job_openings";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_job from "better_supabase"."job_openings" x where x."id" = save_knockout_questions.job;
+  if v_job."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_job."tenant_id", 'hiring.manage'), false)) then
+    raise exception 'no such job you can change' using errcode = 'P0002', hint = 'HIRING_JOB_NOT_FOUND';
+  end if;
+  if jsonb_typeof(save_knockout_questions.questions) is distinct from 'array'
+    or jsonb_array_length(save_knockout_questions.questions) > 50 then
+    raise exception 'knockout questions are a list of at most 50 { question, accepted }' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  delete from "better_supabase"."job_knockout_questions" x where x."job_id" = v_job."id";
+  insert into "better_supabase"."job_knockout_questions" ("tenant_id", "job_id", "position", "question", "accepted")
+  select v_job."tenant_id", v_job."id", e.ordinality - 1, trim(e.item ->> 'question'), e.item -> 'accepted'
+  from jsonb_array_elements(save_knockout_questions.questions) with ordinality e(item, ordinality);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position")
+    from "better_supabase"."job_knockout_questions" x where x."job_id" = v_job."id"), '[]'::jsonb);
+exception
+  when check_violation or not_null_violation then
+    raise exception 'each knockout question has 1 to 500 characters and 1 to 20 accepted answers' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+end;
+$$;
+revoke execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- A job's knockout questions in order.
+create or replace function "better_supabase"."knockout_questions"(job uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position"), '[]'::jsonb)
+  from "better_supabase"."job_knockout_questions" x
+  where x."job_id" = knockout_questions.job and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'hiring.read'), false))
+$$;
+revoke execute on function "better_supabase"."knockout_questions"(uuid) from public, anon;
+grant execute on function "better_supabase"."knockout_questions"(uuid) to authenticated, service_role;
+
+-- Records the answers ({ questionId: answer }) to an application's knockout
+-- questions. An answer outside a question's accepted list, or a missing one,
+-- fails it; any failure rejects the application with the reason "knockout".
+-- Returns { passed, failed: [questionId], application }.
+create or replace function "better_supabase"."answer_knockout_questions"(application uuid, answers jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."applications";
+  v_failed jsonb;
+  v_app jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."applications" x where x."id" = answer_knockout_questions.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if jsonb_typeof(answer_knockout_questions.answers) is distinct from 'object' then
+    raise exception 'answers map each question id to an answer' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  if v_row."state" <> 'active' then
+    raise exception 'a closed application takes no answers' using errcode = '55000', hint = 'HIRING_APPLICATION_CLOSED';
+  end if;
+  insert into "better_supabase"."application_knockout_answers" ("tenant_id", "application_id", "question_id", "answer", "passed")
+  select v_row."tenant_id", v_row."id", k."id",
+    coalesce(answer_knockout_questions.answers -> k."id"::text, 'null'::jsonb),
+    coalesce(k."accepted" @> jsonb_build_array(answer_knockout_questions.answers -> k."id"::text), false)
+  from "better_supabase"."job_knockout_questions" k
+  where k."job_id" = v_row."job_id"
+  on conflict ("application_id", "question_id") do update
+    set "answer" = excluded."answer", "passed" = excluded."passed", "recorded_at" = now();
+  select coalesce(jsonb_agg(x."question_id" order by k."position"), '[]'::jsonb) into v_failed
+  from "better_supabase"."application_knockout_answers" x
+  join "better_supabase"."job_knockout_questions" k on k."id" = x."question_id"
+  where x."application_id" = v_row."id" and not x."passed";
+  if jsonb_array_length(v_failed) > 0 then
+    v_app := "better_supabase"."close_application"(v_row."id", 'rejected', 'knockout');
+  else
+    v_app := "better_supabase"."application_detail"(v_row."id");
+  end if;
+  return jsonb_build_object('passed', jsonb_array_length(v_failed) = 0, 'failed', v_failed, 'application', v_app);
+end;
+$$;
+revoke execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- The closed applications whose retention runs out within within_days (or has
+-- run out), oldest first, with when the candidate was asked to consent. A closed
+-- application without a retention row is kept for default_days after it closed.
+create or replace function "better_supabase"."applications_due_for_retention"(tenant uuid, default_days integer default 28, within_days integer default 7)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', applications_due_for_retention.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  if applications_due_for_retention.default_days not between 1 and 3650
+    or applications_due_for_retention.within_days not between 0 and 365 then
+    raise exception 'default_days is 1 to 3650 and within_days 0 to 365' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "better_supabase"."application_retention" ("application_id", "tenant_id", "retain_until")
+  select x."id", x."tenant_id", x."updated_at" + make_interval(days => applications_due_for_retention.default_days)
+  from "better_supabase"."applications" x
+  where x."tenant_id" = applications_due_for_retention.tenant and x."state" <> 'active'
+  on conflict ("application_id") do nothing;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', y."application_id", 'retainUntil', y."retain_until",
+        'consentAt', y."consent_at", 'askedAt', y."asked_at", 'expired', y."retain_until" <= now())
+      order by y."retain_until", y."application_id")
+    from "better_supabase"."application_retention" y
+    where y."tenant_id" = applications_due_for_retention.tenant
+      and y."retain_until" <= now() + make_interval(days => applications_due_for_retention.within_days)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the candidate was asked to consent (asked) or consented to keep
+-- the application until until. Needs hiring.manage.
+create or replace function "better_supabase"."set_application_retention"(application uuid, until timestamptz default null, asked boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."applications";
+  v_kept "better_supabase"."application_retention";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."applications" x where x."id" = set_application_retention.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.manage'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if set_application_retention.until is not null and set_application_retention.until > now() + interval '2 years' then
+    raise exception 'consent keeps an application for at most two years' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "better_supabase"."application_retention" ("application_id", "tenant_id", "retain_until", "consent_at", "asked_at")
+  values (v_row."id", v_row."tenant_id", coalesce(set_application_retention.until, now()),
+    case when set_application_retention.until is null then null else now() end,
+    case when set_application_retention.asked then now() end)
+  on conflict ("application_id") do update set
+    "retain_until" = coalesce(set_application_retention.until, "better_supabase"."application_retention"."retain_until"),
+    "consent_at" = case when set_application_retention.until is null then "better_supabase"."application_retention"."consent_at" else now() end,
+    "asked_at" = case when set_application_retention.asked then now() else "better_supabase"."application_retention"."asked_at" end
+  returning * into v_kept;
+  return jsonb_build_object('applicationId', v_kept."application_id", 'retainUntil', v_kept."retain_until",
+    'consentAt', v_kept."consent_at", 'askedAt', v_kept."asked_at", 'expired', v_kept."retain_until" <= now());
+end;
+$$;
+revoke execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) from public, anon;
+grant execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) to authenticated, service_role;
+
+-- Deletes the closed applications whose retention ran out, with their
+-- scorecards, interviews and answers. Returns how many it deleted. Needs
+-- hiring.manage.
+create or replace function "better_supabase"."erase_expired_applications"(tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_count integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', erase_expired_applications.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."applications" x
+  using "better_supabase"."application_retention" y
+  where y."application_id" = x."id" and y."tenant_id" = erase_expired_applications.tenant
+    and x."tenant_id" = erase_expired_applications.tenant
+    and x."state" <> 'active' and y."retain_until" <= now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
+grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -536,11 +843,61 @@ create policy bsb_tenant_scope_update on "better_supabase"."interviews" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."job_knockout_questions" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."job_knockout_questions" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."job_knockout_questions" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."job_knockout_questions" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."application_knockout_answers" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."application_knockout_answers" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."application_knockout_answers" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."application_knockout_answers" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."application_retention" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."application_retention" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."application_retention" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."application_retention" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
 create index "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
+create index "job_knockout_questions_tenant_idx" on "better_supabase"."job_knockout_questions" ("tenant_id");
+create index "application_knockout_answers_tenant_idx" on "better_supabase"."application_knockout_answers" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."job_openings"
   for each row
@@ -566,7 +923,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:c575f0c740ed24e974c40cdcbf5b207634c76729eaeaf7aa8c90534ffe643a66
+-- @bsb-hash sha256:b3a3a87cefa1bd53555ece5a665bae993ad262e2a2741adc0733abe775ea81a3
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1034,6 +1391,313 @@ $$;
 revoke execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) from public, anon;
 grant execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) to authenticated, service_role;
 
+-- Knockout questions of a job: an answer outside accepted rejects the
+-- application.
+create table "better_supabase"."job_knockout_questions" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "job_id" uuid not null,
+  "position" integer not null constraint bsb_job_knockout_questions_position_check check ("position" >= 0 and "position" <= 50),
+  "question" text not null constraint bsb_job_knockout_questions_question_check check (char_length("question") >= 1 and char_length("question") <= 500),
+  "accepted" jsonb not null constraint bsb_job_knockout_questions_accepted_check check (jsonb_typeof("accepted") = 'array' and jsonb_array_length("accepted") >= 1 and jsonb_array_length("accepted") <= 20),
+  "created_at" timestamptz not null default now(),
+  foreign key ("job_id") references "better_supabase"."job_openings" ("id") on delete cascade
+);
+create index "job_knockout_questions_job_idx" on "better_supabase"."job_knockout_questions" ("job_id", "position");
+alter table "better_supabase"."job_knockout_questions" enable row level security;
+revoke all on "better_supabase"."job_knockout_questions" from public, anon, authenticated;
+grant select on "better_supabase"."job_knockout_questions" to authenticated;
+grant all on "better_supabase"."job_knockout_questions" to service_role;
+create policy bsb_job_knockout_questions_read on "better_supabase"."job_knockout_questions"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- A candidate's answer to one knockout question, and whether it passed.
+create table "better_supabase"."application_knockout_answers" (
+  "tenant_id" uuid not null,
+  "application_id" uuid not null,
+  "question_id" uuid not null,
+  "answer" jsonb not null,
+  "passed" boolean not null,
+  "recorded_at" timestamptz not null default now(),
+  primary key ("application_id", "question_id"),
+  foreign key ("application_id") references "better_supabase"."applications" ("id") on delete cascade,
+  foreign key ("question_id") references "better_supabase"."job_knockout_questions" ("id") on delete cascade
+);
+create index "application_knockout_answers_question_idx" on "better_supabase"."application_knockout_answers" ("question_id");
+alter table "better_supabase"."application_knockout_answers" enable row level security;
+revoke all on "better_supabase"."application_knockout_answers" from public, anon, authenticated;
+grant select on "better_supabase"."application_knockout_answers" to authenticated;
+grant all on "better_supabase"."application_knockout_answers" to service_role;
+create policy bsb_application_knockout_answers_read on "better_supabase"."application_knockout_answers"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- How long a closed application is kept: retain_until, extended when the
+-- candidate consents, and when the candidate was asked.
+create table "better_supabase"."application_retention" (
+  "application_id" uuid primary key,
+  "tenant_id" uuid not null,
+  "retain_until" timestamptz not null,
+  "consent_at" timestamptz,
+  "asked_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  foreign key ("application_id") references "better_supabase"."applications" ("id") on delete cascade
+);
+create index "application_retention_due_idx" on "better_supabase"."application_retention" ("tenant_id", "retain_until");
+alter table "better_supabase"."application_retention" enable row level security;
+revoke all on "better_supabase"."application_retention" from public, anon, authenticated;
+grant select on "better_supabase"."application_retention" to authenticated;
+grant all on "better_supabase"."application_retention" to service_role;
+create policy bsb_application_retention_read on "better_supabase"."application_retention"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- The active applications that stayed in their stage longer than the stage's
+-- rotting_after_days, oldest first: the digest of what is late.
+create or replace function "better_supabase"."overdue_applications"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', overdue_applications.tenant, 'hiring.read'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', x."id", 'jobId', x."job_id", 'stageId', x."stage_id",
+        'stageName', s."name", 'ownerId', x."owner_id",
+        'enteredAt', x."stage_entered_at", 'maxDays', s."rotting_after_days",
+        'overdueDays', floor(extract(epoch from now() - x."stage_entered_at") / 86400)::integer - s."rotting_after_days")
+      order by x."stage_entered_at", x."id")
+    from "better_supabase"."applications" x
+    join "better_supabase"."pipeline_stages" s on s."id" = x."stage_id"
+    where x."tenant_id" = overdue_applications.tenant and x."state" = 'active'
+      and s."rotting_after_days" is not null
+      and x."stage_entered_at" < now() - make_interval(days => s."rotting_after_days")
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."overdue_applications"(uuid) from public, anon;
+grant execute on function "better_supabase"."overdue_applications"(uuid) to authenticated, service_role;
+
+-- Replaces a job's knockout questions with questions, a list of
+-- { question, accepted } where accepted lists the answers that pass. Needs
+-- hiring.manage.
+create or replace function "better_supabase"."save_knockout_questions"(job uuid, questions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_job "better_supabase"."job_openings";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_job from "better_supabase"."job_openings" x where x."id" = save_knockout_questions.job;
+  if v_job."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_job."tenant_id", 'hiring.manage'), false)) then
+    raise exception 'no such job you can change' using errcode = 'P0002', hint = 'HIRING_JOB_NOT_FOUND';
+  end if;
+  if jsonb_typeof(save_knockout_questions.questions) is distinct from 'array'
+    or jsonb_array_length(save_knockout_questions.questions) > 50 then
+    raise exception 'knockout questions are a list of at most 50 { question, accepted }' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  delete from "better_supabase"."job_knockout_questions" x where x."job_id" = v_job."id";
+  insert into "better_supabase"."job_knockout_questions" ("tenant_id", "job_id", "position", "question", "accepted")
+  select v_job."tenant_id", v_job."id", e.ordinality - 1, trim(e.item ->> 'question'), e.item -> 'accepted'
+  from jsonb_array_elements(save_knockout_questions.questions) with ordinality e(item, ordinality);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position")
+    from "better_supabase"."job_knockout_questions" x where x."job_id" = v_job."id"), '[]'::jsonb);
+exception
+  when check_violation or not_null_violation then
+    raise exception 'each knockout question has 1 to 500 characters and 1 to 20 accepted answers' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+end;
+$$;
+revoke execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- A job's knockout questions in order.
+create or replace function "better_supabase"."knockout_questions"(job uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position"), '[]'::jsonb)
+  from "better_supabase"."job_knockout_questions" x
+  where x."job_id" = knockout_questions.job and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'hiring.read'), false))
+$$;
+revoke execute on function "better_supabase"."knockout_questions"(uuid) from public, anon;
+grant execute on function "better_supabase"."knockout_questions"(uuid) to authenticated, service_role;
+
+-- Records the answers ({ questionId: answer }) to an application's knockout
+-- questions. An answer outside a question's accepted list, or a missing one,
+-- fails it; any failure rejects the application with the reason "knockout".
+-- Returns { passed, failed: [questionId], application }.
+create or replace function "better_supabase"."answer_knockout_questions"(application uuid, answers jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."applications";
+  v_failed jsonb;
+  v_app jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."applications" x where x."id" = answer_knockout_questions.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if jsonb_typeof(answer_knockout_questions.answers) is distinct from 'object' then
+    raise exception 'answers map each question id to an answer' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  if v_row."state" <> 'active' then
+    raise exception 'a closed application takes no answers' using errcode = '55000', hint = 'HIRING_APPLICATION_CLOSED';
+  end if;
+  insert into "better_supabase"."application_knockout_answers" ("tenant_id", "application_id", "question_id", "answer", "passed")
+  select v_row."tenant_id", v_row."id", k."id",
+    coalesce(answer_knockout_questions.answers -> k."id"::text, 'null'::jsonb),
+    coalesce(k."accepted" @> jsonb_build_array(answer_knockout_questions.answers -> k."id"::text), false)
+  from "better_supabase"."job_knockout_questions" k
+  where k."job_id" = v_row."job_id"
+  on conflict ("application_id", "question_id") do update
+    set "answer" = excluded."answer", "passed" = excluded."passed", "recorded_at" = now();
+  select coalesce(jsonb_agg(x."question_id" order by k."position"), '[]'::jsonb) into v_failed
+  from "better_supabase"."application_knockout_answers" x
+  join "better_supabase"."job_knockout_questions" k on k."id" = x."question_id"
+  where x."application_id" = v_row."id" and not x."passed";
+  if jsonb_array_length(v_failed) > 0 then
+    v_app := "better_supabase"."close_application"(v_row."id", 'rejected', 'knockout');
+  else
+    v_app := "better_supabase"."application_detail"(v_row."id");
+  end if;
+  return jsonb_build_object('passed', jsonb_array_length(v_failed) = 0, 'failed', v_failed, 'application', v_app);
+end;
+$$;
+revoke execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- The closed applications whose retention runs out within within_days (or has
+-- run out), oldest first, with when the candidate was asked to consent. A closed
+-- application without a retention row is kept for default_days after it closed.
+create or replace function "better_supabase"."applications_due_for_retention"(tenant uuid, default_days integer default 28, within_days integer default 7)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', applications_due_for_retention.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  if applications_due_for_retention.default_days not between 1 and 3650
+    or applications_due_for_retention.within_days not between 0 and 365 then
+    raise exception 'default_days is 1 to 3650 and within_days 0 to 365' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "better_supabase"."application_retention" ("application_id", "tenant_id", "retain_until")
+  select x."id", x."tenant_id", x."updated_at" + make_interval(days => applications_due_for_retention.default_days)
+  from "better_supabase"."applications" x
+  where x."tenant_id" = applications_due_for_retention.tenant and x."state" <> 'active'
+  on conflict ("application_id") do nothing;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', y."application_id", 'retainUntil', y."retain_until",
+        'consentAt', y."consent_at", 'askedAt', y."asked_at", 'expired', y."retain_until" <= now())
+      order by y."retain_until", y."application_id")
+    from "better_supabase"."application_retention" y
+    where y."tenant_id" = applications_due_for_retention.tenant
+      and y."retain_until" <= now() + make_interval(days => applications_due_for_retention.within_days)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the candidate was asked to consent (asked) or consented to keep
+-- the application until until. Needs hiring.manage.
+create or replace function "better_supabase"."set_application_retention"(application uuid, until timestamptz default null, asked boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."applications";
+  v_kept "better_supabase"."application_retention";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."applications" x where x."id" = set_application_retention.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.manage'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if set_application_retention.until is not null and set_application_retention.until > now() + interval '2 years' then
+    raise exception 'consent keeps an application for at most two years' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "better_supabase"."application_retention" ("application_id", "tenant_id", "retain_until", "consent_at", "asked_at")
+  values (v_row."id", v_row."tenant_id", coalesce(set_application_retention.until, now()),
+    case when set_application_retention.until is null then null else now() end,
+    case when set_application_retention.asked then now() end)
+  on conflict ("application_id") do update set
+    "retain_until" = coalesce(set_application_retention.until, "better_supabase"."application_retention"."retain_until"),
+    "consent_at" = case when set_application_retention.until is null then "better_supabase"."application_retention"."consent_at" else now() end,
+    "asked_at" = case when set_application_retention.asked then now() else "better_supabase"."application_retention"."asked_at" end
+  returning * into v_kept;
+  return jsonb_build_object('applicationId', v_kept."application_id", 'retainUntil', v_kept."retain_until",
+    'consentAt', v_kept."consent_at", 'askedAt', v_kept."asked_at", 'expired', v_kept."retain_until" <= now());
+end;
+$$;
+revoke execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) from public, anon;
+grant execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) to authenticated, service_role;
+
+-- Deletes the closed applications whose retention ran out, with their
+-- scorecards, interviews and answers. Returns how many it deleted. Needs
+-- hiring.manage.
+create or replace function "better_supabase"."erase_expired_applications"(tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_count integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', erase_expired_applications.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."applications" x
+  using "better_supabase"."application_retention" y
+  where y."application_id" = x."id" and y."tenant_id" = erase_expired_applications.tenant
+    and x."tenant_id" = erase_expired_applications.tenant
+    and x."state" <> 'active' and y."retain_until" <= now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
+grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1101,11 +1765,61 @@ create policy bsb_tenant_scope_update on "better_supabase"."interviews" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."job_knockout_questions" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."job_knockout_questions" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."job_knockout_questions" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."job_knockout_questions" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."application_knockout_answers" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."application_knockout_answers" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."application_knockout_answers" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."application_knockout_answers" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."application_retention" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."application_retention" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."application_retention" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."application_retention" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
 create index "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
+create index "job_knockout_questions_tenant_idx" on "better_supabase"."job_knockout_questions" ("tenant_id");
+create index "application_knockout_answers_tenant_idx" on "better_supabase"."application_knockout_answers" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."job_openings"
   for each row
@@ -1140,7 +1854,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:cc8eecae23b108b5e3ac9fb60c7a57e0f7f23ef9214ab2b63d2a134f01c7b4ff
+-- @bsb-hash sha256:fe8402cc8faa55d6f32cd6a9008b9f0fc3e39e512688bb57f126530278acc50b
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1613,6 +2327,313 @@ $$;
 revoke execute on function "app_private"."list_applications_for_jobs"(uuid[], text) from public, anon;
 grant execute on function "app_private"."list_applications_for_jobs"(uuid[], text) to authenticated, service_role;
 
+-- Knockout questions of a job: an answer outside accepted rejects the
+-- application.
+create table "app_private"."job_knockout_questions" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "job_id" uuid not null,
+  "position" integer not null constraint bsb_job_knockout_questions_position_check check ("position" >= 0 and "position" <= 50),
+  "question" text not null constraint bsb_job_knockout_questions_question_check check (char_length("question") >= 1 and char_length("question") <= 500),
+  "accepted" jsonb not null constraint bsb_job_knockout_questions_accepted_check check (jsonb_typeof("accepted") = 'array' and jsonb_array_length("accepted") >= 1 and jsonb_array_length("accepted") <= 20),
+  "created_at" timestamptz not null default now(),
+  foreign key ("job_id") references "app_private"."job_openings" ("id") on delete cascade
+);
+create index "job_knockout_questions_job_idx" on "app_private"."job_knockout_questions" ("job_id", "position");
+alter table "app_private"."job_knockout_questions" enable row level security;
+revoke all on "app_private"."job_knockout_questions" from public, anon, authenticated;
+grant select on "app_private"."job_knockout_questions" to authenticated;
+grant all on "app_private"."job_knockout_questions" to service_role;
+create policy bsb_job_knockout_questions_read on "app_private"."job_knockout_questions"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- A candidate's answer to one knockout question, and whether it passed.
+create table "app_private"."application_knockout_answers" (
+  "tenant_id" uuid not null,
+  "application_id" uuid not null,
+  "question_id" uuid not null,
+  "answer" jsonb not null,
+  "passed" boolean not null,
+  "recorded_at" timestamptz not null default now(),
+  primary key ("application_id", "question_id"),
+  foreign key ("application_id") references "app_private"."applications" ("id") on delete cascade,
+  foreign key ("question_id") references "app_private"."job_knockout_questions" ("id") on delete cascade
+);
+create index "application_knockout_answers_question_idx" on "app_private"."application_knockout_answers" ("question_id");
+alter table "app_private"."application_knockout_answers" enable row level security;
+revoke all on "app_private"."application_knockout_answers" from public, anon, authenticated;
+grant select on "app_private"."application_knockout_answers" to authenticated;
+grant all on "app_private"."application_knockout_answers" to service_role;
+create policy bsb_application_knockout_answers_read on "app_private"."application_knockout_answers"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- How long a closed application is kept: retain_until, extended when the
+-- candidate consents, and when the candidate was asked.
+create table "app_private"."application_retention" (
+  "application_id" uuid primary key,
+  "tenant_id" uuid not null,
+  "retain_until" timestamptz not null,
+  "consent_at" timestamptz,
+  "asked_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  foreign key ("application_id") references "app_private"."applications" ("id") on delete cascade
+);
+create index "application_retention_due_idx" on "app_private"."application_retention" ("tenant_id", "retain_until");
+alter table "app_private"."application_retention" enable row level security;
+revoke all on "app_private"."application_retention" from public, anon, authenticated;
+grant select on "app_private"."application_retention" to authenticated;
+grant all on "app_private"."application_retention" to service_role;
+create policy bsb_application_retention_read on "app_private"."application_retention"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- The active applications that stayed in their stage longer than the stage's
+-- rotting_after_days, oldest first: the digest of what is late.
+create or replace function "app_private"."overdue_applications"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', overdue_applications.tenant, 'hiring.read'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', x."id", 'jobId', x."job_id", 'stageId', x."stage_id",
+        'stageName', s."name", 'ownerId', x."owner_id",
+        'enteredAt', x."stage_entered_at", 'maxDays', s."rotting_after_days",
+        'overdueDays', floor(extract(epoch from now() - x."stage_entered_at") / 86400)::integer - s."rotting_after_days")
+      order by x."stage_entered_at", x."id")
+    from "app_private"."applications" x
+    join "better_supabase"."pipeline_stages" s on s."id" = x."stage_id"
+    where x."tenant_id" = overdue_applications.tenant and x."state" = 'active'
+      and s."rotting_after_days" is not null
+      and x."stage_entered_at" < now() - make_interval(days => s."rotting_after_days")
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."overdue_applications"(uuid) from public, anon;
+grant execute on function "app_private"."overdue_applications"(uuid) to authenticated, service_role;
+
+-- Replaces a job's knockout questions with questions, a list of
+-- { question, accepted } where accepted lists the answers that pass. Needs
+-- hiring.manage.
+create or replace function "app_private"."save_knockout_questions"(job uuid, questions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_job "app_private"."job_openings";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_job from "app_private"."job_openings" x where x."id" = save_knockout_questions.job;
+  if v_job."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_job."tenant_id", 'hiring.manage'), false)) then
+    raise exception 'no such job you can change' using errcode = 'P0002', hint = 'HIRING_JOB_NOT_FOUND';
+  end if;
+  if jsonb_typeof(save_knockout_questions.questions) is distinct from 'array'
+    or jsonb_array_length(save_knockout_questions.questions) > 50 then
+    raise exception 'knockout questions are a list of at most 50 { question, accepted }' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  delete from "app_private"."job_knockout_questions" x where x."job_id" = v_job."id";
+  insert into "app_private"."job_knockout_questions" ("tenant_id", "job_id", "position", "question", "accepted")
+  select v_job."tenant_id", v_job."id", e.ordinality - 1, trim(e.item ->> 'question'), e.item -> 'accepted'
+  from jsonb_array_elements(save_knockout_questions.questions) with ordinality e(item, ordinality);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position")
+    from "app_private"."job_knockout_questions" x where x."job_id" = v_job."id"), '[]'::jsonb);
+exception
+  when check_violation or not_null_violation then
+    raise exception 'each knockout question has 1 to 500 characters and 1 to 20 accepted answers' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+end;
+$$;
+revoke execute on function "app_private"."save_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."save_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- A job's knockout questions in order.
+create or replace function "app_private"."knockout_questions"(job uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position"), '[]'::jsonb)
+  from "app_private"."job_knockout_questions" x
+  where x."job_id" = knockout_questions.job and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'hiring.read'), false))
+$$;
+revoke execute on function "app_private"."knockout_questions"(uuid) from public, anon;
+grant execute on function "app_private"."knockout_questions"(uuid) to authenticated, service_role;
+
+-- Records the answers ({ questionId: answer }) to an application's knockout
+-- questions. An answer outside a question's accepted list, or a missing one,
+-- fails it; any failure rejects the application with the reason "knockout".
+-- Returns { passed, failed: [questionId], application }.
+create or replace function "app_private"."answer_knockout_questions"(application uuid, answers jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private"."applications";
+  v_failed jsonb;
+  v_app jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."applications" x where x."id" = answer_knockout_questions.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if jsonb_typeof(answer_knockout_questions.answers) is distinct from 'object' then
+    raise exception 'answers map each question id to an answer' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  if v_row."state" <> 'active' then
+    raise exception 'a closed application takes no answers' using errcode = '55000', hint = 'HIRING_APPLICATION_CLOSED';
+  end if;
+  insert into "app_private"."application_knockout_answers" ("tenant_id", "application_id", "question_id", "answer", "passed")
+  select v_row."tenant_id", v_row."id", k."id",
+    coalesce(answer_knockout_questions.answers -> k."id"::text, 'null'::jsonb),
+    coalesce(k."accepted" @> jsonb_build_array(answer_knockout_questions.answers -> k."id"::text), false)
+  from "app_private"."job_knockout_questions" k
+  where k."job_id" = v_row."job_id"
+  on conflict ("application_id", "question_id") do update
+    set "answer" = excluded."answer", "passed" = excluded."passed", "recorded_at" = now();
+  select coalesce(jsonb_agg(x."question_id" order by k."position"), '[]'::jsonb) into v_failed
+  from "app_private"."application_knockout_answers" x
+  join "app_private"."job_knockout_questions" k on k."id" = x."question_id"
+  where x."application_id" = v_row."id" and not x."passed";
+  if jsonb_array_length(v_failed) > 0 then
+    v_app := "app_private"."close_application"(v_row."id", 'rejected', 'knockout');
+  else
+    v_app := "app_private"."application_detail"(v_row."id");
+  end if;
+  return jsonb_build_object('passed', jsonb_array_length(v_failed) = 0, 'failed', v_failed, 'application', v_app);
+end;
+$$;
+revoke execute on function "app_private"."answer_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."answer_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- The closed applications whose retention runs out within within_days (or has
+-- run out), oldest first, with when the candidate was asked to consent. A closed
+-- application without a retention row is kept for default_days after it closed.
+create or replace function "app_private"."applications_due_for_retention"(tenant uuid, default_days integer default 28, within_days integer default 7)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', applications_due_for_retention.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  if applications_due_for_retention.default_days not between 1 and 3650
+    or applications_due_for_retention.within_days not between 0 and 365 then
+    raise exception 'default_days is 1 to 3650 and within_days 0 to 365' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "app_private"."application_retention" ("application_id", "tenant_id", "retain_until")
+  select x."id", x."tenant_id", x."updated_at" + make_interval(days => applications_due_for_retention.default_days)
+  from "app_private"."applications" x
+  where x."tenant_id" = applications_due_for_retention.tenant and x."state" <> 'active'
+  on conflict ("application_id") do nothing;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', y."application_id", 'retainUntil', y."retain_until",
+        'consentAt', y."consent_at", 'askedAt', y."asked_at", 'expired', y."retain_until" <= now())
+      order by y."retain_until", y."application_id")
+    from "app_private"."application_retention" y
+    where y."tenant_id" = applications_due_for_retention.tenant
+      and y."retain_until" <= now() + make_interval(days => applications_due_for_retention.within_days)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."applications_due_for_retention"(uuid, integer, integer) from public, anon;
+grant execute on function "app_private"."applications_due_for_retention"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the candidate was asked to consent (asked) or consented to keep
+-- the application until until. Needs hiring.manage.
+create or replace function "app_private"."set_application_retention"(application uuid, until timestamptz default null, asked boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private"."applications";
+  v_kept "app_private"."application_retention";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."applications" x where x."id" = set_application_retention.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.manage'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if set_application_retention.until is not null and set_application_retention.until > now() + interval '2 years' then
+    raise exception 'consent keeps an application for at most two years' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "app_private"."application_retention" ("application_id", "tenant_id", "retain_until", "consent_at", "asked_at")
+  values (v_row."id", v_row."tenant_id", coalesce(set_application_retention.until, now()),
+    case when set_application_retention.until is null then null else now() end,
+    case when set_application_retention.asked then now() end)
+  on conflict ("application_id") do update set
+    "retain_until" = coalesce(set_application_retention.until, "app_private"."application_retention"."retain_until"),
+    "consent_at" = case when set_application_retention.until is null then "app_private"."application_retention"."consent_at" else now() end,
+    "asked_at" = case when set_application_retention.asked then now() else "app_private"."application_retention"."asked_at" end
+  returning * into v_kept;
+  return jsonb_build_object('applicationId', v_kept."application_id", 'retainUntil', v_kept."retain_until",
+    'consentAt', v_kept."consent_at", 'askedAt', v_kept."asked_at", 'expired', v_kept."retain_until" <= now());
+end;
+$$;
+revoke execute on function "app_private"."set_application_retention"(uuid, timestamptz, boolean) from public, anon;
+grant execute on function "app_private"."set_application_retention"(uuid, timestamptz, boolean) to authenticated, service_role;
+
+-- Deletes the closed applications whose retention ran out, with their
+-- scorecards, interviews and answers. Returns how many it deleted. Needs
+-- hiring.manage.
+create or replace function "app_private"."erase_expired_applications"(tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_count integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', erase_expired_applications.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  delete from "app_private"."applications" x
+  using "app_private"."application_retention" y
+  where y."application_id" = x."id" and y."tenant_id" = erase_expired_applications.tenant
+    and x."tenant_id" = erase_expired_applications.tenant
+    and x."state" <> 'active' and y."retain_until" <= now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "app_private"."erase_expired_applications"(uuid) from public, anon;
+grant execute on function "app_private"."erase_expired_applications"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1680,11 +2701,61 @@ create policy bsb_tenant_scope_update on "app_private"."interviews" as restricti
 create policy bsb_tenant_scope_delete on "app_private"."interviews" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."job_knockout_questions" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."job_knockout_questions" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."job_knockout_questions" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."job_knockout_questions" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."application_knockout_answers" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."application_knockout_answers" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."application_knockout_answers" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."application_knockout_answers" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."application_retention" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."application_retention" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."application_retention" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."application_retention" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "application_scorecards_tenant_idx" on "app_private"."application_scorecards" ("tenant_id");
 create index "interviews_tenant_idx" on "app_private"."interviews" ("tenant_id");
+create index "job_knockout_questions_tenant_idx" on "app_private"."job_knockout_questions" ("tenant_id");
+create index "application_knockout_answers_tenant_idx" on "app_private"."application_knockout_answers" ("tenant_id");
 
 create trigger bsb_updated_at before update on "app_private"."job_openings"
   for each row
@@ -1710,7 +2781,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:4771c36df159d64226f226dd5d24540692a741f687d25c1430f9c0a7933eb766
+-- @bsb-hash sha256:74f1a7f722f7fb677b897ff92722024855e9032b0664115e2bd9f07a7f474cb3
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2178,6 +3249,313 @@ $$;
 revoke execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) from public, anon;
 grant execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) to authenticated, service_role;
 
+-- Knockout questions of a job: an answer outside accepted rejects the
+-- application.
+create table "better_supabase"."job_knockout_questions" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "job_id" uuid not null,
+  "position" integer not null constraint bsb_job_knockout_questions_position_check check ("position" >= 0 and "position" <= 50),
+  "question" text not null constraint bsb_job_knockout_questions_question_check check (char_length("question") >= 1 and char_length("question") <= 500),
+  "accepted" jsonb not null constraint bsb_job_knockout_questions_accepted_check check (jsonb_typeof("accepted") = 'array' and jsonb_array_length("accepted") >= 1 and jsonb_array_length("accepted") <= 20),
+  "created_at" timestamptz not null default now(),
+  foreign key ("job_id") references "better_supabase"."job_openings" ("id") on delete cascade
+);
+create index "job_knockout_questions_job_idx" on "better_supabase"."job_knockout_questions" ("job_id", "position");
+alter table "better_supabase"."job_knockout_questions" enable row level security;
+revoke all on "better_supabase"."job_knockout_questions" from public, anon, authenticated;
+grant select on "better_supabase"."job_knockout_questions" to authenticated;
+grant all on "better_supabase"."job_knockout_questions" to service_role;
+create policy bsb_job_knockout_questions_read on "better_supabase"."job_knockout_questions"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- A candidate's answer to one knockout question, and whether it passed.
+create table "better_supabase"."application_knockout_answers" (
+  "tenant_id" uuid not null,
+  "application_id" uuid not null,
+  "question_id" uuid not null,
+  "answer" jsonb not null,
+  "passed" boolean not null,
+  "recorded_at" timestamptz not null default now(),
+  primary key ("application_id", "question_id"),
+  foreign key ("application_id") references "better_supabase"."applications" ("id") on delete cascade,
+  foreign key ("question_id") references "better_supabase"."job_knockout_questions" ("id") on delete cascade
+);
+create index "application_knockout_answers_question_idx" on "better_supabase"."application_knockout_answers" ("question_id");
+alter table "better_supabase"."application_knockout_answers" enable row level security;
+revoke all on "better_supabase"."application_knockout_answers" from public, anon, authenticated;
+grant select on "better_supabase"."application_knockout_answers" to authenticated;
+grant all on "better_supabase"."application_knockout_answers" to service_role;
+create policy bsb_application_knockout_answers_read on "better_supabase"."application_knockout_answers"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- How long a closed application is kept: retain_until, extended when the
+-- candidate consents, and when the candidate was asked.
+create table "better_supabase"."application_retention" (
+  "application_id" uuid primary key,
+  "tenant_id" uuid not null,
+  "retain_until" timestamptz not null,
+  "consent_at" timestamptz,
+  "asked_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  foreign key ("application_id") references "better_supabase"."applications" ("id") on delete cascade
+);
+create index "application_retention_due_idx" on "better_supabase"."application_retention" ("tenant_id", "retain_until");
+alter table "better_supabase"."application_retention" enable row level security;
+revoke all on "better_supabase"."application_retention" from public, anon, authenticated;
+grant select on "better_supabase"."application_retention" to authenticated;
+grant all on "better_supabase"."application_retention" to service_role;
+create policy bsb_application_retention_read on "better_supabase"."application_retention"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- The active applications that stayed in their stage longer than the stage's
+-- rotting_after_days, oldest first: the digest of what is late.
+create or replace function "better_supabase"."overdue_applications"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', overdue_applications.tenant, 'hiring.read'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', x."id", 'jobId', x."job_id", 'stageId', x."stage_id",
+        'stageName', s."name", 'ownerId', x."owner_id",
+        'enteredAt', x."stage_entered_at", 'maxDays', s."rotting_after_days",
+        'overdueDays', floor(extract(epoch from now() - x."stage_entered_at") / 86400)::integer - s."rotting_after_days")
+      order by x."stage_entered_at", x."id")
+    from "better_supabase"."applications" x
+    join "better_supabase"."pipeline_stages" s on s."id" = x."stage_id"
+    where x."tenant_id" = overdue_applications.tenant and x."state" = 'active'
+      and s."rotting_after_days" is not null
+      and x."stage_entered_at" < now() - make_interval(days => s."rotting_after_days")
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."overdue_applications"(uuid) from public, anon;
+grant execute on function "better_supabase"."overdue_applications"(uuid) to authenticated, service_role;
+
+-- Replaces a job's knockout questions with questions, a list of
+-- { question, accepted } where accepted lists the answers that pass. Needs
+-- hiring.manage.
+create or replace function "better_supabase"."save_knockout_questions"(job uuid, questions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_job "better_supabase"."job_openings";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_job from "better_supabase"."job_openings" x where x."id" = save_knockout_questions.job;
+  if v_job."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_job."tenant_id", 'hiring.manage'), false)) then
+    raise exception 'no such job you can change' using errcode = 'P0002', hint = 'HIRING_JOB_NOT_FOUND';
+  end if;
+  if jsonb_typeof(save_knockout_questions.questions) is distinct from 'array'
+    or jsonb_array_length(save_knockout_questions.questions) > 50 then
+    raise exception 'knockout questions are a list of at most 50 { question, accepted }' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  delete from "better_supabase"."job_knockout_questions" x where x."job_id" = v_job."id";
+  insert into "better_supabase"."job_knockout_questions" ("tenant_id", "job_id", "position", "question", "accepted")
+  select v_job."tenant_id", v_job."id", e.ordinality - 1, trim(e.item ->> 'question'), e.item -> 'accepted'
+  from jsonb_array_elements(save_knockout_questions.questions) with ordinality e(item, ordinality);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position")
+    from "better_supabase"."job_knockout_questions" x where x."job_id" = v_job."id"), '[]'::jsonb);
+exception
+  when check_violation or not_null_violation then
+    raise exception 'each knockout question has 1 to 500 characters and 1 to 20 accepted answers' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+end;
+$$;
+revoke execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- A job's knockout questions in order.
+create or replace function "better_supabase"."knockout_questions"(job uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position"), '[]'::jsonb)
+  from "better_supabase"."job_knockout_questions" x
+  where x."job_id" = knockout_questions.job and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'hiring.read'), false))
+$$;
+revoke execute on function "better_supabase"."knockout_questions"(uuid) from public, anon;
+grant execute on function "better_supabase"."knockout_questions"(uuid) to authenticated, service_role;
+
+-- Records the answers ({ questionId: answer }) to an application's knockout
+-- questions. An answer outside a question's accepted list, or a missing one,
+-- fails it; any failure rejects the application with the reason "knockout".
+-- Returns { passed, failed: [questionId], application }.
+create or replace function "better_supabase"."answer_knockout_questions"(application uuid, answers jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."applications";
+  v_failed jsonb;
+  v_app jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."applications" x where x."id" = answer_knockout_questions.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if jsonb_typeof(answer_knockout_questions.answers) is distinct from 'object' then
+    raise exception 'answers map each question id to an answer' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  if v_row."state" <> 'active' then
+    raise exception 'a closed application takes no answers' using errcode = '55000', hint = 'HIRING_APPLICATION_CLOSED';
+  end if;
+  insert into "better_supabase"."application_knockout_answers" ("tenant_id", "application_id", "question_id", "answer", "passed")
+  select v_row."tenant_id", v_row."id", k."id",
+    coalesce(answer_knockout_questions.answers -> k."id"::text, 'null'::jsonb),
+    coalesce(k."accepted" @> jsonb_build_array(answer_knockout_questions.answers -> k."id"::text), false)
+  from "better_supabase"."job_knockout_questions" k
+  where k."job_id" = v_row."job_id"
+  on conflict ("application_id", "question_id") do update
+    set "answer" = excluded."answer", "passed" = excluded."passed", "recorded_at" = now();
+  select coalesce(jsonb_agg(x."question_id" order by k."position"), '[]'::jsonb) into v_failed
+  from "better_supabase"."application_knockout_answers" x
+  join "better_supabase"."job_knockout_questions" k on k."id" = x."question_id"
+  where x."application_id" = v_row."id" and not x."passed";
+  if jsonb_array_length(v_failed) > 0 then
+    v_app := "better_supabase"."close_application"(v_row."id", 'rejected', 'knockout');
+  else
+    v_app := "better_supabase"."application_detail"(v_row."id");
+  end if;
+  return jsonb_build_object('passed', jsonb_array_length(v_failed) = 0, 'failed', v_failed, 'application', v_app);
+end;
+$$;
+revoke execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- The closed applications whose retention runs out within within_days (or has
+-- run out), oldest first, with when the candidate was asked to consent. A closed
+-- application without a retention row is kept for default_days after it closed.
+create or replace function "better_supabase"."applications_due_for_retention"(tenant uuid, default_days integer default 28, within_days integer default 7)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', applications_due_for_retention.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  if applications_due_for_retention.default_days not between 1 and 3650
+    or applications_due_for_retention.within_days not between 0 and 365 then
+    raise exception 'default_days is 1 to 3650 and within_days 0 to 365' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "better_supabase"."application_retention" ("application_id", "tenant_id", "retain_until")
+  select x."id", x."tenant_id", x."updated_at" + make_interval(days => applications_due_for_retention.default_days)
+  from "better_supabase"."applications" x
+  where x."tenant_id" = applications_due_for_retention.tenant and x."state" <> 'active'
+  on conflict ("application_id") do nothing;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', y."application_id", 'retainUntil', y."retain_until",
+        'consentAt', y."consent_at", 'askedAt', y."asked_at", 'expired', y."retain_until" <= now())
+      order by y."retain_until", y."application_id")
+    from "better_supabase"."application_retention" y
+    where y."tenant_id" = applications_due_for_retention.tenant
+      and y."retain_until" <= now() + make_interval(days => applications_due_for_retention.within_days)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the candidate was asked to consent (asked) or consented to keep
+-- the application until until. Needs hiring.manage.
+create or replace function "better_supabase"."set_application_retention"(application uuid, until timestamptz default null, asked boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."applications";
+  v_kept "better_supabase"."application_retention";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."applications" x where x."id" = set_application_retention.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.manage'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if set_application_retention.until is not null and set_application_retention.until > now() + interval '2 years' then
+    raise exception 'consent keeps an application for at most two years' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "better_supabase"."application_retention" ("application_id", "tenant_id", "retain_until", "consent_at", "asked_at")
+  values (v_row."id", v_row."tenant_id", coalesce(set_application_retention.until, now()),
+    case when set_application_retention.until is null then null else now() end,
+    case when set_application_retention.asked then now() end)
+  on conflict ("application_id") do update set
+    "retain_until" = coalesce(set_application_retention.until, "better_supabase"."application_retention"."retain_until"),
+    "consent_at" = case when set_application_retention.until is null then "better_supabase"."application_retention"."consent_at" else now() end,
+    "asked_at" = case when set_application_retention.asked then now() else "better_supabase"."application_retention"."asked_at" end
+  returning * into v_kept;
+  return jsonb_build_object('applicationId', v_kept."application_id", 'retainUntil', v_kept."retain_until",
+    'consentAt', v_kept."consent_at", 'askedAt', v_kept."asked_at", 'expired', v_kept."retain_until" <= now());
+end;
+$$;
+revoke execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) from public, anon;
+grant execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) to authenticated, service_role;
+
+-- Deletes the closed applications whose retention ran out, with their
+-- scorecards, interviews and answers. Returns how many it deleted. Needs
+-- hiring.manage.
+create or replace function "better_supabase"."erase_expired_applications"(tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_count integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', erase_expired_applications.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."applications" x
+  using "better_supabase"."application_retention" y
+  where y."application_id" = x."id" and y."tenant_id" = erase_expired_applications.tenant
+    and x."tenant_id" = erase_expired_applications.tenant
+    and x."state" <> 'active' and y."retain_until" <= now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
+grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2245,11 +3623,61 @@ create policy bsb_tenant_scope_update on "better_supabase"."interviews" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."job_knockout_questions" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."job_knockout_questions" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."job_knockout_questions" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."job_knockout_questions" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."application_knockout_answers" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."application_knockout_answers" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."application_knockout_answers" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."application_knockout_answers" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."application_retention" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."application_retention" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."application_retention" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."application_retention" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
 create index "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
+create index "job_knockout_questions_tenant_idx" on "better_supabase"."job_knockout_questions" ("tenant_id");
+create index "application_knockout_answers_tenant_idx" on "better_supabase"."application_knockout_answers" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."job_openings"
   for each row
@@ -2347,6 +3775,71 @@ as $$ select "better_supabase"."list_applications_for_jobs"($1, $2) $$;
 revoke execute on function "api"."list_applications_for_jobs"(uuid[], text) from public, anon;
 grant execute on function "api"."list_applications_for_jobs"(uuid[], text) to authenticated, service_role;
 
+create or replace function "api"."overdue_applications"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."overdue_applications"($1) $$;
+revoke execute on function "api"."overdue_applications"(uuid) from public, anon;
+grant execute on function "api"."overdue_applications"(uuid) to authenticated, service_role;
+
+create or replace function "api"."save_knockout_questions"(job uuid, questions jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_knockout_questions"($1, $2) $$;
+revoke execute on function "api"."save_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "api"."save_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."knockout_questions"(job uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."knockout_questions"($1) $$;
+revoke execute on function "api"."knockout_questions"(uuid) from public, anon;
+grant execute on function "api"."knockout_questions"(uuid) to authenticated, service_role;
+
+create or replace function "api"."answer_knockout_questions"(application uuid, answers jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."answer_knockout_questions"($1, $2) $$;
+revoke execute on function "api"."answer_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "api"."answer_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."applications_due_for_retention"(tenant uuid, default_days integer default 28, within_days integer default 7)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."applications_due_for_retention"($1, $2, $3) $$;
+revoke execute on function "api"."applications_due_for_retention"(uuid, integer, integer) from public, anon;
+grant execute on function "api"."applications_due_for_retention"(uuid, integer, integer) to authenticated, service_role;
+
+create or replace function "api"."set_application_retention"(application uuid, until timestamptz default null, asked boolean default false)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_application_retention"($1, $2, $3) $$;
+revoke execute on function "api"."set_application_retention"(uuid, timestamptz, boolean) from public, anon;
+grant execute on function "api"."set_application_retention"(uuid, timestamptz, boolean) to authenticated, service_role;
+
+create or replace function "api"."erase_expired_applications"(tenant uuid)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."erase_expired_applications"($1) $$;
+revoke execute on function "api"."erase_expired_applications"(uuid) from public, anon;
+grant execute on function "api"."erase_expired_applications"(uuid) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
@@ -2364,7 +3857,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:fd03113a75135945c03d6e1b891d14f66f5be22d66a13c0d0746d2196f86466f
+-- @bsb-hash sha256:35b861c04c75a62b21a47d51d3de62894125341a5f7c8627c20ef0ac00d40eca
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2829,6 +4322,304 @@ $$;
 revoke execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) from public, anon;
 grant execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) to authenticated, service_role;
 
+-- Knockout questions of a job: an answer outside accepted rejects the
+-- application.
+-- better_supabase.job_knockout_questions is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."job_knockout_questions" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."job_knockout_questions" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."job_knockout_questions" add column if not exists "job_id" uuid;
+alter table "better_supabase"."job_knockout_questions" add column if not exists "position" integer constraint bsb_job_knockout_questions_position_check check ("position" >= 0 and "position" <= 50);
+alter table "better_supabase"."job_knockout_questions" add column if not exists "question" text constraint bsb_job_knockout_questions_question_check check (char_length("question") >= 1 and char_length("question") <= 500);
+alter table "better_supabase"."job_knockout_questions" add column if not exists "accepted" jsonb constraint bsb_job_knockout_questions_accepted_check check (jsonb_typeof("accepted") = 'array' and jsonb_array_length("accepted") >= 1 and jsonb_array_length("accepted") <= 20);
+alter table "better_supabase"."job_knockout_questions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "job_knockout_questions_job_idx" on "better_supabase"."job_knockout_questions" ("job_id", "position");
+alter table "better_supabase"."job_knockout_questions" enable row level security;
+grant select on "better_supabase"."job_knockout_questions" to authenticated;
+grant all on "better_supabase"."job_knockout_questions" to service_role;
+create policy bsb_job_knockout_questions_select on "better_supabase"."job_knockout_questions"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- A candidate's answer to one knockout question, and whether it passed.
+-- better_supabase.application_knockout_answers is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."application_knockout_answers" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."application_knockout_answers" add column if not exists "application_id" uuid;
+alter table "better_supabase"."application_knockout_answers" add column if not exists "question_id" uuid;
+alter table "better_supabase"."application_knockout_answers" add column if not exists "answer" jsonb;
+alter table "better_supabase"."application_knockout_answers" add column if not exists "passed" boolean;
+alter table "better_supabase"."application_knockout_answers" add column if not exists "recorded_at" timestamptz not null default now();
+create index if not exists "application_knockout_answers_question_idx" on "better_supabase"."application_knockout_answers" ("question_id");
+create unique index if not exists "application_knockout_answers_answer_key" on "better_supabase"."application_knockout_answers" ("application_id", "question_id");
+alter table "better_supabase"."application_knockout_answers" enable row level security;
+grant select on "better_supabase"."application_knockout_answers" to authenticated;
+grant all on "better_supabase"."application_knockout_answers" to service_role;
+create policy bsb_application_knockout_answers_select on "better_supabase"."application_knockout_answers"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- How long a closed application is kept: retain_until, extended when the
+-- candidate consents, and when the candidate was asked.
+-- better_supabase.application_retention is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."application_retention" add column if not exists "application_id" uuid;
+alter table "better_supabase"."application_retention" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."application_retention" add column if not exists "retain_until" timestamptz;
+alter table "better_supabase"."application_retention" add column if not exists "consent_at" timestamptz;
+alter table "better_supabase"."application_retention" add column if not exists "asked_at" timestamptz;
+alter table "better_supabase"."application_retention" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "application_retention_due_idx" on "better_supabase"."application_retention" ("tenant_id", "retain_until");
+create unique index if not exists "application_retention_application_key" on "better_supabase"."application_retention" ("application_id");
+alter table "better_supabase"."application_retention" enable row level security;
+grant select on "better_supabase"."application_retention" to authenticated;
+grant all on "better_supabase"."application_retention" to service_role;
+create policy bsb_application_retention_select on "better_supabase"."application_retention"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- The active applications that stayed in their stage longer than the stage's
+-- rotting_after_days, oldest first: the digest of what is late.
+create or replace function "better_supabase"."overdue_applications"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', overdue_applications.tenant, 'hiring.read'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', x."id", 'jobId', x."job_id", 'stageId', x."stage_id",
+        'stageName', s."name", 'ownerId', x."owner_id",
+        'enteredAt', x."stage_entered_at", 'maxDays', s."rotting_after_days",
+        'overdueDays', floor(extract(epoch from now() - x."stage_entered_at") / 86400)::integer - s."rotting_after_days")
+      order by x."stage_entered_at", x."id")
+    from "better_supabase"."applications" x
+    join "better_supabase"."pipeline_stages" s on s."id" = x."stage_id"
+    where x."tenant_id" = overdue_applications.tenant and x."state"::text = 'active'
+      and s."rotting_after_days" is not null
+      and x."stage_entered_at" < now() - make_interval(days => s."rotting_after_days")
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."overdue_applications"(uuid) from public, anon;
+grant execute on function "better_supabase"."overdue_applications"(uuid) to authenticated, service_role;
+
+-- Replaces a job's knockout questions with questions, a list of
+-- { question, accepted } where accepted lists the answers that pass. Needs
+-- hiring.manage.
+create or replace function "better_supabase"."save_knockout_questions"(job uuid, questions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_job "better_supabase"."job_openings";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_job from "better_supabase"."job_openings" x where x."id" = save_knockout_questions.job;
+  if v_job."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_job."tenant_id", 'hiring.manage'), false)) then
+    raise exception 'no such job you can change' using errcode = 'P0002', hint = 'HIRING_JOB_NOT_FOUND';
+  end if;
+  if jsonb_typeof(save_knockout_questions.questions) is distinct from 'array'
+    or jsonb_array_length(save_knockout_questions.questions) > 50 then
+    raise exception 'knockout questions are a list of at most 50 { question, accepted }' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  delete from "better_supabase"."job_knockout_questions" x where x."job_id" = v_job."id";
+  insert into "better_supabase"."job_knockout_questions" ("tenant_id", "job_id", "position", "question", "accepted")
+  select v_job."tenant_id", v_job."id", e.ordinality - 1, trim(e.item ->> 'question'), e.item -> 'accepted'
+  from jsonb_array_elements(save_knockout_questions.questions) with ordinality e(item, ordinality);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position")
+    from "better_supabase"."job_knockout_questions" x where x."job_id" = v_job."id"), '[]'::jsonb);
+exception
+  when check_violation or not_null_violation then
+    raise exception 'each knockout question has 1 to 500 characters and 1 to 20 accepted answers' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+end;
+$$;
+revoke execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- A job's knockout questions in order.
+create or replace function "better_supabase"."knockout_questions"(job uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position"), '[]'::jsonb)
+  from "better_supabase"."job_knockout_questions" x
+  where x."job_id" = knockout_questions.job and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'hiring.read'), false))
+$$;
+revoke execute on function "better_supabase"."knockout_questions"(uuid) from public, anon;
+grant execute on function "better_supabase"."knockout_questions"(uuid) to authenticated, service_role;
+
+-- Records the answers ({ questionId: answer }) to an application's knockout
+-- questions. An answer outside a question's accepted list, or a missing one,
+-- fails it; any failure rejects the application with the reason "knockout".
+-- Returns { passed, failed: [questionId], application }.
+create or replace function "better_supabase"."answer_knockout_questions"(application uuid, answers jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."applications";
+  v_failed jsonb;
+  v_app jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."applications" x where x."id" = answer_knockout_questions.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if jsonb_typeof(answer_knockout_questions.answers) is distinct from 'object' then
+    raise exception 'answers map each question id to an answer' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  if v_row."state"::text <> 'active' then
+    raise exception 'a closed application takes no answers' using errcode = '55000', hint = 'HIRING_APPLICATION_CLOSED';
+  end if;
+  insert into "better_supabase"."application_knockout_answers" ("tenant_id", "application_id", "question_id", "answer", "passed")
+  select v_row."tenant_id", v_row."id", k."id",
+    coalesce(answer_knockout_questions.answers -> k."id"::text, 'null'::jsonb),
+    coalesce(k."accepted" @> jsonb_build_array(answer_knockout_questions.answers -> k."id"::text), false)
+  from "better_supabase"."job_knockout_questions" k
+  where k."job_id" = v_row."job_id"
+  on conflict ("application_id", "question_id") do update
+    set "answer" = excluded."answer", "passed" = excluded."passed", "recorded_at" = now();
+  select coalesce(jsonb_agg(x."question_id" order by k."position"), '[]'::jsonb) into v_failed
+  from "better_supabase"."application_knockout_answers" x
+  join "better_supabase"."job_knockout_questions" k on k."id" = x."question_id"
+  where x."application_id" = v_row."id" and not x."passed";
+  if jsonb_array_length(v_failed) > 0 then
+    v_app := "better_supabase"."close_application"(v_row."id", 'rejected', 'knockout');
+  else
+    v_app := "better_supabase"."application_detail"(v_row."id");
+  end if;
+  return jsonb_build_object('passed', jsonb_array_length(v_failed) = 0, 'failed', v_failed, 'application', v_app);
+end;
+$$;
+revoke execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- The closed applications whose retention runs out within within_days (or has
+-- run out), oldest first, with when the candidate was asked to consent. A closed
+-- application without a retention row is kept for default_days after it closed.
+create or replace function "better_supabase"."applications_due_for_retention"(tenant uuid, default_days integer default 28, within_days integer default 7)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', applications_due_for_retention.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  if applications_due_for_retention.default_days not between 1 and 3650
+    or applications_due_for_retention.within_days not between 0 and 365 then
+    raise exception 'default_days is 1 to 3650 and within_days 0 to 365' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "better_supabase"."application_retention" ("application_id", "tenant_id", "retain_until")
+  select x."id", x."tenant_id", x."updated_at" + make_interval(days => applications_due_for_retention.default_days)
+  from "better_supabase"."applications" x
+  where x."tenant_id" = applications_due_for_retention.tenant and x."state"::text <> 'active'
+  on conflict ("application_id") do nothing;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', y."application_id", 'retainUntil', y."retain_until",
+        'consentAt', y."consent_at", 'askedAt', y."asked_at", 'expired', y."retain_until" <= now())
+      order by y."retain_until", y."application_id")
+    from "better_supabase"."application_retention" y
+    where y."tenant_id" = applications_due_for_retention.tenant
+      and y."retain_until" <= now() + make_interval(days => applications_due_for_retention.within_days)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the candidate was asked to consent (asked) or consented to keep
+-- the application until until. Needs hiring.manage.
+create or replace function "better_supabase"."set_application_retention"(application uuid, until timestamptz default null, asked boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."applications";
+  v_kept "better_supabase"."application_retention";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."applications" x where x."id" = set_application_retention.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.manage'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if set_application_retention.until is not null and set_application_retention.until > now() + interval '2 years' then
+    raise exception 'consent keeps an application for at most two years' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "better_supabase"."application_retention" ("application_id", "tenant_id", "retain_until", "consent_at", "asked_at")
+  values (v_row."id", v_row."tenant_id", coalesce(set_application_retention.until, now()),
+    case when set_application_retention.until is null then null else now() end,
+    case when set_application_retention.asked then now() end)
+  on conflict ("application_id") do update set
+    "retain_until" = coalesce(set_application_retention.until, "better_supabase"."application_retention"."retain_until"),
+    "consent_at" = case when set_application_retention.until is null then "better_supabase"."application_retention"."consent_at" else now() end,
+    "asked_at" = case when set_application_retention.asked then now() else "better_supabase"."application_retention"."asked_at" end
+  returning * into v_kept;
+  return jsonb_build_object('applicationId', v_kept."application_id", 'retainUntil', v_kept."retain_until",
+    'consentAt', v_kept."consent_at", 'askedAt', v_kept."asked_at", 'expired', v_kept."retain_until" <= now());
+end;
+$$;
+revoke execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) from public, anon;
+grant execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) to authenticated, service_role;
+
+-- Deletes the closed applications whose retention ran out, with their
+-- scorecards, interviews and answers. Returns how many it deleted. Needs
+-- hiring.manage.
+create or replace function "better_supabase"."erase_expired_applications"(tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_count integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', erase_expired_applications.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."applications" x
+  using "better_supabase"."application_retention" y
+  where y."application_id" = x."id" and y."tenant_id" = erase_expired_applications.tenant
+    and x."tenant_id" = erase_expired_applications.tenant
+    and x."state"::text <> 'active' and y."retain_until" <= now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
+grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2896,11 +4687,61 @@ create policy bsb_tenant_scope_update on "better_supabase"."interviews" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."job_knockout_questions" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."job_knockout_questions" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."job_knockout_questions" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."job_knockout_questions" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."application_knockout_answers" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."application_knockout_answers" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."application_knockout_answers" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."application_knockout_answers" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."application_retention" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."application_retention" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."application_retention" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."application_retention" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index if not exists "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
 create index if not exists "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
+create index if not exists "job_knockout_questions_tenant_idx" on "better_supabase"."job_knockout_questions" ("tenant_id");
+create index if not exists "application_knockout_answers_tenant_idx" on "better_supabase"."application_knockout_answers" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."job_openings"
   for each row
@@ -2926,7 +4767,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:bf8c0ec40d8aaa92f0d001f44e868e91f5bf49f4d52c95a8d157019ed7e66af2
+-- @bsb-hash sha256:d08802f6cad59092997d57fb5704e14ecdfd4bcb95bdecc0e3cd28c650fcc0f1
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3394,6 +5235,313 @@ $$;
 revoke execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) from public, anon;
 grant execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) to authenticated, service_role;
 
+-- Knockout questions of a job: an answer outside accepted rejects the
+-- application.
+create table "better_supabase"."job_knockout_questions" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "job_id" uuid not null,
+  "position" integer not null constraint bsb_job_knockout_questions_position_check check ("position" >= 0 and "position" <= 50),
+  "question" text not null constraint bsb_job_knockout_questions_question_check check (char_length("question") >= 1 and char_length("question") <= 500),
+  "accepted" jsonb not null constraint bsb_job_knockout_questions_accepted_check check (jsonb_typeof("accepted") = 'array' and jsonb_array_length("accepted") >= 1 and jsonb_array_length("accepted") <= 20),
+  "created_at" timestamptz not null default now(),
+  foreign key ("job_id") references "better_supabase"."job_openings" ("id") on delete cascade
+);
+create index "job_knockout_questions_job_idx" on "better_supabase"."job_knockout_questions" ("job_id", "position");
+alter table "better_supabase"."job_knockout_questions" enable row level security;
+revoke all on "better_supabase"."job_knockout_questions" from public, anon, authenticated;
+grant select on "better_supabase"."job_knockout_questions" to authenticated;
+grant all on "better_supabase"."job_knockout_questions" to service_role;
+create policy bsb_job_knockout_questions_read on "better_supabase"."job_knockout_questions"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- A candidate's answer to one knockout question, and whether it passed.
+create table "better_supabase"."application_knockout_answers" (
+  "org_id" uuid not null,
+  "application_id" uuid not null,
+  "question_id" uuid not null,
+  "answer" jsonb not null,
+  "passed" boolean not null,
+  "recorded_at" timestamptz not null default now(),
+  primary key ("application_id", "question_id"),
+  foreign key ("application_id") references "better_supabase"."applications" ("id") on delete cascade,
+  foreign key ("question_id") references "better_supabase"."job_knockout_questions" ("id") on delete cascade
+);
+create index "application_knockout_answers_question_idx" on "better_supabase"."application_knockout_answers" ("question_id");
+alter table "better_supabase"."application_knockout_answers" enable row level security;
+revoke all on "better_supabase"."application_knockout_answers" from public, anon, authenticated;
+grant select on "better_supabase"."application_knockout_answers" to authenticated;
+grant all on "better_supabase"."application_knockout_answers" to service_role;
+create policy bsb_application_knockout_answers_read on "better_supabase"."application_knockout_answers"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- How long a closed application is kept: retain_until, extended when the
+-- candidate consents, and when the candidate was asked.
+create table "better_supabase"."application_retention" (
+  "application_id" uuid primary key,
+  "org_id" uuid not null,
+  "retain_until" timestamptz not null,
+  "consent_at" timestamptz,
+  "asked_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  foreign key ("application_id") references "better_supabase"."applications" ("id") on delete cascade
+);
+create index "application_retention_due_idx" on "better_supabase"."application_retention" ("org_id", "retain_until");
+alter table "better_supabase"."application_retention" enable row level security;
+revoke all on "better_supabase"."application_retention" from public, anon, authenticated;
+grant select on "better_supabase"."application_retention" to authenticated;
+grant all on "better_supabase"."application_retention" to service_role;
+create policy bsb_application_retention_read on "better_supabase"."application_retention"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
+
+-- The active applications that stayed in their stage longer than the stage's
+-- rotting_after_days, oldest first: the digest of what is late.
+create or replace function "better_supabase"."overdue_applications"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', overdue_applications.tenant, 'hiring.read'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', x."id", 'jobId', x."job_id", 'stageId', x."stage_id",
+        'stageName', s."name", 'ownerId', x."owner_id",
+        'enteredAt', x."stage_entered_at", 'maxDays', s."rotting_after_days",
+        'overdueDays', floor(extract(epoch from now() - x."stage_entered_at") / 86400)::integer - s."rotting_after_days")
+      order by x."stage_entered_at", x."id")
+    from "better_supabase"."applications" x
+    join "better_supabase"."pipeline_stages" s on s."id" = x."stage_id"
+    where x."org_id" = overdue_applications.tenant and x."state" = 'active'
+      and s."rotting_after_days" is not null
+      and x."stage_entered_at" < now() - make_interval(days => s."rotting_after_days")
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."overdue_applications"(uuid) from public, anon;
+grant execute on function "better_supabase"."overdue_applications"(uuid) to authenticated, service_role;
+
+-- Replaces a job's knockout questions with questions, a list of
+-- { question, accepted } where accepted lists the answers that pass. Needs
+-- hiring.manage.
+create or replace function "better_supabase"."save_knockout_questions"(job uuid, questions jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_job "better_supabase"."job_openings";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_job from "better_supabase"."job_openings" x where x."id" = save_knockout_questions.job;
+  if v_job."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_job."org_id", 'hiring.manage'), false)) then
+    raise exception 'no such job you can change' using errcode = 'P0002', hint = 'HIRING_JOB_NOT_FOUND';
+  end if;
+  if jsonb_typeof(save_knockout_questions.questions) is distinct from 'array'
+    or jsonb_array_length(save_knockout_questions.questions) > 50 then
+    raise exception 'knockout questions are a list of at most 50 { question, accepted }' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  delete from "better_supabase"."job_knockout_questions" x where x."job_id" = v_job."id";
+  insert into "better_supabase"."job_knockout_questions" ("org_id", "job_id", "position", "question", "accepted")
+  select v_job."org_id", v_job."id", e.ordinality - 1, trim(e.item ->> 'question'), e.item -> 'accepted'
+  from jsonb_array_elements(save_knockout_questions.questions) with ordinality e(item, ordinality);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position")
+    from "better_supabase"."job_knockout_questions" x where x."job_id" = v_job."id"), '[]'::jsonb);
+exception
+  when check_violation or not_null_violation then
+    raise exception 'each knockout question has 1 to 500 characters and 1 to 20 accepted answers' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+end;
+$$;
+revoke execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- A job's knockout questions in order.
+create or replace function "better_supabase"."knockout_questions"(job uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position"), '[]'::jsonb)
+  from "better_supabase"."job_knockout_questions" x
+  where x."job_id" = knockout_questions.job and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."org_id", 'hiring.read'), false))
+$$;
+revoke execute on function "better_supabase"."knockout_questions"(uuid) from public, anon;
+grant execute on function "better_supabase"."knockout_questions"(uuid) to authenticated, service_role;
+
+-- Records the answers ({ questionId: answer }) to an application's knockout
+-- questions. An answer outside a question's accepted list, or a missing one,
+-- fails it; any failure rejects the application with the reason "knockout".
+-- Returns { passed, failed: [questionId], application }.
+create or replace function "better_supabase"."answer_knockout_questions"(application uuid, answers jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."applications";
+  v_failed jsonb;
+  v_app jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."applications" x where x."id" = answer_knockout_questions.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'hiring.write'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if jsonb_typeof(answer_knockout_questions.answers) is distinct from 'object' then
+    raise exception 'answers map each question id to an answer' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  if v_row."state" <> 'active' then
+    raise exception 'a closed application takes no answers' using errcode = '55000', hint = 'HIRING_APPLICATION_CLOSED';
+  end if;
+  insert into "better_supabase"."application_knockout_answers" ("org_id", "application_id", "question_id", "answer", "passed")
+  select v_row."org_id", v_row."id", k."id",
+    coalesce(answer_knockout_questions.answers -> k."id"::text, 'null'::jsonb),
+    coalesce(k."accepted" @> jsonb_build_array(answer_knockout_questions.answers -> k."id"::text), false)
+  from "better_supabase"."job_knockout_questions" k
+  where k."job_id" = v_row."job_id"
+  on conflict ("application_id", "question_id") do update
+    set "answer" = excluded."answer", "passed" = excluded."passed", "recorded_at" = now();
+  select coalesce(jsonb_agg(x."question_id" order by k."position"), '[]'::jsonb) into v_failed
+  from "better_supabase"."application_knockout_answers" x
+  join "better_supabase"."job_knockout_questions" k on k."id" = x."question_id"
+  where x."application_id" = v_row."id" and not x."passed";
+  if jsonb_array_length(v_failed) > 0 then
+    v_app := "better_supabase"."close_application"(v_row."id", 'rejected', 'knockout');
+  else
+    v_app := "better_supabase"."application_detail"(v_row."id");
+  end if;
+  return jsonb_build_object('passed', jsonb_array_length(v_failed) = 0, 'failed', v_failed, 'application', v_app);
+end;
+$$;
+revoke execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+-- The closed applications whose retention runs out within within_days (or has
+-- run out), oldest first, with when the candidate was asked to consent. A closed
+-- application without a retention row is kept for default_days after it closed.
+create or replace function "better_supabase"."applications_due_for_retention"(tenant uuid, default_days integer default 28, within_days integer default 7)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', applications_due_for_retention.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  if applications_due_for_retention.default_days not between 1 and 3650
+    or applications_due_for_retention.within_days not between 0 and 365 then
+    raise exception 'default_days is 1 to 3650 and within_days 0 to 365' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "better_supabase"."application_retention" ("application_id", "org_id", "retain_until")
+  select x."id", x."org_id", x."updated_at" + make_interval(days => applications_due_for_retention.default_days)
+  from "better_supabase"."applications" x
+  where x."org_id" = applications_due_for_retention.tenant and x."state" <> 'active'
+  on conflict ("application_id") do nothing;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('applicationId', y."application_id", 'retainUntil', y."retain_until",
+        'consentAt', y."consent_at", 'askedAt', y."asked_at", 'expired', y."retain_until" <= now())
+      order by y."retain_until", y."application_id")
+    from "better_supabase"."application_retention" y
+    where y."org_id" = applications_due_for_retention.tenant
+      and y."retain_until" <= now() + make_interval(days => applications_due_for_retention.within_days)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the candidate was asked to consent (asked) or consented to keep
+-- the application until until. Needs hiring.manage.
+create or replace function "better_supabase"."set_application_retention"(application uuid, until timestamptz default null, asked boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."applications";
+  v_kept "better_supabase"."application_retention";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."applications" x where x."id" = set_application_retention.application;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'hiring.manage'), false)) then
+    raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
+  end if;
+  if set_application_retention.until is not null and set_application_retention.until > now() + interval '2 years' then
+    raise exception 'consent keeps an application for at most two years' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
+  end if;
+  insert into "better_supabase"."application_retention" ("application_id", "org_id", "retain_until", "consent_at", "asked_at")
+  values (v_row."id", v_row."org_id", coalesce(set_application_retention.until, now()),
+    case when set_application_retention.until is null then null else now() end,
+    case when set_application_retention.asked then now() end)
+  on conflict ("application_id") do update set
+    "retain_until" = coalesce(set_application_retention.until, "better_supabase"."application_retention"."retain_until"),
+    "consent_at" = case when set_application_retention.until is null then "better_supabase"."application_retention"."consent_at" else now() end,
+    "asked_at" = case when set_application_retention.asked then now() else "better_supabase"."application_retention"."asked_at" end
+  returning * into v_kept;
+  return jsonb_build_object('applicationId', v_kept."application_id", 'retainUntil', v_kept."retain_until",
+    'consentAt', v_kept."consent_at", 'askedAt', v_kept."asked_at", 'expired', v_kept."retain_until" <= now());
+end;
+$$;
+revoke execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) from public, anon;
+grant execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) to authenticated, service_role;
+
+-- Deletes the closed applications whose retention ran out, with their
+-- scorecards, interviews and answers. Returns how many it deleted. Needs
+-- hiring.manage.
+create or replace function "better_supabase"."erase_expired_applications"(tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_count integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', erase_expired_applications.tenant, 'hiring.manage'), false)) then
+    raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."applications" x
+  using "better_supabase"."application_retention" y
+  where y."application_id" = x."id" and y."org_id" = erase_expired_applications.tenant
+    and x."org_id" = erase_expired_applications.tenant
+    and x."state" <> 'active' and y."retain_until" <= now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
+grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -3461,11 +5609,61 @@ create policy bsb_tenant_scope_update on "better_supabase"."interviews" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."job_knockout_questions" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."job_knockout_questions" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."job_knockout_questions" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."job_knockout_questions" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."application_knockout_answers" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."application_knockout_answers" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."application_knockout_answers" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."application_knockout_answers" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."application_retention" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."application_retention" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."application_retention" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."application_retention" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("org_id");
 create index "interviews_tenant_idx" on "better_supabase"."interviews" ("org_id");
+create index "job_knockout_questions_tenant_idx" on "better_supabase"."job_knockout_questions" ("org_id");
+create index "application_knockout_answers_tenant_idx" on "better_supabase"."application_knockout_answers" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."job_openings"
   for each row

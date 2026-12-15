@@ -355,7 +355,7 @@
     "row-triggers": 12
   },
   "hiring": {
-    "security-definer-functions": 36,
+    "security-definer-functions": 66,
     "row-triggers": 18
   },
   "housekeeping": {
@@ -411,7 +411,7 @@
     "table-without-created-at": 1
   },
   "knowledge": {
-    "security-definer-functions": 85,
+    "security-definer-functions": 91,
     "row-triggers": 12,
     "table-without-created-at": 1
   },
@@ -568,7 +568,7 @@
     "row-triggers": 36
   },
   "payroll-export": {
-    "security-definer-functions": 48,
+    "security-definer-functions": 54,
     "row-triggers": 6,
     "fractional-number-column": 1
   },

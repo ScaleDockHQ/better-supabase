@@ -37883,7 +37883,13 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "ApplicationDetail"
         },
         {
+          "name": "ApplicationRetention"
+        },
+        {
           "name": "ApplicationState"
+        },
+        {
+          "name": "BlindApplication"
         },
         {
           "name": "Interview"
@@ -37893,6 +37899,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "InterviewIcsOptions"
+        },
+        {
+          "name": "OverdueApplication"
         }
       ],
       "events": {
@@ -38745,6 +38754,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "NewKnowledgeDocument"
+        },
+        {
+          "name": "StaleKnowledgeDocument"
         }
       ],
       "entityLists": {

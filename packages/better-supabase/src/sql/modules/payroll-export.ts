@@ -20,6 +20,7 @@ import {
 } from "../shared.ts";
 import { leaveTypeKey } from "./leave-feed.ts";
 import { leaveByEmployee } from "./leave-owner.ts";
+import { openItemsSql } from "./payroll-export-checks.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import { byEmployee, entryEnded, entryLive } from "./time-entries-owner.ts";
 
@@ -616,6 +617,29 @@ end;
 $$;
 ${userGrant(`${fn("get_payroll_run")}(uuid)`)}
 
+-- The input check of a run: the time and leave of its period that the run
+-- leaves out (running entries, weeks not approved, pending leave), per person.
+-- An empty list means the run holds everything its period has.
+create or replace function ${fn("check_payroll_run_input")}(run_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run ${runs}%rowtype;
+begin
+  select * into v_run from ${runs} x where x.${r("id")} = check_payroll_run_input.run_id;
+  if not found or not ${allowed(`v_run.${r("tenant")}`, read)} then
+    ${missing}
+  end if;
+  return ${openItemsSql(ctx, { time, leave, zone })};
+end;
+$$;
+${userGrant(`${fn("check_payroll_run_input")}(uuid)`)}
+
 -- The organization's runs, newest period first, without their lines.
 create or replace function ${fn("list_payroll_runs")}(tenant ${idType})
 returns jsonb
@@ -722,6 +746,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "create_payroll_run", args: ["{id}", "jsonb"], returns: "jsonb" },
     { name: "refresh_payroll_run", args: ["uuid"], returns: "jsonb" },
     { name: "get_payroll_run", args: ["uuid"], returns: "jsonb" },
+    { name: "check_payroll_run_input", args: ["uuid"], returns: "jsonb" },
     { name: "list_payroll_runs", args: ["{id}"], returns: "jsonb" },
     { name: "page_payroll_runs", args: ["{id}", "jsonb"], returns: "jsonb" },
     {

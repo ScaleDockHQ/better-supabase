@@ -7,7 +7,13 @@ import type {
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { CountOptions, FacetOptions } from "../../core/entity-list.ts";
 import type { Logger } from "../../core/logger.ts";
+import type { Result } from "../../core/result.ts";
 import type { BlockOptions } from "../shared.ts";
+import type {
+  PayrollComparisonOptions,
+  PayrollDeviation,
+  PayrollOpenItem,
+} from "./checks.ts";
 import type { PayrollExportFile, PayrollExportFormat } from "./format.ts";
 
 import { plainDateOf } from "../../core/block-helpers.ts";
@@ -32,6 +38,11 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import {
+  comparePayrollRuns,
+  openItemsOf,
+  previousExportedRun,
+} from "./checks.ts";
 import { PayrollFormatError } from "./format-dutch.ts";
 import { payrollFormatOf } from "./format.ts";
 import { payrollRunListSurface } from "./lists.ts";
@@ -140,6 +151,27 @@ export interface PayrollExport {
   }): AsyncResult<PayrollExportResult>;
   /** Deletes a draft run. */
   delete(runId: string): AsyncResult<void>;
+  /**
+   * The input check: the time and leave of the run's period that the run leaves
+   * out (running entries, weeks not approved, pending leave), per person. An
+   * empty list means the run is complete.
+   */
+  checkInput(runId: string): AsyncResult<readonly PayrollOpenItem[]>;
+  /**
+   * The output check: the run's lines that moved more than the threshold
+   * against the last exported run before it, with lines that appear or
+   * disappear. `previous` is `undefined` when no earlier run was exported.
+   */
+  checkOutput(
+    runId: string,
+    options?: PayrollComparisonOptions,
+  ): AsyncResult<PayrollOutputCheck>;
+}
+
+/** The result of `checkOutput`. */
+export interface PayrollOutputCheck {
+  readonly previous?: PayrollRunSummary;
+  readonly deviations: readonly PayrollDeviation[];
 }
 
 export interface PayrollExportOptions extends BlockOptions {
@@ -313,6 +345,54 @@ export function createPayrollExport(
       }),
     delete: (runId) =>
       call("delete_payroll_run", { run_id: runId }, () => undefined),
+    checkInput: (runId) =>
+      call("check_payroll_run_input", { run_id: runId }, (value) =>
+        openItemsOf(value, "check_payroll_run_input"),
+      ),
+    checkOutput: (runId, comparison = {}) =>
+      AsyncResult.from(async (): Promise<Result<PayrollOutputCheck>> => {
+        const found = await get(runId);
+
+        if (!found.ok) {
+          return found;
+        }
+
+        if (found.data === undefined) {
+          return err({
+            kind: "not_found",
+            message: "no such payroll run",
+            status: 404,
+            hint: "PAYROLL_RUN_NOT_FOUND",
+          });
+        }
+
+        const current = found.data;
+        const all = await client.list();
+
+        if (!all.ok) {
+          return all;
+        }
+
+        const previous = previousExportedRun(current, all.data);
+
+        if (previous === undefined) {
+          return ok({ deviations: [] });
+        }
+
+        const before = await get(previous.id);
+
+        if (!before.ok) {
+          return before;
+        }
+
+        return ok({
+          previous,
+          deviations:
+            before.data === undefined
+              ? []
+              : comparePayrollRuns(current, before.data, comparison),
+        });
+      }),
   };
 
   return withBlockHooks(client, options.hooks, {

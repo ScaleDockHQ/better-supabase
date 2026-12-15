@@ -521,6 +521,9 @@ const bsb = createMcp(betterSupabase, {
   changes the result. `traceTool` wraps each call, for example in
   `traceToolCalls()` from `better-supabase/otel`, which opens an
   `execute_tool <name>` span; `traceDecisions()` adds each decision to it.
+  `decisionAuditSink(audit.record)` from `better-supabase/blocks/audit`
+  writes each decision to the audit log
+  ([Recording tool decisions](/docs/blocks/audit#recording-tool-decisions)).
 - A failed call returns `problemResult(error)`, an RFC 9457 problem as an MCP
   error result. It is exported from `better-supabase/mcp` for your own tools.
 - With `resource` set and `auth.audience` left at its default, createMcp

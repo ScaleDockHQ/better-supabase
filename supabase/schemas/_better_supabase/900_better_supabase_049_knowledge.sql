@@ -1,6 +1,6 @@
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@8 managed
--- @bsb-hash sha256:08eb3636ee0c5e123109babe28ce3bea21b4e38a37c25326b88c35c4d0af33ba
+-- @bsb-hash sha256:6628adc655d0bf32865819d8513841ad8448421058b69f4bd4c88525aab44b41
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1403,6 +1403,230 @@ end;
 $$;
 revoke execute on function "better_supabase"."reembed_knowledge"(uuid, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."reembed_knowledge"(uuid, text) to service_role;
+-- When a document was last reviewed, by whom, and how often it should be.
+create table "better_supabase"."knowledge_document_reviews" (
+  "document_id" uuid primary key references "better_supabase"."knowledge_documents" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "reviewed_at" timestamptz,
+  "reviewed_by" uuid references auth.users (id) on delete set null,
+  "review_every_days" integer constraint bsb_knowledge_document_reviews_review_every_days_check check ("review_every_days" >= 1 and "review_every_days" <= 3650),
+  "created_at" timestamptz not null default now()
+);
+create index "knowledge_document_reviews_tenant_idx" on "better_supabase"."knowledge_document_reviews" ("tenant_id");
+create index "knowledge_document_reviews_reviewed_by_idx" on "better_supabase"."knowledge_document_reviews" ("reviewed_by") where "reviewed_by" is not null;
+alter table "better_supabase"."knowledge_document_reviews" enable row level security;
+revoke all on "better_supabase"."knowledge_document_reviews" from public, anon, authenticated;
+grant select on "better_supabase"."knowledge_document_reviews" to authenticated;
+grant all on "better_supabase"."knowledge_document_reviews" to service_role;
+create policy bsb_knowledge_document_reviews_read on "better_supabase"."knowledge_document_reviews"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_document_reviews"."document_id"));
+
+-- One vote per reader and document. A not helpful vote names a reason.
+create table "better_supabase"."knowledge_feedback" (
+  "document_id" uuid not null references "better_supabase"."knowledge_documents" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "user_id" uuid not null references auth.users (id) on delete cascade,
+  "helpful" boolean not null,
+  "reason" text constraint bsb_knowledge_feedback_reason_check check ("reason" in ('outdated', 'incorrect', 'unclear', 'incomplete', 'not_relevant', 'other')),
+  "comment" text constraint bsb_knowledge_feedback_comment_check check (length("comment") <= 2000),
+  "created_at" timestamptz not null default now(),
+  primary key ("document_id", "user_id"),
+  constraint bsb_knowledge_feedback_vote_check check ("helpful" or "reason" is not null)
+);
+create index "knowledge_feedback_tenant_idx" on "better_supabase"."knowledge_feedback" ("tenant_id");
+create index "knowledge_feedback_user_idx" on "better_supabase"."knowledge_feedback" ("user_id");
+alter table "better_supabase"."knowledge_feedback" enable row level security;
+revoke all on "better_supabase"."knowledge_feedback" from public, anon, authenticated;
+grant select, insert, update on "better_supabase"."knowledge_feedback" to authenticated;
+grant all on "better_supabase"."knowledge_feedback" to service_role;
+create policy bsb_knowledge_feedback_read on "better_supabase"."knowledge_feedback"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id"));
+create policy bsb_knowledge_feedback_insert on "better_supabase"."knowledge_feedback"
+  for insert to authenticated
+  with check (("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id")) and (select better_supabase.actor_may_write()));
+create policy bsb_knowledge_feedback_update on "better_supabase"."knowledge_feedback"
+  for update to authenticated
+  using (("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()))
+  with check (("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id")) and (select better_supabase.actor_may_write()));
+
+-- The signals the client scores a document on: its status and chunks, when it
+-- was last reviewed and is next due, and the votes with their reasons. Runs as
+-- the caller, so a document the caller cannot read is not found.
+create or replace function "better_supabase"."knowledge_document_quality"(document_id uuid, default_days integer default 180)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  select jsonb_build_object(
+    'documentId', x."id",
+    'title', x."title",
+    'status', x."status",
+    'chunkCount', x."chunk_count",
+    'updatedAt', x."updated_at",
+    'reviewedAt', rv."reviewed_at",
+    'reviewEveryDays', coalesce(rv."review_every_days", knowledge_document_quality.default_days),
+    'dueAt', coalesce(rv."reviewed_at", x."updated_at") + make_interval(days => coalesce(rv."review_every_days", knowledge_document_quality.default_days)),
+    'stale', coalesce(rv."reviewed_at", x."updated_at") + make_interval(days => coalesce(rv."review_every_days", knowledge_document_quality.default_days)) < now(),
+    'helpful', (select count(*) from "better_supabase"."knowledge_feedback" v where v."document_id" = x."id" and v."helpful"),
+    'notHelpful', (select count(*) from "better_supabase"."knowledge_feedback" v where v."document_id" = x."id" and not v."helpful"),
+    'reasons', coalesce((
+      select jsonb_object_agg(g.reason, g.n)
+      from (
+        select v."reason" as reason, count(*) as n
+        from "better_supabase"."knowledge_feedback" v
+        where v."document_id" = x."id" and not v."helpful"
+        group by v."reason"
+      ) g
+    ), '{}'::jsonb)
+  )
+  into v_result
+  from "better_supabase"."knowledge_documents" x
+  left join "better_supabase"."knowledge_document_reviews" rv on rv."document_id" = x."id"
+  where x."id" = knowledge_document_quality.document_id;
+
+  if v_result is null then
+    raise exception 'no such knowledge document' using errcode = 'P0002', hint = 'KNOWLEDGE_NOT_FOUND';
+  end if;
+
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."knowledge_document_quality"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."knowledge_document_quality"(uuid, integer) to authenticated, service_role;
+
+-- The caller's documents of a tenant that are past their review date, oldest
+-- first. A document without its own interval uses default_days.
+create or replace function "better_supabase"."stale_knowledge_documents"(tenant uuid, default_days integer default 180)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'documentId', s.id,
+    'title', s.title,
+    'reviewedAt', s.reviewed_at,
+    'dueAt', s.due_at
+  ) order by s.due_at, s.id), '[]'::jsonb)
+  from (
+    select x."id" as id, x."title" as title, rv."reviewed_at" as reviewed_at,
+      coalesce(rv."reviewed_at", x."updated_at") + make_interval(days => coalesce(rv."review_every_days", stale_knowledge_documents.default_days)) as due_at
+    from "better_supabase"."knowledge_documents" x
+    left join "better_supabase"."knowledge_document_reviews" rv on rv."document_id" = x."id"
+    where x."tenant_id" = stale_knowledge_documents.tenant
+  ) s
+  where s.due_at < now();
+$$;
+revoke execute on function "better_supabase"."stale_knowledge_documents"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."stale_knowledge_documents"(uuid, integer) to authenticated, service_role;
+
+-- Marks a document reviewed now, and optionally sets how often it should be.
+-- The owner, a manager of the tenant or the service role may review.
+create or replace function "better_supabase"."review_knowledge_document"(document_id uuid, every_days integer default null)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_doc record;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."id" as id, x."tenant_id" as tenant, x."owner_id" as owner
+  into v_doc
+  from "better_supabase"."knowledge_documents" x
+  where x."id" = review_knowledge_document.document_id;
+
+  if v_doc.id is null then
+    raise exception 'no such knowledge document' using errcode = 'P0002', hint = 'KNOWLEDGE_NOT_FOUND';
+  end if;
+
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_doc.owner = auth.uid(), false) or (v_doc.tenant is not null and coalesce(better_supabase.can('tenant', v_doc.tenant, 'knowledge.manage'), false))) then
+    raise exception 'not allowed to review this knowledge document' using errcode = '42501', hint = 'KNOWLEDGE_FORBIDDEN';
+  end if;
+
+  if review_knowledge_document.every_days is not null and review_knowledge_document.every_days not between 1 and 3650 then
+    raise exception 'every_days is between 1 and 3650' using errcode = '22023', hint = 'KNOWLEDGE_FEEDBACK_INVALID';
+  end if;
+
+  insert into "better_supabase"."knowledge_document_reviews" ("document_id", "tenant_id", "reviewed_at", "reviewed_by", "review_every_days")
+  values (v_doc.id, v_doc.tenant, now(), auth.uid(), review_knowledge_document.every_days)
+  on conflict ("document_id") do update set
+    "reviewed_at" = excluded."reviewed_at",
+    "reviewed_by" = excluded."reviewed_by",
+    "review_every_days" = coalesce(excluded."review_every_days", "better_supabase"."knowledge_document_reviews"."review_every_days");
+
+  return "better_supabase"."knowledge_document_quality"(v_doc.id);
+end;
+$$;
+revoke execute on function "better_supabase"."review_knowledge_document"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."review_knowledge_document"(uuid, integer) to authenticated, service_role;
+
+-- Records the caller's vote on a document they can read, replacing an earlier
+-- one. A not helpful vote needs a reason.
+create or replace function "better_supabase"."rate_knowledge_document"(document_id uuid, helpful boolean, reason text default null, comment text default null)
+returns jsonb
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_tenant uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'only a signed-in user can rate a document' using errcode = '42501', hint = 'KNOWLEDGE_FORBIDDEN';
+  end if;
+
+  select x."tenant_id" into v_tenant
+  from "better_supabase"."knowledge_documents" x
+  where x."id" = rate_knowledge_document.document_id;
+
+  if not found then
+    raise exception 'no such knowledge document' using errcode = 'P0002', hint = 'KNOWLEDGE_NOT_FOUND';
+  end if;
+
+  if not rate_knowledge_document.helpful and rate_knowledge_document.reason is null then
+    raise exception 'a not helpful vote needs a reason' using errcode = '22023', hint = 'KNOWLEDGE_FEEDBACK_INVALID';
+  end if;
+
+  if rate_knowledge_document.reason is not null and rate_knowledge_document.reason not in ('outdated', 'incorrect', 'unclear', 'incomplete', 'not_relevant', 'other') then
+    raise exception 'unknown reason' using errcode = '22023', hint = 'KNOWLEDGE_FEEDBACK_INVALID';
+  end if;
+
+  insert into "better_supabase"."knowledge_feedback" ("document_id", "tenant_id", "user_id", "helpful", "reason", "comment")
+  values (
+    rate_knowledge_document.document_id,
+    v_tenant,
+    auth.uid(),
+    rate_knowledge_document.helpful,
+    case when rate_knowledge_document.helpful then null else rate_knowledge_document.reason end,
+    rate_knowledge_document.comment
+  )
+  on conflict ("document_id", "user_id") do update set
+    "helpful" = excluded."helpful",
+    "reason" = excluded."reason",
+    "comment" = excluded."comment",
+    "created_at" = now();
+
+  return "better_supabase"."knowledge_document_quality"(rate_knowledge_document.document_id);
+end;
+$$;
+revoke execute on function "better_supabase"."rate_knowledge_document"(uuid, boolean, text, text) from public, anon;
+grant execute on function "better_supabase"."rate_knowledge_document"(uuid, boolean, text, text) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -1429,6 +1653,47 @@ create policy bsb_tenant_scope_update on "better_supabase"."knowledge_documents"
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_documents" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."knowledge_document_reviews" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_document_reviews"."document_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_document_reviews" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."knowledge_document_reviews" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_document_reviews" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."knowledge_feedback" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_feedback" as restrictive
+  for insert to public
+  with check (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id"))
+  );
+create policy bsb_tenant_scope_update on "better_supabase"."knowledge_feedback" as restrictive
+  for update to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()))
+  )
+  with check (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id"))
+  );
+create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_feedback" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_collections" as restrictive
@@ -1680,3 +1945,41 @@ set search_path = ''
 as $$ select "better_supabase"."reembed_knowledge"($1, $2) $$;
 revoke execute on function "api"."reembed_knowledge"(uuid, text) from public, anon, authenticated;
 grant execute on function "api"."reembed_knowledge"(uuid, text) to service_role;
+
+create or replace function "api"."knowledge_document_quality"(document_id uuid, default_days integer default 180)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."knowledge_document_quality"($1, $2) $$;
+revoke execute on function "api"."knowledge_document_quality"(uuid, integer) from public, anon;
+grant execute on function "api"."knowledge_document_quality"(uuid, integer) to authenticated, service_role;
+
+create or replace function "api"."stale_knowledge_documents"(tenant uuid, default_days integer default 180)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."stale_knowledge_documents"($1, $2) $$;
+revoke execute on function "api"."stale_knowledge_documents"(uuid, integer) from public, anon;
+grant execute on function "api"."stale_knowledge_documents"(uuid, integer) to authenticated, service_role;
+
+create or replace function "api"."review_knowledge_document"(document_id uuid, every_days integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."review_knowledge_document"($1, $2) $$;
+revoke execute on function "api"."review_knowledge_document"(uuid, integer) from public, anon;
+grant execute on function "api"."review_knowledge_document"(uuid, integer) to authenticated, service_role;
+
+create or replace function "api"."rate_knowledge_document"(document_id uuid, helpful boolean, reason text default null, comment text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."rate_knowledge_document"($1, $2, $3, $4) $$;
+revoke execute on function "api"."rate_knowledge_document"(uuid, boolean, text, text) from public, anon;
+grant execute on function "api"."rate_knowledge_document"(uuid, boolean, text, text) to authenticated, service_role;
