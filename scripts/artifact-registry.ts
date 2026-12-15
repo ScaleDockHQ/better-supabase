@@ -544,6 +544,29 @@ export const ARTIFACTS: readonly Artifact[] = [
     check: { run: ["node", "scripts/unit-durations.ts", "--check"] },
     needs: ["ci"],
   },
+  {
+    name: "block-map",
+    summary: "each block's sources, tests, docs page and examples",
+    kind: "generated",
+    inputs: [
+      `${LIB}/src/blocks/**`,
+      `${LIB}/src/sql/**`,
+      `${LIB}/tests/**/*.test.{ts,tsx}`,
+      `${LIB}/tests/sql/__golden__/*.sql`,
+      "supabase/tests/database/**",
+      "supabase/schemas/_better_supabase/**",
+      "apps/docs/content/docs/(blocks)/blocks/**",
+      "apps/examples/**",
+      `${LIB}/src/preset/block-catalog.generated.ts`,
+      "scripts/build-block-map.ts",
+      "scripts/block-map-data.ts",
+    ],
+    outputs: ["docs/agents/block-map.generated.json"],
+    write: pnpm("block-map"),
+    check: pnpm("block-map:check"),
+    needs: [],
+    checkSeconds: 4,
+  },
 ];
 
 /**

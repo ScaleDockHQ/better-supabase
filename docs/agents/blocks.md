@@ -331,6 +331,7 @@ snapshot (`pnpm regen exports`, then review
   installs the module in a transaction and calls it as a user
   (`tests/integration/<name>.integration.test.ts`, with
   `tests/integration/block-session.ts`).
+- `pnpm block:prove <name>` runs all of these for one block and prints what ran.
 - A changeset.
 
 ## Filters an index can serve

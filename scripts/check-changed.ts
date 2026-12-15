@@ -13,6 +13,7 @@ import {
   isInputOf,
   isOutputOf,
 } from "./artifact-registry.ts";
+import { blocksTouchedBy, readBlockMap } from "./block-map-data.ts";
 import { select } from "./select-tests.ts";
 
 /**
@@ -513,6 +514,31 @@ const fingerprint = (files: string[]): string => {
 
 const PASSED = join(repoRoot, "node_modules/.cache/check-changed-passed");
 
+/** One line naming `pnpm block:prove` when the change reaches a block. */
+const blockProofNote = (files: readonly string[]): string | undefined => {
+  try {
+    const map = readBlockMap(repoRoot);
+
+    const names =
+      map === undefined
+        ? []
+        : blocksTouchedBy(map, files).entries.map((entry) => entry.name);
+
+    if (names.length === 0) {
+      return undefined;
+    }
+
+    const shown =
+      names.length > 4
+        ? `${names.slice(0, 4).join(", ")} and ${String(names.length - 4)} more`
+        : names.join(", ");
+
+    return `this change reaches the ${shown} block${names.length === 1 ? "" : "s"}; \`pnpm block:prove --changed\` runs the unit, golden, pgTAP and integration tests of each.`;
+  } catch {
+    return undefined;
+  }
+};
+
 const main = (): void => {
   const given = argv
     .slice(2)
@@ -545,6 +571,12 @@ const main = (): void => {
 
   for (const note of artifacts.notes) {
     console.log(`note ${note}`);
+  }
+
+  const proof = blockProofNote(files);
+
+  if (proof !== undefined) {
+    console.log(`note ${proof}`);
   }
 
   const steps = [...planSteps(files), ...artifacts.steps];

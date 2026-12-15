@@ -47,6 +47,8 @@ const config: OxfmtConfig = defineConfig({
     "packages/registry/stubs/lib/supabase/blocks.config.ts",
     // `introspect --check` compares the file byte for byte with its own output.
     "supabase/snapshot.json",
+    // `block-map:check` compares it with the writer's one-entry-per-line output byte for byte.
+    "docs/agents/block-map.generated.json",
     // `catalog:check` compares it with `formatNameRegistry` byte for byte.
     "packages/better-supabase/src/blocks/name-registry.generated.ts",
     "packages/better-supabase/src/blocks/hint-codes.generated.ts",

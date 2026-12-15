@@ -41,11 +41,11 @@ export const readEnvFile = (text: string): Record<string, string> =>
       .map((match) => [match[1] ?? "", match[2] ?? ""]),
   );
 
-const stackEnv = (): Record<string, string> =>
+export const stackEnv = (): Record<string, string> =>
   existsSync(ENV_FILE) ? readEnvFile(readFileSync(ENV_FILE, "utf-8")) : {};
 
 /** Whether the local stack's database accepts a connection within a second. */
-const databaseUp = async (url: string | undefined): Promise<boolean> => {
+export const databaseUp = async (url: string | undefined): Promise<boolean> => {
   if (url === undefined) {
     return false;
   }
