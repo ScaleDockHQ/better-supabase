@@ -309,6 +309,57 @@ describe("defineBetterResultErrors", () => {
   });
 });
 
+describe("defineBetterResultErrors rules", () => {
+  class Conflict {
+    readonly message: string;
+    constructor(props: { message: string }) {
+      this.message = props.message;
+    }
+  }
+
+  class Invalid {
+    readonly message: string;
+    constructor(props: { message: string }) {
+      this.message = props.message;
+    }
+  }
+
+  const toResult = defineBetterResultErrors(
+    Result,
+    { not_found: NotFound },
+    DbFailure,
+    {
+      rules: [
+        {
+          when: (error) => error.code === "55000" || error.code === "PT409",
+          to: Conflict,
+        },
+        {
+          when: (error) => /^[A-Z][A-Z0-9_]+$/.test(error.hint ?? ""),
+          to: Invalid,
+        },
+      ],
+    },
+  );
+
+  it("runs the rules before the kind classes, in order", () => {
+    expect(
+      toResult.map({ ...dbError("not_found", "x"), code: "55000" }),
+    ).toBeInstanceOf(Conflict);
+    expect(
+      toResult.map({ ...dbError("raised", "x"), hint: "OUT_OF_STOCK" }),
+    ).toBeInstanceOf(Invalid);
+    expect(
+      toResult.map({ ...dbError("raised", "x"), code: "PT409", hint: "A_B" }),
+    ).toBeInstanceOf(Conflict);
+  });
+
+  it("falls through to the kind classes when no rule matches", () => {
+    expect(toResult.map(dbError("not_found", "x"))).toBeInstanceOf(NotFound);
+    expect(toResult.map(dbError("forbidden", "x"))).toBeInstanceOf(DbFailure);
+  });
+});
+
 describe("AsyncResult.unwrapOr", () => {
   it("resolves with the data, or the fallback on an error", async () => {
     expect(await AsyncResult.ok(1).unwrapOr(0)).toBe(1);
