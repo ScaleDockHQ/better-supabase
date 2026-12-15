@@ -9,6 +9,7 @@ import type {
   SourceModel,
 } from "./source-scan.ts";
 
+import { clientPatterns, viewNames } from "./client-patterns.ts";
 import { provablyNotClient } from "./receiver-types.ts";
 import {
   bindingNames,
@@ -71,25 +72,6 @@ interface Args {
   readonly props: readonly { readonly key: string; readonly value: string }[];
 }
 
-/**
- * A receiver that names the better-supabase client: `db`, `ctx.db`, `tx`,
- * `bsb.db()`.
- */
-const DB = String.raw`(?<![\w$])(?:db|[a-z][\w$]*Db|tx|trx)(?:\(\))?`;
-
-/**
- * The callee patterns match the callee path of a call (`db.customers.get`,
- * `supabase.from(...).select`), so only a call can match and a string or a
- * comment never does.
- */
-const REPOSITORY_READ = new RegExp(
-  String.raw`${DB}\.([A-Za-z_][\w$]*)\.(get|list|page|count|counted|aggregate|first|find[A-Z]?[\w$]*)$`,
-);
-
-const BLOCK_CALL = new RegExp(
-  String.raw`(?:${DB}\.\$blocks|(?<![\w$])blocks)\.[\w$]+\.([\w$]+)$`,
-);
-
 const RPC_CALL = /\.\$(?:rpc|search|run|many)$/i;
 
 const SUPABASE_RPC = /(?<![\w$])[\w$]*supabase[\w$]*\.rpc$/i;
@@ -108,10 +90,6 @@ const SERVICE_FACTORY = /^create[\w$]*(?:Services?|Repositor(?:y|ies)|Repos?)$/;
 /** A block method or a local function whose name says it writes. */
 const WRITE_NAME =
   /^(?:create|insert|update|upsert|delete|remove|set|add|save|send|enqueue|record|mark|approve|reject|cancel|archive|restore|move|assign|unassign|post|submit|publish|attach|detach|link|unlink|invite|revoke|grant|start|stop|complete|close|open|lock|unlock|apply|import|sync|refresh|recompute|merge|reorder|rename|toggle|track|emit|notify|write|put|patch|claim|release|issue|void|pay|charge|refund|transfer|book|confirm|accept|decline|resolve|reopen|pin|unpin|join|leave|subscribe|unsubscribe|upload|clear|reset|seed|ensure|process|run|execute|handle|dispatch|schedule|retry|replace|increment|decrement|bump|touch|finalize|commit|enable|disable|activate|deactivate|generate|log|accrue|decide|escalate|expire|deliver|broadcast|transition|advance|convert|clone|duplicate|copy|share|sign|invalidate|revalidate)(?:[A-Z_\d]|$)/;
-
-const REPOSITORY_WRITE = new RegExp(
-  String.raw`${DB}\.[A-Za-z_][\w$]*\.(?:create|update|upsert|delete)$`,
-);
 
 /**
  * A call whose name says it has a side effect, such as `notifyAgendaUpdated(`
@@ -305,6 +283,7 @@ interface Writes {
  * too), and calls named for a side effect such as `notify...` or `publish...`.
  */
 function writesIn(model: SourceModel, services: ReadonlySet<string>): Writes {
+  const patterns = clientPatterns(viewNames(model));
   const all: number[] = [];
   const repository: number[] = [];
 
@@ -313,11 +292,11 @@ function writesIn(model: SourceModel, services: ReadonlySet<string>): Writes {
     const method = methodCall(call);
 
     if (path !== undefined) {
-      const write = REPOSITORY_WRITE.exec(path);
+      const write = patterns.write.exec(path);
       const from = FROM_CHAIN.exec(path);
       const rpc = RPC_CALL.exec(path);
       const supabase = SUPABASE_RPC.exec(path);
-      const block = BLOCK_CALL.exec(path);
+      const block = patterns.block.exec(path);
 
       if (write) {
         const start = call.names.get(write.index) ?? call.start;
@@ -378,6 +357,7 @@ function writesIn(model: SourceModel, services: ReadonlySet<string>): Writes {
 /** Reads by the database client itself, before following local functions. */
 function directReads(model: SourceModel): Read[] {
   const { text } = model;
+  const patterns = clientPatterns(viewNames(model));
   const reads: Read[] = [];
 
   const add = (
@@ -417,7 +397,7 @@ function directReads(model: SourceModel): Read[] {
   );
 
   for (const call of paths) {
-    const match = REPOSITORY_READ.exec(call.path);
+    const match = patterns.read.exec(call.path);
 
     if (match) {
       add(
@@ -431,7 +411,7 @@ function directReads(model: SourceModel): Read[] {
   }
 
   for (const call of paths) {
-    const match = BLOCK_CALL.exec(call.path);
+    const match = patterns.block.exec(call.path);
 
     if (match && !WRITE_NAME.test(match[1]!)) {
       add(call, call.names.get(match.index) ?? call.start, "other");

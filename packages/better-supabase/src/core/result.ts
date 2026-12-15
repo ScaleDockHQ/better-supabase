@@ -328,6 +328,23 @@ export type MappedDbError<
     : never;
 
 /**
+ * One error rule: an error `when` accepts becomes an instance of `to`, ahead of
+ * the by-kind classes. Use it for what the kind alone does not tell, such as an
+ * upper-case `hint` that names a business rule, or a SQLSTATE like `55000`.
+ */
+export interface DbErrorRule<C extends DbErrorClass = DbErrorClass> {
+  readonly when: (error: DbError) => boolean;
+  readonly to: C;
+}
+
+/** The errors the rule classes in `C` produce. */
+export type RuleErrors<C extends DbErrorClass> = C extends abstract new (
+  ...args: never[]
+) => infer I
+  ? I
+  : never;
+
+/**
  * Converts results with a fixed `Result` namespace and error mapping. Like
  * `toBetterResult`, the value is typed as better-result's `Result<T, E>` when
  * the call has one as its expected type, and `E` must accept every error the
@@ -336,21 +353,30 @@ export type MappedDbError<
 export interface BetterResultErrors<
   M extends DbErrorClasses,
   F extends DbErrorClass,
+  Rules extends DbErrorClass = never,
 > {
   <R extends BetterResultValue<unknown, unknown> = never>(
     result: Result<BetterResultOk<R>> &
-      (MappedDbError<M, F> extends BetterResultErr<R> ? unknown : never),
+      (MappedDbError<M, F> | RuleErrors<Rules> extends BetterResultErr<R>
+        ? unknown
+        : never),
   ): R;
   <R extends BetterResultValue<unknown, unknown> = never>(
     result: AsyncResult<BetterResultOk<R>> &
-      (MappedDbError<M, F> extends BetterResultErr<R> ? unknown : never),
+      (MappedDbError<M, F> | RuleErrors<Rules> extends BetterResultErr<R>
+        ? unknown
+        : never),
   ): Promise<R>;
-  <T>(result: Result<T>): BetterResultValue<T, MappedDbError<M, F>>;
+  <T>(
+    result: Result<T>,
+  ): BetterResultValue<T, MappedDbError<M, F> | RuleErrors<Rules>>;
   <T>(
     result: AsyncResult<T>,
-  ): Promise<BetterResultValue<T, MappedDbError<M, F>>>;
+  ): Promise<BetterResultValue<T, MappedDbError<M, F> | RuleErrors<Rules>>>;
   /** The error instance for one `DbError`, typed by its kind. */
-  map<E extends DbError>(error: E): MappedDbError<M, F, E["kind"]>;
+  map<E extends DbError>(
+    error: E,
+  ): MappedDbError<M, F, E["kind"]> | RuleErrors<Rules>;
 }
 
 /**
@@ -378,16 +404,40 @@ export interface BetterResultErrors<
  *   db.customers.get(id),
  * );
  * ```
+ *
+ * `options.rules` run first, in order, for what the kind alone does not tell:
+ *
+ * ```ts
+ * const toResult = defineBetterResultErrors(Result, {}, DbFailure, {
+ *   rules: [
+ *     {
+ *       when: (e) => e.code === "55000" || e.code === "PT409",
+ *       to: Conflict,
+ *     },
+ *     { when: (e) => /^[A-Z][A-Z0-9_]+$/.test(e.hint ?? ""), to: Invalid },
+ *   ],
+ * });
+ * ```
  */
 export function defineBetterResultErrors<
   const M extends DbErrorClasses,
   F extends DbErrorClass,
+  Rules extends DbErrorClass = never,
 >(
   api: BetterResultApi<unknown, unknown>,
   classes: M,
   fallback: F,
-): BetterResultErrors<M, F> {
+  options?: { readonly rules?: readonly DbErrorRule<Rules>[] },
+): BetterResultErrors<M, F, Rules> {
+  const rules: readonly DbErrorRule[] = options?.rules ?? [];
+
   const map = (error: DbError): unknown => {
+    const rule = rules.find((candidate) => candidate.when(error));
+
+    if (rule) {
+      return new rule.to({ message: error.message, error });
+    }
+
     // SAFETY: classes[kind] is the class for that kind, so it takes this error.
     const Class = (classes[error.kind] ?? fallback) as DbErrorClass;
 
@@ -400,7 +450,7 @@ export function defineBetterResultErrors<
       : toBetterResult(result, api, map);
 
   // SAFETY: convert implements every call signature; map returns the class for the error's kind.
-  return Object.assign(convert, { map }) as BetterResultErrors<M, F>;
+  return Object.assign(convert, { map }) as BetterResultErrors<M, F, Rules>;
 }
 
 /**

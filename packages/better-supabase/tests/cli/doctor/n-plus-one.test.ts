@@ -787,3 +787,93 @@ describe("BS634 search filters", () => {
     expect(finding?.message).toContain("`needle` is a search term");
   });
 });
+
+describe("withBetterResult views", () => {
+  it("treats a withBetterResult view as the client for BS634", () => {
+    const findings = check(
+      "BS634",
+      lines(
+        "export async function load(db: Db, ids: string[]) {",
+        "  const view = withBetterResult(db, { Result, mapError });",
+        "  return Promise.all(ids.map(async (id) => await view.customers.get(id)));",
+        "}",
+      ),
+    );
+
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toContain(
+      "view.customers.get once per item of `ids`",
+    );
+  });
+
+  it("follows a wrapper named with...Result, such as withDomainResult", () => {
+    const findings = check(
+      "BS634",
+      lines(
+        "export async function load(db: Db, ids: string[]) {",
+        "  const repo = withDomainResult(db, mapError);",
+        "  for (const id of ids) {",
+        "    await repo.customers.get(id);",
+        "  }",
+        "}",
+      ),
+    );
+
+    expect(findings).toHaveLength(1);
+  });
+
+  it("follows the view for BS635 waterfalls", () => {
+    const findings = check(
+      "BS635",
+      lines(
+        "export async function load(db: Db) {",
+        "  const rdb = withDomainResult(db, mapError);",
+        "  const ordersResult = await rdb.orders.list({ limit: 20 });",
+        "  const orders = ordersResult.orThrow();",
+        "  const customerIds = orders.map((order) => order.customerId);",
+        "  const customers = await rdb.customers.list({",
+        "    where: { id: { in: customerIds } },",
+        "  });",
+        "}",
+      ),
+    );
+
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toContain(
+      "waits for rdb.orders.list at line 3, then reads rdb.customers.list",
+    );
+  });
+
+  it("does not treat an unrelated receiver as the client", () => {
+    const findings = check(
+      "BS634",
+      lines(
+        "export async function load(ids: string[]) {",
+        "  const repo = buildThing(ids);",
+        "  for (const id of ids) {",
+        "    await repo.customers.get(id);",
+        "  }",
+        "}",
+      ),
+    );
+
+    expect(findings).toHaveLength(0);
+  });
+
+  it("counts a write through the view so a loop is not a read pattern", () => {
+    const findings = check(
+      "BS634",
+      lines(
+        "export async function load(db: Db, ids: string[]) {",
+        "  const view = withDomainResult(db, mapError);",
+        "  for (const id of ids) {",
+        "    await view.customers.update(id, {});",
+        "    await view.customers.get(id);",
+        "  }",
+        "}",
+      ),
+    );
+
+    expect(findings).toHaveLength(0);
+  });
+});

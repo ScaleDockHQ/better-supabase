@@ -3433,6 +3433,19 @@ no waterfall, and an info finding says so. `--snapshot` also reads the CLI's
 cached snapshot (`node_modules/.cache/better-supabase/snapshot-*.json`).
 
 The source rules BS210, BS219, BS227, BS351, BS609, BS634 and BS635 match a receiver by its name, such as `db` or `userService`.
+BS634 and BS635 also follow a view of the client. A variable bound to
+`withBetterResult(db, ...)`, or to a wrapper named `with...Result` such as
+`withDomainResult(db, mapError)`, counts as the same client, so a read or a
+write through it is a database call whatever the variable is called:
+
+```ts
+const repo = withDomainResult(db, mapError);
+
+for (const id of ids) {
+  await repo.customers.get(id); // BS634, as db.customers.get would be
+}
+```
+
 With `typescript` 7.1 or newer installed, doctor asks TypeScript for the type
 of the receiver and drops the finding when it is a plain collection such as a
 `Map`, a `Set` or an array. Without it, a run that reports one of the rules adds an info
