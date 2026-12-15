@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:241bba5f0aee43f8c6d25f27eefb6141eae6fcad824cfe705e02b5d58f6d1187
+-- @bsb-hash sha256:00f3bdc6fbe3fe846971cbb77a1889e03be15c1f8b18d2e3d203ea9253dad29b
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -906,6 +906,7 @@ revoke execute on function "better_supabase"."approve_expense_report"(uuid) from
 
 -- Pays an approved report back: the member's payable account is settled
 -- from expense cash.
+-- @bsb-human-only
 create or replace function "better_supabase"."reimburse_expense_report"(report_id uuid, paid_at timestamptz default null, reference text default null)
 returns jsonb
 language plpgsql
@@ -917,6 +918,9 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1393,7 +1397,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:2812264ac12156d2215e7a9f4f1b365ea917694a149db007a6d3d36f321d95db
+-- @bsb-hash sha256:3e1fbad4dc289c1ab400205e04527de0655fd6afa98135818fdaf41b1713859d
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2345,6 +2349,7 @@ revoke execute on function "better_supabase"."approve_expense_report"(uuid) from
 
 -- Pays an approved report back: the member's payable account is settled
 -- from expense cash.
+-- @bsb-human-only
 create or replace function "better_supabase"."reimburse_expense_report"(report_id uuid, paid_at timestamptz default null, reference text default null)
 returns jsonb
 language plpgsql
@@ -2356,6 +2361,9 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2908,7 +2916,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:210f52a9f09193c65b7b6f8dd6125ef8c726ad8e291fd447df8cf3705e98096e
+-- @bsb-hash sha256:3a9e093d123349cb2ed77a2e50ccd1691689586cbb61f14aa1ad2129200288b5
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3818,6 +3826,7 @@ revoke execute on function "app_private"."approve_expense_report"(uuid) from pub
 
 -- Pays an approved report back: the member's payable account is settled
 -- from expense cash.
+-- @bsb-human-only
 create or replace function "app_private"."reimburse_expense_report"(report_id uuid, paid_at timestamptz default null, reference text default null)
 returns jsonb
 language plpgsql
@@ -3829,6 +3838,9 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4305,7 +4317,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:a439da829ab800743daa05b712a5dfd2970b9ec4a05cdeeef584f3068af526fc
+-- @bsb-hash sha256:f34fc1584bd8da9815579fbd50ae945e0cf94ba32b87a0d89d6467d20647b6ff
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5210,6 +5222,7 @@ revoke execute on function "better_supabase"."approve_expense_report"(uuid) from
 
 -- Pays an approved report back: the member's payable account is settled
 -- from expense cash.
+-- @bsb-human-only
 create or replace function "better_supabase"."reimburse_expense_report"(report_id uuid, paid_at timestamptz default null, reference text default null)
 returns jsonb
 language plpgsql
@@ -5221,6 +5234,9 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5854,7 +5870,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:856bcdc0059c0df76a8cf65c3e37635e423467ad35085782c97153ecd91e357e
+-- @bsb-hash sha256:44c6f6db4806c5183ff4a39befd204ff7daa0b0d074016b59a84355707328c90
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6751,6 +6767,7 @@ revoke execute on function "better_supabase"."approve_expense_report"(uuid) from
 
 -- Pays an approved report back: the member's payable account is settled
 -- from expense cash.
+-- @bsb-human-only
 create or replace function "better_supabase"."reimburse_expense_report"(report_id uuid, paid_at timestamptz default null, reference text default null)
 returns jsonb
 language plpgsql
@@ -6762,6 +6779,9 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7238,7 +7258,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:d348e4c5c5b6abacf268a243d11ab893f7f9fe9f8261b16b35bb5dd19f54bb4b
+-- @bsb-hash sha256:bccbb61d0766aac1e4b57d25c6b8bfb65fad042048d0beb899474784f28e3c76
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8143,6 +8163,7 @@ revoke execute on function "better_supabase"."approve_expense_report"(uuid) from
 
 -- Pays an approved report back: the member's payable account is settled
 -- from expense cash.
+-- @bsb-human-only
 create or replace function "better_supabase"."reimburse_expense_report"(report_id uuid, paid_at timestamptz default null, reference text default null)
 returns jsonb
 language plpgsql
@@ -8154,6 +8175,9 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

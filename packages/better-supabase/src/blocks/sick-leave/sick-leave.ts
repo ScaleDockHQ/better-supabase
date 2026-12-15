@@ -57,8 +57,11 @@ export interface ReportSickInput<F extends object = Record<never, never>> {
   /** Default: today. */
   readonly startedOn?: Temporal.PlainDate;
   readonly expectedReturnOn?: Temporal.PlainDate;
-  /** How much of the person's work is out, 1 to 100. Default 100. */
-  readonly percent?: number;
+  /**
+   * How much of the person's work is out, in basis points. Default 10000,
+   * fully.
+   */
+  readonly absenceBps?: number;
   /** Logistics only, such as how to reach the person; never a diagnosis. */
   readonly note?: string;
   readonly fields?: ExtraFields<F>;
@@ -67,7 +70,7 @@ export interface ReportSickInput<F extends object = Record<never, never>> {
 /** One change to a case, as it stood on a day. */
 export interface SickLeaveUpdate {
   readonly on: Temporal.PlainDate;
-  readonly percent: number;
+  readonly absenceBps: number;
   readonly expectedReturnOn?: Temporal.PlainDate;
   readonly note?: string;
 }
@@ -81,7 +84,7 @@ export interface SickLeaveCase<F extends object = Record<never, never>> {
   readonly expectedReturnOn?: Temporal.PlainDate;
   readonly returnedOn?: Temporal.PlainDate;
   readonly status: SickLeaveStatus;
-  readonly percent: number;
+  readonly absenceBps: number;
   readonly note?: string;
   readonly reportedBy?: string;
   readonly updates: readonly SickLeaveUpdate[];
@@ -112,7 +115,7 @@ export interface SickLeave<F extends object = Record<never, never>> {
    */
   update(input: {
     readonly caseId: string;
-    readonly percent?: number;
+    readonly absenceBps?: number;
     readonly expectedReturnOn?: Temporal.PlainDate;
     readonly note?: string;
     /** Default today. */
@@ -161,10 +164,10 @@ function caseOf(value: unknown, fn: string): SickLeaveCase {
     startedOn: plainDateOf(row["startedOn"]),
     // SAFETY: the SQL check constraint limits status to these values.
     status: textOf(row["status"]) as SickLeaveStatus,
-    percent: Number(row["percent"]),
+    absenceBps: Number(row["absenceBps"]),
     updates: recordsOf(row["updates"], fn).map((update) => ({
       on: plainDateOf(update["on"]),
-      percent: Number(update["percent"]),
+      absenceBps: Number(update["absenceBps"]),
       ...optional(
         "expectedReturnOn",
         optionalPlainDateOf(update["expectedReturnOn"]),
@@ -217,7 +220,7 @@ export function createSickLeave<
                 user_id: input.userId ?? null,
                 started_on: input.startedOn?.toString() ?? null,
                 expected_return_on: input.expectedReturnOn?.toString() ?? null,
-                percent: input.percent ?? 100,
+                absence_bps: input.absenceBps ?? 10_000,
                 note: input.note ?? null,
                 ...(checked === undefined ? {} : { fields: checked }),
               },
@@ -230,7 +233,7 @@ export function createSickLeave<
         "update_sick_leave",
         {
           case_id: input.caseId,
-          percent: input.percent ?? null,
+          absence_bps: input.absenceBps ?? null,
           expected_return_on: input.expectedReturnOn?.toString() ?? null,
           note: input.note ?? null,
           on_date: input.on?.toString() ?? null,

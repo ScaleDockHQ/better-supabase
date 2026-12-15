@@ -1,6 +1,6 @@
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:db58aa91ece89969b0140f33949f2d7d8ee4d154a0efa79e39c7c1514a7170f7
+-- @bsb-hash sha256:2bbacc575658fb76f756a3c70dd4cf0e47953fda506a6f3a6a17bc5586964311
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -424,6 +424,7 @@ grant execute on function "better_supabase"."create_financing_agreement"(uuid, t
 -- principal account, against the amount paid out (price less the down
 -- payment) and the financed fees as income. start_meter is the asset's
 -- odometer or hour meter, for an operating lease's usage allowance.
+-- @bsb-human-only
 create or replace function "better_supabase"."activate_financing_agreement"(agreement_id uuid, start_meter numeric default null)
 returns jsonb
 language plpgsql
@@ -433,6 +434,9 @@ as $$
 declare
   v_row "better_supabase"."financing_agreements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -495,6 +499,7 @@ grant execute on function "better_supabase"."activate_financing_agreement"(uuid,
 -- principal and into interest income. Each installment posts once. Without a
 -- tenant it runs for every organization and needs the service role, so a
 -- scheduled job can call it.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_due_installments"(tenant uuid default null, through date default null, max_rows integer default 500)
 returns integer
 language plpgsql
@@ -510,6 +515,9 @@ declare
   v_inst "better_supabase"."financing_installments"%rowtype;
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -677,6 +685,7 @@ grant execute on function "better_supabase"."quote_financing_payoff"(uuid, date,
 -- installments due by then post, the outstanding principal, the accrued
 -- interest and the fee become due at once, and the rest of the schedule is
 -- cancelled. Record the borrower's payment with record_financing_payment.
+-- @bsb-human-only
 create or replace function "better_supabase"."settle_financing_agreement"(agreement_id uuid, settles_on date default null, fee bigint default 0)
 returns jsonb
 language plpgsql
@@ -693,6 +702,9 @@ declare
   v_fee bigint := coalesce(settle_financing_agreement.fee, 0);
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -790,6 +802,7 @@ grant execute on function "better_supabase"."settle_financing_agreement"(uuid, d
 -- the residual value bought by the lessee when purchase, or the asset
 -- returned at that value; with end_meter, usage past the yearly allowance
 -- over the term is charged at the excess price.
+-- @bsb-human-only
 create or replace function "better_supabase"."complete_financing_agreement"(agreement_id uuid, end_meter numeric default null, purchase boolean default false)
 returns jsonb
 language plpgsql
@@ -803,6 +816,9 @@ declare
   v_excess numeric;
   v_charge bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -902,6 +918,7 @@ grant execute on function "better_supabase"."complete_financing_agreement"(uuid,
 -- Ends an agreement before its term. A draft ends without touching the
 -- ledger. An active agreement (a default, a repossession) cancels the rest
 -- of the schedule and calls in the outstanding principal: it becomes due.
+-- @bsb-human-only
 create or replace function "better_supabase"."terminate_financing_agreement"(agreement_id uuid, reason text default null)
 returns jsonb
 language plpgsql
@@ -913,6 +930,9 @@ declare
   v_row "better_supabase"."financing_agreements"%rowtype;
   v_left bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

@@ -358,6 +358,7 @@ ${userGrant(`${fn("unlock_accounting_period")}(uuid, text)`)}
 -- equity accounts at the year's end are kept as the next year's carried
 -- opening balances (accounting_opening_balances); reports add up every posted
 -- line, so no entry carries them. Reverse the closing entry to redo it.
+-- @bsb-human-only
 create or replace function ${fn("close_fiscal_year")}(tenant ${idType}, fiscal_year integer)
 returns jsonb
 language plpgsql

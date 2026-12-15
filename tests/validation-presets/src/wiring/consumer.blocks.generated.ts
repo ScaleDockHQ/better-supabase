@@ -4,9 +4,11 @@ import {
   type Events,
 } from "better-supabase/blocks";
 import { blockConfig } from "./consumer.blocks.config.ts";
+import type { MfaEvents } from "better-supabase/blocks/mfa";
 import type { NotificationsEvents } from "better-supabase/blocks/notifications";
 import type { PushEvents } from "better-supabase/blocks/push";
 import { identitiesBlock as identitiesBlockInstance } from "better-supabase/blocks/identities";
+import { mfaBlock as mfaBlockInstance } from "better-supabase/blocks/mfa";
 import { notificationsBlock as notificationsBlockInstance } from "better-supabase/blocks/notifications";
 import { profilesBlock as profilesBlockInstance } from "better-supabase/blocks/profiles";
 import { pushBlock as pushBlockInstance } from "better-supabase/blocks/push";
@@ -25,6 +27,7 @@ export { permissions, type PermissionKey } from "./consumer.blocks.config.ts";
  */
 export const blocks = {
   identities: identitiesBlockInstance,
+  mfa: mfaBlockInstance,
   notifications: notificationsBlockInstance,
   profiles: profilesBlockInstance,
   push: pushBlockInstance,
@@ -32,7 +35,7 @@ export const blocks = {
 } as const;
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = NotificationsEvents & PushEvents;
+export type BlockEvents = MfaEvents & NotificationsEvents & PushEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -51,6 +54,7 @@ export const blockEvents: Events<BlockEvents> = {
     "notification.opened",
     "push.device_registered",
     "push.device_unregistered",
+    "sign_in_policy.updated",
   ],
 };
 
@@ -69,6 +73,7 @@ export const blockEventSchemas = {
   "notification.opened": true,
   "push.device_registered": true,
   "push.device_unregistered": true,
+  "sign_in_policy.updated": true,
 } as const;
 
 /** The realtime topics the blocks broadcast on, with their placeholders filled. @public */

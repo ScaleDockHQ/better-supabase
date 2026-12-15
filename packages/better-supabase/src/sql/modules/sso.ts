@@ -17,16 +17,20 @@ import {
   lockTable,
   fail,
   raise,
+  userGrant,
 } from "../shared.ts";
 import { roleNameOf } from "./memberships.ts";
 import { roleValue } from "./organizations-roles.ts";
-import {
-  accessModel,
-  moduleOperations,
-  roleNames,
-} from "./permissions-model.ts";
+import { moduleOperations } from "./permissions-model.ts";
 import { contract } from "./sso-contract.ts";
 import { NAMES } from "./sso-names.ts";
+import {
+  assignableRoles,
+  groupRoleFunctions,
+  groupRolesTable,
+  keepGroupRoles,
+  rolesFor,
+} from "./sso-roles.ts";
 import { appRowJson, scimSql, scimSyncLogSql } from "./sso-scim-sql.ts";
 
 const PREFIX = /^_[a-z0-9][a-z0-9-]{0,61}$/;
@@ -43,69 +47,6 @@ const RESERVED_LABEL = "(^|[.])(?!xn--)[a-z0-9]{2}--";
 
 const domainOk = (value: string): string =>
   `(length(${value}) <= 253 and ${value} ~ ${sqlString(DOMAIN)} and ${value} !~ ${sqlString(RESERVED_LABEL)})`;
-
-interface Roles {
-  readonly owner: string;
-  /** Roles SCIM and auto-join may assign, highest first. */
-  readonly order: readonly string[];
-  readonly fallback: string;
-  readonly groups: readonly (readonly [string, string])[];
-}
-
-function rolesFor(ctx: BlockSqlContext): Roles {
-  const model = accessModel(ctx);
-  const listed = model === "roles" || model === "catalog";
-
-  if (!listed && ctx.option("roleOrder") === undefined) {
-    throw new TypeError(
-      `blocks.sso assigns membership roles. Under blocks.permissions.model "${model}" the roles are not in the config, so list the roles SCIM and auto-join may assign in blocks.sso.options.roleOrder, highest first`,
-    );
-  }
-
-  const owner = ctx.installed("organizations")
-    ? ctx.of("organizations").text("ownerRole", "owner")
-    : "owner";
-
-  const order = ctx.list(
-    "roleOrder",
-    listed ? roleNames(ctx).filter((role) => role !== owner) : [],
-  );
-
-  if (order.includes(owner)) {
-    throw new TypeError(
-      `blocks.sso.options.roleOrder must not include the owner role "${owner}"`,
-    );
-  }
-
-  const fallback = ctx.text("defaultRole", "member");
-  const where = "blocks.sso.options";
-
-  if (!order.includes(fallback)) {
-    throw new TypeError(
-      `${where}.defaultRole "${fallback}" must be one of roleOrder (${order.join(", ")})`,
-    );
-  }
-
-  const option = ctx.option("groupRoles") ?? {};
-
-  if (typeof option !== "object" || Array.isArray(option)) {
-    throw new TypeError(
-      `${where}.groupRoles must map SCIM group names to roles`,
-    );
-  }
-
-  const groups = Object.entries(option).map(([name, role]) => {
-    if (typeof role !== "string" || !order.includes(role)) {
-      throw new TypeError(
-        `${where}.groupRoles["${name}"] must be one of roleOrder (${order.join(", ")})`,
-      );
-    }
-
-    return [name.toLowerCase(), role] as const;
-  });
-
-  return { owner, order, fallback, groups };
-}
 
 function prefixOf(ctx: BlockSqlContext): string {
   const prefix = ctx.text("txtPrefix", "_better-supabase");
@@ -151,12 +92,18 @@ function build(ctx: BlockSqlContext): string {
   const mu = tenant.col("memberships", "user");
   const mr = tenant.col("memberships", "role");
   const roleName = roleNameOf(tenant, "mm");
-  const assignable = `array[${roles.order.map(sqlString).join(", ")}]::text[]`;
+  const assignable = assignableRoles(roles);
 
   const groupValues =
     roles.groups.length === 0
       ? "select null::text as name, null::text as role where false"
       : `values ${roles.groups.map(([name, role]) => `(${sqlString(name)}, ${sqlString(role)})`).join(", ")}`;
+
+  const gr = ctx.table("scimGroupRoles");
+  const cr = (c: string): string => ctx.col("scimGroupRoles", c);
+
+  const mappedRole = `(select r.${cr("role")}::text from ${gr} r
+     where r.${cr("tenant")} = scim_group_role.tenant and r.${cr("group")} = scim_group_role.group_id)`;
 
   const recordName = (domain: string): string =>
     `${sqlString(`${prefix}.`)} || ${domain}`;
@@ -445,18 +392,34 @@ create table if not exists ${gm} (
 create index if not exists scim_group_members_member_idx on ${gm} (${cm("member")});
 ${lockTable(gm)}${ownKey("scimMembers", "bsb_scim_group_members_key", `${cm("group")}, ${cm("member")}`)}
 
--- The role a SCIM group grants: groupRoles by name, else a group named
--- like an assignable role, else none.
-create or replace function ${fn("scim_group_role")}(display_name text)
+${groupRolesTable(ctx, assignable)}
+
+-- The role a SCIM group grants in its organization: the one the organization
+-- mapped it to${
+    roles.byName
+      ? `, else by name (groupRolesByName): groupRoles, or an
+-- assignable role named like the group`
+      : ""
+  }, else none.
+create or replace function ${fn("scim_group_role")}(tenant ${id}, group_id uuid)
 returns text
 language sql
-immutable
+stable
+security definer
 set search_path = ''
 as $$
-  select coalesce(
-    (select t.role from (${groupValues}) as t(name, role) where t.name = lower(scim_group_role.display_name)),
-    case when lower(scim_group_role.display_name) = any (${assignable}) then lower(scim_group_role.display_name) end
-  )
+  select ${
+    roles.byName
+      ? `coalesce(
+    ${mappedRole},
+    (select coalesce(
+        (select t.role from (${groupValues}) as t(name, role) where t.name = lower(x.${cg("displayName")})),
+        case when lower(x.${cg("displayName")}) = any (${assignable}) then lower(x.${cg("displayName")}) end
+      )
+     from ${g} x where x.${cg("tenant")} = scim_group_role.tenant and x.${cg("id")} = scim_group_role.group_id)
+  )`
+      : mappedRole
+  }
 $$;
 
 -- Ends a member's access to one organization: removes the membership, which
@@ -546,6 +509,8 @@ begin
   end if;
 end;
 $$;
+
+${groupRoleFunctions(ctx, { assignable, can, record: names.record })}
 
 -- Claims a domain for the organization (needs the manage permission).
 -- Returns it with the TXT record to publish; adding it again returns it.
@@ -990,7 +955,9 @@ create trigger ${ctx.trigger("sso_auth_identity")} after insert on auth.identiti
   for each row execute function ${fn("sso_on_auth_user")}();
 
 ${scimSql(names)}
-revoke execute on function ${fn("scim_group_role")}(text) from public, anon, authenticated;
+revoke execute on function ${fn("scim_group_role")}(${id}, uuid) from public, anon, authenticated;
+${userGrant(`${fn("list_scim_group_roles")}(${id})`)}
+${userGrant(`${fn("update_scim_group_role")}(${id}, uuid, text)`)}
 revoke execute on function ${fn("scim_sync_member")}(uuid) from public, anon, authenticated;
 revoke execute on function ${fn("deprovision_member")}(${id}, uuid, boolean) from public, anon, authenticated;
 revoke execute on function ${fn("sso_on_auth_user")}() from public, anon, authenticated;
@@ -1017,7 +984,7 @@ revoke execute on function ${fn("scim_list_groups")}(${id}) from public, anon, a
 revoke execute on function ${fn("scim_get_group")}(${id}, uuid) from public, anon, authenticated;
 revoke execute on function ${fn("scim_save_group")}(${id}, uuid, jsonb, integer) from public, anon, authenticated;
 revoke execute on function ${fn("scim_delete_group")}(${id}, uuid) from public, anon, authenticated;
-grant execute on function ${fn("scim_group_role")}(text) to service_role;
+grant execute on function ${fn("scim_group_role")}(${id}, uuid) to service_role;
 grant execute on function ${fn("scim_sync_member")}(uuid) to service_role;
 grant execute on function ${fn("deprovision_member")}(${id}, uuid, boolean) to service_role;
 grant execute on function ${fn("create_organization_domain")}(${id}, text) to authenticated, service_role;
@@ -1050,15 +1017,21 @@ export const SSO: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "SSO and SCIM",
   description:
-    "Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles.",
+    "Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.",
   requires: ["memberships", "permissions"],
   integrates: ["organizations", "data-lifecycle", "sessions"],
   providerFunctions: ["idsWithFor"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 3,
+  version: 4,
   names: NAMES,
   upgrades: [
+    {
+      from: 3,
+      description:
+        "A SCIM group grants the role its organization maps it to (scim_group_roles), not the role its name matches. Creates the table and turns every role a group has now into a mapping, so no member's role changes.",
+      sql: keepGroupRoles,
+    },
     {
       from: 2,
       description:

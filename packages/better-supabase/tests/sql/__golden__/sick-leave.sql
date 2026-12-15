@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
--- @bsb-block sick-leave@1 managed
--- @bsb-hash sha256:b1eb4103ebce48147c9df1649661330ebf399e90ae2aa513ce6bbcaa96291b42
+-- @bsb-block sick-leave@2 managed
+-- @bsb-hash sha256:ce68c88d1531cf48586ab28823cc4041e7ba2daf6838f501426440d094a5a155
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21,8 +21,9 @@ create table "better_supabase"."sick_leave_cases" (
   "expected_return_on" date,
   "returned_on" date,
   "status" text not null default 'open' constraint bsb_sick_leave_cases_status_check check ("status" in ('open', 'recovered')),
-  -- How much of the person's work is out: 100 is fully sick, 50 half.
-  "percent" integer not null default 100 constraint bsb_sick_leave_cases_percent_check check ("percent" >= 1 and "percent" <= 100),
+  -- How much of the person's work is out, in basis points: 10000 is fully
+  -- sick, 5000 half.
+  "absence_bps" integer not null default 10000 constraint bsb_sick_leave_cases_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000),
   "note" text constraint bsb_sick_leave_cases_note_check check ("note" is null or length("note") <= 500),
   "reported_by" uuid,
   "created_at" timestamptz not null default now(),
@@ -41,14 +42,14 @@ create policy bsb_sick_leave_cases_read on "better_supabase"."sick_leave_cases"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))) or "user_id" = (select auth.uid()));
 
--- The changes to a case: the percentage and the expected return as they were
+-- The changes to a case: the share of work out and the expected return as they were
 -- set on a day, kept so the history of the absence can be read back.
 create table "better_supabase"."sick_leave_updates" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "case_id" uuid not null references "better_supabase"."sick_leave_cases" ("id") on delete cascade,
   "on_date" date not null,
-  "percent" integer not null constraint bsb_sick_leave_updates_percent_check check ("percent" >= 1 and "percent" <= 100),
+  "absence_bps" integer not null constraint bsb_sick_leave_updates_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000),
   "expected_return_on" date,
   "note" text constraint bsb_sick_leave_updates_note_check check ("note" is null or length("note") <= 500),
   "created_by" uuid,
@@ -64,10 +65,10 @@ create policy bsb_sick_leave_updates_read on "better_supabase"."sick_leave_updat
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))));
 
 -- Reports a person sick from started_on (today by default): fully, or for a
--- share of their work (percent). The person is the caller by default; reporting
+-- share of their work (absence_bps). The person is the caller by default; reporting
 -- for someone else needs sick_leave.manage. A person has one open case.
 
-create or replace function "better_supabase"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, percent integer default 100, note text default null)
+create or replace function "better_supabase"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, absence_bps integer default 10000, note text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -89,24 +90,24 @@ begin
     raise exception 'not allowed to manage this sick leave' using errcode = '42501', hint = 'SICK_LEAVE_FORBIDDEN';
   end if;
   begin
-    insert into "better_supabase"."sick_leave_cases" ("tenant_id", "user_id", "started_on", "expected_return_on", "percent", "note", "reported_by")
+    insert into "better_supabase"."sick_leave_cases" ("tenant_id", "user_id", "started_on", "expected_return_on", "absence_bps", "note", "reported_by")
     values (report_sick.tenant, v_user, coalesce(report_sick.started_on, current_date), report_sick.expected_return_on,
-      coalesce(report_sick.percent, 100), nullif(trim(report_sick.note), ''), (select auth.uid()))
+      coalesce(report_sick.absence_bps, 10000), nullif(trim(report_sick.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
     when unique_violation then
       raise exception 'the person already has an open sick leave case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_OPEN';
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."percent", v_row."expected_return_on", null, (select auth.uid()));
+  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."absence_bps", v_row."expected_return_on", null, (select auth.uid()));
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -116,7 +117,7 @@ grant execute on function "better_supabase"."report_sick"(uuid, uuid, date, date
 
 -- Changes an open case: the share of work out and the expected return, as of a
 -- day (today by default). What it leaves out stays as it was.
-create or replace function "better_supabase"."update_sick_leave"(case_id uuid, percent integer default null, expected_return_on date default null, note text default null, on_date date default null)
+create or replace function "better_supabase"."update_sick_leave"(case_id uuid, absence_bps integer default null, expected_return_on date default null, note text default null, on_date date default null)
 returns jsonb
 language plpgsql
 security definer
@@ -138,22 +139,22 @@ begin
     raise exception 'the person has recovered; report a new case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_CLOSED';
   end if;
   begin
-    update "better_supabase"."sick_leave_cases" x set "percent" = coalesce(update_sick_leave.percent, x."percent"),
+    update "better_supabase"."sick_leave_cases" x set "absence_bps" = coalesce(update_sick_leave.absence_bps, x."absence_bps"),
       "expected_return_on" = coalesce(update_sick_leave.expected_return_on, x."expected_return_on"),
       "note" = coalesce(nullif(trim(update_sick_leave.note), ''), x."note"), "updated_at" = now()
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."percent", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
+  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."absence_bps", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -193,9 +194,9 @@ begin
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -221,9 +222,9 @@ begin
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -249,9 +250,9 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id",
       'startedOn', x."started_on", 'expectedReturnOn', x."expected_return_on", 'returnedOn', x."returned_on",
-      'status', x."status", 'percent', x."percent", 'note', x."note",
+      'status', x."status", 'absenceBps', x."absence_bps", 'note', x."note",
       'reportedBy', x."reported_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = x."id")) order by x."started_on" desc, x."created_at" desc), '[]'::jsonb)
     from "better_supabase"."sick_leave_cases" x
@@ -347,21 +348,21 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
--- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
+-- @bsb-hash sha256:2153f6deb8a7cdf5155351d8a9b85da04c7e732f1b54eee975693d182330b1cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sick-leave', 1, 'managed')
+values ('sick-leave', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
--- @bsb-block sick-leave@1 managed
--- @bsb-hash sha256:310c27acfc6dda7a030821d9ff742df749c600f2c1239f60cebd47169f0aab3a
+-- @bsb-block sick-leave@2 managed
+-- @bsb-hash sha256:4c8c165afd0a0b5cd1a2ebd804d7e1c8f4f65b8ee02d6e628b17aefe52155e48
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -381,8 +382,9 @@ create table "better_supabase"."sick_leave_cases" (
   "expected_return_on" date,
   "returned_on" date,
   "status" text not null default 'open' constraint bsb_sick_leave_cases_status_check check ("status" in ('open', 'recovered')),
-  -- How much of the person's work is out: 100 is fully sick, 50 half.
-  "percent" integer not null default 100 constraint bsb_sick_leave_cases_percent_check check ("percent" >= 1 and "percent" <= 100),
+  -- How much of the person's work is out, in basis points: 10000 is fully
+  -- sick, 5000 half.
+  "absence_bps" integer not null default 10000 constraint bsb_sick_leave_cases_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000),
   "note" text constraint bsb_sick_leave_cases_note_check check ("note" is null or length("note") <= 500),
   "reported_by" uuid,
   "created_at" timestamptz not null default now(),
@@ -401,14 +403,14 @@ create policy bsb_sick_leave_cases_read on "better_supabase"."sick_leave_cases"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))) or "user_id" = (select auth.uid()));
 
--- The changes to a case: the percentage and the expected return as they were
+-- The changes to a case: the share of work out and the expected return as they were
 -- set on a day, kept so the history of the absence can be read back.
 create table "better_supabase"."sick_leave_updates" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "case_id" uuid not null references "better_supabase"."sick_leave_cases" ("id") on delete cascade,
   "on_date" date not null,
-  "percent" integer not null constraint bsb_sick_leave_updates_percent_check check ("percent" >= 1 and "percent" <= 100),
+  "absence_bps" integer not null constraint bsb_sick_leave_updates_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000),
   "expected_return_on" date,
   "note" text constraint bsb_sick_leave_updates_note_check check ("note" is null or length("note") <= 500),
   "created_by" uuid,
@@ -424,10 +426,10 @@ create policy bsb_sick_leave_updates_read on "better_supabase"."sick_leave_updat
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))));
 
 -- Reports a person sick from started_on (today by default): fully, or for a
--- share of their work (percent). The person is the caller by default; reporting
+-- share of their work (absence_bps). The person is the caller by default; reporting
 -- for someone else needs sick_leave.manage. A person has one open case.
 
-create or replace function "better_supabase"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, percent integer default 100, note text default null)
+create or replace function "better_supabase"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, absence_bps integer default 10000, note text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -449,19 +451,19 @@ begin
     raise exception 'not allowed to manage this sick leave' using errcode = '42501', hint = 'SICK_LEAVE_FORBIDDEN';
   end if;
   begin
-    insert into "better_supabase"."sick_leave_cases" ("tenant_id", "user_id", "started_on", "expected_return_on", "percent", "note", "reported_by")
+    insert into "better_supabase"."sick_leave_cases" ("tenant_id", "user_id", "started_on", "expected_return_on", "absence_bps", "note", "reported_by")
     values (report_sick.tenant, v_user, coalesce(report_sick.started_on, current_date), report_sick.expected_return_on,
-      coalesce(report_sick.percent, 100), nullif(trim(report_sick.note), ''), (select auth.uid()))
+      coalesce(report_sick.absence_bps, 10000), nullif(trim(report_sick.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
     when unique_violation then
       raise exception 'the person already has an open sick leave case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_OPEN';
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."percent", v_row."expected_return_on", null, (select auth.uid()));
-  perform "better_supabase".emit_event('sick_leave.reported', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'percent', v_row."percent", 'status', v_row."status"), 'sick-leave-cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sick-leave');
+  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."absence_bps", v_row."expected_return_on", null, (select auth.uid()));
+  perform "better_supabase".emit_event('sick_leave.reported', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status"), 'sick-leave-cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sick-leave');
   perform better_supabase.audit_event(
     event_type => 'sick_leave.reported',
     category => 'data',
@@ -470,13 +472,13 @@ begin
     target_label => v_row."user_id"::text,
     summary => 'reported sick leave',
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'percent', v_row."percent", 'status', v_row."status")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status")
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -486,7 +488,7 @@ grant execute on function "better_supabase"."report_sick"(uuid, uuid, date, date
 
 -- Changes an open case: the share of work out and the expected return, as of a
 -- day (today by default). What it leaves out stays as it was.
-create or replace function "better_supabase"."update_sick_leave"(case_id uuid, percent integer default null, expected_return_on date default null, note text default null, on_date date default null)
+create or replace function "better_supabase"."update_sick_leave"(case_id uuid, absence_bps integer default null, expected_return_on date default null, note text default null, on_date date default null)
 returns jsonb
 language plpgsql
 security definer
@@ -508,17 +510,17 @@ begin
     raise exception 'the person has recovered; report a new case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_CLOSED';
   end if;
   begin
-    update "better_supabase"."sick_leave_cases" x set "percent" = coalesce(update_sick_leave.percent, x."percent"),
+    update "better_supabase"."sick_leave_cases" x set "absence_bps" = coalesce(update_sick_leave.absence_bps, x."absence_bps"),
       "expected_return_on" = coalesce(update_sick_leave.expected_return_on, x."expected_return_on"),
       "note" = coalesce(nullif(trim(update_sick_leave.note), ''), x."note"), "updated_at" = now()
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."percent", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
-  perform "better_supabase".emit_event('sick_leave.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'percent', v_row."percent", 'status', v_row."status"), 'sick-leave-cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sick-leave');
+  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."absence_bps", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
+  perform "better_supabase".emit_event('sick_leave.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status"), 'sick-leave-cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sick-leave');
   perform better_supabase.audit_event(
     event_type => 'sick_leave.updated',
     category => 'data',
@@ -527,13 +529,13 @@ begin
     target_label => v_row."user_id"::text,
     summary => 'updated sick leave',
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'percent', v_row."percent", 'status', v_row."status")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status")
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -570,7 +572,7 @@ begin
     when check_violation then
       raise exception 'the person cannot be back before the first sick day' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  perform "better_supabase".emit_event('sick_leave.recovered', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'percent', v_row."percent", 'status', v_row."status"), 'sick-leave-cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sick-leave');
+  perform "better_supabase".emit_event('sick_leave.recovered', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status"), 'sick-leave-cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sick-leave');
   perform better_supabase.audit_event(
     event_type => 'sick_leave.recovered',
     category => 'data',
@@ -579,13 +581,13 @@ begin
     target_label => v_row."user_id"::text,
     summary => 'recorded a recovery',
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'percent', v_row."percent", 'status', v_row."status")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status")
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -611,9 +613,9 @@ begin
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -639,9 +641,9 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id",
       'startedOn', x."started_on", 'expectedReturnOn', x."expected_return_on", 'returnedOn', x."returned_on",
-      'status', x."status", 'percent', x."percent", 'note', x."note",
+      'status', x."status", 'absenceBps', x."absence_bps", 'note', x."note",
       'reportedBy', x."reported_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = x."id")) order by x."started_on" desc, x."created_at" desc), '[]'::jsonb)
     from "better_supabase"."sick_leave_cases" x
@@ -741,21 +743,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
--- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
+-- @bsb-hash sha256:2153f6deb8a7cdf5155351d8a9b85da04c7e732f1b54eee975693d182330b1cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sick-leave', 1, 'managed')
+values ('sick-leave', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
--- @bsb-block sick-leave@1 managed
--- @bsb-hash sha256:de11c2a6301f620e855b29648a131ff2bb570200d25ad3196db0b19f207149de
+-- @bsb-block sick-leave@2 managed
+-- @bsb-hash sha256:aa54b84360acf2c14317abba115b6b2cfb8a196f5ab140f7d957385d78dc314d
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -780,8 +782,9 @@ create table "app_private"."sick_leave_cases" (
   "expected_return_on" date,
   "returned_on" date,
   "status" text not null default 'open' constraint bsb_sick_leave_cases_status_check check ("status" in ('open', 'recovered')),
-  -- How much of the person's work is out: 100 is fully sick, 50 half.
-  "percent" integer not null default 100 constraint bsb_sick_leave_cases_percent_check check ("percent" >= 1 and "percent" <= 100),
+  -- How much of the person's work is out, in basis points: 10000 is fully
+  -- sick, 5000 half.
+  "absence_bps" integer not null default 10000 constraint bsb_sick_leave_cases_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000),
   "note" text constraint bsb_sick_leave_cases_note_check check ("note" is null or length("note") <= 500),
   "reported_by" uuid,
   "created_at" timestamptz not null default now(),
@@ -800,14 +803,14 @@ create policy bsb_sick_leave_cases_read on "app_private"."sick_leave_cases"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))) or "user_id" = (select auth.uid()));
 
--- The changes to a case: the percentage and the expected return as they were
+-- The changes to a case: the share of work out and the expected return as they were
 -- set on a day, kept so the history of the absence can be read back.
 create table "app_private"."sick_leave_updates" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "case_id" uuid not null references "app_private"."sick_leave_cases" ("id") on delete cascade,
   "on_date" date not null,
-  "percent" integer not null constraint bsb_sick_leave_updates_percent_check check ("percent" >= 1 and "percent" <= 100),
+  "absence_bps" integer not null constraint bsb_sick_leave_updates_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000),
   "expected_return_on" date,
   "note" text constraint bsb_sick_leave_updates_note_check check ("note" is null or length("note") <= 500),
   "created_by" uuid,
@@ -823,10 +826,10 @@ create policy bsb_sick_leave_updates_read on "app_private"."sick_leave_updates"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))));
 
 -- Reports a person sick from started_on (today by default): fully, or for a
--- share of their work (percent). The person is the caller by default; reporting
+-- share of their work (absence_bps). The person is the caller by default; reporting
 -- for someone else needs sick_leave.manage. A person has one open case.
 
-create or replace function "app_private"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, percent integer default 100, note text default null)
+create or replace function "app_private"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, absence_bps integer default 10000, note text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -848,24 +851,24 @@ begin
     raise exception 'not allowed to manage this sick leave' using errcode = '42501', hint = 'SICK_LEAVE_FORBIDDEN';
   end if;
   begin
-    insert into "app_private"."sick_leave_cases" ("tenant_id", "user_id", "started_on", "expected_return_on", "percent", "note", "reported_by")
+    insert into "app_private"."sick_leave_cases" ("tenant_id", "user_id", "started_on", "expected_return_on", "absence_bps", "note", "reported_by")
     values (report_sick.tenant, v_user, coalesce(report_sick.started_on, current_date), report_sick.expected_return_on,
-      coalesce(report_sick.percent, 100), nullif(trim(report_sick.note), ''), (select auth.uid()))
+      coalesce(report_sick.absence_bps, 10000), nullif(trim(report_sick.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
     when unique_violation then
       raise exception 'the person already has an open sick leave case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_OPEN';
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "app_private"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."percent", v_row."expected_return_on", null, (select auth.uid()));
+  insert into "app_private"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."absence_bps", v_row."expected_return_on", null, (select auth.uid()));
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "app_private"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -875,7 +878,7 @@ grant execute on function "app_private"."report_sick"(uuid, uuid, date, date, in
 
 -- Changes an open case: the share of work out and the expected return, as of a
 -- day (today by default). What it leaves out stays as it was.
-create or replace function "app_private"."update_sick_leave"(case_id uuid, percent integer default null, expected_return_on date default null, note text default null, on_date date default null)
+create or replace function "app_private"."update_sick_leave"(case_id uuid, absence_bps integer default null, expected_return_on date default null, note text default null, on_date date default null)
 returns jsonb
 language plpgsql
 security definer
@@ -897,22 +900,22 @@ begin
     raise exception 'the person has recovered; report a new case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_CLOSED';
   end if;
   begin
-    update "app_private"."sick_leave_cases" x set "percent" = coalesce(update_sick_leave.percent, x."percent"),
+    update "app_private"."sick_leave_cases" x set "absence_bps" = coalesce(update_sick_leave.absence_bps, x."absence_bps"),
       "expected_return_on" = coalesce(update_sick_leave.expected_return_on, x."expected_return_on"),
       "note" = coalesce(nullif(trim(update_sick_leave.note), ''), x."note"), "updated_at" = now()
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "app_private"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."percent", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
+  insert into "app_private"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."absence_bps", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "app_private"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -952,9 +955,9 @@ begin
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "app_private"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -980,9 +983,9 @@ begin
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "app_private"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -1008,9 +1011,9 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id",
       'startedOn', x."started_on", 'expectedReturnOn', x."expected_return_on", 'returnedOn', x."returned_on",
-      'status', x."status", 'percent', x."percent", 'note', x."note",
+      'status', x."status", 'absenceBps', x."absence_bps", 'note', x."note",
       'reportedBy', x."reported_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "app_private"."sick_leave_updates" y where y."case_id" = x."id")) order by x."started_on" desc, x."created_at" desc), '[]'::jsonb)
     from "app_private"."sick_leave_cases" x
@@ -1106,21 +1109,21 @@ create trigger bsb_updated_at before update on "app_private"."sick_leave_cases"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
--- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
+-- @bsb-hash sha256:2153f6deb8a7cdf5155351d8a9b85da04c7e732f1b54eee975693d182330b1cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sick-leave', 1, 'managed')
+values ('sick-leave', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
--- @bsb-block sick-leave@1 managed
--- @bsb-hash sha256:aac412dc15c0947b44365a7bc8c7cad135a792823f6f1c8075f4968de295690c
+-- @bsb-block sick-leave@2 managed
+-- @bsb-hash sha256:cff7ef8f97bee28e4c03ca235ded88a345bb157157d84a0384ffdbf93e970c16
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1140,8 +1143,9 @@ create table "better_supabase"."sick_leave_cases" (
   "expected_return_on" date,
   "returned_on" date,
   "status" text not null default 'open' constraint bsb_sick_leave_cases_status_check check ("status" in ('open', 'recovered')),
-  -- How much of the person's work is out: 100 is fully sick, 50 half.
-  "percent" integer not null default 100 constraint bsb_sick_leave_cases_percent_check check ("percent" >= 1 and "percent" <= 100),
+  -- How much of the person's work is out, in basis points: 10000 is fully
+  -- sick, 5000 half.
+  "absence_bps" integer not null default 10000 constraint bsb_sick_leave_cases_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000),
   "note" text constraint bsb_sick_leave_cases_note_check check ("note" is null or length("note") <= 500),
   "reported_by" uuid,
   "created_at" timestamptz not null default now(),
@@ -1160,14 +1164,14 @@ create policy bsb_sick_leave_cases_read on "better_supabase"."sick_leave_cases"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))) or "user_id" = (select auth.uid()));
 
--- The changes to a case: the percentage and the expected return as they were
+-- The changes to a case: the share of work out and the expected return as they were
 -- set on a day, kept so the history of the absence can be read back.
 create table "better_supabase"."sick_leave_updates" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "case_id" uuid not null references "better_supabase"."sick_leave_cases" ("id") on delete cascade,
   "on_date" date not null,
-  "percent" integer not null constraint bsb_sick_leave_updates_percent_check check ("percent" >= 1 and "percent" <= 100),
+  "absence_bps" integer not null constraint bsb_sick_leave_updates_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000),
   "expected_return_on" date,
   "note" text constraint bsb_sick_leave_updates_note_check check ("note" is null or length("note") <= 500),
   "created_by" uuid,
@@ -1183,10 +1187,10 @@ create policy bsb_sick_leave_updates_read on "better_supabase"."sick_leave_updat
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))));
 
 -- Reports a person sick from started_on (today by default): fully, or for a
--- share of their work (percent). The person is the caller by default; reporting
+-- share of their work (absence_bps). The person is the caller by default; reporting
 -- for someone else needs sick_leave.manage. A person has one open case.
 
-create or replace function "better_supabase"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, percent integer default 100, note text default null)
+create or replace function "better_supabase"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, absence_bps integer default 10000, note text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1208,24 +1212,24 @@ begin
     raise exception 'not allowed to manage this sick leave' using errcode = '42501', hint = 'SICK_LEAVE_FORBIDDEN';
   end if;
   begin
-    insert into "better_supabase"."sick_leave_cases" ("tenant_id", "user_id", "started_on", "expected_return_on", "percent", "note", "reported_by")
+    insert into "better_supabase"."sick_leave_cases" ("tenant_id", "user_id", "started_on", "expected_return_on", "absence_bps", "note", "reported_by")
     values (report_sick.tenant, v_user, coalesce(report_sick.started_on, current_date), report_sick.expected_return_on,
-      coalesce(report_sick.percent, 100), nullif(trim(report_sick.note), ''), (select auth.uid()))
+      coalesce(report_sick.absence_bps, 10000), nullif(trim(report_sick.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
     when unique_violation then
       raise exception 'the person already has an open sick leave case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_OPEN';
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."percent", v_row."expected_return_on", null, (select auth.uid()));
+  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."absence_bps", v_row."expected_return_on", null, (select auth.uid()));
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -1235,7 +1239,7 @@ grant execute on function "better_supabase"."report_sick"(uuid, uuid, date, date
 
 -- Changes an open case: the share of work out and the expected return, as of a
 -- day (today by default). What it leaves out stays as it was.
-create or replace function "better_supabase"."update_sick_leave"(case_id uuid, percent integer default null, expected_return_on date default null, note text default null, on_date date default null)
+create or replace function "better_supabase"."update_sick_leave"(case_id uuid, absence_bps integer default null, expected_return_on date default null, note text default null, on_date date default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1257,22 +1261,22 @@ begin
     raise exception 'the person has recovered; report a new case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_CLOSED';
   end if;
   begin
-    update "better_supabase"."sick_leave_cases" x set "percent" = coalesce(update_sick_leave.percent, x."percent"),
+    update "better_supabase"."sick_leave_cases" x set "absence_bps" = coalesce(update_sick_leave.absence_bps, x."absence_bps"),
       "expected_return_on" = coalesce(update_sick_leave.expected_return_on, x."expected_return_on"),
       "note" = coalesce(nullif(trim(update_sick_leave.note), ''), x."note"), "updated_at" = now()
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."percent", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
+  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."absence_bps", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -1312,9 +1316,9 @@ begin
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -1340,9 +1344,9 @@ begin
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -1368,9 +1372,9 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id",
       'startedOn', x."started_on", 'expectedReturnOn', x."expected_return_on", 'returnedOn', x."returned_on",
-      'status', x."status", 'percent', x."percent", 'note', x."note",
+      'status', x."status", 'absenceBps', x."absence_bps", 'note', x."note",
       'reportedBy', x."reported_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = x."id")) order by x."started_on" desc, x."created_at" desc), '[]'::jsonb)
     from "better_supabase"."sick_leave_cases" x
@@ -1467,7 +1471,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, percent integer default 100, note text default null)
+create or replace function "api"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, absence_bps integer default 10000, note text default null)
 returns jsonb
 language sql
 security invoker
@@ -1476,7 +1480,7 @@ as $$ select "better_supabase"."report_sick"($1, $2, $3, $4, $5, $6) $$;
 revoke execute on function "api"."report_sick"(uuid, uuid, date, date, integer, text) from public, anon;
 grant execute on function "api"."report_sick"(uuid, uuid, date, date, integer, text) to authenticated, service_role;
 
-create or replace function "api"."update_sick_leave"(case_id uuid, percent integer default null, expected_return_on date default null, note text default null, on_date date default null)
+create or replace function "api"."update_sick_leave"(case_id uuid, absence_bps integer default null, expected_return_on date default null, note text default null, on_date date default null)
 returns jsonb
 language sql
 security invoker
@@ -1527,21 +1531,21 @@ grant execute on function "api"."sick_leave_days"(uuid, text, text) to authentic
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
--- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
+-- @bsb-hash sha256:2153f6deb8a7cdf5155351d8a9b85da04c7e732f1b54eee975693d182330b1cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sick-leave', 1, 'managed')
+values ('sick-leave', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
--- @bsb-block sick-leave@1 managed
--- @bsb-hash sha256:e237eb239391e5060894eeac855382d211cb2465d460964c61766b2e042ea297
+-- @bsb-block sick-leave@2 managed
+-- @bsb-hash sha256:dc9717b58bb318f7efe52a918b6437ed732581f3acfa066df9a811f9d395ca40
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1561,7 +1565,7 @@ alter table "better_supabase"."sick_leave_cases" add column if not exists "start
 alter table "better_supabase"."sick_leave_cases" add column if not exists "expected_return_on" date;
 alter table "better_supabase"."sick_leave_cases" add column if not exists "returned_on" date;
 alter table "better_supabase"."sick_leave_cases" add column if not exists "status" text not null default 'open' constraint bsb_sick_leave_cases_status_check check ("status" in ('open', 'recovered'));
-alter table "better_supabase"."sick_leave_cases" add column if not exists "percent" integer not null default 100 constraint bsb_sick_leave_cases_percent_check check ("percent" >= 1 and "percent" <= 100);
+alter table "better_supabase"."sick_leave_cases" add column if not exists "absence_bps" integer not null default 10000 constraint bsb_sick_leave_cases_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000);
 alter table "better_supabase"."sick_leave_cases" add column if not exists "note" text constraint bsb_sick_leave_cases_note_check check ("note" is null or length("note") <= 500);
 alter table "better_supabase"."sick_leave_cases" add column if not exists "reported_by" uuid;
 alter table "better_supabase"."sick_leave_cases" add column if not exists "created_at" timestamptz not null default now();
@@ -1575,14 +1579,14 @@ create policy bsb_sick_leave_cases_select on "better_supabase"."sick_leave_cases
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))) or "user_id" = (select auth.uid()));
 
--- The changes to a case: the percentage and the expected return as they were
+-- The changes to a case: the share of work out and the expected return as they were
 -- set on a day, kept so the history of the absence can be read back.
 -- better_supabase.sick_leave_updates is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."sick_leave_updates" add column if not exists "id" uuid default gen_random_uuid();
 alter table "better_supabase"."sick_leave_updates" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."sick_leave_updates" add column if not exists "case_id" uuid references "better_supabase"."sick_leave_cases" ("id") on delete cascade;
 alter table "better_supabase"."sick_leave_updates" add column if not exists "on_date" date;
-alter table "better_supabase"."sick_leave_updates" add column if not exists "percent" integer constraint bsb_sick_leave_updates_percent_check check ("percent" >= 1 and "percent" <= 100);
+alter table "better_supabase"."sick_leave_updates" add column if not exists "absence_bps" integer constraint bsb_sick_leave_updates_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000);
 alter table "better_supabase"."sick_leave_updates" add column if not exists "expected_return_on" date;
 alter table "better_supabase"."sick_leave_updates" add column if not exists "note" text constraint bsb_sick_leave_updates_note_check check ("note" is null or length("note") <= 500);
 alter table "better_supabase"."sick_leave_updates" add column if not exists "created_by" uuid;
@@ -1596,10 +1600,10 @@ create policy bsb_sick_leave_updates_select on "better_supabase"."sick_leave_upd
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))));
 
 -- Reports a person sick from started_on (today by default): fully, or for a
--- share of their work (percent). The person is the caller by default; reporting
+-- share of their work (absence_bps). The person is the caller by default; reporting
 -- for someone else needs sick_leave.manage. A person has one open case.
 
-create or replace function "better_supabase"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, percent integer default 100, note text default null)
+create or replace function "better_supabase"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, absence_bps integer default 10000, note text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1621,24 +1625,24 @@ begin
     raise exception 'not allowed to manage this sick leave' using errcode = '42501', hint = 'SICK_LEAVE_FORBIDDEN';
   end if;
   begin
-    insert into "better_supabase"."sick_leave_cases" ("tenant_id", "user_id", "started_on", "expected_return_on", "percent", "note", "reported_by")
+    insert into "better_supabase"."sick_leave_cases" ("tenant_id", "user_id", "started_on", "expected_return_on", "absence_bps", "note", "reported_by")
     values (report_sick.tenant, v_user, coalesce(report_sick.started_on, current_date), report_sick.expected_return_on,
-      coalesce(report_sick.percent, 100), nullif(trim(report_sick.note), ''), (select auth.uid()))
+      coalesce(report_sick.absence_bps, 10000), nullif(trim(report_sick.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
     when unique_violation then
       raise exception 'the person already has an open sick leave case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_OPEN';
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."percent", v_row."expected_return_on", null, (select auth.uid()));
+  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."absence_bps", v_row."expected_return_on", null, (select auth.uid()));
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -1648,7 +1652,7 @@ grant execute on function "better_supabase"."report_sick"(uuid, uuid, date, date
 
 -- Changes an open case: the share of work out and the expected return, as of a
 -- day (today by default). What it leaves out stays as it was.
-create or replace function "better_supabase"."update_sick_leave"(case_id uuid, percent integer default null, expected_return_on date default null, note text default null, on_date date default null)
+create or replace function "better_supabase"."update_sick_leave"(case_id uuid, absence_bps integer default null, expected_return_on date default null, note text default null, on_date date default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1670,22 +1674,22 @@ begin
     raise exception 'the person has recovered; report a new case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_CLOSED';
   end if;
   begin
-    update "better_supabase"."sick_leave_cases" x set "percent" = coalesce(update_sick_leave.percent, x."percent"),
+    update "better_supabase"."sick_leave_cases" x set "absence_bps" = coalesce(update_sick_leave.absence_bps, x."absence_bps"),
       "expected_return_on" = coalesce(update_sick_leave.expected_return_on, x."expected_return_on"),
       "note" = coalesce(nullif(trim(update_sick_leave.note), ''), x."note"), "updated_at" = now()
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."percent", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
+  insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."absence_bps", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -1725,9 +1729,9 @@ begin
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -1753,9 +1757,9 @@ begin
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -1781,9 +1785,9 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id",
       'startedOn', x."started_on", 'expectedReturnOn', x."expected_return_on", 'returnedOn', x."returned_on",
-      'status', x."status", 'percent', x."percent", 'note', x."note",
+      'status', x."status", 'absenceBps', x."absence_bps", 'note', x."note",
       'reportedBy', x."reported_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = x."id")) order by x."started_on" desc, x."created_at" desc), '[]'::jsonb)
     from "better_supabase"."sick_leave_cases" x
@@ -1879,21 +1883,21 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
--- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
+-- @bsb-hash sha256:2153f6deb8a7cdf5155351d8a9b85da04c7e732f1b54eee975693d182330b1cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sick-leave', 1, 'managed')
+values ('sick-leave', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
--- @bsb-block sick-leave@1 managed
--- @bsb-hash sha256:a89e7734744ffa02b0e5da0be714c8081a7b3046dbad5774a7f9d741f4f9e94c
+-- @bsb-block sick-leave@2 managed
+-- @bsb-hash sha256:ed1cabf7ea94d5de20c8c5cc4ac485091e3f262ad2224a60be05a67da0df33d6
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1913,8 +1917,9 @@ create table "better_supabase"."sick_leave_cases" (
   "expected_return_on" date,
   "returned_on" date,
   "status" text not null default 'open' constraint bsb_sick_leave_cases_status_check check ("status" in ('open', 'recovered')),
-  -- How much of the person's work is out: 100 is fully sick, 50 half.
-  "percent" integer not null default 100 constraint bsb_sick_leave_cases_percent_check check ("percent" >= 1 and "percent" <= 100),
+  -- How much of the person's work is out, in basis points: 10000 is fully
+  -- sick, 5000 half.
+  "absence_bps" integer not null default 10000 constraint bsb_sick_leave_cases_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000),
   "note" text constraint bsb_sick_leave_cases_note_check check ("note" is null or length("note") <= 500),
   "reported_by" uuid,
   "created_at" timestamptz not null default now(),
@@ -1933,14 +1938,14 @@ create policy bsb_sick_leave_cases_read on "better_supabase"."sick_leave_cases"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))) or "user_id" = (select auth.uid()));
 
--- The changes to a case: the percentage and the expected return as they were
+-- The changes to a case: the share of work out and the expected return as they were
 -- set on a day, kept so the history of the absence can be read back.
 create table "better_supabase"."sick_leave_updates" (
   "id" uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
   "case_id" uuid not null references "better_supabase"."sick_leave_cases" ("id") on delete cascade,
   "on_date" date not null,
-  "percent" integer not null constraint bsb_sick_leave_updates_percent_check check ("percent" >= 1 and "percent" <= 100),
+  "absence_bps" integer not null constraint bsb_sick_leave_updates_absence_bps_check check ("absence_bps" >= 1 and "absence_bps" <= 10000),
   "expected_return_on" date,
   "note" text constraint bsb_sick_leave_updates_note_check check ("note" is null or length("note") <= 500),
   "created_by" uuid,
@@ -1956,10 +1961,10 @@ create policy bsb_sick_leave_updates_read on "better_supabase"."sick_leave_updat
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('sick_leave.read'))));
 
 -- Reports a person sick from started_on (today by default): fully, or for a
--- share of their work (percent). The person is the caller by default; reporting
+-- share of their work (absence_bps). The person is the caller by default; reporting
 -- for someone else needs sick_leave.manage. A person has one open case.
 
-create or replace function "better_supabase"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, percent integer default 100, note text default null)
+create or replace function "better_supabase"."report_sick"(tenant uuid, user_id uuid default null, started_on date default null, expected_return_on date default null, absence_bps integer default 10000, note text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1981,24 +1986,24 @@ begin
     raise exception 'not allowed to manage this sick leave' using errcode = '42501', hint = 'SICK_LEAVE_FORBIDDEN';
   end if;
   begin
-    insert into "better_supabase"."sick_leave_cases" ("org_id", "user_id", "started_on", "expected_return_on", "percent", "note", "reported_by")
+    insert into "better_supabase"."sick_leave_cases" ("org_id", "user_id", "started_on", "expected_return_on", "absence_bps", "note", "reported_by")
     values (report_sick.tenant, v_user, coalesce(report_sick.started_on, current_date), report_sick.expected_return_on,
-      coalesce(report_sick.percent, 100), nullif(trim(report_sick.note), ''), (select auth.uid()))
+      coalesce(report_sick.absence_bps, 10000), nullif(trim(report_sick.note), ''), (select auth.uid()))
     returning * into v_row;
   exception
     when unique_violation then
       raise exception 'the person already has an open sick leave case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_OPEN';
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "better_supabase"."sick_leave_updates" ("org_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."org_id", v_row."id", v_row."started_on", v_row."percent", v_row."expected_return_on", null, (select auth.uid()));
+  insert into "better_supabase"."sick_leave_updates" ("org_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."org_id", v_row."id", v_row."started_on", v_row."absence_bps", v_row."expected_return_on", null, (select auth.uid()));
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -2008,7 +2013,7 @@ grant execute on function "better_supabase"."report_sick"(uuid, uuid, date, date
 
 -- Changes an open case: the share of work out and the expected return, as of a
 -- day (today by default). What it leaves out stays as it was.
-create or replace function "better_supabase"."update_sick_leave"(case_id uuid, percent integer default null, expected_return_on date default null, note text default null, on_date date default null)
+create or replace function "better_supabase"."update_sick_leave"(case_id uuid, absence_bps integer default null, expected_return_on date default null, note text default null, on_date date default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2030,22 +2035,22 @@ begin
     raise exception 'the person has recovered; report a new case' using errcode = 'PT409', hint = 'SICK_LEAVE_CASE_CLOSED';
   end if;
   begin
-    update "better_supabase"."sick_leave_cases" x set "percent" = coalesce(update_sick_leave.percent, x."percent"),
+    update "better_supabase"."sick_leave_cases" x set "absence_bps" = coalesce(update_sick_leave.absence_bps, x."absence_bps"),
       "expected_return_on" = coalesce(update_sick_leave.expected_return_on, x."expected_return_on"),
       "note" = coalesce(nullif(trim(update_sick_leave.note), ''), x."note"), "updated_at" = now()
     where x."id" = v_row."id" returning * into v_row;
   exception
     when check_violation then
-      raise exception 'the expected return is not before the start, the share is 1 to 100 and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
+      raise exception 'the expected return is not before the start, the share is 1 to 10000 basis points and the note is up to 500 characters' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  insert into "better_supabase"."sick_leave_updates" ("org_id", "case_id", "on_date", "percent", "expected_return_on", "note", "created_by")
-  values (v_row."org_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."percent", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
+  insert into "better_supabase"."sick_leave_updates" ("org_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
+  values (v_row."org_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."absence_bps", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -2085,9 +2090,9 @@ begin
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -2113,9 +2118,9 @@ begin
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'userId', v_row."user_id",
       'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on",
-      'status', v_row."status", 'percent', v_row."percent", 'note', v_row."note",
+      'status', v_row."status", 'absenceBps', v_row."absence_bps", 'note', v_row."note",
       'reportedBy', v_row."reported_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = v_row."id"));
 end;
@@ -2141,9 +2146,9 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'userId', x."user_id",
       'startedOn', x."started_on", 'expectedReturnOn', x."expected_return_on", 'returnedOn', x."returned_on",
-      'status', x."status", 'percent', x."percent", 'note', x."note",
+      'status', x."status", 'absenceBps', x."absence_bps", 'note', x."note",
       'reportedBy', x."reported_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at",
-      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'percent', y."percent",
+      'updates', (select coalesce(jsonb_agg(jsonb_build_object('on', y."on_date", 'absenceBps', y."absence_bps",
         'expectedReturnOn', y."expected_return_on", 'note', y."note") order by y."on_date", y."created_at"), '[]'::jsonb)
         from "better_supabase"."sick_leave_updates" y where y."case_id" = x."id")) order by x."started_on" desc, x."created_at" desc), '[]'::jsonb)
     from "better_supabase"."sick_leave_cases" x
@@ -2239,13 +2244,13 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
--- @bsb-hash sha256:dc40440f8747dc90c135ca745be9d5a01fc6076a00dafa14e2c91e26722fa840
+-- @bsb-hash sha256:2153f6deb8a7cdf5155351d8a9b85da04c7e732f1b54eee975693d182330b1cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sick-leave', 1, 'managed')
+values ('sick-leave', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

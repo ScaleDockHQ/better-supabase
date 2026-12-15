@@ -13,11 +13,16 @@ const OPEN = {
   expectedReturnOn: null,
   returnedOn: null,
   status: "open",
-  percent: 100,
+  absenceBps: 10_000,
   note: null,
   reportedBy: null,
   updates: [
-    { on: "2026-12-23", percent: 100, expectedReturnOn: null, note: null },
+    {
+      on: "2026-12-23",
+      absenceBps: 10_000,
+      expectedReturnOn: null,
+      note: null,
+    },
   ],
   createdAt: AT,
   updatedAt: AT,
@@ -31,10 +36,15 @@ const CLOSED = {
   note: "reach by phone",
   reportedBy: "u2",
   updates: [
-    { on: "2026-12-23", percent: 100, expectedReturnOn: null, note: null },
+    {
+      on: "2026-12-23",
+      absenceBps: 10_000,
+      expectedReturnOn: null,
+      note: null,
+    },
     {
       on: "2026-12-28",
-      percent: 50,
+      absenceBps: 5000,
       expectedReturnOn: "2026-12-30",
       note: "half days",
     },
@@ -71,19 +81,19 @@ describe("sick leave", () => {
       userId: "u2",
       startedOn: day("2026-12-23"),
       expectedReturnOn: day("2026-12-30"),
-      percent: 50,
+      absenceBps: 5000,
       note: "reach by phone",
     });
 
     expect(bare.ok && bare.data.expectedReturnOn).toBeUndefined();
     expect(bare.ok && bare.data.updates[0]?.note).toBeUndefined();
     expect(transport.calls[0]?.[1]).toMatchObject({
-      percent: 100,
+      absence_bps: 10_000,
       user_id: null,
       started_on: null,
     });
     expect(transport.calls[1]?.[1]).toMatchObject({
-      percent: 50,
+      absence_bps: 5000,
       started_on: "2026-12-23",
     });
   });
@@ -93,7 +103,7 @@ describe("sick leave", () => {
 
     const changed = await sick.update({
       caseId: "k1",
-      percent: 50,
+      absenceBps: 5000,
       expectedReturnOn: day("2026-12-30"),
       note: "half days",
       on: day("2026-12-28"),
@@ -109,12 +119,12 @@ describe("sick leave", () => {
     await sick.recover({ caseId: "k1" });
     const found = await sick.get("k1");
 
-    expect(changed.ok && changed.data.updates[1]?.percent).toBe(50);
+    expect(changed.ok && changed.data.updates[1]?.absenceBps).toBe(5000);
     expect(back.ok && back.data.returnedOn?.toString()).toBe("2026-12-31");
     expect(back.ok && back.data.reportedBy).toBe("u2");
     expect(found.ok && found.data.fields).toEqual({ x: 1 });
     expect(transport.calls[1]?.[1]).toMatchObject({
-      percent: null,
+      absence_bps: null,
       on_date: null,
     });
   });

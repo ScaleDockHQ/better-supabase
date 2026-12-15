@@ -1483,6 +1483,7 @@ ${itemsSql(ctx, kit, { tenantless, linked: (type) => linkedRow(type), read, mana
 ${linksSql(ctx, kit)}
 
 -- Hands the caller's place on the current step to another user.
+-- @bsb-human-only
 create or replace function ${fn("delegate_approval")}(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
 language plpgsql

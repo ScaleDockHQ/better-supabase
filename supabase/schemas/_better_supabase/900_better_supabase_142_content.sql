@@ -1,6 +1,6 @@
 -- better-supabase module: content
 -- @bsb-block content@2 managed
--- @bsb-hash sha256:3fb9297b8000703608efd443abefaee1273ed058679a6af0dbbef3f0290354ba
+-- @bsb-hash sha256:52217af6d65f82500125ca7ab28cb0259849468010d888ebe75a926f09c007fc
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -141,6 +141,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -268,6 +271,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;

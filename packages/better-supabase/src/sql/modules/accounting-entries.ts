@@ -411,6 +411,7 @@ end;
 $$;
 ${userGrant(`${fn("upsert_accounting_entry")}(${saveTypes}${extra.type})`)}
 
+-- @bsb-human-only
 create or replace function ${fn("post_accounting_entry")}(entry_id uuid)
 returns jsonb
 language plpgsql
@@ -476,6 +477,7 @@ end;
 $$;
 revoke execute on function ${fn("accounting_reverse")}(uuid, date) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function ${fn("reverse_accounting_entry")}(entry_id uuid, entry_date date default null)
 returns jsonb
 language plpgsql

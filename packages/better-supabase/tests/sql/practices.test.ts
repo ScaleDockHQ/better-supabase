@@ -7,11 +7,10 @@ import { primeAll } from "../helpers/facts.ts";
 
 /**
  * The Supabase and Postgres practices the generated SQL is held to (plan Part
- * 6). Each rule counts its findings per module over the module goldens. A count
- * may go down and never up, so a module that breaks a rule fails here and the
- * numbers in `practices-baseline.json` are a ceiling: a count may not grow. A
- * lower count does not need a new file. `UPDATE_PRACTICES=1` tightens the
- * ceiling when you want the drop recorded.
+ * 6). Each rule counts its findings per module over the module goldens, and
+ * `practices-baseline.json` holds the count each module has. A higher count is
+ * a new finding to fix. A lower one fails too, until `UPDATE_PRACTICES=1`
+ * records it, so a later change can't bring the fixed finding back unnoticed.
  */
 const golden = join(import.meta.dirname, "__golden__");
 const baselineFile = join(import.meta.dirname, "practices-baseline.json");
@@ -23,9 +22,11 @@ interface Rule {
   readonly why: string;
   readonly count: (statements: readonly string[]) => number;
   /**
-   * Counts the module's schema file of the `alone` and `with every module`
-   * variants only. Data files, upgrade steps and tests may hold `do` blocks: a
-   * schema diff never reads them.
+   * Counts the module's schema file only, once: the `alone` variant or the
+   * `with every module` one, whichever has more findings, since the second
+   * repeats the columns of the first and adds those of an integration. Data
+   * files, upgrade steps and tests may hold `do` blocks: a schema diff never
+   * reads them.
    */
   readonly schemaOnly?: true;
 }
@@ -123,6 +124,148 @@ function columnsOf(statements: readonly string[]): readonly Column[] {
 
   return columns;
 }
+
+interface Table {
+  readonly name: string;
+  readonly columns: readonly string[];
+  /** The column each index, unique constraint and primary key starts with. */
+  readonly leading: readonly string[];
+}
+
+const ADDED_TO = /^alter table (?:if exists )?(?:only )?(\S+) add /i;
+
+/** The column an inline constraint or a constraint of the table starts with. */
+function leadingOf(part: string): string | undefined {
+  const key =
+    /^(?:constraint \S+ )?(?:primary key|unique(?: nulls not distinct)?) ?\( ?"?(\w+)/i.exec(
+      part,
+    )?.[1];
+
+  if (key !== undefined) {
+    return key;
+  }
+
+  return !CONSTRAINT_START.test(part) &&
+    /\b(?:primary key|unique)\b/i.test(part)
+    ? /^"?(\w+)/.exec(part)?.[1]
+    : undefined;
+}
+
+/** Every table a module creates, with what its indexes start with. */
+function tablesOf(statements: readonly string[]): readonly Table[] {
+  const flat = statements.map((raw) =>
+    raw
+      .replaceAll(/--[^\n]*/g, "")
+      .replaceAll(/\s+/g, " ")
+      .replaceAll('"', ""),
+  );
+
+  return flat
+    .filter((statement) => TABLE.test(statement))
+    .map((statement) => {
+      const name =
+        /^create table (?:if not exists )?([^\s(]+)/i.exec(statement)?.[1] ??
+        "";
+
+      const parts = [
+        ...tableParts(statement),
+        ...flat
+          .filter((other) => ADDED_TO.exec(other)?.[1] === name)
+          .map((other) =>
+            other.replace(
+              /^.*? add (?:column (?:if not exists )?)?(.*?);?$/is,
+              "$1",
+            ),
+          ),
+      ];
+
+      const indexed = flat.flatMap((other) => {
+        const index =
+          /^create (?:unique )?index .*? on (?:only )?([^\s(]+)(?: using \w+)? ?\( ?"?(\w+)/i.exec(
+            other,
+          );
+
+        return index?.[1] === name ? [index[2] ?? ""] : [];
+      });
+
+      return {
+        name,
+        columns: parts
+          .filter((part) => !CONSTRAINT_START.test(part))
+          .map((part) => /^"?(\w+)/.exec(part)?.[1] ?? ""),
+        leading: [
+          ...indexed,
+          ...parts.map(leadingOf).filter((column) => column !== undefined),
+        ],
+      };
+    });
+}
+
+/**
+ * Columns that say when a row came to be under the name its domain gives it, so
+ * a second `created_at` would hold the same moment.
+ */
+const CREATED_AT: ReadonlySet<string> = new Set([
+  "acknowledged_at",
+  "acquired_at",
+  "added_at",
+  "applied_at",
+  "archived_at",
+  "assessed_at",
+  "assigned_at",
+  "billed_at",
+  "calibrated_at",
+  "changed_at",
+  "claimed_at",
+  "closed_at",
+  "collected_at",
+  "computed_at",
+  "counted_at",
+  "created_at",
+  "dead_at",
+  "decided_at",
+  "dismissed_at",
+  "edited_at",
+  "enrolled_at",
+  "entered_at",
+  "evaluated_at",
+  "extracted_at",
+  "fetched_at",
+  "filed_at",
+  "fired_at",
+  "first_seen_at",
+  "first_viewed_at",
+  "granted_at",
+  "installed_at",
+  "invited_at",
+  "issued_at",
+  "joined_at",
+  "listed_at",
+  "merged_at",
+  "notified_at",
+  "occurred_at",
+  "opened_at",
+  "placed_at",
+  "posted_at",
+  "printed_at",
+  "published_at",
+  "read_at",
+  "received_at",
+  "recorded_at",
+  "redeemed_at",
+  "requested_at",
+  "saved_at",
+  "stamped_at",
+  "started_at",
+  "submitted_at",
+  "taken_at",
+  "trashed_at",
+]);
+
+const TENANT_COLUMNS: ReadonlySet<string> = new Set([
+  "organization_id",
+  "tenant_id",
+]);
 
 /** The text of every foreign key a module declares, inline or as a constraint. */
 function foreignKeysOf(statements: readonly string[]): readonly string[] {
@@ -326,6 +469,26 @@ const RULES: readonly Rule[] = [
     },
   },
   {
+    name: "table-without-created-at",
+    schemaOnly: true,
+    why: "Every table says when a row was created: `created_at`, or the name its domain gives that moment (ScaleDock data conventions, ADR 1357).",
+    count: (statements) =>
+      tablesOf(statements).filter(
+        (table) => !table.columns.some((column) => CREATED_AT.has(column)),
+      ).length,
+  },
+  {
+    name: "tenant-table-without-tenant-index",
+    schemaOnly: true,
+    why: "A tenant table has an index, unique constraint or primary key that starts with the tenant, which its policies filter on (ScaleDock data conventions, ADR 1357).",
+    count: (statements) =>
+      tablesOf(statements).filter((table) => {
+        const tenant = table.columns.find((name) => TENANT_COLUMNS.has(name));
+
+        return tenant !== undefined && !table.leading.includes(tenant);
+      }).length,
+  },
+  {
     name: "offset-paging",
     why: "Lists page with keyset cursors and return an opaque `nextCursor`; `offset` rescans every skipped row (ScaleDock data conventions, ADR 1357).",
     count: (statements) =>
@@ -354,14 +517,13 @@ const RULES: readonly Rule[] = [
   },
 ];
 
-/**
- * The schema files the `alone` and `with every module` variants of a golden
- * renders.
- */
-function aloneSchemaSections(text: string): string {
+const SCHEMA_VARIANTS = ["alone", "with every module"] as const;
+
+/** The schema files one variant of a golden renders. */
+function schemaSections(text: string, variant: string): string {
   return text
     .split(/^-- ==== /m)
-    .filter((section) => /^(?:alone|with every module): schema /.test(section))
+    .filter((section) => section.startsWith(`${variant}: schema `))
     .map((section) => `-- ==== ${section}`)
     .join("\n");
 }
@@ -374,20 +536,23 @@ async function measure(): Promise<Record<string, Counts>> {
     .toSorted()) {
     const text = readFileSync(join(golden, file), "utf-8");
 
-    await primeAll(text, aloneSchemaSections(text));
+    const variants = SCHEMA_VARIANTS.map((name) => schemaSections(text, name));
+
+    await primeAll(text, ...variants);
 
     const statements = statementsOf(text).map((statement) => statement.text);
 
-    const schemaStatements = statementsOf(aloneSchemaSections(text)).map(
-      (statement) => statement.text,
+    const schemas = variants.map((variant) =>
+      statementsOf(variant).map((statement) => statement.text),
     );
 
     const counts: Record<string, number> = {};
 
     for (const rule of RULES) {
-      const found = rule.count(
-        rule.schemaOnly === true ? schemaStatements : statements,
-      );
+      const found =
+        rule.schemaOnly === true
+          ? Math.max(...schemas.map(rule.count))
+          : rule.count(statements);
 
       if (found > 0) {
         counts[rule.name] = found;
@@ -417,22 +582,66 @@ describe("generated SQL practices", async () => {
 
   // Each rule's `why` is the reason a module's count may not grow.
   it.each(RULES.map((rule) => [rule.name, rule] as const))(
-    "%s never grows in a module",
+    "%s matches its baseline in every module",
     (_name, rule) => {
-      const grown = Object.entries(now)
-        .map(([module, counts]) => {
-          const found = counts[rule.name] ?? 0;
-          const allowed = baseline[module]?.[rule.name] ?? 0;
+      const modules = [
+        ...new Set([...Object.keys(now), ...Object.keys(baseline)]),
+      ];
 
-          return found > allowed
-            ? `${module}: ${String(found)} (baseline ${String(allowed)})`
-            : undefined;
-        })
-        .filter((line) => line !== undefined);
+      const counts = modules.map((module) => ({
+        module,
+        found: now[module]?.[rule.name] ?? 0,
+        allowed: baseline[module]?.[rule.name] ?? 0,
+      }));
 
-      expect(grown).toEqual([]);
+      const line = (count: (typeof counts)[number]): string =>
+        `${count.module}: ${String(count.found)} (baseline ${String(count.allowed)})`;
+
+      const grown = counts.filter(({ found, allowed }) => found > allowed);
+      const fixed = counts.filter(({ found, allowed }) => found < allowed);
+
+      // The hints say what to do with a module that is listed.
+      expect({ [`grew: ${rule.why}`]: grown.map(line) }).toEqual({
+        [`grew: ${rule.why}`]: [],
+      });
+      expect({ "fixed, run `UPDATE_PRACTICES=1`": fixed.map(line) }).toEqual({
+        "fixed, run `UPDATE_PRACTICES=1`": [],
+      });
     },
   );
+
+  it("takes a tenant index from any key that starts with the tenant", () => {
+    const rule = RULES.find(
+      ({ name }) => name === "tenant-table-without-tenant-index",
+    )!;
+
+    const table = (columns: string): string =>
+      `create table if not exists s.t (id uuid primary key, tenant_id uuid not null${columns})`;
+
+    expect(
+      [
+        [table("")],
+        [table(", unique (name, tenant_id)")],
+        [table(""), "create index t_name_idx on s.t (name, tenant_id)"],
+        [table(""), "create index o_tenant_idx on s.other (tenant_id)"],
+      ].map(rule.count),
+    ).toEqual([1, 1, 1, 1]);
+
+    expect(
+      [
+        [table(", unique (tenant_id, name)")],
+        [table(""), "create index t_idx on s.t using btree (tenant_id, name)"],
+        [
+          table(""),
+          "alter table s.t add constraint t_key unique (tenant_id, name)",
+        ],
+        ["create table s.p (tenant_id uuid primary key)"],
+        [
+          "create table s.c (a int, tenant_id uuid, primary key (tenant_id, a))",
+        ],
+      ].map(rule.count),
+    ).toEqual([0, 0, 0, 0, 0]);
+  });
 
   it("finds each rule's pattern in a minimal statement", () => {
     const sample = [
@@ -446,6 +655,7 @@ describe("generated SQL practices", async () => {
       "create table m (total numeric(10, 2), discount_percent integer, ok_bps integer, t_id uuid references t (id), u_id uuid references u (id) on delete cascade)",
       "alter table m add column fee real",
       "create table e (email text not null, billing_email text check (billing_email = lower(billing_email)), email_verified boolean)",
+      "create table w (organization_id uuid, created_at timestamptz)",
       "create function o(v_offset int) returns setof t language sql as $$ select * from t limit 10 offset v_offset $$",
     ];
 
@@ -469,6 +679,8 @@ describe("generated SQL practices", async () => {
       "foreign-key-without-on-delete": 1,
       "offset-paging": 1,
       "email-column-not-lowercased": 1,
+      "table-without-created-at": 3,
+      "tenant-table-without-tenant-index": 1,
     });
   });
 });

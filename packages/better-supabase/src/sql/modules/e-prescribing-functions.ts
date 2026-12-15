@@ -135,6 +135,7 @@ ${userGrant(`${fn("create_prescription")}(${idType}, uuid, jsonb)`)}
 -- Signs a draft. Only the prescriber signs, as a signed-in user holding
 -- e_prescribing.sign; the service role never does. The order must still be
 -- active and not ended. The signature freezes the order into the prescription.
+-- @bsb-human-only
 create or replace function ${fn("sign_prescription")}(prescription_id uuid)
 returns jsonb
 language plpgsql

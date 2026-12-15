@@ -28,9 +28,10 @@ export interface BookingPolicy {
   readonly confirmation: BookingConfirmation;
   /**
    * With `auto`, a booking that fills the slot past this share of its seats
-   * waits for approval and holds its seats meanwhile. 100 confirms them all.
+   * (basis points) waits for approval and holds its seats meanwhile. 10000
+   * confirms them all.
    */
-  readonly autoConfirmPercent: number;
+  readonly autoConfirmBps: number;
   /** In minor units of `currency`; 0 asks for none. */
   readonly depositAmount: bigint;
   readonly currency?: string;
@@ -54,7 +55,7 @@ export interface BookingPolicy {
 /** A policy change: keys left out keep their value. */
 export interface BookingPolicyInput {
   readonly confirmation?: BookingConfirmation;
-  readonly autoConfirmPercent?: number;
+  readonly autoConfirmBps?: number;
   /** In minor units of `currency`. */
   readonly depositAmount?: bigint;
   /** ISO 4217, such as `EUR`; needed once any amount is above 0. */
@@ -153,7 +154,7 @@ export function bookingPolicyOf(value: unknown): BookingPolicy {
   return {
     serviceId: textOf(row["serviceId"]),
     confirmation: oneOf(row["confirmation"], CONFIRMATIONS, "auto"),
-    autoConfirmPercent: Number(row["autoConfirmPercent"] ?? 100),
+    autoConfirmBps: Number(row["autoConfirmBps"] ?? 10_000),
     depositAmount: bigintOf(row["depositAmount"] ?? "0", "depositAmount"),
     ...(currency === undefined ? {} : { currency }),
     unpaidHoldFor: intervalOf(row["unpaidHoldFor"]),

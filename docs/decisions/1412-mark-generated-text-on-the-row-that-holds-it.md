@@ -15,8 +15,8 @@ on both, in force since 2 August 2026.
 
 One helper, `aiOriginSql`, adds four columns to a text table: the model, the
 time, the reviewer and the time of the review. Content entries and posts use it.
-The database sets the reviewer from the session, never from input, and drops the
-review when the text changes. Public reads return the two times only.
+The database sets the reviewer from the session, never from input, refuses an
+agent acting for a user (ADR 1395), and drops the review when the text changes. Public reads return the two times only.
 `ai_notice_receipts` keeps the first time a person was shown a version of the
 notice in a chat. The docs state dates and facts, and never that an app complies.
 

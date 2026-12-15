@@ -229,6 +229,7 @@ ${userGrant(`${fn("attribute_referral")}(${idType}, text, uuid, ${idType}, text)
 -- debited and the referrer's payable rewards account credited, once per
 -- referral. source names what qualified it. Qualifying again returns the
 -- referral. Needs referrals.manage.
+-- @bsb-human-only
 create or replace function ${fn("qualify_referral")}(tenant ${idType}, referred_user uuid default null, referred_org ${idType} default null, source text default null)
 returns jsonb
 language plpgsql
@@ -276,6 +277,7 @@ ${userGrant(`${fn("qualify_referral")}(${idType}, uuid, ${idType}, text)`)}
 -- Voids a referral, for example after fraud or a refund. A reward already
 -- posted is reversed on the ledger. Voiding a void referral returns it. Needs
 -- referrals.manage.
+-- @bsb-human-only
 create or replace function ${fn("void_referral")}(referral_id uuid, reason text default null)
 returns jsonb
 language plpgsql

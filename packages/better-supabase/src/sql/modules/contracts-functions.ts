@@ -11,6 +11,7 @@ import {
 } from "../list-template.ts";
 import { recordGuard } from "../record-guard.ts";
 import {
+  actorApprovalForbidden,
   extraFieldsArg,
   extraFieldsJson,
   fail,
@@ -634,6 +635,10 @@ begin
     else
       ${invalid("action must be submit, return, activate, recall or terminate")}
   end case;
+  -- Activating without a signature request agrees to the contract.
+  if transition_contract.action = 'activate' then
+    ${actorApprovalForbidden()}
+  end if;
   if not ${allowed(`v_row.${c("tenant")}`, `case when transition_contract.action in ('submit', 'return') then ${write} else ${manage} end`)} then
     ${forbidden("not allowed to move this contract")}
   end if;

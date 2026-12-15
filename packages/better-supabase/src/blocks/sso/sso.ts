@@ -31,6 +31,7 @@ import {
   optionalInstant,
   optionalText,
   recordOf,
+  recordsOf,
   stringsOf,
   textOf,
   toInstant,
@@ -96,6 +97,16 @@ export interface SsoOptions extends BlockTemporalOptions {
   readonly logger?: Logger;
 }
 
+/** A SCIM group the identity provider pushed, and the role it grants. */
+export interface ScimGroupRole {
+  readonly groupId: string;
+  readonly displayName: string;
+  /** Unset when the group grants no role. */
+  readonly role: string | undefined;
+  /** `true` when the organization chose the role, not the group's name. */
+  readonly mapped: boolean;
+}
+
 export interface Sso {
   /** Claims a domain (needs `sso.manage`); publish its `record`, then verify it. */
   addDomain(input: {
@@ -129,6 +140,18 @@ export interface Sso {
     };
   }): AsyncResult<OrganizationDomain>;
   removeDomain(domainId: string): AsyncResult<boolean>;
+  /** The organization's SCIM groups with the role each grants (`sso.manage`). */
+  listGroupRoles(organizationId: string): AsyncResult<readonly ScimGroupRole[]>;
+  /**
+   * Maps a SCIM group to a role in its organization, or to none with `null`,
+   * and updates the membership of everyone in the group. The caller needs
+   * `sso.manage` and must be allowed to assign the role.
+   */
+  updateGroupRole(input: {
+    organizationId: string;
+    groupId: string;
+    role: string | null;
+  }): AsyncResult<ScimGroupRole>;
   /** One keyset page of the organization's SSO providers, oldest first. */
   providerPage(
     options: PageOptions & RequiredTenantOption,
@@ -184,6 +207,17 @@ function providerOf(value: unknown): SsoProvider {
     metadataUrl: optionalText(row["metadata_url"]),
     domains: stringsOf(row["domains"]),
     createdAt: toInstant(textOf(row["created_at"])),
+  };
+}
+
+function groupRoleOf(value: unknown): ScimGroupRole {
+  const row = recordOf(value, "scim_group_role");
+
+  return {
+    groupId: textOf(row["group_id"]),
+    displayName: textOf(row["display_name"]),
+    role: optionalText(row["role"]),
+    mapped: row["mapped"] === true,
   };
 }
 
@@ -268,6 +302,18 @@ export function createSso(options: SsoOptions): Sso {
         "delete_organization_domain",
         { id: domainId },
         (value) => value === true,
+      ),
+    listGroupRoles: (organizationId) =>
+      call("list_scim_group_roles", { tenant: organizationId }, (value) =>
+        recordsOf(value, "list_scim_group_roles").map((row) =>
+          groupRoleOf(row),
+        ),
+      ),
+    updateGroupRole: ({ organizationId, groupId, role }) =>
+      call(
+        "update_scim_group_role",
+        { tenant: organizationId, group_id: groupId, role },
+        groupRoleOf,
       ),
     domainFor: (email) => call("sso_domain_for", { email }, ssoDomainOf),
   };

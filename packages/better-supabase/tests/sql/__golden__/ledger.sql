@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:198800a48dacb918627fe5db72a0f47ec3aae1a7fff13abdfceca1a58ded497e
+-- @bsb-hash sha256:bc3a0434da2dbf516dd57663b50d2ded795160799331e1978e2315cbeb4c0737
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -446,6 +446,7 @@ grant execute on function "better_supabase"."close_ledger_account"(uuid) to auth
 
 -- Posts a balanced transaction to the app's own accounts. Accounts a block
 -- manages (stock, leave, receivables) only move through that block.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_ledger_transaction"(tenant uuid, kind text, lines jsonb, reference_type text default null, reference_id text default null, memo text default null, idempotency_key text default null, effective_at timestamptz default null, metadata jsonb default null)
 returns jsonb
 language plpgsql
@@ -457,6 +458,9 @@ declare
   v_id uuid;
   v_row "better_supabase"."ledger_transactions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -479,6 +483,7 @@ grant execute on function "better_supabase"."post_ledger_transaction"(uuid, text
 
 -- Posts the opposite of a transaction. A transaction is reversed at most
 -- once, and a reversal can't be reversed.
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_ledger_transaction"(transaction_id uuid, memo text default null)
 returns jsonb
 language plpgsql
@@ -491,6 +496,9 @@ declare
   v_row "better_supabase"."ledger_transactions"%rowtype;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_old from "better_supabase"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
     raise exception 'ledger transaction not found' using errcode = 'P0002', hint = 'LEDGER_TRANSACTION_NOT_FOUND';
@@ -660,6 +668,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."ledger_capture"(uuid, uuid, bigint, text, text) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function "better_supabase"."capture_ledger_hold"(hold_id uuid, to_account uuid, amount bigint default null, kind text default 'ledger.capture', memo text default null)
 returns jsonb
 language plpgsql
@@ -670,6 +679,9 @@ as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -976,7 +988,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:ccababb217fec17ca777e87c3ca5fed28241f2fc391c4a3e7e7412ad85488d6b
+-- @bsb-hash sha256:a00a5c190254e34e0e3818cec896581621d87db0dce13604a33d3730ab9cb329
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1452,6 +1464,7 @@ grant execute on function "better_supabase"."close_ledger_account"(uuid) to auth
 
 -- Posts a balanced transaction to the app's own accounts. Accounts a block
 -- manages (stock, leave, receivables) only move through that block.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_ledger_transaction"(tenant uuid, kind text, lines jsonb, reference_type text default null, reference_id text default null, memo text default null, idempotency_key text default null, effective_at timestamptz default null, metadata jsonb default null)
 returns jsonb
 language plpgsql
@@ -1463,6 +1476,9 @@ declare
   v_id uuid;
   v_row "better_supabase"."ledger_transactions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -1485,6 +1501,7 @@ grant execute on function "better_supabase"."post_ledger_transaction"(uuid, text
 
 -- Posts the opposite of a transaction. A transaction is reversed at most
 -- once, and a reversal can't be reversed.
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_ledger_transaction"(transaction_id uuid, memo text default null)
 returns jsonb
 language plpgsql
@@ -1497,6 +1514,9 @@ declare
   v_row "better_supabase"."ledger_transactions"%rowtype;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_old from "better_supabase"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
     raise exception 'ledger transaction not found' using errcode = 'P0002', hint = 'LEDGER_TRANSACTION_NOT_FOUND';
@@ -1676,6 +1696,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."ledger_capture"(uuid, uuid, bigint, text, text) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function "better_supabase"."capture_ledger_hold"(hold_id uuid, to_account uuid, amount bigint default null, kind text default 'ledger.capture', memo text default null)
 returns jsonb
 language plpgsql
@@ -1686,6 +1707,9 @@ as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -1997,7 +2021,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:77bd08eef2e9b6b3fd810214b96b308bbb6bc58a234627ae8a576e250e3b4918
+-- @bsb-hash sha256:c91d0342c4872ed1a27e291749f235e5dda758c5525016273a9fd81efb117eb2
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2447,6 +2471,7 @@ grant execute on function "app_private"."close_ledger_account"(uuid) to authenti
 
 -- Posts a balanced transaction to the app's own accounts. Accounts a block
 -- manages (stock, leave, receivables) only move through that block.
+-- @bsb-human-only
 create or replace function "app_private"."post_ledger_transaction"(tenant uuid, kind text, lines jsonb, reference_type text default null, reference_id text default null, memo text default null, idempotency_key text default null, effective_at timestamptz default null, metadata jsonb default null)
 returns jsonb
 language plpgsql
@@ -2458,6 +2483,9 @@ declare
   v_id uuid;
   v_row "app_private"."ledger_transactions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -2480,6 +2508,7 @@ grant execute on function "app_private"."post_ledger_transaction"(uuid, text, js
 
 -- Posts the opposite of a transaction. A transaction is reversed at most
 -- once, and a reversal can't be reversed.
+-- @bsb-human-only
 create or replace function "app_private"."reverse_ledger_transaction"(transaction_id uuid, memo text default null)
 returns jsonb
 language plpgsql
@@ -2492,6 +2521,9 @@ declare
   v_row "app_private"."ledger_transactions"%rowtype;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_old from "app_private"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
     raise exception 'ledger transaction not found' using errcode = 'P0002', hint = 'LEDGER_TRANSACTION_NOT_FOUND';
@@ -2661,6 +2693,7 @@ end;
 $$;
 revoke execute on function "app_private"."ledger_capture"(uuid, uuid, bigint, text, text) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function "app_private"."capture_ledger_hold"(hold_id uuid, to_account uuid, amount bigint default null, kind text default 'ledger.capture', memo text default null)
 returns jsonb
 language plpgsql
@@ -2671,6 +2704,9 @@ as $$
 declare
   v_row "app_private"."ledger_holds"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "app_private"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -2977,7 +3013,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:7f6e6a598f80010537ce32ad8fd96bef70b542f8e525df0afc28acb44325b339
+-- @bsb-hash sha256:6d87e94fcc88af264efe09a4842b420ce4196b5de9c9eb0f22d4760c66367c56
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3422,6 +3458,7 @@ grant execute on function "better_supabase"."close_ledger_account"(uuid) to auth
 
 -- Posts a balanced transaction to the app's own accounts. Accounts a block
 -- manages (stock, leave, receivables) only move through that block.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_ledger_transaction"(tenant uuid, kind text, lines jsonb, reference_type text default null, reference_id text default null, memo text default null, idempotency_key text default null, effective_at timestamptz default null, metadata jsonb default null)
 returns jsonb
 language plpgsql
@@ -3433,6 +3470,9 @@ declare
   v_id uuid;
   v_row "better_supabase"."ledger_transactions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -3455,6 +3495,7 @@ grant execute on function "better_supabase"."post_ledger_transaction"(uuid, text
 
 -- Posts the opposite of a transaction. A transaction is reversed at most
 -- once, and a reversal can't be reversed.
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_ledger_transaction"(transaction_id uuid, memo text default null)
 returns jsonb
 language plpgsql
@@ -3467,6 +3508,9 @@ declare
   v_row "better_supabase"."ledger_transactions"%rowtype;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_old from "better_supabase"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
     raise exception 'ledger transaction not found' using errcode = 'P0002', hint = 'LEDGER_TRANSACTION_NOT_FOUND';
@@ -3636,6 +3680,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."ledger_capture"(uuid, uuid, bigint, text, text) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function "better_supabase"."capture_ledger_hold"(hold_id uuid, to_account uuid, amount bigint default null, kind text default 'ledger.capture', memo text default null)
 returns jsonb
 language plpgsql
@@ -3646,6 +3691,9 @@ as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -4071,7 +4119,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:069e3d5c2a50e3f7f26c97c064374044ca949606db972591dc56e8c28927874d
+-- @bsb-hash sha256:51b86dd4a5b459be7467f99fb01c04b450a8e56aeee048923ec545b352871634
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4498,6 +4546,7 @@ grant execute on function "better_supabase"."close_ledger_account"(uuid) to auth
 
 -- Posts a balanced transaction to the app's own accounts. Accounts a block
 -- manages (stock, leave, receivables) only move through that block.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_ledger_transaction"(tenant uuid, kind text, lines jsonb, reference_type text default null, reference_id text default null, memo text default null, idempotency_key text default null, effective_at timestamptz default null, metadata jsonb default null)
 returns jsonb
 language plpgsql
@@ -4509,6 +4558,9 @@ declare
   v_id uuid;
   v_row "better_supabase"."ledger_transactions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -4531,6 +4583,7 @@ grant execute on function "better_supabase"."post_ledger_transaction"(uuid, text
 
 -- Posts the opposite of a transaction. A transaction is reversed at most
 -- once, and a reversal can't be reversed.
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_ledger_transaction"(transaction_id uuid, memo text default null)
 returns jsonb
 language plpgsql
@@ -4543,6 +4596,9 @@ declare
   v_row "better_supabase"."ledger_transactions"%rowtype;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_old from "better_supabase"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
     raise exception 'ledger transaction not found' using errcode = 'P0002', hint = 'LEDGER_TRANSACTION_NOT_FOUND';
@@ -4712,6 +4768,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."ledger_capture"(uuid, uuid, bigint, text, text) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function "better_supabase"."capture_ledger_hold"(hold_id uuid, to_account uuid, amount bigint default null, kind text default 'ledger.capture', memo text default null)
 returns jsonb
 language plpgsql
@@ -4722,6 +4779,9 @@ as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -5028,7 +5088,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:b6cd1d8d8cb9164501ec47a134a953ea8a8a56de7224108153d51510fff3bcdd
+-- @bsb-hash sha256:6c2ec0829524b260061da629bc40505dc503c00bb65e85e94f8387bef5839c0e
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5473,6 +5533,7 @@ grant execute on function "better_supabase"."close_ledger_account"(uuid) to auth
 
 -- Posts a balanced transaction to the app's own accounts. Accounts a block
 -- manages (stock, leave, receivables) only move through that block.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_ledger_transaction"(tenant uuid, kind text, lines jsonb, reference_type text default null, reference_id text default null, memo text default null, idempotency_key text default null, effective_at timestamptz default null, metadata jsonb default null)
 returns jsonb
 language plpgsql
@@ -5484,6 +5545,9 @@ declare
   v_id uuid;
   v_row "better_supabase"."ledger_transactions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -5506,6 +5570,7 @@ grant execute on function "better_supabase"."post_ledger_transaction"(uuid, text
 
 -- Posts the opposite of a transaction. A transaction is reversed at most
 -- once, and a reversal can't be reversed.
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_ledger_transaction"(transaction_id uuid, memo text default null)
 returns jsonb
 language plpgsql
@@ -5518,6 +5583,9 @@ declare
   v_row "better_supabase"."ledger_transactions"%rowtype;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_old from "better_supabase"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
     raise exception 'ledger transaction not found' using errcode = 'P0002', hint = 'LEDGER_TRANSACTION_NOT_FOUND';
@@ -5687,6 +5755,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."ledger_capture"(uuid, uuid, bigint, text, text) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function "better_supabase"."capture_ledger_hold"(hold_id uuid, to_account uuid, amount bigint default null, kind text default 'ledger.capture', memo text default null)
 returns jsonb
 language plpgsql
@@ -5697,6 +5766,9 @@ as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';

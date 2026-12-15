@@ -53,6 +53,18 @@ export const INGEST_STATUSES = [
   "cancelled",
 ] as const;
 
+/**
+ * The statuses with a result someone can act on (FHIR R5 ObservationStatus): a
+ * critical value alerts in these. `registered` has no result yet, and
+ * `cancelled` and `entered_in_error` never had one.
+ */
+export const REPORTED_STATUSES = [
+  "preliminary",
+  "final",
+  "amended",
+  "corrected",
+] as const;
+
 /** Where an observation came from. */
 export const SOURCES = ["manual", "form", "device", "import"] as const;
 

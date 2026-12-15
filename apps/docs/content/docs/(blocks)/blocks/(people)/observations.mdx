@@ -130,9 +130,15 @@ records up to 500 observations, all or none. A critical value records
 `observation.critical_recorded` and, with notifications installed, notifies each member
 of the record's team with the role `lead`, except the caller.
 
+The alert follows the status. A `preliminary`, `final`, `amended` or `corrected`
+reading alerts. A `registered` reading has no result yet and a `cancelled` one
+never gets one, so neither does. When an amendment or the source replaces a
+registered reading with a critical result, that result alerts.
+
 `ingest` takes readings from a device or an import with the service role.
 Each item carries an `externalId`; an item ingested before is skipped, so a
-retried batch records nothing twice:
+retried batch records nothing twice. An item first sent as `registered` and
+sent again with a result replaces the registration:
 
 ```ts
 const result = await observations
@@ -271,13 +277,13 @@ blocks: [
 
 ## Events
 
-| Event                                                              | Data                                                                                                           |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `observation_definition.created`, `observation_definition.updated` | `organizationId` (null for a system one), `definitionId`, `key`, `title`                                       |
-| `observation.recorded`                                             | `organizationId`, `observationId`, `definitionKey`, `subjectType`, `subjectId`, `observedAt`, `flag`, `source` |
-| `observation.critical_recorded`                                    | the same observation fields, with `observedAt` and `flag`                                                      |
-| `observation.amended`                                              | the same observation fields, with `replacesId` and `reason`                                                    |
-| `observation.error_marked`                                         | the same observation fields, with `reason`                                                                     |
+| Event                                                              | Data                                                                                                                     |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `observation_definition.created`, `observation_definition.updated` | `organizationId` (null for a system one), `definitionId`, `key`, `title`                                                 |
+| `observation.recorded`                                             | `organizationId`, `observationId`, `definitionKey`, `subjectType`, `subjectId`, `observedAt`, `flag`, `status`, `source` |
+| `observation.critical_recorded`                                    | the same observation fields, with `observedAt`, `flag` and `status`                                                      |
+| `observation.amended`                                              | the same observation fields, with `replacesId` and `reason`                                                              |
+| `observation.error_marked`                                         | the same observation fields, with `reason`                                                                               |
 
 ## Hooks
 

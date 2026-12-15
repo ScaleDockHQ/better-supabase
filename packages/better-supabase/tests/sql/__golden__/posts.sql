@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:f2e2aa0e31cf375aa3294d83d3f091ae15d1670e04fb923fc52458c027ef27c9
+-- @bsb-hash sha256:713baaa7bd7d517e3acd1606bbdce589ab4827da1cd981334fcdf4f3106d2838
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -227,6 +227,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -309,6 +312,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -1423,7 +1429,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:5046c9aceb11b97b9697db8ffd0ed45ee480cf3ff6599aa54de7ed2f9b212460
+-- @bsb-hash sha256:76f42d6cdd104bb1588a3341781e89d59c4d4b6c7bb2c2f71bd3af940aa45bbb
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1669,6 +1675,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -1751,6 +1760,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -2929,7 +2941,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:7506d010604dab8a9fd8885d80615d1ce6fe733ba87952f9091a06ad684edec0
+-- @bsb-hash sha256:4a9c585eba56b1713fd18eb2ace5b76775f7ef9da015e3d7c7ad2b2322063e6c
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3160,6 +3172,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -3242,6 +3257,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -4356,7 +4374,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:fdd7eca6c0c0c64026d6fb23932119747e7f9406a028c696a9b96ad3ed2ab4c4
+-- @bsb-hash sha256:2997e30de12ebc1b51bd82de5d63b0fb85fa6a4d86e8c4fe37c4c1504635395b
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4582,6 +4600,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -4664,6 +4685,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -5913,7 +5937,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:cbabc39fe3634b5fdaf3c023fa842e18ba9a234f0ccfb581e85928c63716fc74
+-- @bsb-hash sha256:cff2487cc51503186c96e28d27955d12e0bc0bed6d0abc98f1464756bda9d8d3
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6130,6 +6154,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -6212,6 +6239,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -7326,7 +7356,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:11753752a50f0197587d4176ccee0f517298c08bc141c7ab991349ee448f9c02
+-- @bsb-hash sha256:fa7768904bc7188a0e828e04fa44b1e4bf882d635ceee9c6752d1d348a935b3b
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7552,6 +7582,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -7634,6 +7667,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;

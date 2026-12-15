@@ -11,8 +11,8 @@ export interface SickLeaveEventData {
   readonly startedOn: string;
   readonly expectedReturnOn: string | null;
   readonly returnedOn: string | null;
-  /** How much of the person's work is out: 100 is fully sick. */
-  readonly percent: number;
+  /** How much of the person's work is out, in basis points: 10000 is fully sick. */
+  readonly absenceBps: number;
   readonly status: "open" | "recovered";
 }
 

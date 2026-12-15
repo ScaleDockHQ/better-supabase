@@ -4,6 +4,7 @@ import type { BlockSqlLayout, BlockSql } from "../module-types.ts";
 import { applyActorWriteGuards } from "../actor-guard.ts";
 import { blockNamesOnAppTables } from "../app-table-names.ts";
 import { rangeChecks } from "../emit/check.ts";
+import { withIdDefaults } from "../id-default.ts";
 import {
   overAppTables,
   overAppViews,
@@ -67,7 +68,7 @@ export function moduleSql(
   // The shared updated_at triggers come last and only append triggers.
   // The typed subject columns come after the table's own statements, which
   // they alter.
-  return `${applyUpdatedAtTriggers(
+  const sql = `${applyUpdatedAtTriggers(
     applyTenantIndexes(
       applyActorWriteGuards(
         applyTenantScope(
@@ -82,6 +83,8 @@ export function moduleSql(
     ),
     ctx,
   )}${subjectColumnsSql(ctx)}`;
+
+  return withIdDefaults(sql, layout);
 }
 
 /** The module's declared tenant defaults as `seed_<module>_defaults`, if any. */

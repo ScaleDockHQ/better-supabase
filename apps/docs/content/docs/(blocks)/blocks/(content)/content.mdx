@@ -115,8 +115,8 @@ const reviewed = await content
 reviewed.aiOrigin; // { model, generatedAt, reviewedBy, reviewedAt }
 ```
 
-`reviewed: true` records the signed-in user and the time, and the service role
-can't record a review. A later change to the title, summary or body drops the
+`reviewed: true` records the signed-in user and the time. The service role and an
+agent acting for a user can't record a review. A later change to the title, summary or body drops the
 review, because nobody has read the new text, unless the same call passes
 `reviewed: true`. `aiOrigin: null` takes the marker away.
 

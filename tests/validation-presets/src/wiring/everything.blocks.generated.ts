@@ -118,6 +118,7 @@ import type { ChannelsEvents } from "better-supabase/blocks/channels";
 import type { MailSyncEvents } from "better-supabase/blocks/mail-sync";
 import type { EnrichmentEvents } from "better-supabase/blocks/enrichment";
 import type { ForecastsEvents } from "better-supabase/blocks/forecasts";
+import type { MfaEvents } from "better-supabase/blocks/mfa";
 import type { NotificationsEvents } from "better-supabase/blocks/notifications";
 import type { NumberingEvents } from "better-supabase/blocks/numbering";
 import type { OauthServerEvents } from "better-supabase/blocks/oauth-server";
@@ -315,6 +316,7 @@ import { enrichmentBlock as enrichmentBlockInstance } from "better-supabase/bloc
 import { fieldHistoryBlock as fieldHistoryBlockInstance } from "better-supabase/blocks/field-history";
 import { forecastsBlock as forecastsBlockInstance } from "better-supabase/blocks/forecasts";
 import { metricsBlock as metricsBlockInstance } from "better-supabase/blocks/metrics";
+import { mfaBlock as mfaBlockInstance } from "better-supabase/blocks/mfa";
 import { notificationsBlock as notificationsBlockInstance } from "better-supabase/blocks/notifications";
 import { numberingBlock as numberingBlockInstance } from "better-supabase/blocks/numbering";
 import { oauthServerBlock as oauthServerBlockInstance } from "better-supabase/blocks/oauth-server";
@@ -533,6 +535,7 @@ export const blocks = {
   "field-history": fieldHistoryBlockInstance,
   forecasts: forecastsBlockInstance,
   metrics: metricsBlockInstance,
+  mfa: mfaBlockInstance,
   notifications: notificationsBlockInstance,
   numbering: numberingBlockInstance,
   "oauth-server": oauthServerBlockInstance,
@@ -587,7 +590,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = AccessRequestsEvents & AccountingEvents & AgentsEvents & AiChatEvents & AiGuardrailsEvents & AiKeysEvents & AnnouncementsEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & BookingsEvents & BulkActionsEvents & CalendarEvents & CarePlansEvents & CatalogEvents & CollectionsEvents & ConnectorsEvents & CustomFieldsEvents & DataLifecycleEvents & DealsEvents & DocumentsEvents & DomainsEvents & DuplicatesEvents & ReviewsEvents & LeaveEvents & LedgerEvents & AssetsEvents & ScoresEvents & ModerationEvents & EnrollmentsEvents & GuestsEvents & PassesEvents & BillableTimeEvents & LeasesEvents & FinancingEvents & TimeRulesEvents & PublicHolidaysEvents & AttendanceEvents & SickLeaveEvents & ProjectBudgetsEvents & RentalsEvents & PaymentsEvents & ConnectionsEvents & SubscriptionsEvents & StoredValueEvents & ReportsEvents & SyncEvents & ExpensesEvents & DonationsEvents & DispatchEvents & ShipmentsEvents & ContractsEvents & ComplianceEvents & AcknowledgementsEvents & IncidentsEvents & CoursesEvents & SequencesEvents & PostsEvents & ContentEvents & QualificationsEvents & RisksEvents & CasesEvents & InspectionsEvents & MeetingsEvents & MaintenanceEvents & DamEvents & LimsEvents & AppraisalsEvents & WarehouseEvents & WarrantyEvents & RfqsEvents & TillsEvents & PeriodsEvents & DeadlinesEvents & CommissionsEvents & ReferralsEvents & AgentCheckoutEvents & ClinicalDecisionSupportEvents & EPrescribingEvents & AdvisoriesEvents & ManufacturingEvents & BankingEvents & LegalEntitiesEvents & FundingEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & DocumentLifecycleEvents & DocumentLinksEvents & PrintFormatsEvents & ShiftsEvents & ConsentsEvents & ObservationsEvents & MedicationsEvents & DriveEvents & EmployeesEvents & ActivitiesEvents & FieldEncryptionEvents & FlagsEvents & FormsEvents & SignaturesEvents & HiringEvents & ImportsEvents & InboxEvents & InventoryEvents & InvoicesEvents & PromptsEvents & MessagingEvents & ChannelsEvents & MailSyncEvents & EnrichmentEvents & ForecastsEvents & NotificationsEvents & NumberingEvents & OauthServerEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & OptionSetsEvents & PipelinesEvents & PromotionsEvents & PushEvents & QuotesEvents & ReactionsEvents & RelationsEvents & RemindersEvents & AutomationsEvents & VercelMarketplaceEvents & SavedViewsEvents & ServiceAccountsEvents & SettingsEvents & ShareLinksEvents & SecurityEventsEvents & SigningKeysEvents & SlaEvents & SsoEvents & StateMachineEvents & SubjectsEvents & ImpersonationEvents & PartnersEvents & TagsEvents & TeamsEvents & TemplatesEvents & TimeEntriesEvents & TrashEvents & VersionsEvents & WaitlistEvents & IncomingWebhooksEvents & WebhooksEvents & TasksEvents & WorkflowEditorEvents & WorkflowsEvents;
+export type BlockEvents = AccessRequestsEvents & AccountingEvents & AgentsEvents & AiChatEvents & AiGuardrailsEvents & AiKeysEvents & AnnouncementsEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & BookingsEvents & BulkActionsEvents & CalendarEvents & CarePlansEvents & CatalogEvents & CollectionsEvents & ConnectorsEvents & CustomFieldsEvents & DataLifecycleEvents & DealsEvents & DocumentsEvents & DomainsEvents & DuplicatesEvents & ReviewsEvents & LeaveEvents & LedgerEvents & AssetsEvents & ScoresEvents & ModerationEvents & EnrollmentsEvents & GuestsEvents & PassesEvents & BillableTimeEvents & LeasesEvents & FinancingEvents & TimeRulesEvents & PublicHolidaysEvents & AttendanceEvents & SickLeaveEvents & ProjectBudgetsEvents & RentalsEvents & PaymentsEvents & ConnectionsEvents & SubscriptionsEvents & StoredValueEvents & ReportsEvents & SyncEvents & ExpensesEvents & DonationsEvents & DispatchEvents & ShipmentsEvents & ContractsEvents & ComplianceEvents & AcknowledgementsEvents & IncidentsEvents & CoursesEvents & SequencesEvents & PostsEvents & ContentEvents & QualificationsEvents & RisksEvents & CasesEvents & InspectionsEvents & MeetingsEvents & MaintenanceEvents & DamEvents & LimsEvents & AppraisalsEvents & WarehouseEvents & WarrantyEvents & RfqsEvents & TillsEvents & PeriodsEvents & DeadlinesEvents & CommissionsEvents & ReferralsEvents & AgentCheckoutEvents & ClinicalDecisionSupportEvents & EPrescribingEvents & AdvisoriesEvents & ManufacturingEvents & BankingEvents & LegalEntitiesEvents & FundingEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & DocumentLifecycleEvents & DocumentLinksEvents & PrintFormatsEvents & ShiftsEvents & ConsentsEvents & ObservationsEvents & MedicationsEvents & DriveEvents & EmployeesEvents & ActivitiesEvents & FieldEncryptionEvents & FlagsEvents & FormsEvents & SignaturesEvents & HiringEvents & ImportsEvents & InboxEvents & InventoryEvents & InvoicesEvents & PromptsEvents & MessagingEvents & ChannelsEvents & MailSyncEvents & EnrichmentEvents & ForecastsEvents & MfaEvents & NotificationsEvents & NumberingEvents & OauthServerEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & OptionSetsEvents & PipelinesEvents & PromotionsEvents & PushEvents & QuotesEvents & ReactionsEvents & RelationsEvents & RemindersEvents & AutomationsEvents & VercelMarketplaceEvents & SavedViewsEvents & ServiceAccountsEvents & SettingsEvents & ShareLinksEvents & SecurityEventsEvents & SigningKeysEvents & SlaEvents & SsoEvents & StateMachineEvents & SubjectsEvents & ImpersonationEvents & PartnersEvents & TagsEvents & TeamsEvents & TemplatesEvents & TimeEntriesEvents & TrashEvents & VersionsEvents & WaitlistEvents & IncomingWebhooksEvents & WebhooksEvents & TasksEvents & WorkflowEditorEvents & WorkflowsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -1536,6 +1539,7 @@ export const blockEvents: Events<BlockEvents> = {
     "sick_leave.recovered",
     "sick_leave.reported",
     "sick_leave.updated",
+    "sign_in_policy.updated",
     "signature_request.cancelled",
     "signature_request.completed",
     "signature_request.declined",
@@ -2648,6 +2652,7 @@ export const blockEventSchemas = {
   "sick_leave.recovered": true,
   "sick_leave.reported": true,
   "sick_leave.updated": true,
+  "sign_in_policy.updated": true,
   "signature_request.cancelled": true,
   "signature_request.completed": true,
   "signature_request.declined": true,

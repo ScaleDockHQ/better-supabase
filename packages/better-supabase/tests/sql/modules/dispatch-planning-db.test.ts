@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
+
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const OWNER = "22222222-2222-4222-8222-222222222222";
@@ -30,7 +32,25 @@ insert into better_supabase.memberships (organization_id, user_id, role) values
   ('${TENANT}', '${OWNER}', 'owner'), ('${TENANT}', '${TECH}', 'member');
 `;
 
-const BOOT = { timeout: 60_000 };
+let connection: PgliteConnection | undefined;
+
+/**
+ * Runs SQL in a transaction that is rolled back, so no test sees another's
+ * rows.
+ */
+async function run(sql: string): Promise<void> {
+  if (!connection) {
+    throw new Error("The database did not start");
+  }
+
+  await connection.driver.exec("begin");
+
+  try {
+    await connection.driver.exec(sql);
+  } finally {
+    await connection.driver.exec("rollback");
+  }
+}
 
 /** Runs plpgsql as the owner, who holds dispatch.manage. */
 const asOwner = (body: string): string => `
@@ -55,30 +75,58 @@ end;
 $$;
 `;
 
-describe("work order phases and dependencies in Postgres", BOOT, () => {
-  it("stores phases and refuses a dependency loop", async () => {
-    const files = renderBlocks([
-      "memberships",
-      "permissions",
-      "organizations",
-      "outbox",
-      "dispatch",
-    ]);
+describe(
+  "work order phases and dependencies in Postgres",
+  { timeout: 60_000 },
+  () => {
+    beforeAll(async () => {
+      const lite = await getLite();
 
-    await using stack = await liteStack({
-      driver: "pglite",
-      migrations: [
+      if (!lite) {
+        throw new Error("@supabase/lite is a devDependency of these tests");
+      }
+
+      connection = await lite.createPgliteConnection();
+      await new lite.App({
+        connection,
+        auth: {
+          enabled: true,
+          jwt_secret: "x".repeat(32),
+          publishable_key: "sb_publishable_test",
+          secret_key: "sb_secret_test",
+        },
+      }).init();
+
+      const files = renderBlocks([
+        "memberships",
+        "permissions",
+        "organizations",
+        "outbox",
+        "dispatch",
+      ]);
+
+      await migrateLite(connection, [
         ROLES,
         ...files
           .filter((file) => file.kind === "schema")
           .map((file) => file.contents),
-      ],
-      seed: [
-        ...files
-          .filter((file) => file.kind === "data")
-          .map((file) => file.contents),
-        SEED,
-        asOwner(`
+      ]);
+
+      for (const file of files.filter((each) => each.kind === "data")) {
+        await connection.driver.exec(file.contents);
+      }
+
+      await connection.driver.exec(SEED);
+    }, 120_000);
+
+    afterAll(async () => {
+      await connection?.close();
+    });
+
+    it("stores phases and keeps the old ones when a save fails", async () => {
+      await expect(
+        run(
+          asOwner(`
   v_result := better_supabase.save_work_order_phases(v_ids[1], jsonb_build_array(
     jsonb_build_object('label', 'Strip', 'hours', 6), jsonb_build_object('label', 'Fit', 'hours', 10.5, 'resourceId', '${TECH}')));
   assert jsonb_array_length(v_result) = 2 and v_result -> 1 ->> 'hours' = '10.50', 'phases are stored in order';
@@ -89,7 +137,15 @@ describe("work order phases and dependencies in Postgres", BOOT, () => {
     assert sqlstate <> 'P0004', sqlerrm;
   end;
   assert jsonb_array_length(better_supabase.get_work_order_plan_inputs('${TENANT}') -> 'phases') = 2, 'a failed save keeps the old phases';
+`),
+        ),
+      ).resolves.toBeUndefined();
+    });
 
+    it("stores, changes and removes dependencies and refuses a loop", async () => {
+      await expect(
+        run(
+          asOwner(`
   v_result := better_supabase.set_work_order_dependency(v_ids[2], v_ids[1], 'shift');
   assert v_result ->> 'behavior' = 'shift', 'dependency stored';
   perform better_supabase.set_work_order_dependency(v_ids[3], v_ids[2]);
@@ -108,9 +164,8 @@ describe("work order phases and dependencies in Postgres", BOOT, () => {
   assert better_supabase.remove_work_order_dependency(v_ids[3], v_ids[2]), 'removes it';
   assert not better_supabase.remove_work_order_dependency(v_ids[3], v_ids[2]), 'and only once';
 `),
-      ],
+        ),
+      ).resolves.toBeUndefined();
     });
-
-    expect(stack.url).not.toBe("");
-  });
-});
+  },
+);

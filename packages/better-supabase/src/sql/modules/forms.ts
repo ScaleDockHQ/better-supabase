@@ -913,6 +913,7 @@ ${userGrant(`${fn("list_form_submissions")}(uuid, text, integer, timestamptz${ar
 ${formNpsFunction(ctx)}
 ${formResultsFunction(ctx)}
 
+-- @bsb-human-only
 create or replace function ${fn("review_form_submission")}(submission_id uuid, status text)
 returns jsonb
 language plpgsql

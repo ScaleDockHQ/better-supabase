@@ -45,7 +45,12 @@ import {
   retentionJob,
 } from "./audit-retention.ts";
 import { revert } from "./audit-revert.ts";
-import { RECORD_KEY, rowPairs } from "./audit-row.ts";
+import {
+  ACTOR_METADATA,
+  IMPERSONATING,
+  RECORD_KEY,
+  rowPairs,
+} from "./audit-row.ts";
 import { once, statementFunction } from "./audit-statement.ts";
 import {
   actorKind,
@@ -723,15 +728,15 @@ function auditEvent(ctx: BlockSqlContext, restricted: boolean): string {
     ["tenant", "tenant"],
     [
       "impersonatedBy",
-      "coalesce(audit_event.impersonated_by, case when auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end)",
+      `coalesce(audit_event.impersonated_by, case when ${IMPERSONATING} and auth.jwt() -> 'act' ->> 'sub' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'sub')::uuid end)`,
     ],
     [
       "impersonationReason",
-      "coalesce(audit_event.impersonation_reason, auth.jwt() -> 'act' ->> 'reason')",
+      `coalesce(audit_event.impersonation_reason, case when ${IMPERSONATING} then auth.jwt() -> 'act' ->> 'reason' end)`,
     ],
     [
       "supportSession",
-      "coalesce(audit_event.support_session, case when auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end)",
+      `coalesce(audit_event.support_session, case when ${IMPERSONATING} and auth.jwt() -> 'act' ->> 'session_id' ~ '^[0-9a-f-]{36}$' then (auth.jwt() -> 'act' ->> 'session_id')::uuid end)`,
     ],
     ["eventType", "event_type"],
     [
@@ -752,7 +757,8 @@ function auditEvent(ctx: BlockSqlContext, restricted: boolean): string {
       ),
     ],
     ["targetType", "target_type"],
-    ["metadata", storedMetadata(ctx, extra)],
+    // The token's actor comes last, so the caller's metadata can't replace it.
+    ["metadata", `${storedMetadata(ctx, extra)} || ${ACTOR_METADATA}`],
     ["idempotencyKey", "idempotency_key"],
     ...contextPairs(ctx, "tenant", {
       targetLabel: "target_label",

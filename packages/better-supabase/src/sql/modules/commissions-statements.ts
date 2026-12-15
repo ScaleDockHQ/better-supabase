@@ -262,6 +262,7 @@ ${serviceGrant(`${fn("commission_statement_finalize")}(uuid)`)}
 
 -- Finalizes an open statement. Finalizing a finalized or paid statement
 -- returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function ${fn("finalize_commission_statement")}(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -287,6 +288,7 @@ ${userGrant(`${fn("finalize_commission_statement")}(uuid)`)}
 -- Pays a finalized statement out: the ledger moves the total from the
 -- seller's payable account to the commissions paid account. Paying a paid
 -- statement returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function ${fn("pay_commission_statement")}(statement_id uuid)
 returns jsonb
 language plpgsql

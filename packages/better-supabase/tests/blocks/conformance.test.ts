@@ -23,11 +23,7 @@ const RECIPES_DIR = join(import.meta.dirname, "../../../../scripts/recipes");
 const CREATOR_NAME: readonly string[] = [];
 
 /** Blocks with a TypeScript side but no `create`, or a positional creator. */
-const NO_CREATOR: readonly string[] = [
-  // Controllers over supabase.auth (MFA factors, OAuth consent and grants);
-  // the SQL tables have no client of their own.
-  "mfa",
-];
+const NO_CREATOR: readonly string[] = [];
 
 /** Blocks whose creator doesn't wrap its client with `withBlockHooks`. */
 const NO_HOOKS: readonly string[] = [];
@@ -155,6 +151,8 @@ const NO_FIELDS: readonly string[] = [
   "memory",
   // Points are metric samples written by the sink.
   "metrics",
+  // One row per tenant with the settings the module enforces.
+  "mfa",
   // Items, reports and bans point at the app's subjects; the content stays in
   // its own table.
   "moderation",

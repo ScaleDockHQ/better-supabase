@@ -342,7 +342,7 @@ export interface SlaEventData extends SubjectEventData {
   /** For `sla.completed`: whether it was met after its due time. */
   readonly late?: boolean;
   /** For `sla.escalated`: the share of the time that fired the step. */
-  readonly atPercent?: number;
+  readonly atBps?: number;
   /** For `sla.escalated`: `notify`, `reassign` or `page`. */
   readonly action?: string;
   /** For `sla.escalated`: the user a reassign moved the record to. */

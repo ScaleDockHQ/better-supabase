@@ -339,6 +339,8 @@ export interface BlockSqlLayout {
   readonly prefix?: string;
   /** Directory for pgTAP files. Defaults to `supabase/tests`. */
   readonly testsDir?: string;
+  /** `config.sql.postgresMajor`; unset reads as 17. */
+  readonly postgresMajor?: number;
   /**
    * The `better_supabase.audit(...)` calls in the SQL files: the `audit` module
    * writes a pgTAP file per table.

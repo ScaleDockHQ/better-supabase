@@ -35,9 +35,10 @@ blocks in one breaking release; its description lists each block with the
 standards it follows and what changed.
 
 The data conventions are enforced over every block's rendered SQL by
-`tests/sql/practices.test.ts`, whose counts may only go down:
-`fractional-number-column`, `percent-column`, `foreign-key-without-on-delete`
-and `offset-paging`. The render adds the shared `bsb_updated_at` trigger to
+`tests/sql/practices.test.ts`, whose counts may only go down (ADR 1399):
+`fractional-number-column`, `percent-column`, `foreign-key-without-on-delete`,
+`email-column-not-lowercased`, `table-without-created-at`,
+`tenant-table-without-tenant-index` and `offset-paging`. The render adds the shared `bsb_updated_at` trigger to
 every block table with an `updated_at` column when the `updated-at` module is
 installed (`src/sql/updated-at-triggers.ts`), so a new block gets it without
 asking.
@@ -72,7 +73,14 @@ are off until the app supplies the consent or objection source the GDPR needs.
 - Money travels in JSON as a string of minor units, as ADR 0037 records,
   because an `int8` amount can exceed the safe integer range.
 - Ids default to `gen_random_uuid()` while the supported Postgres major is 17;
-  `uuidv7()` arrives with Postgres 18.
+  `uuidv7()` arrives with Postgres 18, and `database.sql.postgresMajor: 18` renders it.
+- The `workflow-sdk` block keeps the `bigserial` columns of the Workflow world
+  schema. That DDL is the SDK's own, and the world's migrations expect it.
+- A service principal is a row in `auth.users` that can't sign in, not a kind of
+  its own. Memberships, `created_by` columns and `auth.uid()` all reference
+  `auth.users`, so a separate kind would need a second key in each of them. The
+  row carries `app_metadata.bsb_service_principal`, which tells it apart from a
+  person.
 
 ## Alternatives considered
 

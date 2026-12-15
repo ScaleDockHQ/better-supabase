@@ -24,6 +24,7 @@ import { asText, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { bindingTrigger, bindings, businessHours } from "./sla-bindings.ts";
 import { automationRules, calendarSql, holidaysSql } from "./sla-calendars.ts";
+import { bpsUpgrade } from "./sla-upgrade.ts";
 import { myWorkTenant } from "./subjects.ts";
 import { taskType } from "./tasks.ts";
 
@@ -42,7 +43,7 @@ const EVENTS: BlockSqlEvents<SlaEvents> = {
   "sla.completed": { subject: "sla-clocks", payload: [...CLOCK, "late"] },
   "sla.escalated": {
     subject: "sla-clocks",
-    payload: [...CLOCK, "atPercent", "action", "target", "result"],
+    payload: [...CLOCK, "atBps", "action", "target", "result"],
   },
 };
 
@@ -77,7 +78,7 @@ const NAMES: BlockSqlNames = {
         firstResponse: "first_response_minutes",
         nextResponse: "next_response_minutes",
         resolution: "resolution_minutes",
-        warnPercent: "warn_at_percent",
+        warnAtBps: "warn_at_bps",
         businessHours: "business_hours",
         escalations: "escalations",
         criteria: "criteria",
@@ -88,7 +89,7 @@ const NAMES: BlockSqlNames = {
         updatedAt: "updated_at",
       },
       optional: [
-        "warnPercent",
+        "warnAtBps",
         "businessHours",
         "escalations",
         "criteria",
@@ -121,7 +122,7 @@ const NAMES: BlockSqlNames = {
         id: "id",
         tenant: "tenant_id",
         clock: "clock_id",
-        atPercent: "at_percent",
+        atBps: "at_bps",
         action: "action",
         target: "target",
         result: "result",
@@ -207,9 +208,9 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       ["nextResponse", () => `integer check (${p("nextResponse")} > 0)`],
       ["resolution", () => `integer check (${p("resolution")} > 0)`],
       [
-        "warnPercent",
+        "warnAtBps",
         () =>
-          `smallint not null default 80 check (${p("warnPercent")} between 1 and 99)`,
+          `integer not null default 8000 check (${p("warnAtBps")} between 1 and 9999)`,
       ],
       ["businessHours", () => "boolean not null default false"],
       [
@@ -241,7 +242,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     .map(([logical, definition]) => `${p(logical)} ${definition()}`);
 
   const unsupportedKeys: Readonly<Record<string, string>> = {
-    warnAtPercent: "warnPercent",
+    warnAtBps: "warnAtBps",
     businessHours: "businessHours",
     escalations: "escalations",
     archived: "archivedAt",
@@ -274,9 +275,9 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
         `case when upsert_sla_policy.attrs ? 'resolutionMinutes' then (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer else x.${p("resolution")} end`,
       ],
       [
-        "warnPercent",
+        "warnAtBps",
         () =>
-          `coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, x.${p("warnPercent")})`,
+          `coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, x.${p("warnAtBps")})`,
       ],
       [
         "businessHours",
@@ -336,8 +337,8 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
         "(upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer",
       ],
       [
-        "warnPercent",
-        "coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, 80)",
+        "warnAtBps",
+        "coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000)",
       ],
       [
         "businessHours",
@@ -414,7 +415,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       'subject_id', v_clock.${k("subjectId")},
       'summary', v_clock.${k("metric")} || ' ' || ${sqlString(kind)},
       'priority', ${step === undefined ? "'high'" : `case ${step}.action when 'page' then 'urgent' else 'high' end`},
-      'key', ${sqlString(`sla.${kind}:`)} || v_clock.${k("id")}::text${step === undefined ? "" : ` || ':' || ${step}.at_percent::text || ':' || ${step}.action`},
+      'key', ${sqlString(`sla.${kind}:`)} || v_clock.${k("id")}::text${step === undefined ? "" : ` || ':' || ${step}.at_bps::text || ':' || ${step}.action`},
       'data', jsonb_build_object('clockId', v_clock.${k("id")}, 'metric', v_clock.${k("metric")}, 'dueAt', v_clock.${k("dueAt")})
     )`,
           { indent: "      " },
@@ -439,28 +440,28 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   // The ladder: each step fires once per clock when its share of the time has passed.
   const ladder = policyHas("escalations")
     ? `  for v_step in
-    select x.${k("id")} as clock_id, (s ->> 'at')::integer as at_percent, s ->> 'action' as action, nullif(s ->> 'target', '') as target
+    select x.${k("id")} as clock_id, (s ->> 'atBps')::integer as at_bps, s ->> 'action' as action, nullif(s ->> 'target', '') as target
     from ${t("clocks")} x
     join ${t("policies")} y on y.${p("id")} = x.${k("policy")}
     cross join lateral jsonb_array_elements(y.${p("escalations")}) s
     where x.${k("metAt")} is null and x.${k("pausedAt")} is null
-      and now() >= x.${k("startedAt")} + (x.${k("dueAt")} - x.${k("startedAt")}) * (s ->> 'at')::integer / 100.0
+      and now() >= x.${k("startedAt")} + (x.${k("dueAt")} - x.${k("startedAt")}) * (s ->> 'atBps')::integer / 10000.0
       and not exists (
         select 1 from ${t("escalations")} f
-        where f.${e("clock")} = x.${k("id")} and f.${e("atPercent")} = (s ->> 'at')::integer and f.${e("action")} = s ->> 'action'
+        where f.${e("clock")} = x.${k("id")} and f.${e("atBps")} = (s ->> 'atBps')::integer and f.${e("action")} = s ->> 'action'
       )
-    order by x.${k("id")}, (s ->> 'at')::integer
+    order by x.${k("id")}, (s ->> 'atBps')::integer
   loop
     select * into v_clock from ${t("clocks")} x where x.${k("id")} = v_step.clock_id;
     v_result := case v_step.action when 'reassign' then 'skipped' else 'sent' end;
     if v_step.action = 'reassign' then
       ${reassign === "" ? "null;" : reassign}
     end if;
-    insert into ${t("escalations")} (${e("tenant")}, ${e("clock")}, ${e("atPercent")}, ${e("action")}, ${e("target")}, ${e("result")})
-    values (v_clock.${k("tenant")}, v_clock.${k("id")}, v_step.at_percent, v_step.action, v_step.target, v_result)
+    insert into ${t("escalations")} (${e("tenant")}, ${e("clock")}, ${e("atBps")}, ${e("action")}, ${e("target")}, ${e("result")})
+    values (v_clock.${k("tenant")}, v_clock.${k("id")}, v_step.at_bps, v_step.action, v_step.target, v_result)
     on conflict do nothing;
     if found then
-      ${record("sla.escalated", `, 'atPercent', v_step.at_percent, 'action', v_step.action, 'target', v_step.target, 'result', v_result`)}
+      ${record("sla.escalated", `, 'atBps', v_step.at_bps, 'action', v_step.action, 'target', v_step.target, 'result', v_result`)}
       ${notify("escalated", "v_step")}
       v_count := v_count + 1;
     end if;
@@ -531,12 +532,12 @@ create table if not exists ${t("escalations")} (
   ${e("id")} uuid primary key default gen_random_uuid(),
   ${e("tenant")} ${ctx.idType} not null,
   ${e("clock")} uuid not null references ${t("clocks")} (${k("id")}) on delete cascade,
-  ${e("atPercent")} integer not null,
+  ${e("atBps")} integer not null,
   ${e("action")} text not null check (${e("action")} in ('notify', 'reassign', 'page')),
   ${e("target")} text,
   ${e("result")} text not null,
   ${e("firedAt")} timestamptz not null default now(),
-  unique (${e("clock")}, ${e("atPercent")}, ${e("action")})
+  unique (${e("clock")}, ${e("atBps")}, ${e("action")})
 );
 ${lockModuleTable(ctx, "escalations", { read: true })}
 ${renderPolicy(makePolicy({ table: t("escalations"), name: "sla_escalations_read", command: "select", roles: ["authenticated"], using: ctx.scope.check(e("tenant"), read) }), { target: t("escalations") })}
@@ -594,7 +595,7 @@ ${holidaysSql(ctx)}
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
--- warnAtPercent, businessHours, archived, criteria (a filter tree over the
+-- warnAtBps, businessHours, archived, criteria (a filter tree over the
 -- record type's rule fields; null matches every record), targets (minutes per
 -- priority: { "urgent": { firstResponseMinutes, nextResponseMinutes,
 -- resolutionMinutes } }) and calendarId (a holiday calendar).
@@ -668,12 +669,12 @@ begin
     or exists (
       select 1 from jsonb_array_elements(upsert_sla_policy.attrs -> 'escalations') s
       where jsonb_typeof(s) <> 'object'
-        or not coalesce(case when s ->> 'at' ~ '^[0-9]{1,3}$' then (s ->> 'at')::integer between 1 and 500 end, false)
+        or not coalesce(case when s ->> 'atBps' ~ '^[0-9]{1,5}$' then (s ->> 'atBps')::integer between 1 and 50000 end, false)
         or coalesce(s ->> 'action', '') not in ('notify', 'reassign', 'page')
         or (s ->> 'action' = 'reassign' and coalesce(s ->> 'target', '') = '')
     )
   ) then
-    ${fail("SLA_ESCALATION_INVALID", "escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign", "22023")}
+    ${fail("SLA_ESCALATION_INVALID", "escalations are steps of atBps (1 to 50000 basis points), action (notify, reassign or page) and a target for reassign", "22023")}
   end if;
   `
       : ""
@@ -917,7 +918,7 @@ begin
     from ${t("policies")} y
     where y.${p("id")} = x.${k("policy")} and x.${k("metAt")} is null and x.${k("pausedAt")} is null and x.${k("warnedAt")} is null
       and x.${k("breachedAt")} is null
-      and now() >= x.${k("startedAt")} + (x.${k("dueAt")} - x.${k("startedAt")}) * ${policy("y", "warnPercent", "80")} / 100.0
+      and now() >= x.${k("startedAt")} + (x.${k("dueAt")} - x.${k("startedAt")}) * ${policy("y", "warnAtBps", "8000")} / 10000.0
     returning x.*
   loop
     ${record("sla.warned")}
@@ -1005,7 +1006,15 @@ export const SLA: BlockSqlDefinition = {
   integrates: ["outbox", "notifications", "tasks", "automations"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 1,
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "sla_policies.warn_at_percent becomes warn_at_bps, sla_escalations.at_percent becomes at_bps and the `at` of every escalation step becomes `atBps`, all in basis points (10000 is the whole time). The step multiplies each stored percentage by 100, so a step that fired does not fire again.",
+      sql: bpsUpgrade,
+    },
+  ],
   internal: [
     "sla_subject_readable",
     "sla_holidays",

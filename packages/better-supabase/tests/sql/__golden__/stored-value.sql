@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:9c49e0b2aaf2e0c0be429deb093b74a2ecb240cb8c81d71d8f1e733860eb4cbc
+-- @bsb-hash sha256:095b89e623e2537b1a9a98f6add09958e9da38341bcbfafec92ce32e1e1495bb
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -260,6 +260,7 @@ revoke execute on function "better_supabase"."value_lot_remove"(uuid, bigint, te
 -- source (purchase, grant, adjustment, migration), referenceType, referenceId,
 -- requestKey (a repeat returns the first result), note, name, metadata. A new
 -- gift card's code is in the result once and never again.
+-- @bsb-human-only
 create or replace function "better_supabase"."issue_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -280,6 +281,9 @@ declare
   v_source text;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -387,6 +391,7 @@ grant execute on function "better_supabase"."issue_stored_value"(uuid, jsonb) to
 -- requestKey (a repeat returns the first result); note. Fails with
 -- STORED_VALUE_INSUFFICIENT when the usable balance is short, and uses
 -- nothing then. A lot that is past its expiry is not spent.
+-- @bsb-human-only
 create or replace function "better_supabase"."consume_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -408,6 +413,9 @@ declare
   v_kind text := item ->> 'kind';
   v_unit text := item ->> 'unit';
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consume_stored_value.tenant, 'stored_value.redeem'), false)) then
     raise exception 'not allowed to spend stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -499,6 +507,7 @@ grant execute on function "better_supabase"."consume_stored_value"(uuid, jsonb) 
 -- requestKey, note. Free value is not refundable. The paid share of what is
 -- refunded is returned in refundAmount and books as deferred revenue against
 -- bank.
+-- @bsb-human-only
 create or replace function "better_supabase"."refund_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -517,6 +526,9 @@ declare
   v_ids uuid[] := '{}';
   v_out jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', refund_stored_value.tenant, 'stored_value.manage'), false)) then
     raise exception 'not allowed to manage stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -579,6 +591,7 @@ grant execute on function "better_supabase"."refund_stored_value"(uuid, jsonb) t
 
 -- Gives back what a consume movement took, to the lot it came from. The lot
 -- must not have expired or been refunded. Books the release back.
+-- @bsb-human-only
 create or replace function "better_supabase"."restore_stored_value"(movement_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -593,6 +606,9 @@ declare
   v_lot "better_supabase"."value_lots"%rowtype;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1179,7 +1195,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:0e3ab33dd7b2833512489b8e5deb34c8ee9fe8eca87cff7f999a96af52b5140b
+-- @bsb-hash sha256:e8a4e9cabce7bbb1df08f456e6c565d5eb21a0ade0d75b97316838eeb1ba4750
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1494,6 +1510,7 @@ revoke execute on function "better_supabase"."value_lot_remove"(uuid, bigint, te
 -- source (purchase, grant, adjustment, migration), referenceType, referenceId,
 -- requestKey (a repeat returns the first result), note, name, metadata. A new
 -- gift card's code is in the result once and never again.
+-- @bsb-human-only
 create or replace function "better_supabase"."issue_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -1514,6 +1531,9 @@ declare
   v_source text;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1637,6 +1657,7 @@ grant execute on function "better_supabase"."issue_stored_value"(uuid, jsonb) to
 -- requestKey (a repeat returns the first result); note. Fails with
 -- STORED_VALUE_INSUFFICIENT when the usable balance is short, and uses
 -- nothing then. A lot that is past its expiry is not spent.
+-- @bsb-human-only
 create or replace function "better_supabase"."consume_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -1658,6 +1679,9 @@ declare
   v_kind text := item ->> 'kind';
   v_unit text := item ->> 'unit';
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consume_stored_value.tenant, 'stored_value.redeem'), false)) then
     raise exception 'not allowed to spend stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -1749,6 +1773,7 @@ grant execute on function "better_supabase"."consume_stored_value"(uuid, jsonb) 
 -- requestKey, note. Free value is not refundable. The paid share of what is
 -- refunded is returned in refundAmount and books as deferred revenue against
 -- bank.
+-- @bsb-human-only
 create or replace function "better_supabase"."refund_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -1767,6 +1792,9 @@ declare
   v_ids uuid[] := '{}';
   v_out jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', refund_stored_value.tenant, 'stored_value.manage'), false)) then
     raise exception 'not allowed to manage stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -1829,6 +1857,7 @@ grant execute on function "better_supabase"."refund_stored_value"(uuid, jsonb) t
 
 -- Gives back what a consume movement took, to the lot it came from. The lot
 -- must not have expired or been refunded. Books the release back.
+-- @bsb-human-only
 create or replace function "better_supabase"."restore_stored_value"(movement_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -1843,6 +1872,9 @@ declare
   v_lot "better_supabase"."value_lots"%rowtype;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2530,7 +2562,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:387c29b3de86279a39345bf5eec9518bffb1be70df2c993e416d6db1d390281d
+-- @bsb-hash sha256:6f32b9db65c424de3dae5e71c1dfc4ce040ccf61ca6e10507e600218dcf1a0da
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2794,6 +2826,7 @@ revoke execute on function "app_private"."value_lot_remove"(uuid, bigint, text, 
 -- source (purchase, grant, adjustment, migration), referenceType, referenceId,
 -- requestKey (a repeat returns the first result), note, name, metadata. A new
 -- gift card's code is in the result once and never again.
+-- @bsb-human-only
 create or replace function "app_private"."issue_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -2814,6 +2847,9 @@ declare
   v_source text;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2921,6 +2957,7 @@ grant execute on function "app_private"."issue_stored_value"(uuid, jsonb) to aut
 -- requestKey (a repeat returns the first result); note. Fails with
 -- STORED_VALUE_INSUFFICIENT when the usable balance is short, and uses
 -- nothing then. A lot that is past its expiry is not spent.
+-- @bsb-human-only
 create or replace function "app_private"."consume_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -2942,6 +2979,9 @@ declare
   v_kind text := item ->> 'kind';
   v_unit text := item ->> 'unit';
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consume_stored_value.tenant, 'stored_value.redeem'), false)) then
     raise exception 'not allowed to spend stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -3033,6 +3073,7 @@ grant execute on function "app_private"."consume_stored_value"(uuid, jsonb) to a
 -- requestKey, note. Free value is not refundable. The paid share of what is
 -- refunded is returned in refundAmount and books as deferred revenue against
 -- bank.
+-- @bsb-human-only
 create or replace function "app_private"."refund_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -3051,6 +3092,9 @@ declare
   v_ids uuid[] := '{}';
   v_out jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', refund_stored_value.tenant, 'stored_value.manage'), false)) then
     raise exception 'not allowed to manage stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -3113,6 +3157,7 @@ grant execute on function "app_private"."refund_stored_value"(uuid, jsonb) to au
 
 -- Gives back what a consume movement took, to the lot it came from. The lot
 -- must not have expired or been refunded. Books the release back.
+-- @bsb-human-only
 create or replace function "app_private"."restore_stored_value"(movement_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -3127,6 +3172,9 @@ declare
   v_lot "app_private"."value_lots"%rowtype;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3713,7 +3761,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:1745c2d4748cb22fe94326bf01b9b4e028a2835bd9be1d08145bf13d15572e17
+-- @bsb-hash sha256:979c45e78971bb630d9e0a5809a0f7eb5a4aa33ff6ad25d851a02b3203552472
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3972,6 +4020,7 @@ revoke execute on function "better_supabase"."value_lot_remove"(uuid, bigint, te
 -- source (purchase, grant, adjustment, migration), referenceType, referenceId,
 -- requestKey (a repeat returns the first result), note, name, metadata. A new
 -- gift card's code is in the result once and never again.
+-- @bsb-human-only
 create or replace function "better_supabase"."issue_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -3992,6 +4041,9 @@ declare
   v_source text;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4099,6 +4151,7 @@ grant execute on function "better_supabase"."issue_stored_value"(uuid, jsonb) to
 -- requestKey (a repeat returns the first result); note. Fails with
 -- STORED_VALUE_INSUFFICIENT when the usable balance is short, and uses
 -- nothing then. A lot that is past its expiry is not spent.
+-- @bsb-human-only
 create or replace function "better_supabase"."consume_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -4120,6 +4173,9 @@ declare
   v_kind text := item ->> 'kind';
   v_unit text := item ->> 'unit';
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consume_stored_value.tenant, 'stored_value.redeem'), false)) then
     raise exception 'not allowed to spend stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -4211,6 +4267,7 @@ grant execute on function "better_supabase"."consume_stored_value"(uuid, jsonb) 
 -- requestKey, note. Free value is not refundable. The paid share of what is
 -- refunded is returned in refundAmount and books as deferred revenue against
 -- bank.
+-- @bsb-human-only
 create or replace function "better_supabase"."refund_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -4229,6 +4286,9 @@ declare
   v_ids uuid[] := '{}';
   v_out jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', refund_stored_value.tenant, 'stored_value.manage'), false)) then
     raise exception 'not allowed to manage stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -4291,6 +4351,7 @@ grant execute on function "better_supabase"."refund_stored_value"(uuid, jsonb) t
 
 -- Gives back what a consume movement took, to the lot it came from. The lot
 -- must not have expired or been refunded. Books the release back.
+-- @bsb-human-only
 create or replace function "better_supabase"."restore_stored_value"(movement_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -4305,6 +4366,9 @@ declare
   v_lot "better_supabase"."value_lots"%rowtype;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5019,7 +5083,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:155e178c603555a1d6b33acfc353da2856edf701d149acfedac0b00dd0281504
+-- @bsb-hash sha256:2a5a4c881e2d80712d9bc9b8b2faee019e2aa761757cfd5a6bfaf4edba955ead
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5258,6 +5322,7 @@ revoke execute on function "better_supabase"."value_lot_remove"(uuid, bigint, te
 -- source (purchase, grant, adjustment, migration), referenceType, referenceId,
 -- requestKey (a repeat returns the first result), note, name, metadata. A new
 -- gift card's code is in the result once and never again.
+-- @bsb-human-only
 create or replace function "better_supabase"."issue_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -5278,6 +5343,9 @@ declare
   v_source text;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5385,6 +5453,7 @@ grant execute on function "better_supabase"."issue_stored_value"(uuid, jsonb) to
 -- requestKey (a repeat returns the first result); note. Fails with
 -- STORED_VALUE_INSUFFICIENT when the usable balance is short, and uses
 -- nothing then. A lot that is past its expiry is not spent.
+-- @bsb-human-only
 create or replace function "better_supabase"."consume_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -5406,6 +5475,9 @@ declare
   v_kind text := item ->> 'kind';
   v_unit text := item ->> 'unit';
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consume_stored_value.tenant, 'stored_value.redeem'), false)) then
     raise exception 'not allowed to spend stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -5497,6 +5569,7 @@ grant execute on function "better_supabase"."consume_stored_value"(uuid, jsonb) 
 -- requestKey, note. Free value is not refundable. The paid share of what is
 -- refunded is returned in refundAmount and books as deferred revenue against
 -- bank.
+-- @bsb-human-only
 create or replace function "better_supabase"."refund_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -5515,6 +5588,9 @@ declare
   v_ids uuid[] := '{}';
   v_out jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', refund_stored_value.tenant, 'stored_value.manage'), false)) then
     raise exception 'not allowed to manage stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -5577,6 +5653,7 @@ grant execute on function "better_supabase"."refund_stored_value"(uuid, jsonb) t
 
 -- Gives back what a consume movement took, to the lot it came from. The lot
 -- must not have expired or been refunded. Books the release back.
+-- @bsb-human-only
 create or replace function "better_supabase"."restore_stored_value"(movement_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -5591,6 +5668,9 @@ declare
   v_lot "better_supabase"."value_lots"%rowtype;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6177,7 +6257,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:ff14a2d0ecaa1cc0760acdc745c252438695fc8f7e920422b01bcf33e53ef870
+-- @bsb-hash sha256:ebdb4baf9338016da5b67ac747650cd87de7b240d6068b789b571a4bcccece6f
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6436,6 +6516,7 @@ revoke execute on function "better_supabase"."value_lot_remove"(uuid, bigint, te
 -- source (purchase, grant, adjustment, migration), referenceType, referenceId,
 -- requestKey (a repeat returns the first result), note, name, metadata. A new
 -- gift card's code is in the result once and never again.
+-- @bsb-human-only
 create or replace function "better_supabase"."issue_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -6456,6 +6537,9 @@ declare
   v_source text;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6563,6 +6647,7 @@ grant execute on function "better_supabase"."issue_stored_value"(uuid, jsonb) to
 -- requestKey (a repeat returns the first result); note. Fails with
 -- STORED_VALUE_INSUFFICIENT when the usable balance is short, and uses
 -- nothing then. A lot that is past its expiry is not spent.
+-- @bsb-human-only
 create or replace function "better_supabase"."consume_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -6584,6 +6669,9 @@ declare
   v_kind text := item ->> 'kind';
   v_unit text := item ->> 'unit';
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', consume_stored_value.tenant, 'stored_value.redeem'), false)) then
     raise exception 'not allowed to spend stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -6675,6 +6763,7 @@ grant execute on function "better_supabase"."consume_stored_value"(uuid, jsonb) 
 -- requestKey, note. Free value is not refundable. The paid share of what is
 -- refunded is returned in refundAmount and books as deferred revenue against
 -- bank.
+-- @bsb-human-only
 create or replace function "better_supabase"."refund_stored_value"(tenant uuid, item jsonb)
 returns jsonb
 language plpgsql
@@ -6693,6 +6782,9 @@ declare
   v_ids uuid[] := '{}';
   v_out jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', refund_stored_value.tenant, 'stored_value.manage'), false)) then
     raise exception 'not allowed to manage stored value' using errcode = '42501', hint = 'STORED_VALUE_FORBIDDEN';
   end if;
@@ -6755,6 +6847,7 @@ grant execute on function "better_supabase"."refund_stored_value"(uuid, jsonb) t
 
 -- Gives back what a consume movement took, to the lot it came from. The lot
 -- must not have expired or been refunded. Books the release back.
+-- @bsb-human-only
 create or replace function "better_supabase"."restore_stored_value"(movement_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -6769,6 +6862,9 @@ declare
   v_lot "better_supabase"."value_lots"%rowtype;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

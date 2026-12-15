@@ -378,7 +378,9 @@ describe.skipIf(!live)("sso", () => {
     const s = await BlockSession.open(pool);
 
     try {
-      await s.install(["organizations", "outbox", "sso"]);
+      await s.install(["organizations", "outbox", "sso"], {
+        modules: { sso: { options: { groupRolesByName: true } } },
+      });
       const name = domain();
       const owner = await s.user("owner", name);
       const tenant = await s.organization(owner);

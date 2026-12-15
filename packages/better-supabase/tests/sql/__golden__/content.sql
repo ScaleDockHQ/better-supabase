@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@2 managed
--- @bsb-hash sha256:d01ab9b503c477e9cfb651d07be8b019a08dfa6a35a2ec332dcd438e104a380a
+-- @bsb-hash sha256:4c1f67f171e02795590876f2b210a2e15725d1eb065eac48a524372e6e5317b4
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -139,6 +139,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -263,6 +266,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -1058,7 +1064,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@2 managed
--- @bsb-hash sha256:a67c09dcec23fcfed7b0e01467593a08c0620bc148ad133b858de0320cc4318f
+-- @bsb-hash sha256:504a95c37284c0cfe1f8642b8062e0f6023016b6bc71c1a79c862d6a89e3af42
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1199,6 +1205,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -1326,6 +1335,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -2192,7 +2204,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@2 managed
--- @bsb-hash sha256:7607dadbd08fbdaa7d96e22772699b1357a4dc0a7af2b151e09f59540ac18d7f
+-- @bsb-hash sha256:87bd02e85bbd7dc48ee5974c492826eaf23f01a1c01240e2bf59bf6535f288bf
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2335,6 +2347,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -2459,6 +2474,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -3254,7 +3272,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@2 managed
--- @bsb-hash sha256:8253429967c52a5243ab2930572216a22fe444d79d01ad59fc4f9980642c5715
+-- @bsb-hash sha256:017defe89cc8fd47f5c190b28194e6da95e122024f06d091e5387d445ff2cda0
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3392,6 +3410,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -3516,6 +3537,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -4418,7 +4442,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@2 managed
--- @bsb-hash sha256:9c92bcf4f1bdf020e9a1bd5e7cc9ae39780f9fc58531a6226c7ff89fd445bbca
+-- @bsb-hash sha256:da4d33b3cc2ccc34123dd6f3e0655cfad35ce2e99004a2ef8c7521f8df43e504
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4544,6 +4568,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -4668,6 +4695,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -5463,7 +5493,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@2 managed
--- @bsb-hash sha256:7ed17a142202dd5f81feda2a57a94fce8e4f1f8903a2c24a8d1c48cc306e7c9a
+-- @bsb-hash sha256:02feed87dbdc825f56fc3c78d99709aa4ba82015d208502191f589225c302ee8
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5601,6 +5631,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;
@@ -5725,6 +5758,9 @@ begin
       if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
         raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'CONTENT_INVALID';
       end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;

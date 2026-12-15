@@ -16,6 +16,7 @@ import {
 import { subjectInTenant, subjectTenant } from "../subject-check-sql.ts";
 import {
   INGEST_STATUSES,
+  REPORTED_STATUSES,
   OBSERVATION_RESERVED,
   optionalField,
   sqlList,
@@ -172,6 +173,7 @@ function internals(ctx: BlockSqlContext): string {
     o("valueCode"),
     o("components"),
     o("flag"),
+    o("status"),
     o("replaces"),
     ...(has("method") ? [o("method")] : []),
     ...(has("device") ? [o("device")] : []),
@@ -203,6 +205,7 @@ function internals(ctx: BlockSqlContext): string {
     "v_code",
     "v_components",
     "v_flag",
+    "p_status",
     "p_replaces",
     ...(has("method") ? [detail("method", 200)] : []),
     ...(has("device") ? [detail("device", 200)] : []),
@@ -317,9 +320,10 @@ $$;
 revoke execute on function ${fn("observation_definition_id")}(${idType}, text) from public, anon, authenticated;
 
 -- Checks a value against its definition, computes the flag and inserts
--- the observation, with its events and the critical alert. Callers check
+-- the observation, with its events. A critical value alerts once it is
+-- reported: a registered or cancelled observation doesn't. Callers check
 -- the caller and the record first.
-create or replace function ${fn("observation_insert")}(p_tenant ${idType}, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb)
+create or replace function ${fn("observation_insert")}(p_tenant ${idType}, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb, p_status text)
 returns ${observations}
 language plpgsql
 security definer
@@ -441,10 +445,10 @@ begin
   values (${insertVals})
   returning * into v_row;${writeExtraColumns(observations, extras, "coalesce(p_fields, '{}'::jsonb)", `x.${o("id")} = v_row.${o("id")}`, "v_row")}
   if p_replaces is null then
-    ${record("observation.recorded", `, 'observedAt', v_row.${o("observedAt")}, 'flag', v_row.${o("flag")}, 'source', v_row.${o("source")}`, "'Observation recorded'", true)}
+    ${record("observation.recorded", `, 'observedAt', v_row.${o("observedAt")}, 'flag', v_row.${o("flag")}, 'status', v_row.${o("status")}, 'source', v_row.${o("source")}`, "'Observation recorded'", true)}
   end if;
-  if v_row.${o("flag")} in ('critical_low', 'critical_high') then
-    ${record("observation.critical_recorded", `, 'observedAt', v_row.${o("observedAt")}, 'flag', v_row.${o("flag")}`, "'Critical observation'", false)}${notify}
+  if v_row.${o("flag")} in ('critical_low', 'critical_high') and v_row.${o("status")} in ${sqlList(REPORTED_STATUSES)} then
+    ${record("observation.critical_recorded", `, 'observedAt', v_row.${o("observedAt")}, 'flag', v_row.${o("flag")}, 'status', v_row.${o("status")}`, "'Critical observation'", false)}${notify}
   end if;
   if p_replaces is null then
     ${ctx.hook("after_observation_record", [["uuid", `v_row.${o("id")}`]])}
@@ -452,7 +456,7 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function ${fn("observation_insert")}(${idType}, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+revoke execute on function ${fn("observation_insert")}(${idType}, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb, text) from public, anon, authenticated;
 `;
 }
 
@@ -611,8 +615,10 @@ export function observationFunctions(ctx: BlockSqlContext): string {
     source: string,
     externalId: string,
     performer: string,
+    replaces = "null",
+    status = "'final'",
   ): string =>
-    `select * into v_row from ${fn("observation_insert")}(${tenant}, ${fn("observation_definition_id")}(${tenant}, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', ${source}, ${externalId}, null, ${performer}, null, v_item -> 'fields')`;
+    `select * into v_row from ${fn("observation_insert")}(${tenant}, ${fn("observation_definition_id")}(${tenant}, v_item ->> 'definitionKey'), v_item ->> 'subjectType', v_item ->> 'subjectId', v_item -> 'value', (v_item ->> 'observedAt')::timestamptz, v_item -> 'details', ${source}, ${externalId}, null, ${performer}, ${replaces}, v_item -> 'fields', ${status})`;
 
   const batchCheck = (
     name: string,
@@ -809,7 +815,7 @@ begin
   if not ${subject("record_observation.tenant", "record_observation.subject_type", "record_observation.subject_id")} then
     ${forbidden("the record isn't in this organization, or you can't read it")}
   end if;
-  select * into v_row from ${fn("observation_insert")}(record_observation.tenant, ${fn("observation_definition_id")}(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, ${extras.length > 0 ? "record_observation.fields" : "null"});
+  select * into v_row from ${fn("observation_insert")}(record_observation.tenant, ${fn("observation_definition_id")}(record_observation.tenant, record_observation.definition_key), record_observation.subject_type, record_observation.subject_id, record_observation.value, record_observation.observed_at, record_observation.details, 'manual', null, null, (select auth.uid()), null, ${extras.length > 0 ? "record_observation.fields" : "null"}, 'final');
   select * into v_def from ${definitions} x where x.${d("id")} = v_row.${o("definition")};
   return ${observationJson(ctx, "v_row", "v_def")};
 end;
@@ -853,7 +859,8 @@ ${userGrant(`${fn("record_observations")}(${idType}, jsonb)`)}
 -- Ingests readings from a device or an import, as the service role. Each
 -- item also takes externalId, which makes it idempotent, source (device,
 -- the default, or import) and status (final by default; registered,
--- preliminary, corrected or cancelled from the source). Returns {inserted, skipped, ids}.
+-- preliminary, corrected or cancelled from the source). An item reported
+-- after it was registered replaces the registration. Returns {inserted, skipped, ids}.
 create or replace function ${fn("ingest_observations")}(tenant ${idType}, items jsonb)
 returns jsonb
 language plpgsql
@@ -864,8 +871,11 @@ as $$
 declare
   v_item jsonb;
   v_row ${observations}%rowtype;
+  v_old ${observations}%rowtype;
+  v_def ${definitions}%rowtype;
   v_external text;
   v_source text;
+  v_status text;
   v_ids jsonb := '[]'::jsonb;
   v_skipped integer := 0;
 begin
@@ -890,14 +900,22 @@ begin
       ${forbidden("the record isn't in this organization")}
     end if;
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bsb_observations_ingest:' || ingest_observations.tenant::text || ':' || v_external, 0));
-    if exists (select 1 from ${observations} x where x.${o("tenant")} = ingest_observations.tenant and x.${o("externalId")} = v_external) then
+    v_status := coalesce(v_item ->> 'status', 'final');
+    select * into v_old from ${observations} x where x.${o("tenant")} = ingest_observations.tenant and x.${o("externalId")} = v_external;
+    if found and (v_old.${o("status")} <> 'registered' or v_status not in ${sqlList(REPORTED_STATUSES)}) then
       v_skipped := v_skipped + 1;
       continue;
     end if;
-    ${itemInsert("ingest_observations.tenant", "v_source", "v_external", "null")};
-    if coalesce(v_item ->> 'status', 'final') <> 'final' then
-      update ${observations} x set ${o("status")} = v_item ->> 'status'
-      where x.${o("tenant")} = ingest_observations.tenant and x.${o("id")} = v_row.${o("id")};
+    if found then
+      -- The source reports what it registered before: the result replaces the
+      -- registration and takes over its external id.
+      update ${observations} x set ${o("status")} = 'amended', ${o("externalId")} = null${setReason("'Reported by the source'")}
+      where x.${o("tenant")} = ingest_observations.tenant and x.${o("id")} = v_old.${o("id")};
+    end if;
+    ${itemInsert("ingest_observations.tenant", "v_source", "v_external", "null", `v_old.${o("id")}`, "v_status")};
+    if v_old.${o("id")} is not null then
+      select * into v_def from ${definitions} x where x.${d("id")} = v_row.${o("definition")};
+      ${correction("observation.amended", `, 'replacesId', v_old.${o("id")}, 'reason', 'Reported by the source'`, "Observation reported")}
     end if;
     v_ids := v_ids || jsonb_build_array(v_row.${o("id")});
   end loop;
@@ -944,7 +962,7 @@ begin
   ${ctx.hook("before_observation_amend", [["uuid", `v_old.${o("id")}`]])}
   update ${observations} x set ${o("status")} = 'amended'${setReason("v_reason")}
   where x.${o("id")} = v_old.${o("id")};
-  select * into v_row from ${fn("observation_insert")}(v_old.${o("tenant")}, v_old.${o("definition")}, v_old.${o("subjectType")}, v_old.${o("subjectId")}, coalesce(v_changes -> 'value', ${observationValue(ctx, "v_old", "v_def")}), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old.${o("observedAt")}), ${details} || (v_changes - 'value' - 'observedAt' - 'fields'), v_old.${o("source")}, null, v_old.${o("submission")}, (select auth.uid()), v_old.${o("id")}, to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb));
+  select * into v_row from ${fn("observation_insert")}(v_old.${o("tenant")}, v_old.${o("definition")}, v_old.${o("subjectType")}, v_old.${o("subjectId")}, coalesce(v_changes -> 'value', ${observationValue(ctx, "v_old", "v_def")}), coalesce((v_changes ->> 'observedAt')::timestamptz, v_old.${o("observedAt")}), ${details} || (v_changes - 'value' - 'observedAt' - 'fields'), v_old.${o("source")}, null, v_old.${o("submission")}, (select auth.uid()), v_old.${o("id")}, to_jsonb(v_old) || coalesce(v_changes -> 'fields', '{}'::jsonb), 'final');
   ${correction("observation.amended", `, 'replacesId', v_old.${o("id")}, 'reason', v_reason`, "Observation amended")}
   ${ctx.hook("after_observation_amend", [["uuid", `v_row.${o("id")}`]])}
   return ${observationJson(ctx, "v_row", "v_def")};

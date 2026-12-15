@@ -1096,6 +1096,9 @@ const FLAT = {
       dir: v.optional(v.string()),
       prefix: v.optional(v.string()),
       testsDir: v.optional(v.string()),
+      postgresMajor: v.optional(
+        v.pipe(v.number(), v.integer(), v.minValue(15)),
+      ),
       assumed: v.optional(
         v.strictObject({
           schemas: v.optional(

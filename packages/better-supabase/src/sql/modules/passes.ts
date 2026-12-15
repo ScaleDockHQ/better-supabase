@@ -8,6 +8,12 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import {
+  columnCheck,
+  lowercaseStep,
+  lowerCheck,
+  RUN_DEFERRED_TRIGGERS,
+} from "../codes.ts";
 import { ensureExclusion } from "../exclusion.ts";
 import {
   filterAny,
@@ -217,6 +223,14 @@ function tables(ctx: BlockSqlContext): string {
 
   const subject = keepsSubject(ctx);
 
+  const holderEmailCheck = columnCheck(
+    ctx,
+    "passes",
+    "holderEmail",
+    "bsb_passes_holder_email_lower",
+    lowerCheck,
+  );
+
   const bookingKeys = ctx.installed("bookings")
     ? (() => {
         const bookings = ctx.of("bookings");
@@ -262,7 +276,7 @@ create table if not exists ${passes} (
   check (${p("validUntil")} is null or ${p("validUntil")} > ${p("validFrom")})
 );
 create index if not exists ${index("passes", "tenant_idx")} on ${passes} (${p("tenant")}, ${p("createdAt")} desc, ${p("id")} desc);
-create index if not exists ${index("passes", "holder_idx")} on ${passes} (${p("holderUser")});
+${holderEmailCheck === "" ? "" : `${holderEmailCheck}\n`}create index if not exists ${index("passes", "holder_idx")} on ${passes} (${p("holderUser")});
 create index if not exists ${index("passes", "booking_idx")} on ${passes} (${p("booking")});
 create index if not exists ${index("passes", "resource_idx")} on ${passes} (${p("resource")});${passOverlap(ctx)}
 ${subject ? `create index if not exists ${index("passes", "subject_idx")} on ${passes} (${p("tenant")}, ${p("subjectType")}, ${p("subjectId")});\n` : ""}${lockModuleTable(ctx, "passes")}
@@ -933,7 +947,16 @@ export const PASSES: BlockSqlDefinition = {
   integrates: ["outbox", "audit", "bookings", "signing-keys", "ledger"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
+  upgrades: [
+    {
+      from: 2,
+      description:
+        "passes.holder_email is stored in lower case and checked; the step lowercases stored emails.",
+      sql: (ctx) =>
+        `${lowercaseStep(ctx, "passes", "holderEmail")}\n${RUN_DEFERRED_TRIGGERS}`,
+    },
+  ],
   names: NAMES,
   contract,
   build,

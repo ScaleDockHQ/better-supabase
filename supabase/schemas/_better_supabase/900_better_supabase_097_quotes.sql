@@ -1,6 +1,6 @@
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:34ec026835dd5a5eeb1e656fc29fdecc238237d1571240fb04e57c5d21e48cba
+-- @bsb-hash sha256:69626c89869ff830172e182293eccf7a8a64997bcf4eea24e0c3ab6f211dc35f
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1216,6 +1216,7 @@ grant execute on function "better_supabase"."public_quote"(text) to anon, authen
 -- took. Their address and browser are kept with the answer. A quote past its
 -- valid date expires instead.
 
+-- @bsb-human-only
 create or replace function "better_supabase"."respond_to_quote"(token text, decision text, name text, note text, selected jsonb default null)
 returns jsonb
 language plpgsql
@@ -1228,6 +1229,9 @@ declare
   v_ip inet;
   v_claims text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1399,6 +1403,7 @@ grant execute on function "better_supabase"."portal_quote"(uuid, jsonb) to authe
 -- The signed-in guest's answer to a quote shared with them, like
 -- respond_to_quote without a token. name defaults to their email; the
 -- answer keeps who they are, their address and their browser.
+-- @bsb-human-only
 create or replace function "better_supabase"."respond_to_portal_quote"(quote uuid, decision text, name text, note text, selected jsonb default null)
 returns jsonb
 language plpgsql
@@ -1411,6 +1416,9 @@ declare
   v_ip inet;
   v_claims text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

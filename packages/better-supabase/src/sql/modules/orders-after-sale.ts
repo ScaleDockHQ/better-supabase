@@ -457,6 +457,7 @@ ${userGrant(`${fn("reject_return")}(uuid)`)}
 -- Starts a refund against the order's captured payment: amount null
 -- refunds what is left. The TypeScript block sends it to the payment
 -- provider and finishes it with complete_refund.
+-- @bsb-human-only
 create or replace function ${fn("create_refund")}(order_id uuid, amount bigint default null, return_id uuid default null, reason text default null)
 returns jsonb
 language plpgsql

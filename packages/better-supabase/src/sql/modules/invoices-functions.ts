@@ -1312,6 +1312,7 @@ ${userGrant(`${fn("credit_invoice")}(uuid, jsonb, text, text, date)`)}
 -- error. Its number stays taken. Needs invoices.manage. The reason and actor
 -- go to the state machine's history.
 drop function if exists ${fn("void_invoice")}(uuid, text);
+-- @bsb-human-only
 create or replace function ${fn("void_invoice")}(invoice uuid, reason text, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -1350,6 +1351,7 @@ ${userGrant(`${fn("void_invoice")}(uuid, text, jsonb)`)}
 -- reason and actor go to the state machine's history.
 drop function if exists ${fn("write_off_invoice")}(uuid);
 drop function if exists ${fn("write_off_invoice")}(uuid, text);
+-- @bsb-human-only
 create or replace function ${fn("write_off_invoice")}(invoice uuid, reason text default null, actor jsonb default null)
 returns jsonb
 language plpgsql

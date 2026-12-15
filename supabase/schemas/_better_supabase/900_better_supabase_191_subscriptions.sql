@@ -1,6 +1,6 @@
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:654a0c0ae29fdeb0c6563ab7da62e7ef181d4c16cc9a7e47dd02ae580b822450
+-- @bsb-hash sha256:75476a27583772f84fb779d272c2ddec96f142c1090a74853e9e390daffaa376
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2111,6 +2111,10 @@ begin
         null;
     end;
   else
+    -- An agent may preview a run, never bill it.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
     v_result := "better_supabase"."subscription_bill_all"(run_subscription_billing.tenant, v_as_of, run_subscription_billing.only_subscription, v_issue, false);
   end if;
   return jsonb_build_object('proForma', coalesce(run_subscription_billing.pro_forma, false), 'asOf', v_as_of) || v_result;

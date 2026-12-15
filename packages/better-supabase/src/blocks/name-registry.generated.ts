@@ -447,7 +447,7 @@ export interface BlockNameRegistry {
       readonly "hoursDebits": "entry" | "tenant" | "card" | "seconds" | "createdAt";
       readonly "hoursApprovals": "id" | "tenant" | "subjectType" | "subjectId" | "status" | "note" | "requestedBy" | "requestedAt" | "decidedBy" | "decidedAt" | "decisionNote";
       readonly "hoursApprovalEntries": "entry" | "tenant" | "approval" | "seconds";
-      readonly "chargeRules": "id" | "tenant" | "name" | "kind" | "trigger" | "subjectType" | "subjectId" | "refType" | "refId" | "dueOn" | "recurrence" | "percent" | "amount" | "currency" | "markupBps" | "description" | "active" | "createdBy" | "createdAt";
+      readonly "chargeRules": "id" | "tenant" | "name" | "kind" | "trigger" | "subjectType" | "subjectId" | "refType" | "refId" | "dueOn" | "recurrence" | "thresholdBps" | "amount" | "currency" | "markupBps" | "description" | "active" | "createdBy" | "createdAt";
       readonly "charges": "id" | "tenant" | "rule" | "kind" | "triggerKey" | "subjectType" | "subjectId" | "sourceType" | "sourceId" | "sourceUser" | "amount" | "cost" | "currency" | "description" | "status" | "invoice" | "approvedBy" | "approvedAt" | "createdAt";
     };
     readonly functions: "approve_charges" | "billable_time_guard" | "billable_time_release" | "billing_charge_release" | "claim_time_for_invoice" | "close_hours_card" | "create_hours_card" | "credit_hours_card" | "debit_hours_card" | "decide_hours_approval" | "delete_charge_rule" | "delete_time_rate" | "fire_charges" | "generate_charges" | "get_time_rate" | "invoice_charges" | "invoice_from_time" | "list_charge_rules" | "list_charges" | "list_hours_approvals" | "list_hours_cards" | "list_invoiced_time" | "list_time_rates" | "page_time_rates" | "request_hours_approval" | "save_charge_rule" | "set_time_rate" | "time_lines_for_invoice" | "time_rate" | "unbilled_time" | "void_charges" | "wip_valuation";
@@ -455,7 +455,7 @@ export interface BlockNameRegistry {
     readonly hooks: never;
     readonly entities: {
       readonly "time_rate": "id" | "tenant_id" | "user_id" | "subject_type" | "subject_id" | "rate" | "currency" | "effective_from" | "cost_amount" | "created_by" | "created_at";
-      readonly "billing_charge_rule": "id" | "tenant_id" | "name" | "kind" | "trigger" | "subject_type" | "subject_id" | "ref_type" | "ref_id" | "due_on" | "recurrence" | "percent" | "amount" | "currency" | "markup_bps" | "description" | "active" | "created_by" | "created_at";
+      readonly "billing_charge_rule": "id" | "tenant_id" | "name" | "kind" | "trigger" | "subject_type" | "subject_id" | "ref_type" | "ref_id" | "due_on" | "recurrence" | "threshold_bps" | "amount" | "currency" | "markup_bps" | "description" | "active" | "created_by" | "created_at";
       readonly "billing_charge": "id" | "tenant_id" | "rule_id" | "kind" | "trigger_key" | "subject_type" | "subject_id" | "source_type" | "source_id" | "source_user" | "amount" | "cost_amount" | "currency" | "description" | "status" | "invoice_id" | "approved_by" | "approved_at" | "created_at";
     };
     readonly primary: "time_rate";
@@ -482,7 +482,7 @@ export interface BlockNameRegistry {
       readonly "series": "id" | "tenant" | "service" | "resource" | "rule" | "startsAt" | "tz" | "customerName" | "customerEmail" | "customerUser" | "status" | "endsAt" | "createdBy" | "createdAt" | "updatedAt";
       readonly "seats": "booking" | "tenant" | "resource" | "seat" | "blocked" | "live";
       readonly "links": "tenant" | "resource" | "linked" | "createdAt";
-      readonly "policies": "service" | "tenant" | "confirmation" | "autoConfirmPercent" | "depositAmount" | "currency" | "unpaidHoldFor" | "cancelWindow" | "lateCancel" | "lateCancelFee" | "noShowFee" | "waitlist" | "offerFor" | "waitlistLock" | "updatedAt";
+      readonly "policies": "service" | "tenant" | "confirmation" | "autoConfirmBps" | "depositAmount" | "currency" | "unpaidHoldFor" | "cancelWindow" | "lateCancel" | "lateCancelFee" | "noShowFee" | "waitlist" | "offerFor" | "waitlistLock" | "updatedAt";
       readonly "charges": "id" | "tenant" | "booking" | "kind" | "amount" | "currency" | "status" | "reference" | "createdAt" | "settledAt";
       readonly "waitlist": "id" | "tenant" | "service" | "resource" | "startsAt" | "partySize" | "customerName" | "customerEmail" | "customerUser" | "status" | "offerHash" | "offerExpiresAt" | "booking" | "createdAt" | "updatedAt";
       readonly "pencils": "id" | "tenant" | "resource" | "service" | "startsAt" | "endsAt" | "status" | "sourceType" | "sourceId" | "customerName" | "customerEmail" | "note" | "expiresAt" | "booking" | "decidedAt" | "createdBy" | "createdAt";
@@ -1788,7 +1788,9 @@ export interface BlockNameRegistry {
     readonly primary: never;
   };
   readonly "mfa": {
-    readonly tables: {};
+    readonly tables: {
+      readonly "signInPolicies": "tenant" | "requiredAal" | "phishingResistant" | "requireSso" | "updatedBy" | "createdAt" | "updatedAt";
+    };
     readonly functions: never;
     readonly actions: never;
     readonly hooks: never;
@@ -2611,14 +2613,14 @@ export interface BlockNameRegistry {
   };
   readonly "sick-leave": {
     readonly tables: {
-      readonly "cases": "id" | "tenant" | "userId" | "startedOn" | "expectedReturnOn" | "returnedOn" | "status" | "percent" | "note" | "reportedBy" | "createdAt" | "updatedAt";
-      readonly "updates": "id" | "tenant" | "case" | "on" | "percent" | "expectedReturnOn" | "note" | "createdBy" | "createdAt";
+      readonly "cases": "id" | "tenant" | "userId" | "startedOn" | "expectedReturnOn" | "returnedOn" | "status" | "absenceBps" | "note" | "reportedBy" | "createdAt" | "updatedAt";
+      readonly "updates": "id" | "tenant" | "case" | "on" | "absenceBps" | "expectedReturnOn" | "note" | "createdBy" | "createdAt";
     };
     readonly functions: "get_sick_leave_case" | "list_sick_leave" | "recover_sick_leave" | "report_sick" | "sick_leave_days" | "update_sick_leave";
     readonly actions: "read" | "report" | "manage";
     readonly hooks: never;
     readonly entities: {
-      readonly "sick_leave_case": "id" | "tenant_id" | "user_id" | "started_on" | "expected_return_on" | "returned_on" | "status" | "percent" | "note" | "reported_by" | "created_at" | "updated_at";
+      readonly "sick_leave_case": "id" | "tenant_id" | "user_id" | "started_on" | "expected_return_on" | "returned_on" | "status" | "absence_bps" | "note" | "reported_by" | "created_at" | "updated_at";
     };
     readonly primary: never;
   };
@@ -2648,16 +2650,16 @@ export interface BlockNameRegistry {
   };
   readonly "sla": {
     readonly tables: {
-      readonly "policies": "id" | "tenant" | "subjectType" | "name" | "priority" | "firstResponse" | "nextResponse" | "resolution" | "warnPercent" | "businessHours" | "escalations" | "criteria" | "targets" | "calendar" | "archivedAt" | "createdAt" | "updatedAt";
+      readonly "policies": "id" | "tenant" | "subjectType" | "name" | "priority" | "firstResponse" | "nextResponse" | "resolution" | "warnAtBps" | "businessHours" | "escalations" | "criteria" | "targets" | "calendar" | "archivedAt" | "createdAt" | "updatedAt";
       readonly "calendars": "id" | "tenant" | "name" | "holidays" | "timeZone" | "createdAt" | "updatedAt";
-      readonly "escalations": "id" | "tenant" | "clock" | "atPercent" | "action" | "target" | "result" | "firedAt";
+      readonly "escalations": "id" | "tenant" | "clock" | "atBps" | "action" | "target" | "result" | "firedAt";
       readonly "clocks": "id" | "tenant" | "subjectType" | "subjectId" | "policy" | "metric" | "startedAt" | "dueAt" | "pausedAt" | "pausedSeconds" | "warnedAt" | "breachedAt" | "failedAt" | "priority" | "metAt" | "createdAt";
     };
     readonly functions: "check_sla_clocks" | "delete_sla_calendar" | "list_sla_calendars" | "record_sla_event" | "sla_clocks_of" | "sla_due_at" | "sla_holidays" | "sla_time_zone" | "start_sla_clocks" | "upsert_sla_calendar" | "upsert_sla_policy";
     readonly actions: "read" | "manage";
     readonly hooks: never;
     readonly entities: {
-      readonly "sla_policy": "id" | "tenant_id" | "subject_type" | "name" | "priority" | "first_response_minutes" | "next_response_minutes" | "resolution_minutes" | "warn_at_percent" | "business_hours" | "escalations" | "criteria" | "targets" | "calendar_id" | "archived_at" | "created_at" | "updated_at";
+      readonly "sla_policy": "id" | "tenant_id" | "subject_type" | "name" | "priority" | "first_response_minutes" | "next_response_minutes" | "resolution_minutes" | "warn_at_bps" | "business_hours" | "escalations" | "criteria" | "targets" | "calendar_id" | "archived_at" | "created_at" | "updated_at";
       readonly "sla_calendar": "id" | "tenant_id" | "name" | "holidays" | "time_zone" | "created_at" | "updated_at";
     };
     readonly primary: "sla_policy";
@@ -2668,10 +2670,11 @@ export interface BlockNameRegistry {
       readonly "providers": "id" | "tenant" | "type" | "metadataUrl" | "domains" | "createdAt";
       readonly "scimUsers": "id" | "tenant" | "user" | "externalId" | "userName" | "displayName" | "givenName" | "familyName" | "email" | "emails" | "active" | "version" | "createdAt" | "updatedAt";
       readonly "scimGroups": "id" | "tenant" | "displayName" | "externalId" | "role" | "version" | "createdAt" | "updatedAt";
+      readonly "scimGroupRoles": "group" | "tenant" | "role" | "createdBy" | "createdAt";
       readonly "scimMembers": "group" | "member";
       readonly "syncLog": "id" | "tenant" | "operation" | "resourceType" | "resourceId" | "status" | "error" | "requestId" | "createdAt";
     };
-    readonly functions: "check_sso_provider" | "create_organization_domain" | "delete_organization_domain" | "deprovision_member" | "list_organization_domains" | "list_sso_providers" | "organization_domain" | "page_organization_domains" | "page_sso_providers" | "register_sso_provider" | "scim_delete_group" | "scim_delete_user" | "scim_get_group" | "scim_get_user" | "scim_group_role" | "scim_list_groups" | "scim_list_users" | "scim_save_group" | "scim_save_user" | "scim_sync_member" | "sso_access_token_check" | "sso_domain_for" | "sso_on_auth_user" | "sso_provider" | "unregister_sso_provider" | "update_organization_domain" | "verify_organization_domain";
+    readonly functions: "check_sso_provider" | "create_organization_domain" | "delete_organization_domain" | "deprovision_member" | "list_organization_domains" | "list_scim_group_roles" | "list_sso_providers" | "organization_domain" | "page_organization_domains" | "page_sso_providers" | "register_sso_provider" | "scim_delete_group" | "scim_delete_user" | "scim_get_group" | "scim_get_user" | "scim_group_role" | "scim_list_groups" | "scim_list_users" | "scim_save_group" | "scim_save_user" | "scim_sync_member" | "sso_access_token_check" | "sso_domain_for" | "sso_on_auth_user" | "sso_provider" | "unregister_sso_provider" | "update_organization_domain" | "update_scim_group_role" | "verify_organization_domain";
     readonly actions: "manage";
     readonly hooks: never;
     readonly entities: {};

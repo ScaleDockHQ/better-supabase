@@ -372,3 +372,34 @@ describe("upgrade steps over the app's own tables", () => {
     );
   });
 });
+
+describe("the basis points steps", () => {
+  const stepsOf = (layout: Parameters<typeof upgradePlan>[1]): string =>
+    upgradePlan([{ module: "sla", version: 1 }], layout)
+      .flatMap((plan) => plan.steps)
+      .map((step) => step.sql)
+      .join("\n");
+
+  it("convert the columns and the escalation steps of the module's tables", () => {
+    const sql = stepsOf({});
+
+    expect(sql).toContain('round("warn_at_percent" * 100)');
+    expect(sql).toContain("jsonb_build_object('atBps'");
+  });
+
+  it("leave a table of the app alone", () => {
+    const sql = stepsOf({
+      ownTables: { "public.sla_policies": "supabase/schemas/sla.sql" },
+      modules: {
+        sla: {
+          tables: { policies: "public.sla_policies" },
+          columns: { policies: { escalations: null } },
+        },
+      },
+    });
+
+    expect(sql).not.toContain("warn_at");
+    expect(sql).not.toContain("atBps");
+    expect(sql).toContain("at_bps");
+  });
+});

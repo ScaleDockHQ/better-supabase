@@ -483,6 +483,7 @@ ${userGrant(`${fn("delete_booking_journal")}(uuid)`)}
 -- second call returns the posting that exists and writes nothing, so the
 -- lines are never duplicated. Needs dispatch.manage, the back office, not the
 -- technician who completed the work.
+-- @bsb-human-only
 create or replace function ${fn("post_work_order")}(work_order_id uuid)
 returns jsonb
 language plpgsql

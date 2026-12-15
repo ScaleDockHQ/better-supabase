@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:0870d15e788c53fa0fd55fcb87291316e93cdedb13639508f610e044f63aeb48
+-- @bsb-hash sha256:99134e4e7bb43f2f29a003f8a2e5ce2ad52ae930cf5dc32148175047aa9ec6ac
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1510,6 +1510,7 @@ revoke execute on function "better_supabase"."form_results"(uuid, timestamptz, t
 grant execute on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
 
+-- @bsb-human-only
 create or replace function "better_supabase"."review_form_submission"(submission_id uuid, status text)
 returns jsonb
 language plpgsql
@@ -1519,6 +1520,9 @@ as $$
 declare
   v_row "better_supabase"."form_submissions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1747,7 +1751,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:e848e26b8170ffbb77770863b4823959fd521f43d5291b819a639cd9c77e664b
+-- @bsb-hash sha256:f27b746af6cd13096c28f29c80658c595b9ec8c9552b19aad17a52ef4de2abba
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3451,6 +3455,7 @@ revoke execute on function "better_supabase"."form_results"(uuid, timestamptz, t
 grant execute on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
 
+-- @bsb-human-only
 create or replace function "better_supabase"."review_form_submission"(submission_id uuid, status text)
 returns jsonb
 language plpgsql
@@ -3460,6 +3465,9 @@ as $$
 declare
   v_row "better_supabase"."form_submissions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3723,7 +3731,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:3ae86107b4356e29911a8369c2694820dc1ec745c18fa40cd608cfeb82a9bf62
+-- @bsb-hash sha256:1e34c81c8c3d7447f01aa29b635a43bc914f6eceb2360487a7c3576179f97443
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5237,6 +5245,7 @@ revoke execute on function "app_private"."form_results"(uuid, timestamptz, times
 grant execute on function "app_private"."form_results"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
 
+-- @bsb-human-only
 create or replace function "app_private"."review_form_submission"(submission_id uuid, status text)
 returns jsonb
 language plpgsql
@@ -5246,6 +5255,9 @@ as $$
 declare
   v_row "app_private"."form_submissions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5474,7 +5486,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:bb182e5d63118c8ada49c46f9f3590fed3db336293b147c1fb863d82691bdbe6
+-- @bsb-hash sha256:9a0cfd55101caa06bd3f2e246f40584c09288c8cad396e8549edf7093f4d45e6
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6983,6 +6995,7 @@ revoke execute on function "better_supabase"."form_results"(uuid, timestamptz, t
 grant execute on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
 
+-- @bsb-human-only
 create or replace function "better_supabase"."review_form_submission"(submission_id uuid, status text)
 returns jsonb
 language plpgsql
@@ -6992,6 +7005,9 @@ as $$
 declare
   v_row "better_supabase"."form_submissions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7376,7 +7392,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:2364f43b7c5eaff7cf10aa1342ba88f080de6f689d1b57763577766e176e922a
+-- @bsb-hash sha256:a561da31c64e17f4adf77545beaa48121011047f947ffb437a9867884d039e54
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8877,6 +8893,7 @@ revoke execute on function "better_supabase"."form_results"(uuid, timestamptz, t
 grant execute on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
 
+-- @bsb-human-only
 create or replace function "better_supabase"."review_form_submission"(submission_id uuid, status text)
 returns jsonb
 language plpgsql
@@ -8886,6 +8903,9 @@ as $$
 declare
   v_row "better_supabase"."form_submissions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -9114,7 +9134,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:4f51c1911bf37f926082b512077c1ebfbd61abff6dd9fe38f88f0389817f993b
+-- @bsb-hash sha256:b759f20ba6fc9b34828583d3f1135a0abe46f113da1687c34e22e5100f8bc293
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10623,6 +10643,7 @@ revoke execute on function "better_supabase"."form_results"(uuid, timestamptz, t
 grant execute on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
 
+-- @bsb-human-only
 create or replace function "better_supabase"."review_form_submission"(submission_id uuid, status text)
 returns jsonb
 language plpgsql
@@ -10632,6 +10653,9 @@ as $$
 declare
   v_row "better_supabase"."form_submissions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

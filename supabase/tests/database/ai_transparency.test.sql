@@ -2,7 +2,7 @@
 -- of the AI notice in a chat. The Acme owner (…a1) publishes, the Acme member
 -- (…a2) writes, and Globex (…a3) sees nothing of it.
 begin;
-select plan(21);
+select plan(22);
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, anon, service_role;
@@ -136,6 +136,17 @@ select throws_ok(
   'P0002',
   null,
   'another organization leaves no receipt'
+);
+
+-- An agent acting for the owner holds the owner's permission, not their eyes.
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"*","act":{"kind":"agent","sub":"agent-1","read_only":false},"app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}', true);
+set local role authenticated;
+select throws_ok(
+  format($$select better_supabase.update_content_entry(%L, '{"aiOrigin":{"reviewed":true}}')$$, (select id from ids where name = 'entry')),
+  '42501',
+  'Only the user may do this, not an agent or client acting for them',
+  'an agent acting for a user records no review'
 );
 
 -- The service role.

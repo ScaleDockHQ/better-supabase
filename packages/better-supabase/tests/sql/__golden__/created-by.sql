@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_002_created_by.sql
 -- better-supabase module: created-by
 -- @bsb-block created-by@1 managed
--- @bsb-hash sha256:b08164ab63211cee714b76e82476d403d26ce00a75fc67b95f3658e08cbfb7cb
+-- @bsb-hash sha256:1bc0929fb77213dfb2469c0f37fd70166f0c09ee3d8e95c5abca8418314813b5
 -- Sets created_by on insert and updated_by on every write from auth.uid(); an update keeps created_by and the impersonation stamp. Service writes keep the values they send.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29,13 +29,14 @@ begin
   elsif tg_argv[1] <> '' then
     new := jsonb_populate_record(new, jsonb_build_object(tg_argv[1], actor));
   end if;
-  -- The admin behind an impersonated write (the act claim). A user's own
-  -- update keeps the stamp, so it cannot clear the record of an earlier one.
+  -- The admin behind a support or impersonation session (the act claim). An
+  -- agent or OAuth client in act is an actor, never an impersonator. A user's
+  -- own update keeps the stamp, so it cannot clear the record of an earlier one.
   if tg_nargs > 2 and tg_argv[2] <> '' then
     new := jsonb_populate_record(new, jsonb_build_object(
       tg_argv[2],
       case
-        when auth.jwt() -> 'act' ->> 'sub' is not null then to_jsonb(auth.jwt() -> 'act' ->> 'sub')
+        when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' is not null then to_jsonb(auth.jwt() -> 'act' ->> 'sub')
         when tg_op = 'INSERT' then 'null'::jsonb
         else to_jsonb(old) -> tg_argv[2]
       end
@@ -120,7 +121,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_002_created_by.sql
 -- better-supabase module: created-by
 -- @bsb-block created-by@1 managed
--- @bsb-hash sha256:b08164ab63211cee714b76e82476d403d26ce00a75fc67b95f3658e08cbfb7cb
+-- @bsb-hash sha256:1bc0929fb77213dfb2469c0f37fd70166f0c09ee3d8e95c5abca8418314813b5
 -- Sets created_by on insert and updated_by on every write from auth.uid(); an update keeps created_by and the impersonation stamp. Service writes keep the values they send.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -148,13 +149,14 @@ begin
   elsif tg_argv[1] <> '' then
     new := jsonb_populate_record(new, jsonb_build_object(tg_argv[1], actor));
   end if;
-  -- The admin behind an impersonated write (the act claim). A user's own
-  -- update keeps the stamp, so it cannot clear the record of an earlier one.
+  -- The admin behind a support or impersonation session (the act claim). An
+  -- agent or OAuth client in act is an actor, never an impersonator. A user's
+  -- own update keeps the stamp, so it cannot clear the record of an earlier one.
   if tg_nargs > 2 and tg_argv[2] <> '' then
     new := jsonb_populate_record(new, jsonb_build_object(
       tg_argv[2],
       case
-        when auth.jwt() -> 'act' ->> 'sub' is not null then to_jsonb(auth.jwt() -> 'act' ->> 'sub')
+        when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' is not null then to_jsonb(auth.jwt() -> 'act' ->> 'sub')
         when tg_op = 'INSERT' then 'null'::jsonb
         else to_jsonb(old) -> tg_argv[2]
       end
@@ -239,7 +241,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_002_created_by.sql
 -- better-supabase module: created-by
 -- @bsb-block created-by@1 managed
--- @bsb-hash sha256:b08164ab63211cee714b76e82476d403d26ce00a75fc67b95f3658e08cbfb7cb
+-- @bsb-hash sha256:1bc0929fb77213dfb2469c0f37fd70166f0c09ee3d8e95c5abca8418314813b5
 -- Sets created_by on insert and updated_by on every write from auth.uid(); an update keeps created_by and the impersonation stamp. Service writes keep the values they send.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -267,13 +269,14 @@ begin
   elsif tg_argv[1] <> '' then
     new := jsonb_populate_record(new, jsonb_build_object(tg_argv[1], actor));
   end if;
-  -- The admin behind an impersonated write (the act claim). A user's own
-  -- update keeps the stamp, so it cannot clear the record of an earlier one.
+  -- The admin behind a support or impersonation session (the act claim). An
+  -- agent or OAuth client in act is an actor, never an impersonator. A user's
+  -- own update keeps the stamp, so it cannot clear the record of an earlier one.
   if tg_nargs > 2 and tg_argv[2] <> '' then
     new := jsonb_populate_record(new, jsonb_build_object(
       tg_argv[2],
       case
-        when auth.jwt() -> 'act' ->> 'sub' is not null then to_jsonb(auth.jwt() -> 'act' ->> 'sub')
+        when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' is not null then to_jsonb(auth.jwt() -> 'act' ->> 'sub')
         when tg_op = 'INSERT' then 'null'::jsonb
         else to_jsonb(old) -> tg_argv[2]
       end
@@ -358,7 +361,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_002_created_by.sql
 -- better-supabase module: created-by
 -- @bsb-block created-by@1 managed
--- @bsb-hash sha256:d3fbda15e12492dfb4b4867360706d7fddd77d44bee0e441cf58c3ba000562f4
+-- @bsb-hash sha256:e7adead7ad3b2d0c8bcd59a639a63eeba323e6cd4dc1df288b8b050d5d297cf3
 -- Sets created_by on insert and updated_by on every write from auth.uid(); an update keeps created_by and the impersonation stamp. Service writes keep the values they send.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -386,13 +389,14 @@ begin
   elsif tg_argv[1] <> '' then
     new := jsonb_populate_record(new, jsonb_build_object(tg_argv[1], actor));
   end if;
-  -- The admin behind an impersonated write (the act claim). A user's own
-  -- update keeps the stamp, so it cannot clear the record of an earlier one.
+  -- The admin behind a support or impersonation session (the act claim). An
+  -- agent or OAuth client in act is an actor, never an impersonator. A user's
+  -- own update keeps the stamp, so it cannot clear the record of an earlier one.
   if tg_nargs > 2 and tg_argv[2] <> '' then
     new := jsonb_populate_record(new, jsonb_build_object(
       tg_argv[2],
       case
-        when auth.jwt() -> 'act' ->> 'sub' is not null then to_jsonb(auth.jwt() -> 'act' ->> 'sub')
+        when coalesce(auth.jwt() -> 'act' ->> 'kind', '') in ('support', 'impersonation') and auth.jwt() -> 'act' ->> 'sub' is not null then to_jsonb(auth.jwt() -> 'act' ->> 'sub')
         when tg_op = 'INSERT' then 'null'::jsonb
         else to_jsonb(old) -> tg_argv[2]
       end

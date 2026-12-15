@@ -388,6 +388,7 @@ grant execute on function ${fn("public_quote")}(text) to anon, authenticated, se
 -- took. Their address and browser are kept with the answer. A quote past its
 -- valid date expires instead.
 drop function if exists ${fn("respond_to_quote")}(text, text, text, text);
+-- @bsb-human-only
 create or replace function ${fn("respond_to_quote")}(token text, decision text, name text, note text, selected jsonb default null)
 returns jsonb
 language plpgsql
@@ -436,6 +437,7 @@ ${userGrant(`${fn("portal_quote")}(uuid, jsonb)`)}
 -- The signed-in guest's answer to a quote shared with them, like
 -- respond_to_quote without a token. name defaults to their email; the
 -- answer keeps who they are, their address and their browser.
+-- @bsb-human-only
 create or replace function ${fn("respond_to_portal_quote")}(quote uuid, decision text, name text, note text, selected jsonb default null)
 returns jsonb
 language plpgsql

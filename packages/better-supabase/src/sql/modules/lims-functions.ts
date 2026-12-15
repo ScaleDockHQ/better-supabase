@@ -408,6 +408,7 @@ ${userGrant(`${fn("complete_sample")}(uuid)`)}
 
 -- Releases a completed sample. Refused while the latest result of any method is
 -- out of specification: record a passing retest first. Needs lims.manage.
+-- @bsb-human-only
 create or replace function ${fn("release_sample")}(sample_id uuid)
 returns jsonb
 language plpgsql

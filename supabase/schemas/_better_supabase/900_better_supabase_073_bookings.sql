@@ -1,6 +1,6 @@
 -- better-supabase module: bookings
--- @bsb-block bookings@2 managed
--- @bsb-hash sha256:1b6e1d009343744cc7087a30b0dab1f6cf688a2cb109920a634a8474047f0de1
+-- @bsb-block bookings@3 managed
+-- @bsb-hash sha256:a6b777670fe35c6cfafdaa7030c98bd7b19331e25ae49d3442dd53e78d4553d0
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -212,7 +212,7 @@ create table "better_supabase"."booking_policies" (
   "service_id" uuid primary key references "better_supabase"."booking_services" ("id") on delete cascade,
   "tenant_id" uuid not null,
   "confirmation" text not null default 'auto' constraint bsb_booking_policies_confirmation_check check ("confirmation" in ('auto', 'manual')),
-  "auto_confirm_percent" integer not null default 100 constraint bsb_booking_policies_auto_confirm_percent_check check ("auto_confirm_percent" >= 0 and "auto_confirm_percent" <= 100),
+  "auto_confirm_bps" integer not null default 10000 constraint bsb_booking_policies_auto_confirm_bps_check check ("auto_confirm_bps" >= 0 and "auto_confirm_bps" <= 10000),
   "deposit_amount" bigint not null default 0 constraint bsb_booking_policies_deposit_amount_check check ("deposit_amount" >= 0),
   "currency" text constraint bsb_booking_policies_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "unpaid_hold_for" interval not null default interval '24 hours' constraint bsb_booking_policies_unpaid_hold_for_check check ("unpaid_hold_for" >= interval '1 hour' and "unpaid_hold_for" <= interval '72 hours'),
@@ -838,7 +838,7 @@ grant execute on function "better_supabase"."expire_booking_holds"() to service_
 -- between two callers, and a lost race tries the seats again. Unless a
 -- manager confirms, the service's policy decides what the booking waits for:
 -- a deposit (a hold for unpaid_hold_for), approval (a hold until the start,
--- for a manual policy or past auto_confirm_percent of the seats), or nothing.
+-- for a manual policy or past auto_confirm_bps of the seats), or nothing.
 -- hold_until places a waitlist offer: a hold awaiting its claim.
 
 create or replace function "better_supabase"."place_booking"(service uuid, resource uuid, starts_at timestamptz, customer jsonb, confirm boolean, customer_user uuid, party integer default 1, hold_until timestamptz default null)
@@ -916,10 +916,10 @@ begin
       v_awaiting := 'deposit';
     elsif v_policy."confirmation" = 'manual' then
       v_awaiting := 'approval';
-    elsif v_policy."auto_confirm_percent" < 100 then
+    elsif v_policy."auto_confirm_bps" < 10000 then
       select sum(rs."capacity"), sum(cardinality("better_supabase"."booking_free_seats"(rs."id", v_blocked))) into v_total, v_open
       from "better_supabase"."booking_resources" rs where rs."id" = place_booking.resource or rs."id" = any (v_combined);
-      if (v_total - v_open + v_party) * 100 > v_policy."auto_confirm_percent" * v_total then
+      if (v_total - v_open + v_party) * 10000 > v_policy."auto_confirm_bps" * v_total then
         v_awaiting := 'approval';
       end if;
     end if;
@@ -1367,9 +1367,9 @@ begin
   end if;
   select * into v_policy from "better_supabase"."booking_policies" x where x."service_id" = get_booking_policy.service;
   if not found then
-    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
+    return jsonb_build_object('confirmation', 'auto', 'autoConfirmBps', 10000, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
   end if;
-  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount"::text, 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee"::text, 'noShowFee', v_policy."no_show_fee"::text, 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
+  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmBps', v_policy."auto_confirm_bps", 'depositAmount', v_policy."deposit_amount"::text, 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee"::text, 'noShowFee', v_policy."no_show_fee"::text, 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
 end;
 $$;
 revoke execute on function "better_supabase"."get_booking_policy"(uuid) from public, anon;
@@ -1404,12 +1404,12 @@ begin
   end if;
   v_old := "better_supabase"."get_booking_policy"(save_booking_policy.service);
   v_item := v_old || jsonb_strip_nulls(v_item - 'currency') || case when v_item ? 'currency' then jsonb_build_object('currency', v_item -> 'currency') else '{}'::jsonb end;
-  insert into "better_supabase"."booking_policies" ("service_id", "tenant_id", "confirmation", "auto_confirm_percent", "deposit_amount", "currency", "unpaid_hold_for", "cancel_window", "late_cancel", "late_cancel_fee", "no_show_fee", "waitlist", "offer_for", "waitlist_lock", "updated_at")
-  values (save_booking_policy.service, v_tenant, v_item ->> 'confirmation', (v_item ->> 'autoConfirmPercent')::integer, (v_item ->> 'depositAmount')::bigint, upper(v_item ->> 'currency'),
+  insert into "better_supabase"."booking_policies" ("service_id", "tenant_id", "confirmation", "auto_confirm_bps", "deposit_amount", "currency", "unpaid_hold_for", "cancel_window", "late_cancel", "late_cancel_fee", "no_show_fee", "waitlist", "offer_for", "waitlist_lock", "updated_at")
+  values (save_booking_policy.service, v_tenant, v_item ->> 'confirmation', (v_item ->> 'autoConfirmBps')::integer, (v_item ->> 'depositAmount')::bigint, upper(v_item ->> 'currency'),
     (v_item ->> 'unpaidHoldFor')::interval, (v_item ->> 'cancelWindow')::interval, v_item ->> 'lateCancel', (v_item ->> 'lateCancelFee')::bigint, (v_item ->> 'noShowFee')::bigint,
     (v_item ->> 'waitlist')::boolean, (v_item ->> 'offerFor')::interval, (v_item ->> 'waitlistLock')::interval, now())
   on conflict ("service_id") do update set
-    "confirmation" = excluded."confirmation", "auto_confirm_percent" = excluded."auto_confirm_percent",
+    "confirmation" = excluded."confirmation", "auto_confirm_bps" = excluded."auto_confirm_bps",
     "deposit_amount" = excluded."deposit_amount", "currency" = excluded."currency",
     "unpaid_hold_for" = excluded."unpaid_hold_for", "cancel_window" = excluded."cancel_window",
     "late_cancel" = excluded."late_cancel", "late_cancel_fee" = excluded."late_cancel_fee",

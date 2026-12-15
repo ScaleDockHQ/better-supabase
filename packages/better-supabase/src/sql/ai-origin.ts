@@ -1,7 +1,11 @@
 import type { BlockSqlContext } from "./context.ts";
 
 import { sqlIdent } from "../core/template.ts";
-import { ensureCheck, SERVICE_CALLER } from "./shared.ts";
+import {
+  actorApprovalForbidden,
+  ensureCheck,
+  SERVICE_CALLER,
+} from "./shared.ts";
 
 /**
  * The columns that say a model wrote a row's text, by logical name. A table has
@@ -111,6 +115,7 @@ create index if not exists ${name("ai_reviewed_by_idx")} on ${target} (${c("aiRe
       if ${SERVICE_CALLER} or auth.uid() is null then
         ${invalid("only a signed-in person records a review of generated text")}
       end if;
+      ${actorApprovalForbidden()}
       v_ai_reviewed_by := auth.uid();
       v_ai_reviewed_at := now();
     end if;

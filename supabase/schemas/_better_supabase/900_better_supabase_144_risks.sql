@@ -1,6 +1,6 @@
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:99ae57b29a06a77a069c30470b5b35b5ef388d8e27b1ebd5a42c94acf3ba1063
+-- @bsb-hash sha256:08a5f58b61e56e3314ddd6a3fcfee09e6614a57a427cd21220817f98ad9727a6
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -714,6 +714,7 @@ grant execute on function "better_supabase"."set_risk_treatment"(uuid, text, tex
 
 -- Records that a risk was reviewed and moves its next review ahead by its
 -- review interval (12 months when unset).
+-- @bsb-human-only
 create or replace function "better_supabase"."review_risk"(risk_id uuid, note text default null)
 returns jsonb
 language plpgsql
@@ -724,6 +725,9 @@ as $$
 declare
   v_row "better_supabase"."risks";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
