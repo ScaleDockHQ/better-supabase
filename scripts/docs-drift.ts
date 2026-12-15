@@ -529,7 +529,7 @@ function adoptableTables(): string[] {
   return adoptableTablesCurrent(readFileSync(OWN_SCHEMAS_PAGE, "utf-8"))
     ? []
     : [
-        "the adoptable tables on blocks/own-schemas are stale; run `pnpm catalog`",
+        "the adoptable tables on blocks/own-schemas are stale; run `pnpm regen catalog`",
       ];
 }
 

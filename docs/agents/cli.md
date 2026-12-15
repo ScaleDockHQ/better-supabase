@@ -70,7 +70,7 @@ methods, which the examples' typecheck catches. After a change, run
 
 `gen api` (`src/cli/gen/entity-api*.ts`, ADR 1333) writes routes, an OpenAPI
 document and MCP tools from `entities.<key>.api` in block manifests, read
-through the preset catalog, so run `pnpm catalog` after changing a
+through the preset catalog, so run `pnpm regen catalog` after changing a
 declaration. Routes and tools use the `editable` file policy: the
 `// @bsb-hash` covers the code with formatting stripped, and an edited file is
 kept without a conflict. A new framework is one more `EntityApiEmitter`.

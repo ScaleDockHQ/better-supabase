@@ -1,5 +1,5 @@
 // The "Tables a block runs over" list on the own-schemas docs page, built
-// from each module's `names.tables`. `pnpm catalog` writes it between the
+// from each module's `names.tables`. `pnpm regen catalog` writes it between the
 // markers, and `pnpm catalog:check` and `docs:drift` fail when it is stale.
 import { join } from "node:path";
 
@@ -13,7 +13,7 @@ export const OWN_SCHEMAS_PAGE: string = join(
   "../apps/docs/content/docs/(blocks)/blocks/(using)/own-schemas.mdx",
 );
 
-const START = "{/* adoptable-tables:start, written by `pnpm catalog` */}";
+const START = "{/* adoptable-tables:start, written by `pnpm regen catalog` */}";
 const END = "{/* adoptable-tables:end */}";
 
 const code = (names: readonly string[]): string =>

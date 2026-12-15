@@ -239,7 +239,7 @@ block with only SQL gets a directory with just the manifest (and
   (ADR 0689): `mutability` (`editable`, `append-only`, `state-machine` or
   `read-only`) and, per method, `emits`. A new block declares them, and a
   mutating method that records no event goes on `tests/blocks/emit-gaps.ts`
-  only with a reason in review. `pnpm catalog` regenerates the entity matrix in
+  only with a reason in review. `pnpm regen catalog` regenerates the entity matrix in
   the audit report.
 - `consumes` and `provides` name ports from `src/blocks/ports.ts`
   (`notifier`, `files`, `attachments`, `workflows`, `sink`). A block reaches
@@ -304,8 +304,8 @@ never add a new block to one.
 - A binding write (`writes.<name>`) takes `{ input, run, permission? }`. Its
   input is a schema of plain JSON: `bsb.record(...).actions` exposes it as a
   Server Action, so a Temporal value or a class can't cross it.
-- `pnpm catalog` records each binding's writes in the catalog (`record`).
-  Add a write, then run `pnpm catalog` and the records golden test
+- `pnpm regen catalog` records each binding's writes in the catalog (`record`).
+  Add a write, then run `pnpm regen catalog` and the records golden test
   (`tests/cli/gen/records.test.ts`).
 - A binding whose block needs more than the transport (attachments needs
   `storage`) gets it from the shared options `bsb.record` and

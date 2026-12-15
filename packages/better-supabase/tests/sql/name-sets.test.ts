@@ -14,7 +14,7 @@ const FILE = join(
 );
 
 describe("the block names registry", () => {
-  it("matches the SQL modules (run `pnpm catalog` when it doesn't)", () => {
+  it("matches the SQL modules (run `pnpm regen catalog` when it doesn't)", () => {
     expect(readFileSync(FILE, "utf-8")).toBe(
       formatNameRegistry(Object.values(SQL_MODULES)),
     );
