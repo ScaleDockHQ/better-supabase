@@ -40,8 +40,8 @@ catalog:
   "@manypkg/get-packages": 3.1.0
   "@json-render/core": 0.24.0
   "@json-render/react": 0.24.0
-  "@modelcontextprotocol/client": 2.4.0
-  "@modelcontextprotocol/server": 2.4.0
+  "@modelcontextprotocol/client": 2.5.0
+  "@modelcontextprotocol/server": 2.5.0
   "@nestjs/common": 12.6.3
   # The version next depends on, so the config shares Next's loaded env state.
   "@next/env": 16.5.1
