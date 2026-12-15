@@ -151,6 +151,7 @@ export const ERROR_CODES = [
   {"code":"ASSETS_LOCATION_UNSUPPORTED","message":"this assets table has no location column"},
   {"code":"ASSETS_NOT_ASSIGNED","message":"the asset isn"},
   {"code":"ASSETS_NOT_FOUND","message":"asset not found"},
+  {"code":"ASSETS_OWNERSHIP_OVERLAP","message":"an ownership period can"},
   {"code":"ASSETS_OWNERSHIP_UNSUPPORTED","message":"this assets table keeps no ownership history"},
   {"code":"ASSETS_PARENT_CYCLE","message":"an asset can"},
   {"code":"ASSETS_PARENT_NOT_FOUND","message":"the parent asset doesn"},

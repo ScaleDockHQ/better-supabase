@@ -8653,6 +8653,7 @@
       "AssetLocationPatch",
       "AssetLocationStep",
       "AssetMergedEventData",
+      "AssetOwnerAccessOption",
       "AssetOwnerOption",
       "AssetOwnership",
       "AssetOwnershipPeriod",
