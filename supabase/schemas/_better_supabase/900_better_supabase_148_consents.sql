@@ -1,6 +1,6 @@
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:91ffc0c1c39755040c0a59fc7134e167d1b96745fd6c648bbe43074a8eece79e
+-- @bsb-hash sha256:fa92f072c2e2e85437e1a82ce5dab2dd6904faa23020d9cfcb3175cabc95fee5
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -833,6 +833,12 @@ begin
   end if;
   if record_consent.status is null or record_consent.status not in ('granted', 'refused') then
     raise exception 'status is granted or refused; withdraw_consent withdraws a consent' using errcode = '22023', hint = 'CONSENT_INVALID';
+  end if;
+  -- An agent may refuse or withdraw for the person, never agree for them.
+  if record_consent.status = 'granted' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   end if;
   if v_given_by not in ('self', 'representative') then
     raise exception 'given_by is self or representative' using errcode = '22023', hint = 'CONSENT_INVALID';

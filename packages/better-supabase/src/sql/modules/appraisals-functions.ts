@@ -486,6 +486,7 @@ function reviewFunctions(ctx: BlockSqlContext, q: AppraisalsSql): string {
 -- submitted review stays. When the last review of an appraisal arrives, the
 -- appraisal is reviewed and its rating is the average, or the weighted average
 -- of the competencies. Needs appraisals.review.
+-- @bsb-human-only
 create or replace function ${fn("submit_appraisal_review")}(review_id uuid, input jsonb)
 returns jsonb
 language plpgsql
@@ -627,6 +628,7 @@ ${userGrant(`${fn("submit_appraisal_review")}(uuid, jsonb)`)}
 -- Moves the rating of a reviewed appraisal in a calibration session and keeps
 -- the reason and the previous value. Needs appraisals.manage and an open
 -- cycle.
+-- @bsb-human-only
 create or replace function ${fn("calibrate_appraisal")}(appraisal_id uuid, rating integer, reason text)
 returns jsonb
 language plpgsql
@@ -675,6 +677,7 @@ ${userGrant(`${fn("calibrate_appraisal")}(uuid, integer, text)`)}
 -- rest keep their review average. The calibrated rating becomes the weighted
 -- rating of the result, and the reason and previous value stay. Needs
 -- appraisals.manage, an open cycle and a cycle with a rubric.
+-- @bsb-human-only
 create or replace function ${fn("calibrate_appraisal_competencies")}(appraisal_id uuid, competencies jsonb, reason text)
 returns jsonb
 language plpgsql

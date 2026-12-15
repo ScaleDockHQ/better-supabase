@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:1f2ff288dc6c8ca28901bf1aaae52f1dbed3f7a8b109a447ea85979d17786b67
+-- @bsb-hash sha256:2a7c917c7dae43424ee36795cfbc288b34b0b036df87b82d4ef8ec6e8b0545bb
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1081,6 +1081,7 @@ grant execute on function "better_supabase"."list_accounting_allocation_runs"(uu
 -- ids, so a rule runs once per period: a second call returns the first run
 -- with alreadyRun true and books nothing. A period with nothing to allocate
 -- records a run with no entry. Needs accounting.post.
+-- @bsb-human-only
 create or replace function "better_supabase"."run_accounting_allocation"(rule_id uuid, period_id uuid, journal_id uuid default null)
 returns jsonb
 language plpgsql
@@ -1106,6 +1107,9 @@ declare
   v_entry jsonb;
   v_debit boolean;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2659,6 +2663,7 @@ $$;
 revoke execute on function "better_supabase"."upsert_accounting_entry"(uuid, date, jsonb, text, text, text, text, uuid) from public, anon;
 grant execute on function "better_supabase"."upsert_accounting_entry"(uuid, date, jsonb, text, text, text, text, uuid) to authenticated, service_role;
 
+-- @bsb-human-only
 create or replace function "better_supabase"."post_accounting_entry"(entry_id uuid)
 returns jsonb
 language plpgsql
@@ -2669,6 +2674,9 @@ as $$
 declare
   v_row "better_supabase"."accounting_entries"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."accounting_entries" y where y."id" = post_accounting_entry.entry_id;
   if not found then
     raise exception 'entry not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTRY_NOT_FOUND';
@@ -2755,6 +2763,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."accounting_reverse"(uuid, date) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_accounting_entry"(entry_id uuid, entry_date date default null)
 returns jsonb
 language plpgsql
@@ -2765,6 +2774,9 @@ as $$
 declare
   v_row "better_supabase"."accounting_entries"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."accounting_entries" y where y."id" = reverse_accounting_entry.entry_id;
   if not found then
     raise exception 'entry not found' using errcode = 'P0002', hint = 'ACCOUNTING_ENTRY_NOT_FOUND';
@@ -3419,6 +3431,7 @@ revoke execute on function "better_supabase"."accounting_post_source"(text, text
 
 -- Books a document a block didn't book when it happened, such as one from
 -- before the organization set up accounting.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_accounting_source"(source_type text, source_id text)
 returns jsonb
 language plpgsql
@@ -3430,6 +3443,9 @@ declare
   v_id uuid;
   v_row "better_supabase"."accounting_entries"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   v_id := "better_supabase"."accounting_post_source"(post_accounting_source.source_type, post_accounting_source.source_id);
   if v_id is null then
     return null;
@@ -3828,6 +3844,7 @@ grant execute on function "better_supabase"."unlock_accounting_period"(uuid, tex
 -- equity accounts at the year's end are kept as the next year's carried
 -- opening balances (accounting_opening_balances); reports add up every posted
 -- line, so no entry carries them. Reverse the closing entry to redo it.
+-- @bsb-human-only
 create or replace function "better_supabase"."close_fiscal_year"(tenant uuid, fiscal_year integer)
 returns jsonb
 language plpgsql
@@ -3848,6 +3865,9 @@ declare
   v_count integer;
   v_closing uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4360,6 +4380,7 @@ grant execute on function "better_supabase"."list_accounting_opening_balances"(u
 -- the year's first day, in journal_id or the first general journal. The
 -- balances must add up to zero. Posting twice returns the same entry. Carried
 -- balances aren't posted: the entries of the closed year already hold them.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_accounting_opening_balances"(tenant uuid, fiscal_year integer, journal_id uuid default null)
 returns jsonb
 language plpgsql
@@ -4375,6 +4396,9 @@ declare
   v_net numeric;
   v_count integer;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5259,6 +5283,7 @@ grant execute on function "better_supabase"."list_accounting_fx_targets"() to se
 -- Revaluing a date twice returns the first entry. Returns the entry, its
 -- reversal and one row per account and currency; entry_id is null when
 -- nothing needs adjusting.
+-- @bsb-human-only
 create or replace function "better_supabase"."revalue_accounting_currencies"(tenant uuid, as_of date, reverse_on date default null)
 returns jsonb
 language plpgsql
@@ -5284,6 +5309,9 @@ declare
   v_adjustments jsonb := '[]'::jsonb;
   v_lines integer := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5760,6 +5788,7 @@ grant execute on function "better_supabase"."list_accounting_interentity_account
 -- and a link row ties them together. The amount is in minor units of
 -- currency, which an entity outside the functional currency must use. Needs
 -- accounting.post and accounting.write.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_interentity"(tenant uuid, journal_id uuid, entry_date date, from_entity text, to_entity text, amount bigint, currency text, from_account_id uuid, to_account_id uuid, memo text default null, reference text default null)
 returns jsonb
 language plpgsql
@@ -5780,6 +5809,9 @@ declare
   v_row "better_supabase"."accounting_interentity_links"%rowtype;
   v_signed bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

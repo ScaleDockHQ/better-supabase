@@ -167,7 +167,7 @@ describe("block fields", () => {
         id: "p1",
         subject_type: "ticket",
         name: "Urgent",
-        warn_at_percent: 80,
+        warn_at_bps: 8000,
         business_hours: false,
         fields: { priority: "high", points: 1 },
       },

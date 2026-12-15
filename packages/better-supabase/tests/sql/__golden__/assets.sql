@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:05f9741f912157ca34deb80a486d483595e5023d346bfc1f96b8d957cd0db8fd
+-- @bsb-hash sha256:b699c51b5905895f23a9a6ef82fffee7a3685ec41878d5c4fc487d3338f41e4b
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -681,6 +681,7 @@ grant execute on function "better_supabase"."release_asset"(uuid, text) to authe
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -692,6 +693,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_assignment "better_supabase"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2112,6 +2116,7 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -2122,6 +2127,9 @@ as $$
 declare
   v_row "better_supabase"."assets"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2396,7 +2404,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:8d72db4eab813650d0535a9acbf5cac5ecf2bd1f8d568ae9f08db43003f19757
+-- @bsb-hash sha256:d5135bc00e7015e78fb45617e51d52826f3f423f9b4827e0e6002790417d44df
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3165,6 +3173,7 @@ grant execute on function "better_supabase"."release_asset"(uuid, text) to authe
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -3176,6 +3185,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_assignment "better_supabase"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4688,6 +4700,7 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -4699,6 +4712,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_entry uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5045,7 +5061,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:1a30869a8b69ad45c24a8eea09dd406194bf2160f7d3420f30baa96db0a51f4a
+-- @bsb-hash sha256:9df75b271dafa2cf8dc2d8f9616474c14296dd359d2aca5231d9b30342097256
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5730,6 +5746,7 @@ grant execute on function "app_private"."release_asset"(uuid, text) to authentic
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "app_private"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -5741,6 +5758,9 @@ declare
   v_row "app_private"."assets"%rowtype;
   v_assignment "app_private"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7161,6 +7181,7 @@ grant execute on function "app_private"."run_asset_depreciation"(uuid, date) to 
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "app_private"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -7171,6 +7192,9 @@ as $$
 declare
   v_row "app_private"."assets"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7445,7 +7469,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:fa2df77ca77bed20cc1da879d9078c3f7aaf443ec4f732007a9fd074ba5ea415
+-- @bsb-hash sha256:72656d9df737d545318a17e362d18a24852af3fccaad6224d012e0dbb9ecc614
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8125,6 +8149,7 @@ grant execute on function "better_supabase"."release_asset"(uuid, text) to authe
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -8136,6 +8161,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_assignment "better_supabase"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -9556,6 +9584,7 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -9566,6 +9595,9 @@ as $$
 declare
   v_row "better_supabase"."assets"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -10203,7 +10235,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:031cc2920f2384b06dbd0d79f88fbdbf32b398445adc5e253514d753e18b85ea
+-- @bsb-hash sha256:71167986d785b7a2f01b50f47176dea6dcdbd4f25c4c3ddc7f2fbaf5cc30a1ad
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10864,6 +10896,7 @@ grant execute on function "better_supabase"."release_asset"(uuid, text) to authe
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -10875,6 +10908,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_assignment "better_supabase"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -12283,6 +12319,7 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -12293,6 +12330,9 @@ as $$
 declare
   v_row "better_supabase"."assets"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -12565,7 +12605,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:87422a733cc20960e7b2d17533d5f3c6da21da09478b2d5b39f75dbd6db9d702
+-- @bsb-hash sha256:a1d342c59f729965e98ebb49ebaf4af0b3e0e5219396b5b69bd88fefd8b1fae5
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13245,6 +13285,7 @@ grant execute on function "better_supabase"."release_asset"(uuid, text) to authe
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
 returns jsonb
 language plpgsql
@@ -13256,6 +13297,9 @@ declare
   v_row "better_supabase"."assets"%rowtype;
   v_assignment "better_supabase"."asset_assignments"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -14676,6 +14720,7 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql
@@ -14686,6 +14731,9 @@ as $$
 declare
   v_row "better_supabase"."assets"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

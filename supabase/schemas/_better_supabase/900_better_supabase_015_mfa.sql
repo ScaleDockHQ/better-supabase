@@ -1,7 +1,7 @@
 -- better-supabase module: mfa
 -- @bsb-block mfa@1 managed
 -- @bsb-hash sha256:acda099f08070ef0967d89a17844341f9385baf7229ba0d22f415f0d5c73a5ea
--- mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2).
+-- mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). With signInPolicies, each tenant can also require MFA, a passkey or single sign-on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 

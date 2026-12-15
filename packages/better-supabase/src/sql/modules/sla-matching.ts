@@ -180,12 +180,12 @@ export function policyChecksSql(
     or exists (
       select 1 from jsonb_array_elements(upsert_sla_policy.attrs -> 'escalations') s
       where jsonb_typeof(s) <> 'object'
-        or not coalesce(case when s ->> 'at' ~ '^[0-9]{1,3}$' then (s ->> 'at')::integer between 1 and 500 end, false)
+        or not coalesce(case when s ->> 'atBps' ~ '^[0-9]{1,5}$' then (s ->> 'atBps')::integer between 1 and 50000 end, false)
         or coalesce(s ->> 'action', '') not in ('notify', 'reassign', 'page')
         or (s ->> 'action' = 'reassign' and coalesce(s ->> 'target', '') = '')
     )
   ) then
-    ${fail("SLA_ESCALATION_INVALID", "escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign", "22023")}
+    ${fail("SLA_ESCALATION_INVALID", "escalations are steps of atBps (1 to 50000 basis points), action (notify, reassign or page) and a target for reassign", "22023")}
   end if;
   `
       : ""

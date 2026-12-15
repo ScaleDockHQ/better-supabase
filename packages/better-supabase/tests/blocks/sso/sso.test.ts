@@ -74,6 +74,47 @@ function fakeFetch(
 }
 
 describe("createSso", () => {
+  it("lists and maps the roles of SCIM groups", async () => {
+    const group = { group_id: "g1", display_name: "Engineering" };
+
+    const { calls, transport } = fakeTransport({
+      list_scim_group_roles: [
+        { ...group, role: "admin", mapped: true },
+        { group_id: "g2", display_name: "Sales", role: null, mapped: false },
+      ],
+      update_scim_group_role: { ...group, role: null, mapped: false },
+    });
+
+    const sso = createSso({ transport });
+
+    expect(await sso.listGroupRoles("org-1").orThrow()).toEqual([
+      {
+        groupId: "g1",
+        displayName: "Engineering",
+        role: "admin",
+        mapped: true,
+      },
+      { groupId: "g2", displayName: "Sales", role: undefined, mapped: false },
+    ]);
+    expect(
+      await sso
+        .updateGroupRole({ organizationId: "org-1", groupId: "g1", role: null })
+        .orThrow(),
+    ).toEqual({
+      groupId: "g1",
+      displayName: "Engineering",
+      role: undefined,
+      mapped: false,
+    });
+    expect(calls).toEqual([
+      ["list_scim_group_roles", { tenant: "org-1" }],
+      [
+        "update_scim_group_role",
+        { tenant: "org-1", group_id: "g1", role: null },
+      ],
+    ]);
+  });
+
   it("maps domains, providers and the sign-in lookup", async () => {
     const { calls, transport } = fakeTransport({
       create_organization_domain: domainRow(),

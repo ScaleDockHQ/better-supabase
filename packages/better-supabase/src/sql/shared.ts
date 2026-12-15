@@ -284,7 +284,7 @@ export const actorApprovalForbidden = (
   service: string = SERVICE_CALLER,
 ): string =>
   `if not (${service}) and not ${CALLER_IS_PRINCIPAL} then
-    ${raise("Only the user may decide an approval, not an agent or client acting for them", "42501", ACTOR_APPROVAL_FORBIDDEN)}
+    ${raise("Only the user may do this, not an agent or client acting for them", "42501", ACTOR_APPROVAL_FORBIDDEN)}
   end if;`;
 
 /**

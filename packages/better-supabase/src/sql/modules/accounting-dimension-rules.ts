@@ -775,6 +775,7 @@ ${userGrant(`${fn("list_accounting_allocation_runs")}(${idType}, uuid)`)}
 -- ids, so a rule runs once per period: a second call returns the first run
 -- with alreadyRun true and books nothing. A period with nothing to allocate
 -- records a run with no entry. Needs accounting.post.
+-- @bsb-human-only
 create or replace function ${fn("run_accounting_allocation")}(rule_id uuid, period_id uuid, journal_id uuid default null)
 returns jsonb
 language plpgsql

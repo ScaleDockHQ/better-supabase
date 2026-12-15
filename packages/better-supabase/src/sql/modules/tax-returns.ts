@@ -193,6 +193,7 @@ revoke execute on function ${fn("tax_return_source")}(${idType}, date, date, uui
 grant execute on function ${fn("tax_return_source")}(${idType}, date, date, uuid) to service_role;
 
 -- Files a prepared return: its figures no longer change.
+-- @bsb-human-only
 create or replace function ${fn("file_tax_return")}(return_id uuid)
 returns jsonb
 language plpgsql

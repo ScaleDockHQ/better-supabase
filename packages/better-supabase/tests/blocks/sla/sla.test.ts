@@ -67,7 +67,7 @@ describe("sla block", () => {
         first_response_minutes: 30,
         next_response_minutes: null,
         resolution_minutes: 240,
-        warn_at_percent: 50,
+        warn_at_bps: 5000,
         business_hours: true,
       }),
     });
@@ -88,7 +88,7 @@ describe("sla block", () => {
       priority: "urgent",
       firstResponseMinutes: 30,
       resolutionMinutes: 240,
-      warnAtPercent: 50,
+      warnAtBps: 5000,
       businessHours: true,
       escalations: [],
       fields: {},
@@ -128,7 +128,7 @@ describe("sla block", () => {
         id: "p1",
         subject_type: "ticket",
         name: "Enterprise",
-        warn_at_percent: 80,
+        warn_at_bps: 8000,
         business_hours: true,
         criteria,
         targets,
@@ -225,9 +225,9 @@ describe("sla block", () => {
 
   it("saves and reads an escalation ladder", async () => {
     const ladder = [
-      { at: 50, action: "notify" },
-      { at: 100, action: "reassign", target: "u2" },
-      { at: 150, action: "page" },
+      { atBps: 5000, action: "notify" },
+      { atBps: 10_000, action: "reassign", target: "u2" },
+      { atBps: 15_000, action: "page" },
     ] as const;
 
     const t = transport({
@@ -235,7 +235,7 @@ describe("sla block", () => {
         id: "p1",
         subject_type: "ticket",
         name: "Urgent",
-        warn_at_percent: 80,
+        warn_at_bps: 8000,
         business_hours: false,
         escalations: ladder,
       }),

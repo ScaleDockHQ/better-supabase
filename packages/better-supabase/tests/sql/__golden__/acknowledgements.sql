@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:c99f52f086e7b69f6a4290d2c54b7692e860ae5d4332cb9eece12e9393b5088a
+-- @bsb-hash sha256:95f7355736ed716d311629fbc31fa7d593865fc87fc60e9ed614acb5c87e2f95
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -293,6 +293,7 @@ grant execute on function "better_supabase"."list_acknowledgement_assignments"(t
 -- The caller acknowledges the record's current version. version_id, when
 -- given, must still be the current one; signature_id names the caller's
 -- completed signature on it. A second call keeps the first acknowledgement.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge"(subject_type text, subject_id text, version_id uuid default null, signature_id uuid default null)
 returns jsonb
 language plpgsql
@@ -306,6 +307,9 @@ declare
   v_version uuid;
   v_row "better_supabase"."acknowledgements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -624,7 +628,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:0d18f3007874c3a73001d0bbb5b98b2a3c76fb0b1697bb28395ba8fd7b648ada
+-- @bsb-hash sha256:455ceb53794857654fe8cabce358cb53e8d6eef4ba07d3779940799209248168
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -952,6 +956,7 @@ grant execute on function "better_supabase"."list_acknowledgement_assignments"(t
 -- The caller acknowledges the record's current version. version_id, when
 -- given, must still be the current one; signature_id names the caller's
 -- completed signature on it. A second call keeps the first acknowledgement.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge"(subject_type text, subject_id text, version_id uuid default null, signature_id uuid default null)
 returns jsonb
 language plpgsql
@@ -965,6 +970,9 @@ declare
   v_version uuid;
   v_row "better_supabase"."acknowledgements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1346,7 +1354,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:d906aff88d89ed13a51903b2e1e5f256e2428c960b0b722db643a0cd3d32797d
+-- @bsb-hash sha256:bb16d14037cdcfe488c3f38fecbf22d6b5233eb5fe8fad0fffa65032e2ab2214
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1643,6 +1651,7 @@ grant execute on function "app_private"."list_acknowledgement_assignments"(text,
 -- The caller acknowledges the record's current version. version_id, when
 -- given, must still be the current one; signature_id names the caller's
 -- completed signature on it. A second call keeps the first acknowledgement.
+-- @bsb-human-only
 create or replace function "app_private"."acknowledge"(subject_type text, subject_id text, version_id uuid default null, signature_id uuid default null)
 returns jsonb
 language plpgsql
@@ -1656,6 +1665,9 @@ declare
   v_version uuid;
   v_row "app_private"."acknowledgements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1974,7 +1986,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:869a746c46be5a0a11285650f826ea557b552f92ccd9aebe9526e41d175e4efd
+-- @bsb-hash sha256:574fb6acd001e9a4b3750a2cfd8d0239bc4130fcb7040eee30da1c999602cf24
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2266,6 +2278,7 @@ grant execute on function "better_supabase"."list_acknowledgement_assignments"(t
 -- The caller acknowledges the record's current version. version_id, when
 -- given, must still be the current one; signature_id names the caller's
 -- completed signature on it. A second call keeps the first acknowledgement.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge"(subject_type text, subject_id text, version_id uuid default null, signature_id uuid default null)
 returns jsonb
 language plpgsql
@@ -2279,6 +2292,9 @@ declare
   v_version uuid;
   v_row "better_supabase"."acknowledgements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2677,7 +2693,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:5c2c71b147fee5cbd0e66f5f69dbcb7cc650fb4dc6330f224ce7aac2d28f6b0c
+-- @bsb-hash sha256:ee113400be58298fc1ee6582381b81297ffcdc1ba6611d5e8cebf86f0dafc4b8
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2963,6 +2979,7 @@ grant execute on function "better_supabase"."list_acknowledgement_assignments"(t
 -- The caller acknowledges the record's current version. version_id, when
 -- given, must still be the current one; signature_id names the caller's
 -- completed signature on it. A second call keeps the first acknowledgement.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge"(subject_type text, subject_id text, version_id uuid default null, signature_id uuid default null)
 returns jsonb
 language plpgsql
@@ -2976,6 +2993,9 @@ declare
   v_version uuid;
   v_row "better_supabase"."acknowledgements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3294,7 +3314,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:edccc20890cedb268535dc1c44eebc7243c2849bf32d04e4090b0013553880be
+-- @bsb-hash sha256:eb3db5492dfb0fa687a130d361a44778149e13b7533a0e4dc240528144d71829
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3586,6 +3606,7 @@ grant execute on function "better_supabase"."list_acknowledgement_assignments"(t
 -- The caller acknowledges the record's current version. version_id, when
 -- given, must still be the current one; signature_id names the caller's
 -- completed signature on it. A second call keeps the first acknowledgement.
+-- @bsb-human-only
 create or replace function "better_supabase"."acknowledge"(subject_type text, subject_id text, version_id uuid default null, signature_id uuid default null)
 returns jsonb
 language plpgsql
@@ -3599,6 +3620,9 @@ declare
   v_version uuid;
   v_row "better_supabase"."acknowledgements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

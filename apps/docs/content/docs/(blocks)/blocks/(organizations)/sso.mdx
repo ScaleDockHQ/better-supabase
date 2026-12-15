@@ -175,6 +175,11 @@ grant execute on function public.custom_access_token_hook(jsonb) to supabase_aut
 The check runs on every token, including refreshes, so a user who signed in
 with a password before the switch loses access at their next refresh.
 
+The check looks at the email domain, so a member with an address at another
+domain, such as a contractor, is not covered. To require SSO of every member of
+an organization, turn on `signInPolicies` in the `mfa` block and set
+`requireSso` ([sign-in policies](/docs/blocks/mfa#a-policy-per-organization)).
+
 ## SCIM
 
 `scimHandler` serves SCIM 2.0 (RFC 7643 and RFC 7644): `/Users` and
@@ -240,25 +245,42 @@ scimHandler({
 });
 ```
 
-The member's role comes from their groups. A group named like an assignable
-role (`admin`) grants that role; map other names with `groupRoles`. When a
-user is in several groups, the highest role in `roleOrder` wins, and a user
-in none gets `defaultRole`:
+The member's role comes from their groups, and each organization decides which
+role a group grants. Once the identity provider has pushed its groups, an admin
+maps them:
+
+```ts
+const groups = await sso.listGroupRoles(organizationId).orThrow();
+
+await sso
+  .updateGroupRole({
+    organizationId,
+    groupId: groups[0].groupId,
+    role: "admin",
+  })
+  .orThrow();
+```
+
+The mapping is stored in `better_supabase.scim_group_roles`. Changing it needs
+`sso.manage` and the right to assign the role, and it updates everyone in the
+group at once. `role: null` removes it. When a user is in several mapped groups,
+the highest role in `roleOrder` wins, and a user in none gets `defaultRole`:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
   blocks: [
     {
       block: "sso",
-      options: {
-        defaultRole: "member",
-        roleOrder: ["admin", "member"],
-        groupRoles: { "Engineering Leads": "admin" },
-      },
+      options: { defaultRole: "member", roleOrder: ["admin", "member"] },
     },
   ],
 });
 ```
+
+A group's name grants nothing, because whoever manages the identity provider
+chooses it. Set `groupRolesByName: true` to give a group without a mapping the
+role it is named after, or the one `groupRoles` lists for its name in every
+organization (`groupRoles: { "Engineering Leads": "admin" }`).
 
 Memberships SCIM changes emit `organization.member_added`,
 `organization.role_changed` and `organization.member_removed`, like the
@@ -361,6 +383,8 @@ A cursor belongs to the sort it came from, so start again from the first page wh
 | `list_sso_providers(tenant)`                                 | `authenticated`, `service_role`       | The organization's providers                          |
 | `sso_domain_for(email)`                                      | `anon`, `authenticated`               | The provider for an address at a verified domain      |
 | `sso_access_token_check(event)`                              | `service_role`, `supabase_auth_admin` | The event, or an error when the domain enforces SSO   |
+| `list_scim_group_roles(tenant)`                              | `authenticated`, `service_role`       | The SCIM groups with the role each grants             |
+| `update_scim_group_role(tenant, group_id, role)`             | `authenticated`, `service_role`       | Maps a SCIM group to a role, or to none               |
 | `deprovision_member(tenant, member, end_sessions)`           | `service_role`                        | Removes a member and ends their access                |
 | `scim_save_user`, `scim_save_group` and the rest             | `service_role`                        | The storage behind `sqlScimStore`                     |
 | `scim_log_sync`, `list_scim_sync_log`, `purge_scim_sync_log` | `service_role`                        | The sync log, with `syncLog`                          |

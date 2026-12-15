@@ -1,6 +1,6 @@
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:9c78a290f2176ad9bd6272b7694bdb3714ba000de3db54c03ec53485a719827a
+-- @bsb-hash sha256:fe21b0f8fb181398b1be0a9196dde864d00a94ae9aec35efb3d3f25af39ae152
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -920,6 +920,7 @@ grant execute on function "better_supabase"."complete_sample"(uuid) to authentic
 
 -- Releases a completed sample. Refused while the latest result of any method is
 -- out of specification: record a passing retest first. Needs lims.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."release_sample"(sample_id uuid)
 returns jsonb
 language plpgsql
@@ -930,6 +931,9 @@ as $$
 declare
   v_row "better_supabase"."lims_samples";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

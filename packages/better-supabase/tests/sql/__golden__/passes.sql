@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
--- @bsb-block passes@2 managed
--- @bsb-hash sha256:1b16cdf0c057a038a7a6bff2748da8d3f8d4e9d2e2aa398cc0d7c1e9f017ca48
+-- @bsb-block passes@3 managed
+-- @bsb-hash sha256:1c63809c3ae25bb6e2c1d7bda80836381dd6a543bd3c4b2601d3c5b31d1b5147
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -38,6 +38,8 @@ create table "better_supabase"."passes" (
   constraint bsb_passes_check2 check ("expires_at" is null or "expires_at" > "starts_at")
 );
 create index "passes_tenant_idx" on "better_supabase"."passes" ("tenant_id", "created_at" desc, "id" desc);
+alter table "better_supabase"."passes" add constraint "bsb_passes_holder_email_lower"
+  check ("holder_email" = lower("holder_email"));
 create index "passes_holder_idx" on "better_supabase"."passes" ("holder_id");
 create index "passes_booking_idx" on "better_supabase"."passes" ("booking_id");
 create index "passes_resource_idx" on "better_supabase"."passes" ("resource_id");
@@ -580,21 +582,21 @@ create trigger bsb_updated_at before update on "better_supabase"."passes"
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
--- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
+-- @bsb-hash sha256:12951af2c0d0869fe0c394d6b8a457bc7794784678537a4ed0fce8ae7bddd10f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('passes', 2, 'managed')
+values ('passes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
--- @bsb-block passes@2 managed
--- @bsb-hash sha256:0307b679126162a4639f3857d647eef66573a8e584dbbfc3d3b8f97deee68103
+-- @bsb-block passes@3 managed
+-- @bsb-hash sha256:d6396b64a3b39b6f6b7313cd90104ccec84def378aeb133f2cb599da89a505a5
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -631,6 +633,8 @@ create table "better_supabase"."passes" (
   constraint bsb_passes_check2 check ("expires_at" is null or "expires_at" > "starts_at")
 );
 create index "passes_tenant_idx" on "better_supabase"."passes" ("tenant_id", "created_at" desc, "id" desc);
+alter table "better_supabase"."passes" add constraint "bsb_passes_holder_email_lower"
+  check ("holder_email" = lower("holder_email"));
 create index "passes_holder_idx" on "better_supabase"."passes" ("holder_id");
 create index "passes_booking_idx" on "better_supabase"."passes" ("booking_id");
 create index "passes_resource_idx" on "better_supabase"."passes" ("resource_id");
@@ -1278,21 +1282,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
--- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
+-- @bsb-hash sha256:12951af2c0d0869fe0c394d6b8a457bc7794784678537a4ed0fce8ae7bddd10f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('passes', 2, 'managed')
+values ('passes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
--- @bsb-block passes@2 managed
--- @bsb-hash sha256:002217a8c00ddbbeb646a6658a02d17e5a2486ee41992b04a61b686da61bff0b
+-- @bsb-block passes@3 managed
+-- @bsb-hash sha256:eca8b9313b67792789d346f448951fc4f39260a39781b4427502613bff994fcd
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1334,6 +1338,8 @@ create table "app_private"."passes" (
   constraint bsb_passes_check2 check ("expires_at" is null or "expires_at" > "starts_at")
 );
 create index "passes_tenant_idx" on "app_private"."passes" ("tenant_id", "created_at" desc, "id" desc);
+alter table "app_private"."passes" add constraint "bsb_passes_holder_email_lower"
+  check ("holder_email" = lower("holder_email"));
 create index "passes_holder_idx" on "app_private"."passes" ("holder_id");
 create index "passes_booking_idx" on "app_private"."passes" ("booking_id");
 create index "passes_resource_idx" on "app_private"."passes" ("resource_id");
@@ -1876,21 +1882,21 @@ create trigger bsb_updated_at before update on "app_private"."passes"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
--- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
+-- @bsb-hash sha256:12951af2c0d0869fe0c394d6b8a457bc7794784678537a4ed0fce8ae7bddd10f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('passes', 2, 'managed')
+values ('passes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
--- @bsb-block passes@2 managed
--- @bsb-hash sha256:48003e14bc317a8178f657bba727e3f74c6bebd6f893a05d440bf86c5f47f019
+-- @bsb-block passes@3 managed
+-- @bsb-hash sha256:40042f5be1ba2816074d374976ee289276eb051b3d6a870ddb8cae05b5719e50
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1927,6 +1933,8 @@ create table "better_supabase"."passes" (
   constraint bsb_passes_check2 check ("expires_at" is null or "expires_at" > "starts_at")
 );
 create index "passes_tenant_idx" on "better_supabase"."passes" ("tenant_id", "created_at" desc, "id" desc);
+alter table "better_supabase"."passes" add constraint "bsb_passes_holder_email_lower"
+  check ("holder_email" = lower("holder_email"));
 create index "passes_holder_idx" on "better_supabase"."passes" ("holder_id");
 create index "passes_booking_idx" on "better_supabase"."passes" ("booking_id");
 create index "passes_resource_idx" on "better_supabase"."passes" ("resource_id");
@@ -2550,20 +2558,20 @@ grant execute on function "api"."list_pass_check_ins"(uuid, timestamptz, uuid, i
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
--- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
+-- @bsb-hash sha256:12951af2c0d0869fe0c394d6b8a457bc7794784678537a4ed0fce8ae7bddd10f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('passes', 2, 'managed')
+values ('passes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
--- @bsb-block passes@2 managed
+-- @bsb-block passes@3 managed
 -- @bsb-hash sha256:30b3885c5992b95fd08d0eedb49d60891d73b4c5b0fb44cc7c55f85a96835483
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -3135,21 +3143,21 @@ create trigger bsb_updated_at before update on "better_supabase"."passes"
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
--- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
+-- @bsb-hash sha256:12951af2c0d0869fe0c394d6b8a457bc7794784678537a4ed0fce8ae7bddd10f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('passes', 2, 'managed')
+values ('passes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
--- @bsb-block passes@2 managed
--- @bsb-hash sha256:e04f81f0957c2026465d9208d45d7a1848ae5a379affca3171ab76f76525231b
+-- @bsb-block passes@3 managed
+-- @bsb-hash sha256:3971183dfefb886ea658272a920bf023502210c17d8a58aab280293ab08fbd7d
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3186,6 +3194,8 @@ create table "better_supabase"."passes" (
   constraint bsb_passes_check2 check ("expires_at" is null or "expires_at" > "starts_at")
 );
 create index "passes_tenant_idx" on "better_supabase"."passes" ("org_id", "created_at" desc, "id" desc);
+alter table "better_supabase"."passes" add constraint "bsb_passes_holder_email_lower"
+  check ("holder_email" = lower("holder_email"));
 create index "passes_holder_idx" on "better_supabase"."passes" ("holder_id");
 create index "passes_booking_idx" on "better_supabase"."passes" ("booking_id");
 create index "passes_resource_idx" on "better_supabase"."passes" ("resource_id");
@@ -3728,13 +3738,13 @@ create trigger bsb_updated_at before update on "better_supabase"."passes"
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
--- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
+-- @bsb-hash sha256:12951af2c0d0869fe0c394d6b8a457bc7794784678537a4ed0fce8ae7bddd10f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('passes', 2, 'managed')
+values ('passes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

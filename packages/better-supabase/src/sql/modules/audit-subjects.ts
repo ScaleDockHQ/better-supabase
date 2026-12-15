@@ -313,10 +313,11 @@ export function actorKind(ctx: BlockSqlContext): string {
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
       when auth.jwt() -> 'act' ->> 'kind' = 'support' then ${supportActorKind(ctx)}
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
-      when auth.jwt() -> 'act' is not null then 'impersonation'
-      when auth.jwt() ->> 'client_id' is not null then 'oauth-client'${
-        staff === undefined ? "" : `\n      when ${staff} then 'staff'`
-      }
+      when auth.jwt() -> 'act' ->> 'kind' = 'impersonation' then 'impersonation'
+      when auth.jwt() -> 'act' is not null
+        or auth.jwt() ->> 'client_id' is not null then 'oauth-client'${
+          staff === undefined ? "" : `\n      when ${staff} then 'staff'`
+        }
       when auth.uid() is not null then 'user'
       else 'system'
     end`;

@@ -620,7 +620,7 @@ const RULE = {
   refId: null,
   dueOn: "2026-11-01",
   recurrence: "monthly",
-  percent: null,
+  thresholdBps: null,
   amount: "50000",
   currency: "EUR",
   markupBps: null,
@@ -641,7 +641,7 @@ const PASS_THROUGH_RULE = {
   refId: "m1",
   dueOn: null,
   recurrence: null,
-  percent: "25",
+  thresholdBps: 2500,
   amount: "100",
   currency: null,
   markupBps: 1500,
@@ -702,7 +702,7 @@ describe("charge rules and charges", () => {
           ref: { type: "milestone", id: "m1" },
           dueOn: Temporal.PlainDate.from("2026-11-01"),
           recurrence: "monthly",
-          percent: 25,
+          thresholdBps: 2500,
           amount: money(50_000n, "EUR"),
           markupBps: 0,
           description: "Monthly retainer",
@@ -727,7 +727,7 @@ describe("charge rules and charges", () => {
             refId: "m1",
             dueOn: "2026-11-01",
             recurrence: "monthly",
-            percent: 25,
+            thresholdBps: 2500,
             amount: "50000",
             currency: "EUR",
             markupBps: 0,
@@ -773,7 +773,7 @@ describe("charge rules and charges", () => {
     expect(rule).toMatchObject({
       active: false,
       ref: { type: "milestone", id: "m1" },
-      percent: "25",
+      thresholdBps: 2500,
       markupBps: 1500,
     });
     expect(rule).not.toHaveProperty("amount");
@@ -836,7 +836,9 @@ describe("charge rules and charges", () => {
     const ref = { type: "milestone", id: "m1" };
 
     await time.fireCharges({ trigger: "completion", ref }).orThrow();
-    await time.fireCharges({ trigger: "percent", ref, percent: 50 }).orThrow();
+    await time
+      .fireCharges({ trigger: "percent", ref, thresholdBps: 5000 })
+      .orThrow();
     await time
       .fireCharges({
         trigger: "date",
@@ -866,7 +868,12 @@ describe("charge rules and charges", () => {
 
     expect(fake.calls.map(([, args]) => args["attrs"])).toEqual([
       { trigger: "completion", refType: "milestone", refId: "m1" },
-      { trigger: "percent", refType: "milestone", refId: "m1", percent: 50 },
+      {
+        trigger: "percent",
+        refType: "milestone",
+        refId: "m1",
+        thresholdBps: 5000,
+      },
       { trigger: "date", day: "2026-11-01" },
       { trigger: "date" },
       {

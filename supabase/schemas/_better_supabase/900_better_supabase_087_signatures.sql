@@ -1,6 +1,6 @@
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:0e6ee8d6f5c923e04fbaeb987ab36f75af7828bcc0d6a2bffc223410e4fb2395
+-- @bsb-hash sha256:70fad5b4eebf4bb65aa4712c0580ca14576427d640ca76556a1aa4c0719008c3
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -334,6 +334,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."signature_verification"(uuid) from public, anon, authenticated;
 
+-- @bsb-human-only
 create or replace function "better_supabase"."sign_signature"(request_id uuid, method text, typed_name text default null, image_attachment_id uuid default null)
 returns jsonb
 language plpgsql
@@ -355,6 +356,9 @@ declare
     select coalesce(m.value ->> 'method', m.value #>> '{}') from jsonb_array_elements(auth.jwt() -> 'amr') as m (value)
   ) end;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -535,6 +539,7 @@ grant execute on function "better_supabase"."sign_signature"(uuid, text, text, u
 -- Stores the seal and RFC 3161 timestamp token an app's SignatureSealer made
 -- over the signature's hash, once: the signer or the service role, and only
 -- while the signature has none.
+-- @bsb-human-only
 create or replace function "better_supabase"."seal_signature"(signature_id uuid, seal text default null, timestamp_token text default null)
 returns jsonb
 language plpgsql
@@ -545,6 +550,9 @@ as $$
 declare
   v_row "better_supabase"."signatures"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -569,6 +577,7 @@ revoke execute on function "better_supabase"."seal_signature"(uuid, text, text) 
 grant execute on function "better_supabase"."seal_signature"(uuid, text, text) to authenticated, service_role;
 
 -- A signer refuses; the request closes for everyone.
+-- @bsb-human-only
 create or replace function "better_supabase"."decline_signature_request"(request_id uuid, reason text default null)
 returns jsonb
 language plpgsql
@@ -579,6 +588,9 @@ declare
   v_me uuid := auth.uid();
   v_req "better_supabase"."signature_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2142,6 +2154,7 @@ revoke execute on function "better_supabase"."signature_code_hash"(uuid, text) f
 -- the reason when it is false, the attempts left and the request's status.
 -- A wrong or expired code returns false instead of raising, so the count
 -- stays.
+-- @bsb-human-only
 create or replace function "better_supabase"."verify_signature_code"(request_id uuid, code text)
 returns jsonb
 language plpgsql
@@ -2155,6 +2168,9 @@ declare
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_done jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

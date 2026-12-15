@@ -1,6 +1,6 @@
 -- better-supabase module: passes
--- @bsb-block passes@2 managed
--- @bsb-hash sha256:e255204f930844aeecca4bb6580b0e62dc1fa59e7625c8f65258c477a99798f4
+-- @bsb-block passes@3 managed
+-- @bsb-hash sha256:d20705e9dd8fda89ab6a45427bee336e84b030c2091c2fdd156beea25fca737b
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -37,6 +37,8 @@ create table "better_supabase"."passes" (
   constraint bsb_passes_check2 check ("expires_at" is null or "expires_at" > "starts_at")
 );
 create index "passes_tenant_idx" on "better_supabase"."passes" ("tenant_id", "created_at" desc, "id" desc);
+alter table "better_supabase"."passes" add constraint "bsb_passes_holder_email_lower"
+  check ("holder_email" = lower("holder_email"));
 create index "passes_holder_idx" on "better_supabase"."passes" ("holder_id");
 create index "passes_booking_idx" on "better_supabase"."passes" ("booking_id");
 create index "passes_resource_idx" on "better_supabase"."passes" ("resource_id");

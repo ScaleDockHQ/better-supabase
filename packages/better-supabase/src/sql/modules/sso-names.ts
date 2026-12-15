@@ -67,7 +67,14 @@ const EVENTS: BlockSqlEvents<SsoEvents> = {
 /** The sso module's events and tables. */
 export const NAMES: BlockSqlNames = {
   events: EVENTS,
-  options: ["txtPrefix", "defaultRole", "roleOrder", "groupRoles", "syncLog"],
+  options: [
+    "txtPrefix",
+    "defaultRole",
+    "roleOrder",
+    "groupRoles",
+    "groupRolesByName",
+    "syncLog",
+  ],
   hooks: [],
   tables: {
     domains: {
@@ -140,6 +147,20 @@ export const NAMES: BlockSqlNames = {
         version: "version",
         createdAt: "created_at",
         updatedAt: "updated_at",
+      },
+    },
+    scimGroupRoles: {
+      name: "scim_group_roles",
+      lifecycle: { tenant: "tenant" },
+      app: {},
+      optional: ["createdBy"],
+      typed: ["role"],
+      columns: {
+        group: "group_id",
+        tenant: "tenant_id",
+        role: "role",
+        createdBy: "created_by",
+        createdAt: "created_at",
       },
     },
     scimMembers: {

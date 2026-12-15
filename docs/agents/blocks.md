@@ -96,6 +96,12 @@ codemod; a new block uses the convention from the start.
   renders `subjectMergeHandler` with `moveSubjectRows` from
   `src/sql/subject-merge-sql.ts`, so record merges move its rows (ADR 0072).
   A block that merges its own records renders `recordMergeFunction`.
+- A function that signs, confirms, reviews, approves, pays, posts or refunds in
+  a person's name gets the line `-- @bsb-human-only` directly above its
+  `create or replace function` (plpgsql only). The generator adds the check that
+  refuses agents, OAuth clients and support sessions. Otherwise add the name to
+  `OPEN_TO_AGENTS` in `tests/sql/actor-write-guard.test.ts` and its reason to
+  ADR 1395.
 - Permissions go through the scope port, never the access contract by name:
   `ctx.scope.can(id, key)` in functions, `ctx.scope.check(column, key)` in
   policies, `ctx.scope.ids(key)` for the set of scope ids, `ctx.scope.canUser`,

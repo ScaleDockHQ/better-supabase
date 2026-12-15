@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:b66b69f7c1e1377428c638dcb5fa1c074d14cc4fa942a8a577fb473ba5802e15
+-- @bsb-hash sha256:096538db551f192977e5e31ee37cc881a8a5a58e048920ad6227ebc8b3b2a9bd
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2515,6 +2515,7 @@ grant execute on function "better_supabase"."record_count_line"(uuid, jsonb) to 
 -- since the snapshot stays), referenced to the count. Lines not counted post
 -- nothing. A second call changes nothing and returns posted: false. Returns the
 -- number of movements and the sum of the absolute variances.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_stock_count"(count uuid)
 returns jsonb
 language plpgsql
@@ -2528,6 +2529,9 @@ declare
   v_moves integer := 0;
   v_total numeric := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3493,6 +3497,7 @@ grant execute on function "better_supabase"."purchase_order_tax_lines"(uuid) to 
 -- Sends a draft purchase order: its quantities count as incoming at its location.
 -- An order without a number gets the next one: one more than the organization's
 -- highest all-digit number, under a transaction lock.
+-- @bsb-human-only
 create or replace function "better_supabase"."place_purchase_order"(purchase_order uuid)
 returns boolean
 language plpgsql
@@ -3503,6 +3508,9 @@ declare
   v_row record;
   v_number text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

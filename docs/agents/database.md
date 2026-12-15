@@ -89,8 +89,8 @@ A generated schema file never holds a `do` block a diff could replace. A repair
 for an older install is written only when `ctx.rerunnable` is set, and a
 statement that changes rows goes to the module's `data`.
 `tests/sql/static-ddl.test.ts` counts what is left (ADR 0400). A count may not
-grow. A lower count does not need a new baseline. `pnpm regen practices`
-tightens the ceiling when you want the drop recorded.
+grow. The counts of `tests/sql/practices.test.ts` must equal their baseline, so a
+change that lowers one runs `pnpm regen practices` in the same commit (ADR 1399).
 
 pg-delta also loads `supabase/schemas/_custom/` into its shadow database and
 then rejects any managed table that has rows, so `_custom/` can't hold data

@@ -41,3 +41,23 @@ export {
 export { authErrorKey } from "../auth-reply.ts";
 
 export { mfaBlock } from "./manifest.ts";
+
+export {
+  createMfa,
+  type Mfa,
+  type MfaOptions,
+  type SignInPolicy,
+  type SignInPolicyInput,
+} from "./mfa.ts";
+
+export { mfaEvents } from "./events.ts";
+
+export type { MfaEvents } from "./events.ts";
+
+export {
+  dbTransport,
+  rpcTransport,
+  sqlTransport,
+} from "../../core/block-transport.ts";
+
+export type { BlockTransport } from "../../core/block-transport.ts";

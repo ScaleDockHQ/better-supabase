@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:0660a2bff718357485a329f2efa4affef876f96e77449e2b84f753396617f70f
+-- @bsb-hash sha256:f91384bea515d7eef658c0611e664c36d559668d97f47bddd1dc80a4e652a187
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -122,6 +122,7 @@ create trigger "bsb_reviews_changed"
 -- waits for publish_review; under "post" it is published at once. verified
 -- is true when the orders module shows a paid order for the product.
 
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_review"(tenant uuid, subject_type text, subject_id text, rating integer, body text default null, title text default null, author_name text default null)
 returns jsonb
 language plpgsql
@@ -134,6 +135,9 @@ declare
   v_verified boolean;
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -274,6 +278,7 @@ $$;
 revoke execute on function "better_supabase"."review_moderation_item"(uuid) from public, anon, authenticated;
 
 -- Publishes a pending or rejected review: approves its moderation item.
+-- @bsb-human-only
 create or replace function "better_supabase"."publish_review"(review_id uuid)
 returns jsonb
 language plpgsql
@@ -283,6 +288,9 @@ as $$
 declare
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = publish_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -805,7 +813,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:c97ec5c826caedcbdaed0a9853855d8f4be35333baf84bd8ddd765eb31b6bafb
+-- @bsb-hash sha256:6e1db245b602029a0cc4aa0b56db66448b4ef73f81b56d8304be20a315129e25
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -929,6 +937,7 @@ create trigger "bsb_reviews_changed"
 -- waits for publish_review; under "post" it is published at once. verified
 -- is true when the orders module shows a paid order for the product.
 
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_review"(tenant uuid, subject_type text, subject_id text, rating integer, body text default null, title text default null, author_name text default null)
 returns jsonb
 language plpgsql
@@ -941,6 +950,9 @@ declare
   v_verified boolean;
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1149,6 +1161,7 @@ $$;
 revoke execute on function "better_supabase"."review_moderation_item"(uuid) from public, anon, authenticated;
 
 -- Publishes a pending or rejected review: approves its moderation item.
+-- @bsb-human-only
 create or replace function "better_supabase"."publish_review"(review_id uuid)
 returns jsonb
 language plpgsql
@@ -1158,6 +1171,9 @@ as $$
 declare
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = publish_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -1710,7 +1726,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:0dc62a1f88fa9b0a765c9a655829d936731d3ad8c9c48e7854fccaa0fd2d0d48
+-- @bsb-hash sha256:18a86fc77b5938c9f5f68f9f54d375bb0837d454d20bb2d34f6285ec88eac793
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1836,6 +1852,7 @@ create trigger "bsb_reviews_changed"
 -- waits for publish_review; under "post" it is published at once. verified
 -- is true when the orders module shows a paid order for the product.
 
+-- @bsb-human-only
 create or replace function "app_private"."submit_review"(tenant uuid, subject_type text, subject_id text, rating integer, body text default null, title text default null, author_name text default null)
 returns jsonb
 language plpgsql
@@ -1848,6 +1865,9 @@ declare
   v_verified boolean;
   v_row "app_private"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1988,6 +2008,7 @@ $$;
 revoke execute on function "app_private"."review_moderation_item"(uuid) from public, anon, authenticated;
 
 -- Publishes a pending or rejected review: approves its moderation item.
+-- @bsb-human-only
 create or replace function "app_private"."publish_review"(review_id uuid)
 returns jsonb
 language plpgsql
@@ -1997,6 +2018,9 @@ as $$
 declare
   v_row "app_private"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "app_private"."reviews" x where x."id" = publish_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -2519,7 +2543,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:71e09328ae4ea0a0d83a3d387525d999d66c15d938e21314fd2ab6256afb258e
+-- @bsb-hash sha256:81666d72058e7a8e432530f349e8d95d419a1eb1657f22a8d88d14796e9395ac
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2640,6 +2664,7 @@ create trigger "bsb_reviews_changed"
 -- waits for publish_review; under "post" it is published at once. verified
 -- is true when the orders module shows a paid order for the product.
 
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_review"(tenant uuid, subject_type text, subject_id text, rating integer, body text default null, title text default null, author_name text default null)
 returns jsonb
 language plpgsql
@@ -2652,6 +2677,9 @@ declare
   v_verified boolean;
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2792,6 +2820,7 @@ $$;
 revoke execute on function "better_supabase"."review_moderation_item"(uuid) from public, anon, authenticated;
 
 -- Publishes a pending or rejected review: approves its moderation item.
+-- @bsb-human-only
 create or replace function "better_supabase"."publish_review"(review_id uuid)
 returns jsonb
 language plpgsql
@@ -2801,6 +2830,9 @@ as $$
 declare
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = publish_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -3432,7 +3464,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:ee0cb5af7fcf52ab2c0f2365980e2eac5676b5ba16a1bb6815adb700ce18f818
+-- @bsb-hash sha256:b93232252a4e41bb5cf45f0cc7a18e0600202116e5d606e659f36726e3c3fb2d
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3549,6 +3581,7 @@ create trigger "bsb_reviews_changed"
 -- waits for publish_review; under "post" it is published at once. verified
 -- is true when the orders module shows a paid order for the product.
 
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_review"(tenant uuid, subject_type text, subject_id text, rating integer, body text default null, title text default null, author_name text default null)
 returns jsonb
 language plpgsql
@@ -3561,6 +3594,9 @@ declare
   v_verified boolean;
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3701,6 +3737,7 @@ $$;
 revoke execute on function "better_supabase"."review_moderation_item"(uuid) from public, anon, authenticated;
 
 -- Publishes a pending or rejected review: approves its moderation item.
+-- @bsb-human-only
 create or replace function "better_supabase"."publish_review"(review_id uuid)
 returns jsonb
 language plpgsql
@@ -3710,6 +3747,9 @@ as $$
 declare
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = publish_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -4232,7 +4272,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:4dc478365f14b2319b3e928fe0a8a4436afb5382913fb8c82b4eb10b07633e3d
+-- @bsb-hash sha256:3772f85e3ee9f369237e22d6093b4c927d0a218c445e49be2cbdda2a4b23575e
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4353,6 +4393,7 @@ create trigger "bsb_reviews_changed"
 -- waits for publish_review; under "post" it is published at once. verified
 -- is true when the orders module shows a paid order for the product.
 
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_review"(tenant uuid, subject_type text, subject_id text, rating integer, body text default null, title text default null, author_name text default null)
 returns jsonb
 language plpgsql
@@ -4365,6 +4406,9 @@ declare
   v_verified boolean;
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4505,6 +4549,7 @@ $$;
 revoke execute on function "better_supabase"."review_moderation_item"(uuid) from public, anon, authenticated;
 
 -- Publishes a pending or rejected review: approves its moderation item.
+-- @bsb-human-only
 create or replace function "better_supabase"."publish_review"(review_id uuid)
 returns jsonb
 language plpgsql
@@ -4514,6 +4559,9 @@ as $$
 declare
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = publish_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';

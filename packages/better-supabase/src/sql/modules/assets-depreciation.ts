@@ -377,6 +377,7 @@ ${serviceGrant(`${fn("run_asset_depreciation")}(${idType}, date)`)}
 -- currency (the asset's): books depreciation through the month before, then
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
+-- @bsb-human-only
 create or replace function ${fn("dispose_asset")}(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
 returns jsonb
 language plpgsql

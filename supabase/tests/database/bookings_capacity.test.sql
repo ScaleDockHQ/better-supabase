@@ -247,8 +247,8 @@ select is(
 
 -- Auto-confirm up to half the seats; past that a booking waits for approval.
 select set_config('request.jwt.claims', '', true);
-insert into better_supabase.booking_policies (service_id, tenant_id, auto_confirm_percent)
-values ('00000000-0000-4000-8000-00000000d104', '00000000-0000-4000-8000-000000000001', 50);
+insert into better_supabase.booking_policies (service_id, tenant_id, auto_confirm_bps)
+values ('00000000-0000-4000-8000-00000000d104', '00000000-0000-4000-8000-000000000001', 5000);
 select is(
   better_supabase.place_booking('00000000-0000-4000-8000-00000000d104', '00000000-0000-4000-8000-00000000d004',
     current_setting('test.at')::timestamptz, '{"name":"Flo"}', true, null, 2) ->> 'status',

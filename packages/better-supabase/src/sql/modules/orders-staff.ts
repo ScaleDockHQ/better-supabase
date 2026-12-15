@@ -152,6 +152,7 @@ ${userGrant(`${fn("release_order_hold")}(uuid)`)}
 -- Confirms a draft order: it is allocated stock at the best location (or
 -- location), the rest on backorder, and records order.placed. A draft that
 -- was never confirmed can be cancelled with cancel_order.
+-- @bsb-human-only
 create or replace function ${fn("confirm_draft_order")}(order_id uuid, location uuid default null)
 returns jsonb
 language plpgsql

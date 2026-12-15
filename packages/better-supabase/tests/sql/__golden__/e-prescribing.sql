@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:895bcf89afbe355d91a5db49644ea8d272c6abba684fd6d3a5dbc1c28c15691f
+-- @bsb-hash sha256:36e151d7a003b7f7554f4c7f2e7a17e1dad3b5e2fa334af635e741744559d316
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -133,6 +133,7 @@ grant execute on function "better_supabase"."create_prescription"(uuid, uuid, js
 -- Signs a draft. Only the prescriber signs, as a signed-in user holding
 -- e_prescribing.sign; the service role never does. The order must still be
 -- active and not ended. The signature freezes the order into the prescription.
+-- @bsb-human-only
 create or replace function "better_supabase"."sign_prescription"(prescription_id uuid)
 returns jsonb
 language plpgsql
@@ -144,6 +145,9 @@ declare
   v_row "better_supabase"."prescriptions";
   v_order "better_supabase"."medication_orders";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -628,7 +632,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:c29ae950ed9db24702a7278e19754ec1e853f29f5ad4b406ac05e186a4900da5
+-- @bsb-hash sha256:cae5d580b425a8af5de7c11b96ef5b61a8a2c9c964d115a118a54538f2cb0413
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -770,6 +774,7 @@ grant execute on function "better_supabase"."create_prescription"(uuid, uuid, js
 -- Signs a draft. Only the prescriber signs, as a signed-in user holding
 -- e_prescribing.sign; the service role never does. The order must still be
 -- active and not ended. The signature freezes the order into the prescription.
+-- @bsb-human-only
 create or replace function "better_supabase"."sign_prescription"(prescription_id uuid)
 returns jsonb
 language plpgsql
@@ -781,6 +786,9 @@ declare
   v_row "better_supabase"."prescriptions";
   v_order "better_supabase"."medication_orders";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1318,7 +1326,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:b6930556667512cba42ac4797a03d0c110c572330843bb0e47242a8315645750
+-- @bsb-hash sha256:0946d628858101dd717b56af70432e2707b86dcdded9a75cd099d8f9f063d25d
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1455,6 +1463,7 @@ grant execute on function "app_private"."create_prescription"(uuid, uuid, jsonb)
 -- Signs a draft. Only the prescriber signs, as a signed-in user holding
 -- e_prescribing.sign; the service role never does. The order must still be
 -- active and not ended. The signature freezes the order into the prescription.
+-- @bsb-human-only
 create or replace function "app_private"."sign_prescription"(prescription_id uuid)
 returns jsonb
 language plpgsql
@@ -1466,6 +1475,9 @@ declare
   v_row "app_private"."prescriptions";
   v_order "better_supabase"."medication_orders";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1950,7 +1962,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:b1bbc49689aba6452ca69a10391cefab06a408f7c0f21930e99b8bbb18e57188
+-- @bsb-hash sha256:d99f453fdedfce53008c0be31905c3dbb907a838eb10d41b8caa27578490a63b
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2082,6 +2094,7 @@ grant execute on function "better_supabase"."create_prescription"(uuid, uuid, js
 -- Signs a draft. Only the prescriber signs, as a signed-in user holding
 -- e_prescribing.sign; the service role never does. The order must still be
 -- active and not ended. The signature freezes the order into the prescription.
+-- @bsb-human-only
 create or replace function "better_supabase"."sign_prescription"(prescription_id uuid)
 returns jsonb
 language plpgsql
@@ -2093,6 +2106,9 @@ declare
   v_row "better_supabase"."prescriptions";
   v_order "better_supabase"."medication_orders";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2646,7 +2662,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:11286881b78aa0ed3cb7fd339ce14cdfc79fb04c895ad9ff98b37756b9b3e3e6
+-- @bsb-hash sha256:88089584003c944dcc32bd97ea4f4959c82c535be2c396be8452167eedb3001b
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2771,6 +2787,7 @@ grant execute on function "better_supabase"."create_prescription"(uuid, uuid, js
 -- Signs a draft. Only the prescriber signs, as a signed-in user holding
 -- e_prescribing.sign; the service role never does. The order must still be
 -- active and not ended. The signature freezes the order into the prescription.
+-- @bsb-human-only
 create or replace function "better_supabase"."sign_prescription"(prescription_id uuid)
 returns jsonb
 language plpgsql
@@ -2782,6 +2799,9 @@ declare
   v_row "better_supabase"."prescriptions";
   v_order "better_supabase"."medication_orders";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3266,7 +3286,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:b20a0c6f420a210cbb80ca584abebe73411e0644a055a5cd9ff63ac345db8dd1
+-- @bsb-hash sha256:cf217bb2033b62e9cf3a75d09af0515cac1544192dbdecd8f5f2f8b8e9915091
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3398,6 +3418,7 @@ grant execute on function "better_supabase"."create_prescription"(uuid, uuid, js
 -- Signs a draft. Only the prescriber signs, as a signed-in user holding
 -- e_prescribing.sign; the service role never does. The order must still be
 -- active and not ended. The signature freezes the order into the prescription.
+-- @bsb-human-only
 create or replace function "better_supabase"."sign_prescription"(prescription_id uuid)
 returns jsonb
 language plpgsql
@@ -3409,6 +3430,9 @@ declare
   v_row "better_supabase"."prescriptions";
   v_order "better_supabase"."medication_orders";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

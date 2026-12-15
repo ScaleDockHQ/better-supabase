@@ -35,9 +35,7 @@ describe("sso module", () => {
     expect(sql).toContain("if v_current = 'owner' then");
     expect(sql).toContain("after insert on auth.identities");
     expect(sql).not.toContain("after insert or update of email");
-    expect(sql).toContain(
-      "select null::text as name, null::text as role where false",
-    );
+    expect(sql).not.toContain('lower(x."display_name")) = any');
     expect(sql).toContain("'sso.manage'");
     expect(sql).not.toContain("emit_event");
   });
@@ -48,6 +46,7 @@ describe("sso module", () => {
       defaultRole: "viewer",
       roleOrder: ["admin", "viewer"],
       groupRoles: { Engineering: "viewer", "IT Admins": "admin" },
+      groupRolesByName: true,
     });
 
     expect(sql).toContain(
@@ -82,6 +81,7 @@ describe("sso module", () => {
     [{ defaultRole: "guest" }, /defaultRole "guest" must be one of roleOrder/],
     [{ groupRoles: [] }, /must map SCIM group names to roles/],
     [{ groupRoles: { Ops: "owner" } }, /groupRoles\["Ops"\] must be one of/],
+    [{ groupRoles: { Ops: "admin" } }, /Set groupRolesByName: true/],
   ])("rejects %j", (options, message) => {
     expect(() => sqlOf(["sso"], options)).toThrow(message);
   });

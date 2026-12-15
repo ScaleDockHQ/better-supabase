@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:f0f5d4027d15dd2f751006ac1ab8681adaefeeceac78459e6d855d63e6c804b0
+-- @bsb-hash sha256:ef460c3257b0984dff175fe086139e1ff23aa093f7db8731dd706a0dae018073
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -734,7 +734,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -941,7 +941,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -1266,6 +1266,7 @@ grant execute on function "better_supabase"."open_approval_link"(text) to authen
 -- decide_approval, so the approver check, the steps and the events are the
 -- same as in the app. Above the step-up threshold of the request's kind the
 -- caller must have signed in recently (and passed MFA when the kind asks).
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
 returns jsonb
 language plpgsql
@@ -1277,6 +1278,9 @@ declare
   v_link "better_supabase"."approval_links"%rowtype;
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1329,6 +1333,7 @@ grant execute on function "better_supabase"."confirm_approval_link"(text, text) 
 
 
 -- Hands the caller's place on the current step to another user.
+-- @bsb-human-only
 create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
 language plpgsql
@@ -1339,6 +1344,9 @@ as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2292,7 +2300,7 @@ rollback;
 -- ==== with every module: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:55888c6bdbe31d14d70b68bf352533965da7c23f3b394f6c26bb63653ad9a133
+-- @bsb-hash sha256:62a72cffd87ec9364a315fb44ce4338dad02ecbaa162f7eb133e30b1c6957881
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3297,7 +3305,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -3532,7 +3540,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -3875,6 +3883,7 @@ grant execute on function "better_supabase"."open_approval_link"(text) to authen
 -- decide_approval, so the approver check, the steps and the events are the
 -- same as in the app. Above the step-up threshold of the request's kind the
 -- caller must have signed in recently (and passed MFA when the kind asks).
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
 returns jsonb
 language plpgsql
@@ -3886,6 +3895,9 @@ declare
   v_link "better_supabase"."approval_links"%rowtype;
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3938,6 +3950,7 @@ grant execute on function "better_supabase"."confirm_approval_link"(text, text) 
 
 
 -- Hands the caller's place on the current step to another user.
+-- @bsb-human-only
 create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
 language plpgsql
@@ -3948,6 +3961,9 @@ as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5006,7 +5022,7 @@ rollback;
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:4ad694ee36deec47caa03f6e70d8374351f9a695a5493bd8f266a9526360c2a0
+-- @bsb-hash sha256:2410c983138dd223ad488da1e120fcb359bd4e4131196b928b69cec7dbf105d5
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5744,7 +5760,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -5951,7 +5967,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -6276,6 +6292,7 @@ grant execute on function "app_private"."open_approval_link"(text) to authentica
 -- decide_approval, so the approver check, the steps and the events are the
 -- same as in the app. Above the step-up threshold of the request's kind the
 -- caller must have signed in recently (and passed MFA when the kind asks).
+-- @bsb-human-only
 create or replace function "app_private"."confirm_approval_link"(token text, comment text default null)
 returns jsonb
 language plpgsql
@@ -6287,6 +6304,9 @@ declare
   v_link "app_private"."approval_links"%rowtype;
   v_req "app_private"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6339,6 +6359,7 @@ grant execute on function "app_private"."confirm_approval_link"(text, text) to a
 
 
 -- Hands the caller's place on the current step to another user.
+-- @bsb-human-only
 create or replace function "app_private"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
 language plpgsql
@@ -6349,6 +6370,9 @@ as $$
 declare
   v_req "app_private"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7302,7 +7326,7 @@ rollback;
 -- ==== api schema: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:9f0d6acad3f2231bacc54188c721682a1414729b2b25ad6889a0146c292708a8
+-- @bsb-hash sha256:a81768b46bb604bd0cb4e3d4215faeddcf48ddbbb69d4ca56b8054478d5c0167
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8035,7 +8059,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -8242,7 +8266,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -8567,6 +8591,7 @@ grant execute on function "better_supabase"."open_approval_link"(text) to authen
 -- decide_approval, so the approver check, the steps and the events are the
 -- same as in the app. Above the step-up threshold of the request's kind the
 -- caller must have signed in recently (and passed MFA when the kind asks).
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
 returns jsonb
 language plpgsql
@@ -8578,6 +8603,9 @@ declare
   v_link "better_supabase"."approval_links"%rowtype;
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8630,6 +8658,7 @@ grant execute on function "better_supabase"."confirm_approval_link"(text, text) 
 
 
 -- Hands the caller's place on the current step to another user.
+-- @bsb-human-only
 create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
 language plpgsql
@@ -8640,6 +8669,9 @@ as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -9881,7 +9913,7 @@ rollback;
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:0b30876a62a94a7126ad59f02fba8cf4a7fda1ecc4635192cb6ed04d358c6c5c
+-- @bsb-hash sha256:d87597342fb65dc4f47fe605a77bef691781b9b75df1f7ce1bb8fb4684bc83ef
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10604,7 +10636,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -10811,7 +10843,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -11136,6 +11168,7 @@ grant execute on function "better_supabase"."open_approval_link"(text) to authen
 -- decide_approval, so the approver check, the steps and the events are the
 -- same as in the app. Above the step-up threshold of the request's kind the
 -- caller must have signed in recently (and passed MFA when the kind asks).
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
 returns jsonb
 language plpgsql
@@ -11147,6 +11180,9 @@ declare
   v_link "better_supabase"."approval_links"%rowtype;
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -11199,6 +11235,7 @@ grant execute on function "better_supabase"."confirm_approval_link"(text, text) 
 
 
 -- Hands the caller's place on the current step to another user.
+-- @bsb-human-only
 create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
 language plpgsql
@@ -11209,6 +11246,9 @@ as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -12162,7 +12202,7 @@ rollback;
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:3bffcfd7119bb3d505b940238ee88820292931d15a8dfa8c7a3d57fab97427e4
+-- @bsb-hash sha256:a7775b74c160006b0a7f49808fff35ee3354d70bff8ea2ae01959d3b499d97ee
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12895,7 +12935,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -13102,7 +13142,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (v_service) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -13427,6 +13467,7 @@ grant execute on function "better_supabase"."open_approval_link"(text) to authen
 -- decide_approval, so the approver check, the steps and the events are the
 -- same as in the app. Above the step-up threshold of the request's kind the
 -- caller must have signed in recently (and passed MFA when the kind asks).
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
 returns jsonb
 language plpgsql
@@ -13438,6 +13479,9 @@ declare
   v_link "better_supabase"."approval_links"%rowtype;
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -13490,6 +13534,7 @@ grant execute on function "better_supabase"."confirm_approval_link"(text, text) 
 
 
 -- Hands the caller's place on the current step to another user.
+-- @bsb-human-only
 create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
 returns jsonb
 language plpgsql
@@ -13500,6 +13545,9 @@ as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

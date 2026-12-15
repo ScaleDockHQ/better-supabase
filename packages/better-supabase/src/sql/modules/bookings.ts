@@ -23,6 +23,7 @@ import {
 import * as archive from "./bookings-archive.ts";
 import {
   addCharge,
+  autoConfirmBpsUpgrade,
   CAPACITY_EVENTS,
   CAPACITY_TABLES,
   capacityFunctions,
@@ -637,7 +638,7 @@ ${serviceGrant(`${fn("expire_booking_holds")}()`)}
 -- between two callers, and a lost race tries the seats again. Unless a
 -- manager confirms, the service's policy decides what the booking waits for:
 -- a deposit (a hold for unpaid_hold_for), approval (a hold until the start,
--- for a manual policy or past auto_confirm_percent of the seats), or nothing.
+-- for a manual policy or past auto_confirm_bps of the seats), or nothing.
 -- hold_until places a waitlist offer: a hold awaiting its claim.
 drop function if exists ${fn("place_booking")}(uuid, uuid, timestamptz, jsonb, boolean, uuid);
 create or replace function ${fn("place_booking")}(service uuid, resource uuid, starts_at timestamptz, customer jsonb, confirm boolean, customer_user uuid, party integer default 1, hold_until timestamptz default null)
@@ -711,10 +712,10 @@ begin
       v_awaiting := 'deposit';
     elsif v_policy.${po("confirmation")} = 'manual' then
       v_awaiting := 'approval';
-    elsif v_policy.${po("autoConfirmPercent")} < 100 then
+    elsif v_policy.${po("autoConfirmBps")} < 10000 then
       select sum(rs.${r("capacity")}), sum(cardinality(${fn("booking_free_seats")}(rs.${r("id")}, v_blocked))) into v_total, v_open
       from ${p.resources} rs where rs.${r("id")} = place_booking.resource or rs.${r("id")} = any (v_combined);
-      if (v_total - v_open + v_party) * 100 > v_policy.${po("autoConfirmPercent")} * v_total then
+      if (v_total - v_open + v_party) * 10000 > v_policy.${po("autoConfirmBps")} * v_total then
         v_awaiting := 'approval';
       end if;
     end if;
@@ -1021,8 +1022,8 @@ export const BOOKINGS: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
-  upgrades: [customerEmailUpgrade],
+  version: 3,
+  upgrades: [customerEmailUpgrade, autoConfirmBpsUpgrade],
   names: NAMES,
   contract,
   build,

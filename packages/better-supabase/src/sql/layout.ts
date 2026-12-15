@@ -53,6 +53,9 @@ export function moduleLayout(
     dir: config.sql.dir,
     prefix: config.sql.prefix,
     testsDir,
+    ...(config.sql.postgresMajor === undefined
+      ? {}
+      : { postgresMajor: config.sql.postgresMajor }),
     readSets,
     realtimeTables: config.realtime.tables,
     realtimeGlobal: config.realtime.global,

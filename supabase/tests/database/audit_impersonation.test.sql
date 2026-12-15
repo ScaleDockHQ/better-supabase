@@ -2,8 +2,9 @@
 -- the service role, and for other callers only when they name themselves as
 -- impersonated_by from a token without an act claim. A read-only session
 -- may not write at all (ADR 0019), so the act case runs with read_only false.
+-- An agent or OAuth client in act is an actor and never an impersonator.
 begin;
-select plan(4);
+select plan(7);
 
 insert into better_supabase.support_sessions (
   id, admin_id, target_id, reason, read_only, expires_at
@@ -84,6 +85,33 @@ select results_eq(
     from better_supabase.audit_events where event_type = 'test.service'$$,
   $$values ('00000000-0000-4000-8000-0000000005e3', '00000000-0000-4000-8000-0000000000a1', 'expired')$$,
   'the service role sets every impersonation column'
+);
+
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","act":{"kind":"agent","sub":"00000000-0000-4000-8000-0000000000b1","reason":"a task","session_id":"00000000-0000-4000-8000-0000000005e2","read_only":false}}',
+  true
+);
+set local role authenticated;
+select better_supabase.audit_event('test.agent', metadata => '{"actor":"forged","note":"kept"}'::jsonb);
+reset role;
+
+select results_eq(
+  $$select support_session_id::text, impersonated_by::text, impersonation_reason
+    from better_supabase.audit_events where event_type = 'test.agent'$$,
+  $$values (null::text, null::text, null::text)$$,
+  'an agent leaves the impersonation columns empty'
+);
+select is(
+  (select metadata from better_supabase.audit_events where event_type = 'test.agent'),
+  '{"note":"kept","actor":{"kind":"agent","id":"00000000-0000-4000-8000-0000000000b1"}}'::jsonb,
+  'the entry names the agent from the token, not from the caller'
+);
+select is(
+  (select actor_kind::text from better_supabase.audit_events where event_type = 'test.agent'),
+  'agent',
+  'the entry has the agent kind'
 );
 
 select * from finish();

@@ -1,6 +1,6 @@
 -- better-supabase module: orders
 -- @bsb-block orders@6 managed
--- @bsb-hash sha256:e786dfacd0b03b7c219b81d2add2fd02001808f520667272f15f4527e34a501e
+-- @bsb-hash sha256:e2962ad1feab2390da2a6961e0048b4bad173d57f882034d9dca443f4e856405
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1677,6 +1677,7 @@ grant execute on function "better_supabase"."order_from_quote"(uuid, jsonb) to a
 -- Confirms a draft order: it is allocated stock at the best location (or
 -- location), the rest on backorder, and records order.placed. A draft that
 -- was never confirmed can be cancelled with cancel_order.
+-- @bsb-human-only
 create or replace function "better_supabase"."confirm_draft_order"(order_id uuid, location uuid default null)
 returns jsonb
 language plpgsql
@@ -1690,6 +1691,9 @@ declare
   v_claims text;
   v_warnings jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2491,6 +2495,7 @@ grant execute on function "better_supabase"."reject_return"(uuid) to authenticat
 -- Starts a refund against the order's captured payment: amount null
 -- refunds what is left. The TypeScript block sends it to the payment
 -- provider and finishes it with complete_refund.
+-- @bsb-human-only
 create or replace function "better_supabase"."create_refund"(order_id uuid, amount bigint default null, return_id uuid default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -2505,6 +2510,9 @@ declare
   v_payment record;
   v_id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

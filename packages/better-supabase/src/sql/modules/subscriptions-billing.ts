@@ -1,7 +1,12 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { recordGuard } from "../record-guard.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import {
+  actorApprovalForbidden,
+  fail,
+  SERVICE_CALLER,
+  userGrant,
+} from "../shared.ts";
 import { subscriptionSql } from "./subscriptions-functions.ts";
 
 /** The SQLSTATE a pro forma run raises to roll its work back. */
@@ -437,6 +442,8 @@ begin
         null;
     end;
   else
+    -- An agent may preview a run, never bill it.
+    ${actorApprovalForbidden()}
     v_result := ${fn("subscription_bill_all")}(run_subscription_billing.tenant, v_as_of, run_subscription_billing.only_subscription, v_issue, false);
   end if;
   return jsonb_build_object('proForma', coalesce(run_subscription_billing.pro_forma, false), 'asOf', v_as_of) || v_result;

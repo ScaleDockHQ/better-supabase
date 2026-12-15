@@ -1,6 +1,6 @@
 -- better-supabase module: billable-time
--- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:bd673504a93bba979227f9188d79a77dc0a349b128d3093caf1aded9ce8bc841
+-- @bsb-block billable-time@2 managed
+-- @bsb-hash sha256:41b5df3d3bf25f4ca148c9c19be684dd6d03c919830dec8af842f2ecbf9f84cc
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -68,7 +68,8 @@ create table "better_supabase"."billing_charge_rules" (
   "ref_id" text,
   "due_on" date,
   "recurrence" text constraint bsb_billing_charge_rules_recurrence_check check ("recurrence" in ('monthly', 'quarterly', 'yearly')),
-  "percent" numeric(5, 2) constraint bsb_billing_charge_rules_percent_check check ("percent" > 0 and "percent" <= 100),
+  -- Basis points of completion that fire a percent rule: 5000 is 50 percent.
+  "threshold_bps" integer constraint bsb_billing_charge_rules_threshold_bps_check check ("threshold_bps" >= 1 and "threshold_bps" <= 10000),
   -- Minor units of a fixed fee.
   "amount" bigint constraint bsb_billing_charge_rules_amount_check check ("amount" >= 0),
   "currency" char(3) constraint bsb_billing_charge_rules_currency_check check ("currency" ~ '^[A-Z]{3}$'),
@@ -84,7 +85,7 @@ create table "better_supabase"."billing_charge_rules" (
   constraint bsb_billing_charge_rules_check3 check ("kind" <> 'fixed_fee' or ("amount" is not null and "currency" is not null and "trigger" <> 'source')),
   constraint bsb_billing_charge_rules_check4 check ("kind" = 'fixed_fee' or ("trigger" = 'source' and "markup_bps" is not null)),
   constraint bsb_billing_charge_rules_check5 check ("trigger" not in ('completion', 'percent') or "ref_type" is not null),
-  constraint bsb_billing_charge_rules_check6 check ("trigger" <> 'percent' or "percent" is not null),
+  constraint bsb_billing_charge_rules_check6 check ("trigger" <> 'percent' or "threshold_bps" is not null),
   constraint bsb_billing_charge_rules_check7 check ("trigger" <> 'date' or "due_on" is not null)
 );
 create index "billing_charge_rules_tenant_idx" on "better_supabase"."billing_charge_rules" ("tenant_id", "trigger") where "active";
@@ -1186,10 +1187,10 @@ grant execute on function "better_supabase"."list_invoiced_time"(uuid, integer) 
 
 -- Creates the pending charges of every active rule a trigger matches. Safe to
 -- call again: one charge per rule and trigger key. trigger is completion (a
--- record completed), percent (a record reached p_percent), date (the day
+-- record completed), percent (a record reached threshold_bps), date (the day
 -- p_day) or source (a cost on a record, with kind expense or purchase).
 -- Internal: the triggers and fire_charges call it after their own check.
-create or replace function "better_supabase"."generate_charges"(tenant uuid, trigger text, ref_type text default null, ref_id text default null, percent numeric default null, day date default null, kind text default null, subject_type text default null, subject_id text default null, cost_amount bigint default null, cost_currency text default null, source_user uuid default null)
+create or replace function "better_supabase"."generate_charges"(tenant uuid, trigger text, ref_type text default null, ref_id text default null, threshold_bps integer default null, day date default null, kind text default null, subject_type text default null, subject_id text default null, cost_amount bigint default null, cost_currency text default null, source_user uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1217,13 +1218,13 @@ begin
   elsif generate_charges.trigger = 'percent' then
     with made as (
       insert into "better_supabase"."billing_charges" ("tenant_id", "rule_id", "kind", "trigger_key", "subject_type", "subject_id", "source_type", "source_id", "amount", "currency", "description")
-      select r."tenant_id", r."id", r."kind", 'percent:' || r."ref_type" || ':' || r."ref_id" || ':' || r."percent"::text,
+      select r."tenant_id", r."id", r."kind", 'percent:' || r."ref_type" || ':' || r."ref_id" || ':' || r."threshold_bps"::text,
         coalesce(r."subject_type", r."ref_type"), coalesce(r."subject_id", r."ref_id"), r."ref_type", r."ref_id",
         r."amount", r."currency", coalesce(r."description", r."name")
       from "better_supabase"."billing_charge_rules" r
       where r."tenant_id" = generate_charges.tenant and r."active" and r."trigger" = 'percent'
         and r."ref_type" = generate_charges.ref_type and r."ref_id" = generate_charges.ref_id
-        and r."percent" <= generate_charges.percent
+        and r."threshold_bps" <= generate_charges.threshold_bps
       on conflict ("rule_id", "trigger_key") do nothing
       returning "id")
     select coalesce(array_agg(m."id"), '{}') into v_got from made m;
@@ -1263,7 +1264,7 @@ begin
   return (select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'ruleId', x."rule_id", 'kind', x."kind", 'triggerKey', x."trigger_key", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'sourceType', x."source_type", 'sourceId', x."source_id", 'amount', x."amount"::text, 'cost', x."cost_amount"::text, 'currency', x."currency", 'description', x."description", 'status', x."status", 'invoiceId', x."invoice_id", 'approvedBy', x."approved_by", 'approvedAt', x."approved_at", 'createdAt', x."created_at") order by x."created_at", x."id"), '[]'::jsonb) from "better_supabase"."billing_charges" x where x."id" = any(v_ids));
 end;
 $$;
-revoke execute on function "better_supabase"."generate_charges"(uuid, text, text, text, numeric, date, text, text, text, bigint, text, uuid) from public, anon, authenticated;
+revoke execute on function "better_supabase"."generate_charges"(uuid, text, text, text, integer, date, text, text, text, bigint, text, uuid) from public, anon, authenticated;
 
 -- A task that completes fires its completion rules, once: the key is the same
 -- when the task is reopened and completed again.
@@ -1304,7 +1305,7 @@ create trigger bsb_charge_project_completed
   execute function "better_supabase"."charge_project_completed"();
 
 -- Fires the rules a trigger matches by hand or from an event: attrs is
--- { trigger, refType, refId, percent, day, kind, subjectType, subjectId,
+-- { trigger, refType, refId, thresholdBps, day, kind, subjectType, subjectId,
 -- costAmount, costCurrency, userId }. Returns the charges it created, none when
 -- every charge already exists. Needs billable_time.manage.
 create or replace function "better_supabase"."fire_charges"(tenant uuid, attrs jsonb)
@@ -1317,7 +1318,7 @@ declare
   v_trigger text := fire_charges.attrs ->> 'trigger';
   v_kind text := fire_charges.attrs ->> 'kind';
   v_cost bigint;
-  v_percent numeric;
+  v_threshold integer;
   v_day date;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', fire_charges.tenant, 'billable_time.manage'), false)) then
@@ -1330,9 +1331,9 @@ begin
     raise exception 'name refType and refId' using errcode = '22023', hint = 'CHARGE_INVALID';
   end if;
   if v_trigger = 'percent' then
-    v_percent := (fire_charges.attrs ->> 'percent')::numeric;
-    if v_percent is null or v_percent <= 0 or v_percent > 100 then
-      raise exception 'percent is above 0 and at most 100' using errcode = '22023', hint = 'CHARGE_INVALID';
+    v_threshold := (fire_charges.attrs ->> 'thresholdBps')::integer;
+    if v_threshold is null or v_threshold not between 1 and 10000 then
+      raise exception 'thresholdBps is between 1 and 10000' using errcode = '22023', hint = 'CHARGE_INVALID';
     end if;
   end if;
   if v_trigger = 'source' then
@@ -1345,7 +1346,7 @@ begin
   if v_trigger = 'date' then
     v_day := coalesce((fire_charges.attrs ->> 'day')::date, current_date);
   end if;
-  return "better_supabase"."generate_charges"(fire_charges.tenant, v_trigger, fire_charges.attrs ->> 'refType', fire_charges.attrs ->> 'refId', v_percent, v_day,
+  return "better_supabase"."generate_charges"(fire_charges.tenant, v_trigger, fire_charges.attrs ->> 'refType', fire_charges.attrs ->> 'refId', v_threshold, v_day,
     v_kind, fire_charges.attrs ->> 'subjectType', fire_charges.attrs ->> 'subjectId', v_cost, fire_charges.attrs ->> 'costCurrency',
     coalesce((fire_charges.attrs ->> 'userId')::uuid, auth.uid()));
 end;
@@ -1539,9 +1540,9 @@ begin
   end if;
   begin
     if save_charge_rule.rule_id is null then
-      insert into "better_supabase"."billing_charge_rules" ("tenant_id", "name", "kind", "trigger", "subject_type", "subject_id", "ref_type", "ref_id", "due_on", "recurrence", "percent", "amount", "currency", "markup_bps", "description", "active", "created_by")
+      insert into "better_supabase"."billing_charge_rules" ("tenant_id", "name", "kind", "trigger", "subject_type", "subject_id", "ref_type", "ref_id", "due_on", "recurrence", "threshold_bps", "amount", "currency", "markup_bps", "description", "active", "created_by")
       values (save_charge_rule.tenant, v_a ->> 'name', v_kind, v_trigger, v_subject_type, v_subject_id, v_ref_type, v_ref_id,
-        (v_a ->> 'dueOn')::date, v_a ->> 'recurrence', (v_a ->> 'percent')::numeric, (v_a ->> 'amount')::bigint, upper(v_a ->> 'currency'),
+        (v_a ->> 'dueOn')::date, v_a ->> 'recurrence', (v_a ->> 'thresholdBps')::integer, (v_a ->> 'amount')::bigint, upper(v_a ->> 'currency'),
         case when v_kind = 'fixed_fee' then null else coalesce((v_a ->> 'markupBps')::integer, 0) end,
         v_a ->> 'description', coalesce((v_a ->> 'active')::boolean, true), auth.uid())
       returning * into v_row;
@@ -1549,16 +1550,16 @@ begin
       update "better_supabase"."billing_charge_rules" x set "name" = coalesce(v_a ->> 'name', x."name"), "kind" = v_kind, "trigger" = v_trigger,
         "subject_type" = v_subject_type, "subject_id" = v_subject_id, "ref_type" = v_ref_type, "ref_id" = v_ref_id,
         "due_on" = coalesce((v_a ->> 'dueOn')::date, x."due_on"), "recurrence" = case when v_a ? 'recurrence' then v_a ->> 'recurrence' else x."recurrence" end,
-        "percent" = coalesce((v_a ->> 'percent')::numeric, x."percent"), "amount" = coalesce((v_a ->> 'amount')::bigint, x."amount"),
+        "threshold_bps" = coalesce((v_a ->> 'thresholdBps')::integer, x."threshold_bps"), "amount" = coalesce((v_a ->> 'amount')::bigint, x."amount"),
         "currency" = coalesce(upper(v_a ->> 'currency'), x."currency"), "markup_bps" = case when v_kind = 'fixed_fee' then null else coalesce((v_a ->> 'markupBps')::integer, x."markup_bps", 0) end,
         "description" = case when v_a ? 'description' then v_a ->> 'description' else x."description" end, "active" = coalesce((v_a ->> 'active')::boolean, x."active")
       where x."id" = save_charge_rule.rule_id
       returning * into v_row;
     end if;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format then
-    raise exception 'the rule is incomplete: a fixed fee needs an amount and currency and a trigger other than source, a pass-through needs trigger source, completion and percent need a record, percent a percentage, date a due day' using errcode = '22023', hint = 'CHARGE_RULE_INVALID';
+    raise exception 'the rule is incomplete: a fixed fee needs an amount and currency and a trigger other than source, a pass-through needs trigger source, completion and percent need a record, percent a threshold in basis points, date a due day' using errcode = '22023', hint = 'CHARGE_RULE_INVALID';
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'kind', v_row."kind", 'trigger', v_row."trigger", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'refType', v_row."ref_type", 'refId', v_row."ref_id", 'dueOn', v_row."due_on", 'recurrence', v_row."recurrence", 'percent', v_row."percent"::text, 'amount', v_row."amount"::text, 'currency', v_row."currency", 'markupBps', v_row."markup_bps", 'description', v_row."description", 'active', v_row."active", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'kind', v_row."kind", 'trigger', v_row."trigger", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'refType', v_row."ref_type", 'refId', v_row."ref_id", 'dueOn', v_row."due_on", 'recurrence', v_row."recurrence", 'thresholdBps', v_row."threshold_bps", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'markupBps', v_row."markup_bps", 'description', v_row."description", 'active', v_row."active", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."save_charge_rule"(uuid, jsonb, uuid) from public, anon;
@@ -1586,7 +1587,7 @@ begin
     raise exception 'the rule has made charges; turn it off instead' using errcode = 'PT409', hint = 'CHARGE_RULE_IN_USE';
   end if;
   delete from "better_supabase"."billing_charge_rules" x where x."id" = v_row."id";
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'kind', v_row."kind", 'trigger', v_row."trigger", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'refType', v_row."ref_type", 'refId', v_row."ref_id", 'dueOn', v_row."due_on", 'recurrence', v_row."recurrence", 'percent', v_row."percent"::text, 'amount', v_row."amount"::text, 'currency', v_row."currency", 'markupBps', v_row."markup_bps", 'description', v_row."description", 'active', v_row."active", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'kind', v_row."kind", 'trigger', v_row."trigger", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'refType', v_row."ref_type", 'refId', v_row."ref_id", 'dueOn', v_row."due_on", 'recurrence', v_row."recurrence", 'thresholdBps', v_row."threshold_bps", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'markupBps', v_row."markup_bps", 'description', v_row."description", 'active', v_row."active", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."delete_charge_rule"(uuid) from public, anon;
@@ -1605,7 +1606,7 @@ begin
     raise exception 'not allowed to read charge rules' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'name', q."name", 'kind', q."kind", 'trigger', q."trigger", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'refType', q."ref_type", 'refId', q."ref_id", 'dueOn', q."due_on", 'recurrence', q."recurrence", 'percent', q."percent"::text, 'amount', q."amount"::text, 'currency', q."currency", 'markupBps', q."markup_bps", 'description', q."description", 'active', q."active", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."created_at" desc, q."id"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'name', q."name", 'kind', q."kind", 'trigger', q."trigger", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'refType', q."ref_type", 'refId', q."ref_id", 'dueOn', q."due_on", 'recurrence', q."recurrence", 'thresholdBps', q."threshold_bps", 'amount', q."amount"::text, 'currency', q."currency", 'markupBps', q."markup_bps", 'description', q."description", 'active', q."active", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."created_at" desc, q."id"), '[]'::jsonb)
     from (
       select * from "better_supabase"."billing_charge_rules" x
       where x."tenant_id" = list_charge_rules.tenant

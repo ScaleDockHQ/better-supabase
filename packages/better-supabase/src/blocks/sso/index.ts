@@ -7,6 +7,7 @@ export {
   type OrganizationDomain,
   type SamlMetadata,
   type SamlProviderInput,
+  type ScimGroupRole,
   type Sso,
   type SsoActor,
   type SsoAdmin,

@@ -1544,7 +1544,7 @@
   },
   {
     "code": "CHARGE_RULE_INVALID",
-    "message": "the rule is incomplete: a fixed fee needs an amount and currency and a trigger other than source, a pass-through needs trigger source, completion and percent need a record, percent a percentage, date a due day"
+    "message": "the rule is incomplete: a fixed fee needs an amount and currency and a trigger other than source, a pass-through needs trigger source, completion and percent need a record, percent a threshold in basis points, date a due day"
   },
   {
     "code": "CHARGE_RULE_IN_USE",
@@ -6001,7 +6001,7 @@
   },
   {
     "code": "SCIM_NOT_FOUND",
-    "message": "No SCIM user has this id"
+    "message": "No SCIM group has this id"
   },
   {
     "code": "SCIM_SOLE_OWNER",
@@ -6435,6 +6435,18 @@
     "message": "a signing key needs its private JWK"
   },
   {
+    "code": "SIGN_IN_POLICY_FORBIDDEN",
+    "message": "You may not change this organization"
+  },
+  {
+    "code": "SIGN_IN_POLICY_INVALID",
+    "message": "The required level is aal1 or aal2"
+  },
+  {
+    "code": "SIGN_IN_POLICY_UNMET",
+    "message": "Sign in the way the new policy asks before you turn it on"
+  },
+  {
     "code": "SLA_CALENDAR_INVALID",
     "message": "attrs must be an object"
   },
@@ -6456,7 +6468,7 @@
   },
   {
     "code": "SLA_ESCALATION_INVALID",
-    "message": "escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign"
+    "message": "escalations are steps of atBps (1 to 50000 basis points), action (notify, reassign or page) and a target for reassign"
   },
   {
     "code": "SLA_EVENT_INVALID",

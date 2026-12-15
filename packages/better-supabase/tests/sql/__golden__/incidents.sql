@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:f84b11d571cce4156290adcc49afae368a0495d6cf6c6fe3a6653dee9486cea4
+-- @bsb-hash sha256:1ec148cde56af3924eade353ee1983d658a60f6ba042ddcb92a6b466a2b5aeba
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1170,6 +1170,7 @@ grant execute on function "better_supabase"."list_incident_filings"(uuid, boolea
 -- Records that a filing was submitted to the authority: when, by whom and the
 -- reference the authority gave. A later stage's deadline then counts from it,
 -- and the reminder for the filing is removed.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_incident_filing"(incident_id uuid, regime text, stage text, reference text default null, notes text default null, submitted_at timestamptz default null)
 returns jsonb
 language plpgsql
@@ -1180,6 +1181,9 @@ as $$
 declare
   v_row "better_supabase"."incident_regulatory_filings";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1546,7 +1550,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:e6f85ee575e06dcc38bf59563922cc4026bcee269937c4daf94838be5874748f
+-- @bsb-hash sha256:c7e5499be5423f4508bf863cfe6deea436fabe14353ccc24c028a7309b362957
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2924,6 +2928,7 @@ grant execute on function "better_supabase"."list_incident_filings"(uuid, boolea
 -- Records that a filing was submitted to the authority: when, by whom and the
 -- reference the authority gave. A later stage's deadline then counts from it,
 -- and the reminder for the filing is removed.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_incident_filing"(incident_id uuid, regime text, stage text, reference text default null, notes text default null, submitted_at timestamptz default null)
 returns jsonb
 language plpgsql
@@ -2934,6 +2939,9 @@ as $$
 declare
   v_row "better_supabase"."incident_regulatory_filings";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3335,7 +3343,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:43d712374a2d1a3769a4996f890da33156b592617731728a072a938ef002cdf7
+-- @bsb-hash sha256:33e7483f6638a4b320877522ae8256eeb9384f4e47295bba32fd2f0e7bd9dc75
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4509,6 +4517,7 @@ grant execute on function "app_private"."list_incident_filings"(uuid, boolean) t
 -- Records that a filing was submitted to the authority: when, by whom and the
 -- reference the authority gave. A later stage's deadline then counts from it,
 -- and the reminder for the filing is removed.
+-- @bsb-human-only
 create or replace function "app_private"."submit_incident_filing"(incident_id uuid, regime text, stage text, reference text default null, notes text default null, submitted_at timestamptz default null)
 returns jsonb
 language plpgsql
@@ -4519,6 +4528,9 @@ as $$
 declare
   v_row "app_private"."incident_regulatory_filings";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4885,7 +4897,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:200e52f72702d6c8d824cc67911d171b46290ecb1446a2f78ccef8491d46a687
+-- @bsb-hash sha256:7b5fc7a0365fa62fd90927fd9060d02cb3966420e505870b51c3e334ef759650
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6054,6 +6066,7 @@ grant execute on function "better_supabase"."list_incident_filings"(uuid, boolea
 -- Records that a filing was submitted to the authority: when, by whom and the
 -- reference the authority gave. A later stage's deadline then counts from it,
 -- and the reminder for the filing is removed.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_incident_filing"(incident_id uuid, regime text, stage text, reference text default null, notes text default null, submitted_at timestamptz default null)
 returns jsonb
 language plpgsql
@@ -6064,6 +6077,9 @@ as $$
 declare
   v_row "better_supabase"."incident_regulatory_filings";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6616,7 +6632,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:a40cd3e0a5925afec5fcddc3e2fadba51bd4271bac035d647f09ab94e91f5749
+-- @bsb-hash sha256:e6e80882ce6d2fd94a6a35fa84e92cc9f0b218356cc8f01d4087a0c48892efad
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7757,6 +7773,7 @@ grant execute on function "better_supabase"."list_incident_filings"(uuid, boolea
 -- Records that a filing was submitted to the authority: when, by whom and the
 -- reference the authority gave. A later stage's deadline then counts from it,
 -- and the reminder for the filing is removed.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_incident_filing"(incident_id uuid, regime text, stage text, reference text default null, notes text default null, submitted_at timestamptz default null)
 returns jsonb
 language plpgsql
@@ -7767,6 +7784,9 @@ as $$
 declare
   v_row "better_supabase"."incident_regulatory_filings";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8133,7 +8153,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:244b960beda6a8308ed25bbca92a84efb3a1003a1d43218de9efd3bef07567b1
+-- @bsb-hash sha256:fe33b5e50564c99a3f838a835e2a95e9f1d0d1ec05bc650dc422671ba44bb7e6
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9302,6 +9322,7 @@ grant execute on function "better_supabase"."list_incident_filings"(uuid, boolea
 -- Records that a filing was submitted to the authority: when, by whom and the
 -- reference the authority gave. A later stage's deadline then counts from it,
 -- and the reminder for the filing is removed.
+-- @bsb-human-only
 create or replace function "better_supabase"."submit_incident_filing"(incident_id uuid, regime text, stage text, reference text default null, notes text default null, submitted_at timestamptz default null)
 returns jsonb
 language plpgsql
@@ -9312,6 +9333,9 @@ as $$
 declare
   v_row "better_supabase"."incident_regulatory_filings";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

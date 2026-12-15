@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:c0b5ca704694d50a116ae25c3ab8195a793b61fcf9a7a6dd86d8972713e05878
+-- @bsb-hash sha256:e97ca94da05d3982621452852c5ba6017363c3ffaea5830799ba6fb71aacd0b6
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -566,6 +566,7 @@ grant execute on function "better_supabase"."accrue_commission"(uuid, uuid, text
 -- Reverses an accrued commission, for example after a refund. The ledger gets
 -- the opposite transaction. A commission on a finalized or paid statement
 -- can't be reversed. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_commission"(commission_id uuid, reason text default null)
 returns jsonb
 language plpgsql
@@ -577,6 +578,9 @@ declare
   v_entry "better_supabase"."commissions";
   v_status text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -720,6 +724,7 @@ grant execute on function "better_supabase"."commission_statement_finalize"(uuid
 
 -- Finalizes an open statement. Finalizing a finalized or paid statement
 -- returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."finalize_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -730,6 +735,9 @@ as $$
 declare
   v_tenant uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."tenant_id" into v_tenant from "better_supabase"."commission_statements" x where x."id" = finalize_commission_statement.statement_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'commissions.read'), false))) then
     raise exception 'no such commission statement' using errcode = 'P0002', hint = 'COMMISSION_STATEMENT_NOT_FOUND';
@@ -746,6 +754,7 @@ grant execute on function "better_supabase"."finalize_commission_statement"(uuid
 -- Pays a finalized statement out: the ledger moves the total from the
 -- seller's payable account to the commissions paid account. Paying a paid
 -- statement returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."pay_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -757,6 +766,9 @@ declare
   v_statement "better_supabase"."commission_statements";
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1806,6 +1818,7 @@ grant execute on function "better_supabase"."commission_payout_hold"(uuid, uuid,
 -- a finalized or paid statement is reversed. One that is on one is reversed on
 -- the ledger and its amount comes off the seller's next statement. Calling it
 -- again changes nothing. Returns the clawbacks. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."clawback_commissions"(tenant uuid, source_type text, source_id text, cancelled_on date default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -1822,6 +1835,9 @@ declare
   v_tx uuid;
   v_out jsonb := '[]'::jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2051,7 +2067,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:69e8c594c4511b4ebe963a3c93fd89dab2a0393f65002f2597dd6089cbcaf26f
+-- @bsb-hash sha256:7c7cc5ade1b24361d8977e19f3db7a0f976e7bb16c02278be2034805d37b342d
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2645,6 +2661,7 @@ grant execute on function "better_supabase"."accrue_commission"(uuid, uuid, text
 -- Reverses an accrued commission, for example after a refund. The ledger gets
 -- the opposite transaction. A commission on a finalized or paid statement
 -- can't be reversed. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_commission"(commission_id uuid, reason text default null)
 returns jsonb
 language plpgsql
@@ -2656,6 +2673,9 @@ declare
   v_entry "better_supabase"."commissions";
   v_status text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2817,6 +2837,7 @@ grant execute on function "better_supabase"."commission_statement_finalize"(uuid
 
 -- Finalizes an open statement. Finalizing a finalized or paid statement
 -- returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."finalize_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -2827,6 +2848,9 @@ as $$
 declare
   v_tenant uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."tenant_id" into v_tenant from "better_supabase"."commission_statements" x where x."id" = finalize_commission_statement.statement_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'commissions.read'), false))) then
     raise exception 'no such commission statement' using errcode = 'P0002', hint = 'COMMISSION_STATEMENT_NOT_FOUND';
@@ -2843,6 +2867,7 @@ grant execute on function "better_supabase"."finalize_commission_statement"(uuid
 -- Pays a finalized statement out: the ledger moves the total from the
 -- seller's payable account to the commissions paid account. Paying a paid
 -- statement returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."pay_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -2854,6 +2879,9 @@ declare
   v_statement "better_supabase"."commission_statements";
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3912,6 +3940,7 @@ grant execute on function "better_supabase"."commission_payout_hold"(uuid, uuid,
 -- a finalized or paid statement is reversed. One that is on one is reversed on
 -- the ledger and its amount comes off the seller's next statement. Calling it
 -- again changes nothing. Returns the clawbacks. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."clawback_commissions"(tenant uuid, source_type text, source_id text, cancelled_on date default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -3928,6 +3957,9 @@ declare
   v_tx uuid;
   v_out jsonb := '[]'::jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4172,7 +4204,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:6c62989b4e56dca409bf1d305f701f4cb7acaf3d9bdea2b78d6cb0c4a839c46e
+-- @bsb-hash sha256:2b0d6dee157f349b0cb872dcce0af024d9fe28e9cd5c3d7a3d1500f21b840213
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4741,6 +4773,7 @@ grant execute on function "app_private"."accrue_commission"(uuid, uuid, text, te
 -- Reverses an accrued commission, for example after a refund. The ledger gets
 -- the opposite transaction. A commission on a finalized or paid statement
 -- can't be reversed. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "app_private"."reverse_commission"(commission_id uuid, reason text default null)
 returns jsonb
 language plpgsql
@@ -4752,6 +4785,9 @@ declare
   v_entry "app_private"."commissions";
   v_status text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4895,6 +4931,7 @@ grant execute on function "app_private"."commission_statement_finalize"(uuid) to
 
 -- Finalizes an open statement. Finalizing a finalized or paid statement
 -- returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "app_private"."finalize_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -4905,6 +4942,9 @@ as $$
 declare
   v_tenant uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."tenant_id" into v_tenant from "app_private"."commission_statements" x where x."id" = finalize_commission_statement.statement_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'commissions.read'), false))) then
     raise exception 'no such commission statement' using errcode = 'P0002', hint = 'COMMISSION_STATEMENT_NOT_FOUND';
@@ -4921,6 +4961,7 @@ grant execute on function "app_private"."finalize_commission_statement"(uuid) to
 -- Pays a finalized statement out: the ledger moves the total from the
 -- seller's payable account to the commissions paid account. Paying a paid
 -- statement returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "app_private"."pay_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -4932,6 +4973,9 @@ declare
   v_statement "app_private"."commission_statements";
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5981,6 +6025,7 @@ grant execute on function "app_private"."commission_payout_hold"(uuid, uuid, dat
 -- a finalized or paid statement is reversed. One that is on one is reversed on
 -- the ledger and its amount comes off the seller's next statement. Calling it
 -- again changes nothing. Returns the clawbacks. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "app_private"."clawback_commissions"(tenant uuid, source_type text, source_id text, cancelled_on date default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -5997,6 +6042,9 @@ declare
   v_tx uuid;
   v_out jsonb := '[]'::jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6226,7 +6274,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:7672da1805a105cd66cc8c48e51e1be42edc2b8ff9608938e7e0d9aa93c1c2a4
+-- @bsb-hash sha256:fcd1346620bdbf7f55e5aac2224da98397be01fbf2e9d4667d91d660a86bebe6
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6791,6 +6839,7 @@ grant execute on function "better_supabase"."accrue_commission"(uuid, uuid, text
 -- Reverses an accrued commission, for example after a refund. The ledger gets
 -- the opposite transaction. A commission on a finalized or paid statement
 -- can't be reversed. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_commission"(commission_id uuid, reason text default null)
 returns jsonb
 language plpgsql
@@ -6802,6 +6851,9 @@ declare
   v_entry "better_supabase"."commissions";
   v_status text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -6945,6 +6997,7 @@ grant execute on function "better_supabase"."commission_statement_finalize"(uuid
 
 -- Finalizes an open statement. Finalizing a finalized or paid statement
 -- returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."finalize_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -6955,6 +7008,9 @@ as $$
 declare
   v_tenant uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."tenant_id" into v_tenant from "better_supabase"."commission_statements" x where x."id" = finalize_commission_statement.statement_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'commissions.read'), false))) then
     raise exception 'no such commission statement' using errcode = 'P0002', hint = 'COMMISSION_STATEMENT_NOT_FOUND';
@@ -6971,6 +7027,7 @@ grant execute on function "better_supabase"."finalize_commission_statement"(uuid
 -- Pays a finalized statement out: the ledger moves the total from the
 -- seller's payable account to the commissions paid account. Paying a paid
 -- statement returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."pay_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -6982,6 +7039,9 @@ declare
   v_statement "better_supabase"."commission_statements";
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8031,6 +8091,7 @@ grant execute on function "better_supabase"."commission_payout_hold"(uuid, uuid,
 -- a finalized or paid statement is reversed. One that is on one is reversed on
 -- the ledger and its amount comes off the seller's next statement. Calling it
 -- again changes nothing. Returns the clawbacks. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."clawback_commissions"(tenant uuid, source_type text, source_id text, cancelled_on date default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -8047,6 +8108,9 @@ declare
   v_tx uuid;
   v_out jsonb := '[]'::jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8534,7 +8598,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:d2e6af1b384800329e9af1eea88a96cf60cce6809356fd265b8c32475cb07496
+-- @bsb-hash sha256:985ef11cb1da98d1311f14d1ecbf7df8520135529fa390c95de07b628806fbc1
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9059,6 +9123,7 @@ grant execute on function "better_supabase"."accrue_commission"(uuid, uuid, text
 -- Reverses an accrued commission, for example after a refund. The ledger gets
 -- the opposite transaction. A commission on a finalized or paid statement
 -- can't be reversed. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_commission"(commission_id uuid, reason text default null)
 returns jsonb
 language plpgsql
@@ -9070,6 +9135,9 @@ declare
   v_entry "better_supabase"."commissions";
   v_status text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -9213,6 +9281,7 @@ grant execute on function "better_supabase"."commission_statement_finalize"(uuid
 
 -- Finalizes an open statement. Finalizing a finalized or paid statement
 -- returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."finalize_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -9223,6 +9292,9 @@ as $$
 declare
   v_tenant uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."tenant_id" into v_tenant from "better_supabase"."commission_statements" x where x."id" = finalize_commission_statement.statement_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'commissions.read'), false))) then
     raise exception 'no such commission statement' using errcode = 'P0002', hint = 'COMMISSION_STATEMENT_NOT_FOUND';
@@ -9239,6 +9311,7 @@ grant execute on function "better_supabase"."finalize_commission_statement"(uuid
 -- Pays a finalized statement out: the ledger moves the total from the
 -- seller's payable account to the commissions paid account. Paying a paid
 -- statement returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."pay_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -9250,6 +9323,9 @@ declare
   v_statement "better_supabase"."commission_statements";
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -10299,6 +10375,7 @@ grant execute on function "better_supabase"."commission_payout_hold"(uuid, uuid,
 -- a finalized or paid statement is reversed. One that is on one is reversed on
 -- the ledger and its amount comes off the seller's next statement. Calling it
 -- again changes nothing. Returns the clawbacks. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."clawback_commissions"(tenant uuid, source_type text, source_id text, cancelled_on date default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -10315,6 +10392,9 @@ declare
   v_tx uuid;
   v_out jsonb := '[]'::jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -10544,7 +10624,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:f4810e5f9a62760f731cd962880c221bccc43920f5d690fe43315fc01486978d
+-- @bsb-hash sha256:16191d136982be2e33cd2e1ff153516ede4057c6ab3a51db20f379b697a07a19
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11109,6 +11189,7 @@ grant execute on function "better_supabase"."accrue_commission"(uuid, uuid, text
 -- Reverses an accrued commission, for example after a refund. The ledger gets
 -- the opposite transaction. A commission on a finalized or paid statement
 -- can't be reversed. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."reverse_commission"(commission_id uuid, reason text default null)
 returns jsonb
 language plpgsql
@@ -11120,6 +11201,9 @@ declare
   v_entry "better_supabase"."commissions";
   v_status text;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -11263,6 +11347,7 @@ grant execute on function "better_supabase"."commission_statement_finalize"(uuid
 
 -- Finalizes an open statement. Finalizing a finalized or paid statement
 -- returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."finalize_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -11273,6 +11358,9 @@ as $$
 declare
   v_tenant uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."org_id" into v_tenant from "better_supabase"."commission_statements" x where x."id" = finalize_commission_statement.statement_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'commissions.read'), false))) then
     raise exception 'no such commission statement' using errcode = 'P0002', hint = 'COMMISSION_STATEMENT_NOT_FOUND';
@@ -11289,6 +11377,7 @@ grant execute on function "better_supabase"."finalize_commission_statement"(uuid
 -- Pays a finalized statement out: the ledger moves the total from the
 -- seller's payable account to the commissions paid account. Paying a paid
 -- statement returns it unchanged. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."pay_commission_statement"(statement_id uuid)
 returns jsonb
 language plpgsql
@@ -11300,6 +11389,9 @@ declare
   v_statement "better_supabase"."commission_statements";
   v_tx uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -12349,6 +12441,7 @@ grant execute on function "better_supabase"."commission_payout_hold"(uuid, uuid,
 -- a finalized or paid statement is reversed. One that is on one is reversed on
 -- the ledger and its amount comes off the seller's next statement. Calling it
 -- again changes nothing. Returns the clawbacks. Needs commissions.manage.
+-- @bsb-human-only
 create or replace function "better_supabase"."clawback_commissions"(tenant uuid, source_type text, source_id text, cancelled_on date default null, reason text default null)
 returns jsonb
 language plpgsql
@@ -12365,6 +12458,9 @@ declare
   v_tx uuid;
   v_out jsonb := '[]'::jsonb;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

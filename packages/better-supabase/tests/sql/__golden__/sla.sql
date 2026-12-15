@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
--- @bsb-block sla@1 managed
--- @bsb-hash sha256:54ed1d7fa33e06cc4ef9deb3a10082dde9eb2b13f550a4024796fd901de2eda1
+-- @bsb-block sla@2 managed
+-- @bsb-hash sha256:820a6b5b1ffecda3cf604963b53ef1bc19dc863924b5ad2cc95f47c18610cddc
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -39,7 +39,7 @@ create table "better_supabase"."sla_policies" (
   "first_response_minutes" integer constraint bsb_sla_policies_first_response_minutes_check check ("first_response_minutes" > 0),
   "next_response_minutes" integer constraint bsb_sla_policies_next_response_minutes_check check ("next_response_minutes" > 0),
   "resolution_minutes" integer constraint bsb_sla_policies_resolution_minutes_check check ("resolution_minutes" > 0),
-  "warn_at_percent" smallint not null default 80 constraint bsb_sla_policies_warn_at_percent_check check ("warn_at_percent" >= 1 and "warn_at_percent" <= 99),
+  "warn_at_bps" integer not null default 8000 constraint bsb_sla_policies_warn_at_bps_check check ("warn_at_bps" >= 1 and "warn_at_bps" <= 9999),
   "business_hours" boolean not null default false,
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
@@ -91,12 +91,12 @@ create table "better_supabase"."sla_escalations" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "clock_id" uuid not null references "better_supabase"."sla_clocks" ("id") on delete cascade,
-  "at_percent" integer not null,
+  "at_bps" integer not null,
   "action" text not null constraint bsb_sla_escalations_action_check check ("action" in ('notify', 'reassign', 'page')),
   "target" text,
   "result" text not null,
   "fired_at" timestamptz not null default now(),
-  unique ("clock_id", "at_percent", "action")
+  unique ("clock_id", "at_bps", "action")
 );
 alter table "better_supabase"."sla_escalations" enable row level security;
 revoke all on "better_supabase"."sla_escalations" from public, anon, authenticated;
@@ -181,7 +181,7 @@ grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_rol
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
--- warnAtPercent, businessHours, archived, criteria (a filter tree over the
+-- warnAtBps, businessHours, archived, criteria (a filter tree over the
 -- record type's rule fields; null matches every record), targets (minutes per
 -- priority: { "urgent": { firstResponseMinutes, nextResponseMinutes,
 -- resolutionMinutes } }) and calendarId (a holiday calendar).
@@ -240,17 +240,17 @@ begin
     or exists (
       select 1 from jsonb_array_elements(upsert_sla_policy.attrs -> 'escalations') s
       where jsonb_typeof(s) <> 'object'
-        or not coalesce(case when s ->> 'at' ~ '^[0-9]{1,3}$' then (s ->> 'at')::integer between 1 and 500 end, false)
+        or not coalesce(case when s ->> 'atBps' ~ '^[0-9]{1,5}$' then (s ->> 'atBps')::integer between 1 and 50000 end, false)
         or coalesce(s ->> 'action', '') not in ('notify', 'reassign', 'page')
         or (s ->> 'action' = 'reassign' and coalesce(s ->> 'target', '') = '')
     )
   ) then
-    raise exception 'escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
+    raise exception 'escalations are steps of atBps (1 to 50000 basis points), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_percent", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, 80), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -259,7 +259,7 @@ begin
         "first_response_minutes" = case when upsert_sla_policy.attrs ? 'firstResponseMinutes' then (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer else x."first_response_minutes" end,
         "next_response_minutes" = case when upsert_sla_policy.attrs ? 'nextResponseMinutes' then (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer else x."next_response_minutes" end,
         "resolution_minutes" = case when upsert_sla_policy.attrs ? 'resolutionMinutes' then (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer else x."resolution_minutes" end,
-        "warn_at_percent" = coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, x."warn_at_percent"),
+        "warn_at_bps" = coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, x."warn_at_bps"),
         "business_hours" = coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, x."business_hours"),
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
@@ -589,7 +589,7 @@ as $$
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
     'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
       x."warned_at" is not null
-      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_percent" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 80) / 100.0
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
     ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
@@ -684,7 +684,7 @@ begin
     from "better_supabase"."sla_policies" y
     where y."id" = x."policy_id" and x."met_at" is null and x."paused_at" is null and x."warned_at" is null
       and x."breached_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_percent" / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_bps" / 10000.0
     returning x.*
   loop
     null;
@@ -692,25 +692,25 @@ begin
     v_count := v_count + 1;
   end loop;
   for v_step in
-    select x."id" as clock_id, (s ->> 'at')::integer as at_percent, s ->> 'action' as action, nullif(s ->> 'target', '') as target
+    select x."id" as clock_id, (s ->> 'atBps')::integer as at_bps, s ->> 'action' as action, nullif(s ->> 'target', '') as target
     from "better_supabase"."sla_clocks" x
     join "better_supabase"."sla_policies" y on y."id" = x."policy_id"
     cross join lateral jsonb_array_elements(y."escalations") s
     where x."met_at" is null and x."paused_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'at')::integer / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'atBps')::integer / 10000.0
       and not exists (
         select 1 from "better_supabase"."sla_escalations" f
-        where f."clock_id" = x."id" and f."at_percent" = (s ->> 'at')::integer and f."action" = s ->> 'action'
+        where f."clock_id" = x."id" and f."at_bps" = (s ->> 'atBps')::integer and f."action" = s ->> 'action'
       )
-    order by x."id", (s ->> 'at')::integer
+    order by x."id", (s ->> 'atBps')::integer
   loop
     select * into v_clock from "better_supabase"."sla_clocks" x where x."id" = v_step.clock_id;
     v_result := case v_step.action when 'reassign' then 'skipped' else 'sent' end;
     if v_step.action = 'reassign' then
       null;
     end if;
-    insert into "better_supabase"."sla_escalations" ("tenant_id", "clock_id", "at_percent", "action", "target", "result")
-    values (v_clock."tenant_id", v_clock."id", v_step.at_percent, v_step.action, v_step.target, v_result)
+    insert into "better_supabase"."sla_escalations" ("tenant_id", "clock_id", "at_bps", "action", "target", "result")
+    values (v_clock."tenant_id", v_clock."id", v_step.at_bps, v_step.action, v_step.target, v_result)
     on conflict do nothing;
     if found then
       null;
@@ -807,21 +807,21 @@ create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
--- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
+-- @bsb-hash sha256:b63f2b282b1077fd2039f97443e84d39203f0cd2cc3dacedc512f362740a47cb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sla', 1, 'managed')
+values ('sla', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
--- @bsb-block sla@1 managed
--- @bsb-hash sha256:bf1f151697fdd935552e0f472b12dbf788f1d645d8298df600e286ce962e9e4b
+-- @bsb-block sla@2 managed
+-- @bsb-hash sha256:700e78568484f4d36feaf3f47e538a38ec139d17f73790bb2fa2d23f4bd03d8e
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -859,7 +859,7 @@ create table "better_supabase"."sla_policies" (
   "first_response_minutes" integer constraint bsb_sla_policies_first_response_minutes_check check ("first_response_minutes" > 0),
   "next_response_minutes" integer constraint bsb_sla_policies_next_response_minutes_check check ("next_response_minutes" > 0),
   "resolution_minutes" integer constraint bsb_sla_policies_resolution_minutes_check check ("resolution_minutes" > 0),
-  "warn_at_percent" smallint not null default 80 constraint bsb_sla_policies_warn_at_percent_check check ("warn_at_percent" >= 1 and "warn_at_percent" <= 99),
+  "warn_at_bps" integer not null default 8000 constraint bsb_sla_policies_warn_at_bps_check check ("warn_at_bps" >= 1 and "warn_at_bps" <= 9999),
   "business_hours" boolean not null default false,
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
@@ -911,12 +911,12 @@ create table "better_supabase"."sla_escalations" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "clock_id" uuid not null references "better_supabase"."sla_clocks" ("id") on delete cascade,
-  "at_percent" integer not null,
+  "at_bps" integer not null,
   "action" text not null constraint bsb_sla_escalations_action_check check ("action" in ('notify', 'reassign', 'page')),
   "target" text,
   "result" text not null,
   "fired_at" timestamptz not null default now(),
-  unique ("clock_id", "at_percent", "action")
+  unique ("clock_id", "at_bps", "action")
 );
 alter table "better_supabase"."sla_escalations" enable row level security;
 revoke all on "better_supabase"."sla_escalations" from public, anon, authenticated;
@@ -1001,7 +1001,7 @@ grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_rol
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
--- warnAtPercent, businessHours, archived, criteria (a filter tree over the
+-- warnAtBps, businessHours, archived, criteria (a filter tree over the
 -- record type's rule fields; null matches every record), targets (minutes per
 -- priority: { "urgent": { firstResponseMinutes, nextResponseMinutes,
 -- resolutionMinutes } }) and calendarId (a holiday calendar).
@@ -1067,17 +1067,17 @@ begin
     or exists (
       select 1 from jsonb_array_elements(upsert_sla_policy.attrs -> 'escalations') s
       where jsonb_typeof(s) <> 'object'
-        or not coalesce(case when s ->> 'at' ~ '^[0-9]{1,3}$' then (s ->> 'at')::integer between 1 and 500 end, false)
+        or not coalesce(case when s ->> 'atBps' ~ '^[0-9]{1,5}$' then (s ->> 'atBps')::integer between 1 and 50000 end, false)
         or coalesce(s ->> 'action', '') not in ('notify', 'reassign', 'page')
         or (s ->> 'action' = 'reassign' and coalesce(s ->> 'target', '') = '')
     )
   ) then
-    raise exception 'escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
+    raise exception 'escalations are steps of atBps (1 to 50000 basis points), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_percent", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, 80), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -1086,7 +1086,7 @@ begin
         "first_response_minutes" = case when upsert_sla_policy.attrs ? 'firstResponseMinutes' then (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer else x."first_response_minutes" end,
         "next_response_minutes" = case when upsert_sla_policy.attrs ? 'nextResponseMinutes' then (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer else x."next_response_minutes" end,
         "resolution_minutes" = case when upsert_sla_policy.attrs ? 'resolutionMinutes' then (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer else x."resolution_minutes" end,
-        "warn_at_percent" = coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, x."warn_at_percent"),
+        "warn_at_bps" = coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, x."warn_at_bps"),
         "business_hours" = coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, x."business_hours"),
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
@@ -1444,7 +1444,7 @@ as $$
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
     'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
       x."warned_at" is not null
-      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_percent" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 80) / 100.0
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
     ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
@@ -1564,7 +1564,7 @@ begin
     from "better_supabase"."sla_policies" y
     where y."id" = x."policy_id" and x."met_at" is null and x."paused_at" is null and x."warned_at" is null
       and x."breached_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_percent" / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_bps" / 10000.0
     returning x.*
   loop
     perform "better_supabase".emit_event('sla.warned', jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at"), 'sla-clocks/' || v_clock."id"::text, (v_clock."tenant_id"::text)::text, null, 'better-supabase/sla');
@@ -1586,28 +1586,28 @@ begin
     v_count := v_count + 1;
   end loop;
   for v_step in
-    select x."id" as clock_id, (s ->> 'at')::integer as at_percent, s ->> 'action' as action, nullif(s ->> 'target', '') as target
+    select x."id" as clock_id, (s ->> 'atBps')::integer as at_bps, s ->> 'action' as action, nullif(s ->> 'target', '') as target
     from "better_supabase"."sla_clocks" x
     join "better_supabase"."sla_policies" y on y."id" = x."policy_id"
     cross join lateral jsonb_array_elements(y."escalations") s
     where x."met_at" is null and x."paused_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'at')::integer / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'atBps')::integer / 10000.0
       and not exists (
         select 1 from "better_supabase"."sla_escalations" f
-        where f."clock_id" = x."id" and f."at_percent" = (s ->> 'at')::integer and f."action" = s ->> 'action'
+        where f."clock_id" = x."id" and f."at_bps" = (s ->> 'atBps')::integer and f."action" = s ->> 'action'
       )
-    order by x."id", (s ->> 'at')::integer
+    order by x."id", (s ->> 'atBps')::integer
   loop
     select * into v_clock from "better_supabase"."sla_clocks" x where x."id" = v_step.clock_id;
     v_result := case v_step.action when 'reassign' then 'skipped' else 'sent' end;
     if v_step.action = 'reassign' then
       null;
     end if;
-    insert into "better_supabase"."sla_escalations" ("tenant_id", "clock_id", "at_percent", "action", "target", "result")
-    values (v_clock."tenant_id", v_clock."id", v_step.at_percent, v_step.action, v_step.target, v_result)
+    insert into "better_supabase"."sla_escalations" ("tenant_id", "clock_id", "at_bps", "action", "target", "result")
+    values (v_clock."tenant_id", v_clock."id", v_step.at_bps, v_step.action, v_step.target, v_result)
     on conflict do nothing;
     if found then
-      perform "better_supabase".emit_event('sla.escalated', jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at", 'atPercent', v_step.at_percent, 'action', v_step.action, 'target', v_step.target, 'result', v_result), 'sla-clocks/' || v_clock."id"::text, (v_clock."tenant_id"::text)::text, null, 'better-supabase/sla');
+      perform "better_supabase".emit_event('sla.escalated', jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at", 'atBps', v_step.at_bps, 'action', v_step.action, 'target', v_step.target, 'result', v_result), 'sla-clocks/' || v_clock."id"::text, (v_clock."tenant_id"::text)::text, null, 'better-supabase/sla');
       if better_supabase.import_run() is null then
         v_claims := current_setting('request.jwt.claims', true);
         perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
@@ -1618,7 +1618,7 @@ begin
       'subject_id', v_clock."subject_id",
       'summary', v_clock."metric" || ' ' || 'escalated',
       'priority', case v_step.action when 'page' then 'urgent' else 'high' end,
-      'key', 'sla.escalated:' || v_clock."id"::text || ':' || v_step.at_percent::text || ':' || v_step.action,
+      'key', 'sla.escalated:' || v_clock."id"::text || ':' || v_step.at_bps::text || ':' || v_step.action,
       'data', jsonb_build_object('clockId', v_clock."id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at")
     ));
         perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
@@ -1719,21 +1719,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
--- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
+-- @bsb-hash sha256:b63f2b282b1077fd2039f97443e84d39203f0cd2cc3dacedc512f362740a47cb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sla', 1, 'managed')
+values ('sla', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
--- @bsb-block sla@1 managed
--- @bsb-hash sha256:fa6f22da6600a399deae0197952d3c4e51b48d15ae3d01fd4043726f615f9cd3
+-- @bsb-block sla@2 managed
+-- @bsb-hash sha256:329812794e68250e0051d358f5a0d3d912371c664fe0af9eab772a0846e93dc8
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1776,7 +1776,7 @@ create table "app_private"."sla_policies" (
   "first_response_minutes" integer constraint bsb_sla_policies_first_response_minutes_check check ("first_response_minutes" > 0),
   "next_response_minutes" integer constraint bsb_sla_policies_next_response_minutes_check check ("next_response_minutes" > 0),
   "resolution_minutes" integer constraint bsb_sla_policies_resolution_minutes_check check ("resolution_minutes" > 0),
-  "warn_at_percent" smallint not null default 80 constraint bsb_sla_policies_warn_at_percent_check check ("warn_at_percent" >= 1 and "warn_at_percent" <= 99),
+  "warn_at_bps" integer not null default 8000 constraint bsb_sla_policies_warn_at_bps_check check ("warn_at_bps" >= 1 and "warn_at_bps" <= 9999),
   "business_hours" boolean not null default false,
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
@@ -1828,12 +1828,12 @@ create table "app_private"."sla_escalations" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "clock_id" uuid not null references "app_private"."sla_clocks" ("id") on delete cascade,
-  "at_percent" integer not null,
+  "at_bps" integer not null,
   "action" text not null constraint bsb_sla_escalations_action_check check ("action" in ('notify', 'reassign', 'page')),
   "target" text,
   "result" text not null,
   "fired_at" timestamptz not null default now(),
-  unique ("clock_id", "at_percent", "action")
+  unique ("clock_id", "at_bps", "action")
 );
 alter table "app_private"."sla_escalations" enable row level security;
 revoke all on "app_private"."sla_escalations" from public, anon, authenticated;
@@ -1918,7 +1918,7 @@ grant execute on function "app_private"."sla_time_zone"(uuid) to service_role;
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
--- warnAtPercent, businessHours, archived, criteria (a filter tree over the
+-- warnAtBps, businessHours, archived, criteria (a filter tree over the
 -- record type's rule fields; null matches every record), targets (minutes per
 -- priority: { "urgent": { firstResponseMinutes, nextResponseMinutes,
 -- resolutionMinutes } }) and calendarId (a holiday calendar).
@@ -1977,17 +1977,17 @@ begin
     or exists (
       select 1 from jsonb_array_elements(upsert_sla_policy.attrs -> 'escalations') s
       where jsonb_typeof(s) <> 'object'
-        or not coalesce(case when s ->> 'at' ~ '^[0-9]{1,3}$' then (s ->> 'at')::integer between 1 and 500 end, false)
+        or not coalesce(case when s ->> 'atBps' ~ '^[0-9]{1,5}$' then (s ->> 'atBps')::integer between 1 and 50000 end, false)
         or coalesce(s ->> 'action', '') not in ('notify', 'reassign', 'page')
         or (s ->> 'action' = 'reassign' and coalesce(s ->> 'target', '') = '')
     )
   ) then
-    raise exception 'escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
+    raise exception 'escalations are steps of atBps (1 to 50000 basis points), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
   end if;
   begin
     if v_id is null then
-      insert into "app_private"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_percent", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, 80), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "app_private"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "app_private"."sla_policies" x set
@@ -1996,7 +1996,7 @@ begin
         "first_response_minutes" = case when upsert_sla_policy.attrs ? 'firstResponseMinutes' then (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer else x."first_response_minutes" end,
         "next_response_minutes" = case when upsert_sla_policy.attrs ? 'nextResponseMinutes' then (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer else x."next_response_minutes" end,
         "resolution_minutes" = case when upsert_sla_policy.attrs ? 'resolutionMinutes' then (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer else x."resolution_minutes" end,
-        "warn_at_percent" = coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, x."warn_at_percent"),
+        "warn_at_bps" = coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, x."warn_at_bps"),
         "business_hours" = coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, x."business_hours"),
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
@@ -2326,7 +2326,7 @@ as $$
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
     'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
       x."warned_at" is not null
-      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_percent" from "app_private"."sla_policies" y where y."id" = x."policy_id"), 80) / 100.0
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "app_private"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
     ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
@@ -2421,7 +2421,7 @@ begin
     from "app_private"."sla_policies" y
     where y."id" = x."policy_id" and x."met_at" is null and x."paused_at" is null and x."warned_at" is null
       and x."breached_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_percent" / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_bps" / 10000.0
     returning x.*
   loop
     null;
@@ -2429,25 +2429,25 @@ begin
     v_count := v_count + 1;
   end loop;
   for v_step in
-    select x."id" as clock_id, (s ->> 'at')::integer as at_percent, s ->> 'action' as action, nullif(s ->> 'target', '') as target
+    select x."id" as clock_id, (s ->> 'atBps')::integer as at_bps, s ->> 'action' as action, nullif(s ->> 'target', '') as target
     from "app_private"."sla_clocks" x
     join "app_private"."sla_policies" y on y."id" = x."policy_id"
     cross join lateral jsonb_array_elements(y."escalations") s
     where x."met_at" is null and x."paused_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'at')::integer / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'atBps')::integer / 10000.0
       and not exists (
         select 1 from "app_private"."sla_escalations" f
-        where f."clock_id" = x."id" and f."at_percent" = (s ->> 'at')::integer and f."action" = s ->> 'action'
+        where f."clock_id" = x."id" and f."at_bps" = (s ->> 'atBps')::integer and f."action" = s ->> 'action'
       )
-    order by x."id", (s ->> 'at')::integer
+    order by x."id", (s ->> 'atBps')::integer
   loop
     select * into v_clock from "app_private"."sla_clocks" x where x."id" = v_step.clock_id;
     v_result := case v_step.action when 'reassign' then 'skipped' else 'sent' end;
     if v_step.action = 'reassign' then
       null;
     end if;
-    insert into "app_private"."sla_escalations" ("tenant_id", "clock_id", "at_percent", "action", "target", "result")
-    values (v_clock."tenant_id", v_clock."id", v_step.at_percent, v_step.action, v_step.target, v_result)
+    insert into "app_private"."sla_escalations" ("tenant_id", "clock_id", "at_bps", "action", "target", "result")
+    values (v_clock."tenant_id", v_clock."id", v_step.at_bps, v_step.action, v_step.target, v_result)
     on conflict do nothing;
     if found then
       null;
@@ -2544,21 +2544,21 @@ create trigger bsb_updated_at before update on "app_private"."sla_calendars"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
--- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
+-- @bsb-hash sha256:b63f2b282b1077fd2039f97443e84d39203f0cd2cc3dacedc512f362740a47cb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sla', 1, 'managed')
+values ('sla', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
--- @bsb-block sla@1 managed
--- @bsb-hash sha256:cada56d1598687aa2e1d6dc36055097a2a852f212c68758c6786d227fe669162
+-- @bsb-block sla@2 managed
+-- @bsb-hash sha256:c1f9b69a368be9cc781b0e33e7e6afc761cfb9b7c9cf0873d86fd4417ef8ff64
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2596,7 +2596,7 @@ create table "better_supabase"."sla_policies" (
   "first_response_minutes" integer constraint bsb_sla_policies_first_response_minutes_check check ("first_response_minutes" > 0),
   "next_response_minutes" integer constraint bsb_sla_policies_next_response_minutes_check check ("next_response_minutes" > 0),
   "resolution_minutes" integer constraint bsb_sla_policies_resolution_minutes_check check ("resolution_minutes" > 0),
-  "warn_at_percent" smallint not null default 80 constraint bsb_sla_policies_warn_at_percent_check check ("warn_at_percent" >= 1 and "warn_at_percent" <= 99),
+  "warn_at_bps" integer not null default 8000 constraint bsb_sla_policies_warn_at_bps_check check ("warn_at_bps" >= 1 and "warn_at_bps" <= 9999),
   "business_hours" boolean not null default false,
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
@@ -2648,12 +2648,12 @@ create table "better_supabase"."sla_escalations" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "clock_id" uuid not null references "better_supabase"."sla_clocks" ("id") on delete cascade,
-  "at_percent" integer not null,
+  "at_bps" integer not null,
   "action" text not null constraint bsb_sla_escalations_action_check check ("action" in ('notify', 'reassign', 'page')),
   "target" text,
   "result" text not null,
   "fired_at" timestamptz not null default now(),
-  unique ("clock_id", "at_percent", "action")
+  unique ("clock_id", "at_bps", "action")
 );
 alter table "better_supabase"."sla_escalations" enable row level security;
 revoke all on "better_supabase"."sla_escalations" from public, anon, authenticated;
@@ -2738,7 +2738,7 @@ grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_rol
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
--- warnAtPercent, businessHours, archived, criteria (a filter tree over the
+-- warnAtBps, businessHours, archived, criteria (a filter tree over the
 -- record type's rule fields; null matches every record), targets (minutes per
 -- priority: { "urgent": { firstResponseMinutes, nextResponseMinutes,
 -- resolutionMinutes } }) and calendarId (a holiday calendar).
@@ -2797,17 +2797,17 @@ begin
     or exists (
       select 1 from jsonb_array_elements(upsert_sla_policy.attrs -> 'escalations') s
       where jsonb_typeof(s) <> 'object'
-        or not coalesce(case when s ->> 'at' ~ '^[0-9]{1,3}$' then (s ->> 'at')::integer between 1 and 500 end, false)
+        or not coalesce(case when s ->> 'atBps' ~ '^[0-9]{1,5}$' then (s ->> 'atBps')::integer between 1 and 50000 end, false)
         or coalesce(s ->> 'action', '') not in ('notify', 'reassign', 'page')
         or (s ->> 'action' = 'reassign' and coalesce(s ->> 'target', '') = '')
     )
   ) then
-    raise exception 'escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
+    raise exception 'escalations are steps of atBps (1 to 50000 basis points), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_percent", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, 80), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -2816,7 +2816,7 @@ begin
         "first_response_minutes" = case when upsert_sla_policy.attrs ? 'firstResponseMinutes' then (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer else x."first_response_minutes" end,
         "next_response_minutes" = case when upsert_sla_policy.attrs ? 'nextResponseMinutes' then (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer else x."next_response_minutes" end,
         "resolution_minutes" = case when upsert_sla_policy.attrs ? 'resolutionMinutes' then (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer else x."resolution_minutes" end,
-        "warn_at_percent" = coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, x."warn_at_percent"),
+        "warn_at_bps" = coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, x."warn_at_bps"),
         "business_hours" = coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, x."business_hours"),
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
@@ -3146,7 +3146,7 @@ as $$
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
     'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
       x."warned_at" is not null
-      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_percent" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 80) / 100.0
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
     ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
@@ -3241,7 +3241,7 @@ begin
     from "better_supabase"."sla_policies" y
     where y."id" = x."policy_id" and x."met_at" is null and x."paused_at" is null and x."warned_at" is null
       and x."breached_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_percent" / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_bps" / 10000.0
     returning x.*
   loop
     null;
@@ -3249,25 +3249,25 @@ begin
     v_count := v_count + 1;
   end loop;
   for v_step in
-    select x."id" as clock_id, (s ->> 'at')::integer as at_percent, s ->> 'action' as action, nullif(s ->> 'target', '') as target
+    select x."id" as clock_id, (s ->> 'atBps')::integer as at_bps, s ->> 'action' as action, nullif(s ->> 'target', '') as target
     from "better_supabase"."sla_clocks" x
     join "better_supabase"."sla_policies" y on y."id" = x."policy_id"
     cross join lateral jsonb_array_elements(y."escalations") s
     where x."met_at" is null and x."paused_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'at')::integer / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'atBps')::integer / 10000.0
       and not exists (
         select 1 from "better_supabase"."sla_escalations" f
-        where f."clock_id" = x."id" and f."at_percent" = (s ->> 'at')::integer and f."action" = s ->> 'action'
+        where f."clock_id" = x."id" and f."at_bps" = (s ->> 'atBps')::integer and f."action" = s ->> 'action'
       )
-    order by x."id", (s ->> 'at')::integer
+    order by x."id", (s ->> 'atBps')::integer
   loop
     select * into v_clock from "better_supabase"."sla_clocks" x where x."id" = v_step.clock_id;
     v_result := case v_step.action when 'reassign' then 'skipped' else 'sent' end;
     if v_step.action = 'reassign' then
       null;
     end if;
-    insert into "better_supabase"."sla_escalations" ("tenant_id", "clock_id", "at_percent", "action", "target", "result")
-    values (v_clock."tenant_id", v_clock."id", v_step.at_percent, v_step.action, v_step.target, v_result)
+    insert into "better_supabase"."sla_escalations" ("tenant_id", "clock_id", "at_bps", "action", "target", "result")
+    values (v_clock."tenant_id", v_clock."id", v_step.at_bps, v_step.action, v_step.target, v_result)
     on conflict do nothing;
     if found then
       null;
@@ -3475,21 +3475,21 @@ grant execute on function "api"."check_sla_clocks"() to service_role;
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
--- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
+-- @bsb-hash sha256:b63f2b282b1077fd2039f97443e84d39203f0cd2cc3dacedc512f362740a47cb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sla', 1, 'managed')
+values ('sla', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
--- @bsb-block sla@1 managed
--- @bsb-hash sha256:57f34b2ad02dc0b34992d4a551f945228130112486caf5bee7bbd780719f1e48
+-- @bsb-block sla@2 managed
+-- @bsb-hash sha256:c5841fe4e5c481f01d4e8b44939508039bfba034747b52c830fafdb9f3e088f9
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3523,7 +3523,7 @@ alter table "better_supabase"."sla_policies" add column if not exists "priority"
 alter table "better_supabase"."sla_policies" add column if not exists "first_response_minutes" integer constraint bsb_sla_policies_first_response_minutes_check check ("first_response_minutes" > 0);
 alter table "better_supabase"."sla_policies" add column if not exists "next_response_minutes" integer constraint bsb_sla_policies_next_response_minutes_check check ("next_response_minutes" > 0);
 alter table "better_supabase"."sla_policies" add column if not exists "resolution_minutes" integer constraint bsb_sla_policies_resolution_minutes_check check ("resolution_minutes" > 0);
-alter table "better_supabase"."sla_policies" add column if not exists "warn_at_percent" smallint not null default 80 constraint bsb_sla_policies_warn_at_percent_check check ("warn_at_percent" >= 1 and "warn_at_percent" <= 99);
+alter table "better_supabase"."sla_policies" add column if not exists "warn_at_bps" integer not null default 8000 constraint bsb_sla_policies_warn_at_bps_check check ("warn_at_bps" >= 1 and "warn_at_bps" <= 9999);
 alter table "better_supabase"."sla_policies" add column if not exists "business_hours" boolean not null default false;
 alter table "better_supabase"."sla_policies" add column if not exists "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array');
 alter table "better_supabase"."sla_policies" add column if not exists "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object');
@@ -3572,7 +3572,7 @@ grant all on "better_supabase"."sla_clocks" to service_role;
 alter table "better_supabase"."sla_escalations" add column if not exists "id" uuid default gen_random_uuid();
 alter table "better_supabase"."sla_escalations" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."sla_escalations" add column if not exists "clock_id" uuid references "better_supabase"."sla_clocks" ("id") on delete cascade;
-alter table "better_supabase"."sla_escalations" add column if not exists "at_percent" integer;
+alter table "better_supabase"."sla_escalations" add column if not exists "at_bps" integer;
 alter table "better_supabase"."sla_escalations" add column if not exists "action" text constraint bsb_sla_escalations_action_check check ("action" in ('notify', 'reassign', 'page'));
 alter table "better_supabase"."sla_escalations" add column if not exists "target" text;
 alter table "better_supabase"."sla_escalations" add column if not exists "result" text;
@@ -3659,7 +3659,7 @@ grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_rol
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
--- warnAtPercent, businessHours, archived, criteria (a filter tree over the
+-- warnAtBps, businessHours, archived, criteria (a filter tree over the
 -- record type's rule fields; null matches every record), targets (minutes per
 -- priority: { "urgent": { firstResponseMinutes, nextResponseMinutes,
 -- resolutionMinutes } }) and calendarId (a holiday calendar).
@@ -3718,17 +3718,17 @@ begin
     or exists (
       select 1 from jsonb_array_elements(upsert_sla_policy.attrs -> 'escalations') s
       where jsonb_typeof(s) <> 'object'
-        or not coalesce(case when s ->> 'at' ~ '^[0-9]{1,3}$' then (s ->> 'at')::integer between 1 and 500 end, false)
+        or not coalesce(case when s ->> 'atBps' ~ '^[0-9]{1,5}$' then (s ->> 'atBps')::integer between 1 and 50000 end, false)
         or coalesce(s ->> 'action', '') not in ('notify', 'reassign', 'page')
         or (s ->> 'action' = 'reassign' and coalesce(s ->> 'target', '') = '')
     )
   ) then
-    raise exception 'escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
+    raise exception 'escalations are steps of atBps (1 to 50000 basis points), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_percent", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, 80), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -3737,7 +3737,7 @@ begin
         "first_response_minutes" = case when upsert_sla_policy.attrs ? 'firstResponseMinutes' then (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer else x."first_response_minutes" end,
         "next_response_minutes" = case when upsert_sla_policy.attrs ? 'nextResponseMinutes' then (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer else x."next_response_minutes" end,
         "resolution_minutes" = case when upsert_sla_policy.attrs ? 'resolutionMinutes' then (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer else x."resolution_minutes" end,
-        "warn_at_percent" = coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, x."warn_at_percent"),
+        "warn_at_bps" = coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, x."warn_at_bps"),
         "business_hours" = coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, x."business_hours"),
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
@@ -4067,7 +4067,7 @@ as $$
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
     'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
       x."warned_at" is not null
-      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_percent" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 80) / 100.0
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
     ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
@@ -4162,7 +4162,7 @@ begin
     from "better_supabase"."sla_policies" y
     where y."id" = x."policy_id" and x."met_at" is null and x."paused_at" is null and x."warned_at" is null
       and x."breached_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_percent" / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_bps" / 10000.0
     returning x.*
   loop
     null;
@@ -4170,25 +4170,25 @@ begin
     v_count := v_count + 1;
   end loop;
   for v_step in
-    select x."id" as clock_id, (s ->> 'at')::integer as at_percent, s ->> 'action' as action, nullif(s ->> 'target', '') as target
+    select x."id" as clock_id, (s ->> 'atBps')::integer as at_bps, s ->> 'action' as action, nullif(s ->> 'target', '') as target
     from "better_supabase"."sla_clocks" x
     join "better_supabase"."sla_policies" y on y."id" = x."policy_id"
     cross join lateral jsonb_array_elements(y."escalations") s
     where x."met_at" is null and x."paused_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'at')::integer / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'atBps')::integer / 10000.0
       and not exists (
         select 1 from "better_supabase"."sla_escalations" f
-        where f."clock_id" = x."id" and f."at_percent" = (s ->> 'at')::integer and f."action" = s ->> 'action'
+        where f."clock_id" = x."id" and f."at_bps" = (s ->> 'atBps')::integer and f."action" = s ->> 'action'
       )
-    order by x."id", (s ->> 'at')::integer
+    order by x."id", (s ->> 'atBps')::integer
   loop
     select * into v_clock from "better_supabase"."sla_clocks" x where x."id" = v_step.clock_id;
     v_result := case v_step.action when 'reassign' then 'skipped' else 'sent' end;
     if v_step.action = 'reassign' then
       null;
     end if;
-    insert into "better_supabase"."sla_escalations" ("tenant_id", "clock_id", "at_percent", "action", "target", "result")
-    values (v_clock."tenant_id", v_clock."id", v_step.at_percent, v_step.action, v_step.target, v_result)
+    insert into "better_supabase"."sla_escalations" ("tenant_id", "clock_id", "at_bps", "action", "target", "result")
+    values (v_clock."tenant_id", v_clock."id", v_step.at_bps, v_step.action, v_step.target, v_result)
     on conflict do nothing;
     if found then
       null;
@@ -4285,21 +4285,21 @@ create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
--- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
+-- @bsb-hash sha256:b63f2b282b1077fd2039f97443e84d39203f0cd2cc3dacedc512f362740a47cb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sla', 1, 'managed')
+values ('sla', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
--- @bsb-block sla@1 managed
--- @bsb-hash sha256:8c4f7053fab0944e193020f140ee60573147272bcb4c0d3556337af2f5a4c693
+-- @bsb-block sla@2 managed
+-- @bsb-hash sha256:96e0e3decfa7abe84db974d769920d28827e8b19849dd82d6844545e7f4dac76
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4337,7 +4337,7 @@ create table "better_supabase"."sla_policies" (
   "first_response_minutes" integer constraint bsb_sla_policies_first_response_minutes_check check ("first_response_minutes" > 0),
   "next_response_minutes" integer constraint bsb_sla_policies_next_response_minutes_check check ("next_response_minutes" > 0),
   "resolution_minutes" integer constraint bsb_sla_policies_resolution_minutes_check check ("resolution_minutes" > 0),
-  "warn_at_percent" smallint not null default 80 constraint bsb_sla_policies_warn_at_percent_check check ("warn_at_percent" >= 1 and "warn_at_percent" <= 99),
+  "warn_at_bps" integer not null default 8000 constraint bsb_sla_policies_warn_at_bps_check check ("warn_at_bps" >= 1 and "warn_at_bps" <= 9999),
   "business_hours" boolean not null default false,
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
@@ -4389,12 +4389,12 @@ create table "better_supabase"."sla_escalations" (
   "id" uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
   "clock_id" uuid not null references "better_supabase"."sla_clocks" ("id") on delete cascade,
-  "at_percent" integer not null,
+  "at_bps" integer not null,
   "action" text not null constraint bsb_sla_escalations_action_check check ("action" in ('notify', 'reassign', 'page')),
   "target" text,
   "result" text not null,
   "fired_at" timestamptz not null default now(),
-  unique ("clock_id", "at_percent", "action")
+  unique ("clock_id", "at_bps", "action")
 );
 alter table "better_supabase"."sla_escalations" enable row level security;
 revoke all on "better_supabase"."sla_escalations" from public, anon, authenticated;
@@ -4479,7 +4479,7 @@ grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_rol
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
--- warnAtPercent, businessHours, archived, criteria (a filter tree over the
+-- warnAtBps, businessHours, archived, criteria (a filter tree over the
 -- record type's rule fields; null matches every record), targets (minutes per
 -- priority: { "urgent": { firstResponseMinutes, nextResponseMinutes,
 -- resolutionMinutes } }) and calendarId (a holiday calendar).
@@ -4538,17 +4538,17 @@ begin
     or exists (
       select 1 from jsonb_array_elements(upsert_sla_policy.attrs -> 'escalations') s
       where jsonb_typeof(s) <> 'object'
-        or not coalesce(case when s ->> 'at' ~ '^[0-9]{1,3}$' then (s ->> 'at')::integer between 1 and 500 end, false)
+        or not coalesce(case when s ->> 'atBps' ~ '^[0-9]{1,5}$' then (s ->> 'atBps')::integer between 1 and 50000 end, false)
         or coalesce(s ->> 'action', '') not in ('notify', 'reassign', 'page')
         or (s ->> 'action' = 'reassign' and coalesce(s ->> 'target', '') = '')
     )
   ) then
-    raise exception 'escalations are steps of at (1 to 500 percent), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
+    raise exception 'escalations are steps of atBps (1 to 50000 basis points), action (notify, reassign or page) and a target for reassign' using errcode = '22023', hint = 'SLA_ESCALATION_INVALID';
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("org_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_percent", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, 80), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("org_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_bps", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, 8000), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -4557,7 +4557,7 @@ begin
         "first_response_minutes" = case when upsert_sla_policy.attrs ? 'firstResponseMinutes' then (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer else x."first_response_minutes" end,
         "next_response_minutes" = case when upsert_sla_policy.attrs ? 'nextResponseMinutes' then (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer else x."next_response_minutes" end,
         "resolution_minutes" = case when upsert_sla_policy.attrs ? 'resolutionMinutes' then (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer else x."resolution_minutes" end,
-        "warn_at_percent" = coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, x."warn_at_percent"),
+        "warn_at_bps" = coalesce((upsert_sla_policy.attrs ->> 'warnAtBps')::integer, x."warn_at_bps"),
         "business_hours" = coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, x."business_hours"),
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
@@ -4887,7 +4887,7 @@ as $$
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
     'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
       x."warned_at" is not null
-      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_percent" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 80) / 100.0
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_bps" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 8000) / 10000.0
     ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
@@ -4982,7 +4982,7 @@ begin
     from "better_supabase"."sla_policies" y
     where y."id" = x."policy_id" and x."met_at" is null and x."paused_at" is null and x."warned_at" is null
       and x."breached_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_percent" / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_bps" / 10000.0
     returning x.*
   loop
     null;
@@ -4990,25 +4990,25 @@ begin
     v_count := v_count + 1;
   end loop;
   for v_step in
-    select x."id" as clock_id, (s ->> 'at')::integer as at_percent, s ->> 'action' as action, nullif(s ->> 'target', '') as target
+    select x."id" as clock_id, (s ->> 'atBps')::integer as at_bps, s ->> 'action' as action, nullif(s ->> 'target', '') as target
     from "better_supabase"."sla_clocks" x
     join "better_supabase"."sla_policies" y on y."id" = x."policy_id"
     cross join lateral jsonb_array_elements(y."escalations") s
     where x."met_at" is null and x."paused_at" is null
-      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'at')::integer / 100.0
+      and now() >= x."started_at" + (x."due_at" - x."started_at") * (s ->> 'atBps')::integer / 10000.0
       and not exists (
         select 1 from "better_supabase"."sla_escalations" f
-        where f."clock_id" = x."id" and f."at_percent" = (s ->> 'at')::integer and f."action" = s ->> 'action'
+        where f."clock_id" = x."id" and f."at_bps" = (s ->> 'atBps')::integer and f."action" = s ->> 'action'
       )
-    order by x."id", (s ->> 'at')::integer
+    order by x."id", (s ->> 'atBps')::integer
   loop
     select * into v_clock from "better_supabase"."sla_clocks" x where x."id" = v_step.clock_id;
     v_result := case v_step.action when 'reassign' then 'skipped' else 'sent' end;
     if v_step.action = 'reassign' then
       null;
     end if;
-    insert into "better_supabase"."sla_escalations" ("org_id", "clock_id", "at_percent", "action", "target", "result")
-    values (v_clock."org_id", v_clock."id", v_step.at_percent, v_step.action, v_step.target, v_result)
+    insert into "better_supabase"."sla_escalations" ("org_id", "clock_id", "at_bps", "action", "target", "result")
+    values (v_clock."org_id", v_clock."id", v_step.at_bps, v_step.action, v_step.target, v_result)
     on conflict do nothing;
     if found then
       null;
@@ -5105,13 +5105,13 @@ create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
--- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
+-- @bsb-hash sha256:b63f2b282b1077fd2039f97443e84d39203f0cd2cc3dacedc512f362740a47cb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sla', 1, 'managed')
+values ('sla', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

@@ -52,8 +52,11 @@ const STATES: readonly SlaState[] = ["running", "paused", "met", "breached"];
 
 /** One rung of a policy's escalation ladder. */
 export interface SlaEscalationStep {
-  /** The share of the clock's time, 1 to 500, after which the step fires. */
-  readonly at: number;
+  /**
+   * The share of the clock's time after which the step fires, in basis points
+   * from 1 to 50000: 10000 is the due time.
+   */
+  readonly atBps: number;
   /** `notify` the owner, `reassign` to `target`, or `page`. */
   readonly action: "notify" | "reassign" | "page";
   /** The user a `reassign` moves the record to. */
@@ -111,8 +114,8 @@ export interface SlaPolicy<F extends object = Record<never, never>> {
   readonly firstResponseMinutes?: number;
   readonly nextResponseMinutes?: number;
   readonly resolutionMinutes?: number;
-  /** The share of the time after which a clock warns. */
-  readonly warnAtPercent: number;
+  /** The share of the time after which a clock warns, in basis points. */
+  readonly warnAtBps: number;
   /** Count only the module's business hours. */
   readonly businessHours: boolean;
   /** The escalation ladder, evaluated by `check()`. */
@@ -177,7 +180,7 @@ export interface SlaPolicyInput<F extends object = Record<never, never>> {
   readonly firstResponseMinutes?: number | null;
   readonly nextResponseMinutes?: number | null;
   readonly resolutionMinutes?: number | null;
-  readonly warnAtPercent?: number;
+  readonly warnAtBps?: number;
   readonly businessHours?: boolean;
   /** Replaces the ladder; `null` or `[]` clears it. */
   readonly escalations?: readonly SlaEscalationStep[] | null;
@@ -297,7 +300,7 @@ const ACTIONS: readonly SlaEscalationStep["action"][] = [
 function stepsOf(value: unknown): SlaEscalationStep[] {
   return recordsOf(value ?? [], "sla escalations").map((row) =>
     compact<SlaEscalationStep>({
-      at: Number(row["at"]),
+      atBps: Number(row["atBps"]),
       action: enumOrThrow(row["action"], ACTIONS, "sla escalation action"),
       target: optionalText(row["target"]),
     }),
@@ -394,7 +397,7 @@ function policyOf(value: unknown): SlaPolicy {
     firstResponseMinutes: minutes(row["first_response_minutes"]),
     nextResponseMinutes: minutes(row["next_response_minutes"]),
     resolutionMinutes: minutes(row["resolution_minutes"]),
-    warnAtPercent: minutes(row["warn_at_percent"]) ?? 80,
+    warnAtBps: minutes(row["warn_at_bps"]) ?? 8000,
     businessHours: row["business_hours"] === true,
     escalations: stepsOf(row["escalations"]),
     criteria: isGroup(row["criteria"]) ? row["criteria"] : undefined,

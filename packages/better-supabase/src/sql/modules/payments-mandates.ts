@@ -193,6 +193,7 @@ export function mandateFunctions(ctx: BlockSqlContext): string {
 -- its first online payment, see link_payment_mandate), retryAfterDays (3),
 -- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
 -- reference again for the same payer and account returns the mandate saved first.
+-- @bsb-human-only
 create or replace function ${fn("create_payment_mandate")}(tenant ${idType}, payer_type text, payer_id text, mandate jsonb)
 returns jsonb
 language plpgsql

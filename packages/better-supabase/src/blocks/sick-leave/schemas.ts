@@ -11,7 +11,12 @@ export const reportSickInputSchema: EntitySchema<ReportSickInput> =
       userId: { kind: "uuid", optional: true },
       startedOn: { kind: "plainDate", optional: true },
       expectedReturnOn: { kind: "plainDate", optional: true },
-      percent: { kind: "integer", optional: true, minimum: 1, maximum: 100 },
+      absenceBps: {
+        kind: "integer",
+        optional: true,
+        minimum: 1,
+        maximum: 10_000,
+      },
       note: { kind: "string", optional: true, maxLength: 500 },
       fields: {
         kind: "json",

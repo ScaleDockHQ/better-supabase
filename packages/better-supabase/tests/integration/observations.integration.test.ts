@@ -291,4 +291,126 @@ describe.skipIf(!live)("observations", () => {
       await s.close();
     }
   });
+
+  it("alerts on a critical reading once its source reports it", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.rows(
+        `create table public.bsb_patients (
+           id uuid primary key default gen_random_uuid(),
+           organization_id uuid not null,
+           name text not null
+         )`,
+      );
+      await s.install(MODULES, LAYOUT);
+
+      const lead = await s.user("lead");
+      const org = await s.organization(await s.user("owner"), { member: lead });
+
+      const patient = await s
+        .rows<{ id: string }>(
+          "insert into public.bsb_patients (organization_id, name) values ($1, 'Pat') returning id",
+          [org],
+        )
+        .then((rows) => rows[0]!.id);
+
+      await s.value(
+        "better_supabase.create_subject_member('patient', $1, $2, role => 'lead')",
+        [patient, lead.id],
+      );
+
+      const observations = createObservations({
+        transport: sqlTransport(s.sql),
+      });
+
+      const ingest = (
+        externalId: string,
+        status: "registered" | "preliminary" | "final" | "cancelled",
+      ) =>
+        observations
+          .ingest({
+            organizationId: org,
+            items: [
+              {
+                subjectType: "patient",
+                subjectId: patient,
+                definitionKey: "heart_rate",
+                value: 135,
+                externalId,
+                status,
+              },
+            ],
+          })
+          .orThrow();
+
+      const alerts = () =>
+        s.rows<{ id: string; status: string }>(
+          `select payload ->> 'observationId' as id, payload ->> 'status' as status
+           from better_supabase.outbox_events
+           where type = 'observation.critical_recorded' and payload ->> 'organizationId' = $1
+           order by created_at, id`,
+          [org],
+        );
+
+      const registered = await ingest("r-1", "registered");
+      await ingest("c-1", "cancelled");
+
+      expect(await alerts()).toEqual([]);
+      expect(
+        await s.rows(
+          `select payload ->> 'status' as status from better_supabase.outbox_events
+           where type = 'observation.recorded' and payload ->> 'organizationId' = $1 order by 1`,
+          [org],
+        ),
+      ).toEqual([{ status: "cancelled" }, { status: "registered" }]);
+
+      const preliminary = await ingest("p-1", "preliminary");
+
+      expect(await alerts()).toEqual([
+        { id: preliminary.ids[0], status: "preliminary" },
+      ]);
+
+      // The source sends the registered reading again with its result.
+      const reported = await ingest("r-1", "final");
+
+      expect(reported).toMatchObject({ inserted: 1, skipped: 0 });
+      expect(
+        (await alerts()).filter((alert) => alert.id === reported.ids[0]),
+      ).toEqual([{ id: reported.ids[0], status: "final" }]);
+
+      const replaced = await observations
+        .getObservation(registered.ids[0]!)
+        .orThrow();
+
+      expect(replaced.status).toBe("amended");
+      expect(replaced.externalId).toBeUndefined();
+      expect(
+        await observations.getObservation(reported.ids[0]!).orThrow(),
+      ).toMatchObject({
+        status: "final",
+        externalId: "r-1",
+        replacesId: registered.ids[0],
+      });
+      expect(await ingest("r-1", "final")).toMatchObject({
+        inserted: 0,
+        skipped: 1,
+      });
+
+      // An amendment is a final reading, so it alerts as well.
+      const later = await ingest("r-2", "registered");
+
+      const amended = await observations
+        .amend({
+          observationId: later.ids[0]!,
+          changes: { value: 140 },
+          reason: "read from the monitor",
+        })
+        .orThrow();
+
+      expect((await alerts()).map((alert) => alert.id)).toContain(amended.id);
+    } finally {
+      await s.close();
+    }
+  });
 });

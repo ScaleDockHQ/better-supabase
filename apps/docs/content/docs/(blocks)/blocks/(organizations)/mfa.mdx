@@ -41,8 +41,64 @@ PostgREST calls, not only the pages that redirect to a step-up screen. Block
 tables with sealed columns add `mfa_satisfied()` to their `_reveal` and
 `_find` functions too, since those run as the owner. The policy lets a user
 without a verified factor through, so turn it on together with an enrollment
-prompt, or check `auth.jwt() ->> 'aal'` directly where every user must have
-a second factor.
+prompt, or let each organization require a factor with a
+[sign-in policy](#a-policy-per-organization).
+
+### A policy per organization
+
+`options.signInPolicies` lets each organization ask more of its members. The
+policy is stored in `better_supabase.sign_in_policies`, and an organization
+without one asks nothing:
+
+| Setting             | The member's session needs                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `requiredAal`       | `aal2`: a verified second factor, also for a member who never enrolled one                                  |
+| `phishingResistant` | A passkey or security key                                                                                   |
+| `requireSso`        | A sign-in through one of the organization's SSO providers, whatever the member's email domain (`sso` block) |
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  "memberships",
+  "permissions",
+  { block: "mfa", options: { policies: true, signInPolicies: true } },
+],
+```
+
+```ts
+import { createMfa, rpcTransport } from "better-supabase/blocks/mfa";
+
+const mfa = createMfa({ transport: rpcTransport(supabase) });
+
+await mfa.updateSignInPolicy({ organizationId, requiredAal: "aal2" }).orThrow();
+
+const policy = await mfa.signInPolicy(organizationId).orThrow();
+if (policy && !policy.satisfied) {
+  // Send the member to the MFA or SSO step for this organization.
+}
+```
+
+While a session doesn't meet the policy, `can()` and `tenant_ids_with()` answer
+no for that organization, so block functions, API routes and policies built on
+them all refuse. The member's other organizations keep working, and the
+organization stays in the member's list, so the app can show what is missing.
+With `policies` on, the generated policies also hide the organization's rows in
+every table with the `sql.tenantColumn` column. In a policy of your own, add:
+
+```sql
+using (organization_id <> all(array(select better_supabase.sign_in_blocked_ids())))
+```
+
+`mfa_satisfied(tenant)` answers for one organization, and takes the caller's own
+factors into account too.
+
+`updateSignInPolicy` needs the `sso.manage` permission (`permissions.manageSignInPolicy`
+renames it), refuses agents and OAuth clients, and fails with
+`SIGN_IN_POLICY_UNMET` when the caller's own session doesn't meet the new
+policy, so an admin can't lock the organization out. If the last admin loses
+their passkey, change the policy with the service role. API keys, service
+principals, support sessions and the service role are not checked: they have
+no sign-in of their own. Pass the `updatedAt` you read as `expectedVersion` to
+get a `STALE_WRITE` conflict instead of overwriting a newer policy.
 
 ### Phishing resistance and verification age
 

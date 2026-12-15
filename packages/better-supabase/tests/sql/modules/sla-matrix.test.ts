@@ -170,7 +170,7 @@ declare
   v_clocks jsonb;
 begin
   ${SERVICE}
-  perform better_supabase.upsert_sla_policy('${TENANT}', null, '{"subjectType":"ticket","name":"Any","resolutionMinutes":100,"warnAtPercent":50}'::jsonb);
+  perform better_supabase.upsert_sla_policy('${TENANT}', null, '{"subjectType":"ticket","name":"Any","resolutionMinutes":100,"warnAtBps":5000}'::jsonb);
   insert into public.tickets (id, organization_id) values ('${TICKET}', '${TENANT}');
   v_clocks := better_supabase.sla_clocks_of('ticket', '${TICKET}');
   if (v_clocks -> 0 ->> 'atRisk')::boolean then raise exception 'a fresh clock is not at risk'; end if;

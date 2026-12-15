@@ -127,7 +127,7 @@ describe.skipIf(!live)("service levels and targets", () => {
           priority: "urgent",
           firstResponseMinutes: 30,
           resolutionMinutes: 240,
-          warnAtPercent: 50,
+          warnAtBps: 5000,
         })
         .orThrow();
       expect(

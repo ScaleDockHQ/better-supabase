@@ -946,6 +946,7 @@ revoke execute on function ${fn("approve_expense_report")}(uuid) from public, an
 
 -- Pays an approved report back: the member's payable account is settled
 -- from expense cash.
+-- @bsb-human-only
 create or replace function ${fn("reimburse_expense_report")}(report_id uuid, paid_at timestamptz default null, reference text default null)
 returns jsonb
 language plpgsql

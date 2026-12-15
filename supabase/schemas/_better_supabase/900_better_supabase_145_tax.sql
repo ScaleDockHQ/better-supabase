@@ -1,6 +1,6 @@
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:908121ee5cf1fd3cc4d78a59d4f25d119b97be92265ba310251556c055d54e19
+-- @bsb-hash sha256:221b9041d477bf90743f2f4b060ec276b29c36eba31c8255b9ced0e67d727ed3
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -887,6 +887,7 @@ revoke execute on function "better_supabase"."tax_return_source"(uuid, date, dat
 grant execute on function "better_supabase"."tax_return_source"(uuid, date, date, uuid) to service_role;
 
 -- Files a prepared return: its figures no longer change.
+-- @bsb-human-only
 create or replace function "better_supabase"."file_tax_return"(return_id uuid)
 returns jsonb
 language plpgsql
@@ -896,6 +897,9 @@ as $$
 declare
   v_row "better_supabase"."tax_returns"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

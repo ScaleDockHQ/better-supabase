@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:8fee406d5ee1ae6ee58a8761d71876b3973a28e15704f4258ffb7bb42e5ddf28
+-- @bsb-hash sha256:8d387478dfa2e83b546bd934e2a3186cbb780203b18291f8e78e00bbc015c604
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1663,6 +1663,7 @@ grant execute on function "better_supabase"."get_cycle_count_variance"(uuid) to 
 -- Posts a stock count through the inventory block. A count with a line over the
 -- plan's variance limit posts only when approve is true, so a person has seen
 -- the numbers first. Needs warehouse.manage, and inventory.manage to post.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_cycle_count"(count_id uuid, approve boolean default false)
 returns jsonb
 language plpgsql
@@ -1675,6 +1676,9 @@ declare
   v_variance jsonb;
   v_over boolean;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."tenant_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = post_cycle_count.count_id;
   if not found then
     raise exception 'no such stock count' using errcode = 'P0002', hint = 'WAREHOUSE_COUNT_NOT_FOUND';
@@ -2965,7 +2969,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:4fa62bd77e72014f006de28c34a7099667743db0867e014838003c85d290ea13
+-- @bsb-hash sha256:93d6d5625b29da2c75b7b69d67837281f22c355838c49ac9535be08a9c113e91
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4718,6 +4722,7 @@ grant execute on function "better_supabase"."get_cycle_count_variance"(uuid) to 
 -- Posts a stock count through the inventory block. A count with a line over the
 -- plan's variance limit posts only when approve is true, so a person has seen
 -- the numbers first. Needs warehouse.manage, and inventory.manage to post.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_cycle_count"(count_id uuid, approve boolean default false)
 returns jsonb
 language plpgsql
@@ -4730,6 +4735,9 @@ declare
   v_variance jsonb;
   v_over boolean;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."tenant_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = post_cycle_count.count_id;
   if not found then
     raise exception 'no such stock count' using errcode = 'P0002', hint = 'WAREHOUSE_COUNT_NOT_FOUND';
@@ -6030,7 +6038,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:9be7153f6f1e7001e9d82c3f10ea7389ecf93fc52e179b27807a27c4a9170b1d
+-- @bsb-hash sha256:c6f380868c90d746ace6b208415bd0462d99d2961c2fa3e8568be58579bc93e8
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7697,6 +7705,7 @@ grant execute on function "app_private"."get_cycle_count_variance"(uuid) to auth
 -- Posts a stock count through the inventory block. A count with a line over the
 -- plan's variance limit posts only when approve is true, so a person has seen
 -- the numbers first. Needs warehouse.manage, and inventory.manage to post.
+-- @bsb-human-only
 create or replace function "app_private"."post_cycle_count"(count_id uuid, approve boolean default false)
 returns jsonb
 language plpgsql
@@ -7709,6 +7718,9 @@ declare
   v_variance jsonb;
   v_over boolean;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."tenant_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = post_cycle_count.count_id;
   if not found then
     raise exception 'no such stock count' using errcode = 'P0002', hint = 'WAREHOUSE_COUNT_NOT_FOUND';
@@ -8999,7 +9011,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:8b23beab044507aba611158769d0c49c145831a98fcc106605c678638202f5c4
+-- @bsb-hash sha256:d1afa6a5a27c73b98eac90134d0f36e00e505282098f3e2dabf2cb67d7c28757
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10661,6 +10673,7 @@ grant execute on function "better_supabase"."get_cycle_count_variance"(uuid) to 
 -- Posts a stock count through the inventory block. A count with a line over the
 -- plan's variance limit posts only when approve is true, so a person has seen
 -- the numbers first. Needs warehouse.manage, and inventory.manage to post.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_cycle_count"(count_id uuid, approve boolean default false)
 returns jsonb
 language plpgsql
@@ -10673,6 +10686,9 @@ declare
   v_variance jsonb;
   v_over boolean;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."tenant_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = post_cycle_count.count_id;
   if not found then
     raise exception 'no such stock count' using errcode = 'P0002', hint = 'WAREHOUSE_COUNT_NOT_FOUND';
@@ -12290,7 +12306,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:63850fa0f2d842288cd2da52d2cdf4ede7939d15003a246bdde5dde97341cc15
+-- @bsb-hash sha256:ddc32d434539ba732618cb5c32ddbe3273fb23079292a4fdf982feb73716fc0b
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13936,6 +13952,7 @@ grant execute on function "better_supabase"."get_cycle_count_variance"(uuid) to 
 -- Posts a stock count through the inventory block. A count with a line over the
 -- plan's variance limit posts only when approve is true, so a person has seen
 -- the numbers first. Needs warehouse.manage, and inventory.manage to post.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_cycle_count"(count_id uuid, approve boolean default false)
 returns jsonb
 language plpgsql
@@ -13948,6 +13965,9 @@ declare
   v_variance jsonb;
   v_over boolean;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."tenant_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = post_cycle_count.count_id;
   if not found then
     raise exception 'no such stock count' using errcode = 'P0002', hint = 'WAREHOUSE_COUNT_NOT_FOUND';
@@ -15233,7 +15253,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:905bbd3e7cdf0de7d70e966e662f0df430d1863ec5b437676197bd49ad4772ca
+-- @bsb-hash sha256:3e98150ca2a75054941b933a07aa285c9b5bb48de0221ed41f0079c756926db8
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16895,6 +16915,7 @@ grant execute on function "better_supabase"."get_cycle_count_variance"(uuid) to 
 -- Posts a stock count through the inventory block. A count with a line over the
 -- plan's variance limit posts only when approve is true, so a person has seen
 -- the numbers first. Needs warehouse.manage, and inventory.manage to post.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_cycle_count"(count_id uuid, approve boolean default false)
 returns jsonb
 language plpgsql
@@ -16907,6 +16928,9 @@ declare
   v_variance jsonb;
   v_over boolean;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select x."org_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = post_cycle_count.count_id;
   if not found then
     raise exception 'no such stock count' using errcode = 'P0002', hint = 'WAREHOUSE_COUNT_NOT_FOUND';

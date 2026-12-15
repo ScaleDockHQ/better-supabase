@@ -339,6 +339,7 @@ revoke execute on function ${fn("accounting_post_source")}(text, text) from publ
 
 -- Books a document a block didn't book when it happened, such as one from
 -- before the organization set up accounting.
+-- @bsb-human-only
 create or replace function ${fn("post_accounting_source")}(source_type text, source_id text)
 returns jsonb
 language plpgsql

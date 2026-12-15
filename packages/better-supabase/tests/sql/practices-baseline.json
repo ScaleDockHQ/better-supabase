@@ -5,19 +5,23 @@
   "accounting": {
     "security-definer-functions": 414,
     "row-triggers": 96,
-    "fractional-number-column": 8
+    "fractional-number-column": 4,
+    "table-without-created-at": 6
   },
   "acknowledgements": {
-    "security-definer-functions": 66
+    "security-definer-functions": 66,
+    "tenant-table-without-tenant-index": 1
   },
   "activities": {
     "security-definer-functions": 49,
-    "row-triggers": 6
+    "row-triggers": 6,
+    "table-without-created-at": 1
   },
   "advisories": {
     "security-definer-functions": 126,
     "row-triggers": 30,
-    "fractional-number-column": 6
+    "fractional-number-column": 3,
+    "table-without-created-at": 1
   },
   "agent-checkout": {
     "security-definer-functions": 60,
@@ -33,10 +37,12 @@
   "ai-chat": {
     "security-definer-functions": 458,
     "row-triggers": 48,
-    "fractional-number-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 4
   },
   "ai-evals": {
-    "security-definer-functions": 72
+    "security-definer-functions": 72,
+    "tenant-table-without-tenant-index": 2
   },
   "ai-files": {
     "security-definer-functions": 78,
@@ -44,7 +50,9 @@
   },
   "ai-guardrails": {
     "security-definer-functions": 30,
-    "row-triggers": 1
+    "row-triggers": 1,
+    "table-without-created-at": 1,
+    "tenant-table-without-tenant-index": 1
   },
   "ai-keys": {
     "security-definer-functions": 48,
@@ -64,20 +72,24 @@
   "appraisals": {
     "security-definer-functions": 99,
     "row-triggers": 6,
-    "fractional-number-column": 6
+    "fractional-number-column": 3,
+    "table-without-created-at": 3
   },
   "approvals": {
     "security-definer-functions": 211,
-    "row-triggers": 6
+    "row-triggers": 6,
+    "tenant-table-without-tenant-index": 1
   },
   "assets": {
-    "security-definer-functions": 248,
-    "row-triggers": 60,
-    "fractional-number-column": 10
+    "security-definer-functions": 218,
+    "row-triggers": 48,
+    "fractional-number-column": 5,
+    "table-without-created-at": 2
   },
   "assignment": {
     "security-definer-functions": 48,
-    "row-triggers": 6
+    "row-triggers": 6,
+    "table-without-created-at": 1
   },
   "attachments": {
     "security-definer-functions": 71,
@@ -88,21 +100,24 @@
   },
   "audit": {
     "security-definer-functions": 80,
-    "row-triggers": 5
+    "row-triggers": 5,
+    "table-without-created-at": 1
   },
   "automations": {
     "security-definer-functions": 102,
-    "row-triggers": 18
+    "row-triggers": 18,
+    "table-without-created-at": 2
   },
   "banking": {
     "security-definer-functions": 127,
-    "row-triggers": 24
+    "row-triggers": 24,
+    "table-without-created-at": 1
   },
   "billable-time": {
     "security-definer-functions": 195,
     "row-triggers": 20,
-    "fractional-number-column": 4,
-    "percent-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 1
   },
   "billing": {
     "security-definer-functions": 120
@@ -110,14 +125,15 @@
   "bookings": {
     "security-definer-functions": 239,
     "row-triggers": 24,
-    "percent-column": 2
+    "table-without-created-at": 4
   },
   "bulk-actions": {
     "security-definer-functions": 6
   },
   "calendar": {
     "security-definer-functions": 97,
-    "row-triggers": 18
+    "row-triggers": 18,
+    "table-without-created-at": 2
   },
   "campaigns": {
     "security-definer-functions": 96,
@@ -134,23 +150,27 @@
   "catalog": {
     "security-definer-functions": 394,
     "row-triggers": 78,
-    "fractional-number-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 8
   },
   "channels": {
     "security-definer-functions": 36,
     "row-triggers": 6
   },
   "chat-sdk-state": {
-    "row-triggers": 2
+    "row-triggers": 2,
+    "table-without-created-at": 4
   },
   "clinical-decision-support": {
     "security-definer-functions": 66,
     "row-triggers": 12,
-    "fractional-number-column": 6
+    "fractional-number-column": 3
   },
   "collections": {
     "security-definer-functions": 96,
-    "row-triggers": 6
+    "row-triggers": 6,
+    "table-without-created-at": 1,
+    "tenant-table-without-tenant-index": 1
   },
   "comments": {
     "security-definer-functions": 25
@@ -169,7 +189,8 @@
   },
   "connectors": {
     "security-definer-functions": 66,
-    "row-triggers": 6
+    "row-triggers": 6,
+    "table-without-created-at": 1
   },
   "consents": {
     "security-definer-functions": 102,
@@ -178,7 +199,7 @@
   "contacts": {
     "security-definer-functions": 206,
     "row-triggers": 42,
-    "fractional-number-column": 4
+    "fractional-number-column": 2
   },
   "content": {
     "security-definer-functions": 78,
@@ -191,7 +212,7 @@
   "courses": {
     "security-definer-functions": 151,
     "row-triggers": 24,
-    "fractional-number-column": 4
+    "fractional-number-column": 2
   },
   "created-by": {
     "security-definer-functions": 4
@@ -202,7 +223,8 @@
   },
   "custom-fields": {
     "security-definer-functions": 110,
-    "fractional-number-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 1
   },
   "dam": {
     "security-definer-functions": 48,
@@ -210,7 +232,8 @@
   },
   "data-lifecycle": {
     "security-definer-functions": 150,
-    "row-triggers": 12
+    "row-triggers": 12,
+    "table-without-created-at": 3
   },
   "deadlines": {
     "security-definer-functions": 90,
@@ -219,12 +242,14 @@
   "deals": {
     "security-definer-functions": 84,
     "row-triggers": 12,
-    "fractional-number-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 2
   },
   "dispatch": {
-    "security-definer-functions": 192,
+    "security-definer-functions": 168,
     "row-triggers": 18,
-    "fractional-number-column": 4
+    "fractional-number-column": 2,
+    "table-without-created-at": 3
   },
   "document-lifecycle": {
     "security-definer-functions": 48,
@@ -233,7 +258,7 @@
   "document-links": {
     "security-definer-functions": 90,
     "row-triggers": 12,
-    "fractional-number-column": 2
+    "fractional-number-column": 1
   },
   "document-templates": {
     "security-definer-functions": 61,
@@ -241,10 +266,12 @@
   },
   "documents": {
     "security-definer-functions": 64,
-    "row-triggers": 6
+    "row-triggers": 6,
+    "tenant-table-without-tenant-index": 3
   },
   "domains": {
-    "security-definer-functions": 42
+    "security-definer-functions": 42,
+    "table-without-created-at": 1
   },
   "donations": {
     "security-definer-functions": 115,
@@ -256,7 +283,8 @@
   },
   "drive": {
     "security-definer-functions": 223,
-    "row-triggers": 23
+    "row-triggers": 23,
+    "tenant-table-without-tenant-index": 1
   },
   "duplicates": {
     "security-definer-functions": 42
@@ -268,14 +296,16 @@
   "employees": {
     "security-definer-functions": 88,
     "row-triggers": 27,
-    "fractional-number-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 1
   },
   "enrichment": {
     "security-definer-functions": 24
   },
   "enrollments": {
     "security-definer-functions": 150,
-    "row-triggers": 12
+    "row-triggers": 12,
+    "table-without-created-at": 1
   },
   "entitlements": {
     "security-definer-functions": 9
@@ -293,11 +323,13 @@
   "financing": {
     "security-definer-functions": 72,
     "row-triggers": 6,
-    "fractional-number-column": 6
+    "fractional-number-column": 3
   },
   "flags": {
     "security-definer-functions": 78,
-    "row-triggers": 12
+    "row-triggers": 12,
+    "table-without-created-at": 1,
+    "tenant-table-without-tenant-index": 1
   },
   "forecasts": {
     "security-definer-functions": 30
@@ -305,12 +337,14 @@
   "forms": {
     "security-definer-functions": 111,
     "row-triggers": 12,
-    "fractional-number-column": 4
+    "fractional-number-column": 2,
+    "tenant-table-without-tenant-index": 1
   },
   "funding": {
     "security-definer-functions": 75,
     "row-triggers": 18,
-    "fractional-number-column": 6
+    "fractional-number-column": 3,
+    "table-without-created-at": 1
   },
   "goals": {
     "security-definer-functions": 6,
@@ -325,7 +359,11 @@
     "row-triggers": 18
   },
   "housekeeping": {
-    "security-definer-functions": 15
+    "security-definer-functions": 15,
+    "table-without-created-at": 1
+  },
+  "idempotency": {
+    "table-without-created-at": 1
   },
   "identities": {
     "security-definer-functions": 30
@@ -334,15 +372,19 @@
     "security-definer-functions": 104
   },
   "imports": {
-    "security-definer-functions": 162
+    "security-definer-functions": 162,
+    "table-without-created-at": 2
   },
   "inbox": {
     "security-definer-functions": 253,
-    "row-triggers": 54
+    "row-triggers": 54,
+    "table-without-created-at": 1,
+    "tenant-table-without-tenant-index": 1
   },
   "incidents": {
     "security-definer-functions": 99,
-    "row-triggers": 30
+    "row-triggers": 30,
+    "table-without-created-at": 1
   },
   "incoming-webhooks": {
     "security-definer-functions": 50,
@@ -355,7 +397,8 @@
   "inventory": {
     "security-definer-functions": 367,
     "row-triggers": 66,
-    "fractional-number-column": 50
+    "fractional-number-column": 25,
+    "table-without-created-at": 10
   },
   "invitations": {
     "security-definer-functions": 78,
@@ -364,15 +407,18 @@
   "invoices": {
     "security-definer-functions": 444,
     "row-triggers": 42,
-    "fractional-number-column": 3
+    "fractional-number-column": 2,
+    "table-without-created-at": 1
   },
   "knowledge": {
     "security-definer-functions": 85,
-    "row-triggers": 12
+    "row-triggers": 12,
+    "table-without-created-at": 1
   },
   "lead-scoring": {
     "security-definer-functions": 27,
-    "row-triggers": 9
+    "row-triggers": 9,
+    "table-without-created-at": 1
   },
   "leases": {
     "security-definer-functions": 56,
@@ -384,20 +430,22 @@
   "leave": {
     "security-definer-functions": 147,
     "row-triggers": 14,
-    "fractional-number-column": 6
+    "fractional-number-column": 3
   },
   "ledger": {
     "security-definer-functions": 120,
-    "row-triggers": 36
+    "row-triggers": 36,
+    "table-without-created-at": 1
   },
   "legal-entities": {
     "security-definer-functions": 36,
-    "row-triggers": 12
+    "row-triggers": 12,
+    "table-without-created-at": 1
   },
   "lims": {
     "security-definer-functions": 90,
     "row-triggers": 12,
-    "fractional-number-column": 6
+    "fractional-number-column": 3
   },
   "mail-sync": {
     "security-definer-functions": 80,
@@ -406,17 +454,20 @@
   "maintenance": {
     "security-definer-functions": 93,
     "row-triggers": 8,
-    "fractional-number-column": 10
+    "fractional-number-column": 5,
+    "table-without-created-at": 2
   },
   "manufacturing": {
     "security-definer-functions": 169,
     "row-triggers": 18,
-    "fractional-number-column": 24
+    "fractional-number-column": 12,
+    "table-without-created-at": 2
   },
   "medications": {
     "security-definer-functions": 84,
     "row-triggers": 12,
-    "fractional-number-column": 6
+    "fractional-number-column": 3,
+    "table-without-created-at": 1
   },
   "meetings": {
     "security-definer-functions": 115,
@@ -441,19 +492,21 @@
   "memory": {
     "security-definer-functions": 120,
     "row-triggers": 12,
-    "fractional-number-column": 2
+    "fractional-number-column": 1
   },
   "messaging": {
     "security-definer-functions": 129,
-    "row-triggers": 26
+    "row-triggers": 26,
+    "table-without-created-at": 1
   },
   "metrics": {
     "security-definer-functions": 18,
     "row-triggers": 6,
-    "fractional-number-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 1
   },
   "mfa": {
-    "security-definer-functions": 8
+    "security-definer-functions": 12
   },
   "moderation": {
     "security-definer-functions": 121,
@@ -461,7 +514,8 @@
   },
   "notifications": {
     "security-definer-functions": 175,
-    "row-triggers": 24
+    "row-triggers": 24,
+    "tenant-table-without-tenant-index": 1
   },
   "numbering": {
     "security-definer-functions": 48,
@@ -474,7 +528,7 @@
   "observations": {
     "security-definer-functions": 63,
     "row-triggers": 7,
-    "fractional-number-column": 14
+    "fractional-number-column": 7
   },
   "onboarding": {
     "security-definer-functions": 12
@@ -486,23 +540,28 @@
   "orders": {
     "security-definer-functions": 241,
     "row-triggers": 30,
-    "fractional-number-column": 10
+    "fractional-number-column": 5,
+    "table-without-created-at": 3
   },
   "organizations": {
     "security-definer-functions": 128,
-    "row-triggers": 24
+    "row-triggers": 24,
+    "table-without-created-at": 2
   },
   "outbox": {
     "security-definer-functions": 60,
-    "row-triggers": 7
+    "row-triggers": 7,
+    "table-without-created-at": 1,
+    "tenant-table-without-tenant-index": 1
   },
   "partners": {
-    "security-definer-functions": 61
+    "security-definer-functions": 61,
+    "table-without-created-at": 3
   },
   "passes": {
     "security-definer-functions": 49,
     "row-triggers": 6,
-    "email-column-not-lowercased": 2
+    "tenant-table-without-tenant-index": 1
   },
   "payments": {
     "security-definer-functions": 90,
@@ -511,7 +570,7 @@
   "payroll-export": {
     "security-definer-functions": 48,
     "row-triggers": 6,
-    "fractional-number-column": 2
+    "fractional-number-column": 1
   },
   "periods": {
     "security-definer-functions": 54
@@ -524,7 +583,8 @@
   },
   "pipelines": {
     "security-definer-functions": 62,
-    "row-triggers": 19
+    "row-triggers": 19,
+    "table-without-created-at": 1
   },
   "posts": {
     "security-definer-functions": 72,
@@ -541,11 +601,14 @@
   "project-budgets": {
     "security-definer-functions": 90,
     "row-triggers": 12,
-    "fractional-number-column": 6
+    "fractional-number-column": 3,
+    "table-without-created-at": 2
   },
   "projects": {
     "security-definer-functions": 36,
-    "row-triggers": 6
+    "row-triggers": 6,
+    "table-without-created-at": 1,
+    "tenant-table-without-tenant-index": 3
   },
   "promotions": {
     "security-definer-functions": 66,
@@ -553,10 +616,12 @@
   },
   "prompts": {
     "security-definer-functions": 24,
-    "row-triggers": 1
+    "row-triggers": 1,
+    "table-without-created-at": 1
   },
   "public-holidays": {
-    "security-definer-functions": 54
+    "security-definer-functions": 54,
+    "table-without-created-at": 1
   },
   "push": {
     "security-definer-functions": 24
@@ -566,22 +631,27 @@
     "row-triggers": 13
   },
   "queue": {
-    "security-definer-functions": 110
+    "security-definer-functions": 110,
+    "table-without-created-at": 1
   },
   "quotes": {
     "security-definer-functions": 205,
     "row-triggers": 18,
-    "fractional-number-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 4
   },
   "rank": {
     "security-definer-functions": 4
   },
   "rate-limit": {
-    "security-definer-functions": 35
+    "security-definer-functions": 35,
+    "table-without-created-at": 1,
+    "tenant-table-without-tenant-index": 1
   },
   "reactions": {
     "security-definer-functions": 30,
-    "row-triggers": 24
+    "row-triggers": 24,
+    "table-without-created-at": 1
   },
   "realtime-tables": {
     "security-definer-functions": 8
@@ -598,25 +668,32 @@
   },
   "reminders": {
     "security-definer-functions": 42,
-    "row-triggers": 6
+    "row-triggers": 6,
+    "table-without-created-at": 3
   },
   "rentals": {
     "security-definer-functions": 108,
     "row-triggers": 12,
-    "fractional-number-column": 10
+    "fractional-number-column": 5
   },
   "reports": {
     "security-definer-functions": 30,
-    "row-triggers": 12
+    "row-triggers": 12,
+    "table-without-created-at": 1
+  },
+  "reserved-slugs": {
+    "table-without-created-at": 1
   },
   "reviews": {
     "security-definer-functions": 96,
-    "row-triggers": 24
+    "row-triggers": 24,
+    "table-without-created-at": 1
   },
   "rfqs": {
     "security-definer-functions": 78,
     "row-triggers": 12,
-    "fractional-number-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 2
   },
   "risks": {
     "security-definer-functions": 97,
@@ -627,16 +704,18 @@
   },
   "saved-views": {
     "security-definer-functions": 54,
-    "row-triggers": 12
+    "row-triggers": 12,
+    "table-without-created-at": 1
   },
   "scores": {
     "security-definer-functions": 66,
     "row-triggers": 6,
-    "fractional-number-column": 2
+    "fractional-number-column": 1
   },
   "search": {
     "security-definer-functions": 50,
-    "row-triggers": 11
+    "row-triggers": 11,
+    "table-without-created-at": 2
   },
   "security-events": {
     "security-definer-functions": 78,
@@ -668,10 +747,12 @@
   },
   "settings": {
     "security-definer-functions": 8,
-    "row-triggers": 20
+    "row-triggers": 20,
+    "table-without-created-at": 3
   },
   "share-links": {
-    "security-definer-functions": 40
+    "security-definer-functions": 40,
+    "table-without-created-at": 2
   },
   "shifts": {
     "security-definer-functions": 97,
@@ -680,28 +761,30 @@
   "shipments": {
     "security-definer-functions": 87,
     "row-triggers": 13,
-    "fractional-number-column": 4
+    "fractional-number-column": 3,
+    "table-without-created-at": 1
   },
   "sick-leave": {
     "security-definer-functions": 36,
-    "row-triggers": 6,
-    "percent-column": 4
+    "row-triggers": 6
   },
   "signatures": {
-    "security-definer-functions": 108
+    "security-definer-functions": 108,
+    "table-without-created-at": 1
   },
   "signing-keys": {
     "security-definer-functions": 45,
     "row-triggers": 5
   },
   "sla": {
-    "security-definer-functions": 61,
-    "row-triggers": 12,
-    "percent-column": 4
+    "security-definer-functions": 55,
+    "row-triggers": 12
   },
   "sso": {
-    "security-definer-functions": 84,
-    "row-triggers": 12
+    "security-definer-functions": 102,
+    "row-triggers": 12,
+    "table-without-created-at": 2,
+    "tenant-table-without-tenant-index": 1
   },
   "state-machine": {
     "security-definer-functions": 2,
@@ -712,7 +795,8 @@
     "row-triggers": 6
   },
   "streams": {
-    "security-definer-functions": 6
+    "security-definer-functions": 6,
+    "table-without-created-at": 2
   },
   "subjects": {
     "security-definer-functions": 55
@@ -720,11 +804,13 @@
   "subscriptions": {
     "security-definer-functions": 192,
     "row-triggers": 30,
-    "fractional-number-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 1
   },
   "sync": {
     "security-definer-functions": 36,
-    "row-triggers": 18
+    "row-triggers": 18,
+    "table-without-created-at": 2
   },
   "tags": {
     "security-definer-functions": 66,
@@ -733,11 +819,14 @@
   "tasks": {
     "security-definer-functions": 303,
     "row-triggers": 50,
-    "fractional-number-column": 10
+    "fractional-number-column": 5,
+    "table-without-created-at": 1,
+    "tenant-table-without-tenant-index": 2
   },
   "tax": {
     "security-definer-functions": 73,
-    "row-triggers": 12
+    "row-triggers": 12,
+    "table-without-created-at": 2
   },
   "teams": {
     "security-definer-functions": 61,
@@ -761,7 +850,8 @@
   },
   "time-rules": {
     "security-definer-functions": 60,
-    "row-triggers": 6
+    "row-triggers": 6,
+    "table-without-created-at": 2
   },
   "trash": {
     "security-definer-functions": 66
@@ -769,12 +859,13 @@
   "usage": {
     "security-definer-functions": 134,
     "row-triggers": 6,
-    "fractional-number-column": 10
+    "fractional-number-column": 6,
+    "table-without-created-at": 2
   },
   "vercel-marketplace": {
     "security-definer-functions": 114,
     "row-triggers": 24,
-    "fractional-number-column": 4
+    "fractional-number-column": 2
   },
   "versions": {
     "security-definer-functions": 61
@@ -783,30 +874,37 @@
     "security-definer-functions": 60
   },
   "warehouse": {
-    "security-definer-functions": 234,
-    "row-triggers": 18,
-    "fractional-number-column": 10
+    "security-definer-functions": 210,
+    "row-triggers": 12,
+    "fractional-number-column": 5,
+    "table-without-created-at": 3
   },
   "warranty": {
-    "security-definer-functions": 60,
+    "security-definer-functions": 42,
     "row-triggers": 18,
-    "fractional-number-column": 2
+    "fractional-number-column": 1,
+    "table-without-created-at": 1
   },
   "webhooks": {
     "security-definer-functions": 90,
-    "row-triggers": 24
+    "row-triggers": 24,
+    "tenant-table-without-tenant-index": 1
   },
   "workflow-editor": {
     "security-definer-functions": 120,
-    "row-triggers": 30
+    "row-triggers": 30,
+    "table-without-created-at": 2
   },
   "workflow-sdk": {
     "serial-column": 4,
     "security-definer-functions": 64,
-    "row-triggers": 12
+    "row-triggers": 12,
+    "table-without-created-at": 3,
+    "tenant-table-without-tenant-index": 1
   },
   "workflows": {
     "security-definer-functions": 30,
-    "row-triggers": 12
+    "row-triggers": 12,
+    "tenant-table-without-tenant-index": 1
   }
 }

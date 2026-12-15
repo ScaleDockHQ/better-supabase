@@ -1,6 +1,6 @@
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:e73369b7a020889818b71ab83a8a28e55fa6b2b79fd05954fdcd296d59325725
+-- @bsb-hash sha256:8be9a78ed5e6c21815c4423f73b1fa7def2a64d6e4e1458a2292379a7b7f9fef
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1909,6 +1909,7 @@ grant execute on function "better_supabase"."delete_booking_journal"(uuid) to au
 -- second call returns the posting that exists and writes nothing, so the
 -- lines are never duplicated. Needs dispatch.manage, the back office, not the
 -- technician who completed the work.
+-- @bsb-human-only
 create or replace function "better_supabase"."post_work_order"(work_order_id uuid)
 returns jsonb
 language plpgsql
@@ -1922,6 +1923,9 @@ declare
   v_lines jsonb;
   v_seconds bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
