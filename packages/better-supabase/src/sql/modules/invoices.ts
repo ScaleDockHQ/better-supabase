@@ -26,6 +26,7 @@ import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { searchColumnSql } from "../search-column.ts";
 import { extraFieldsArg, schemaPreamble, triggerGrant } from "../shared.ts";
+import { templateRowPoliciesSql } from "../template-row-policies.ts";
 import {
   sourceTemplateColumnSql,
   templateColumnSql,
@@ -566,7 +567,7 @@ ${added === "" ? "" : `${added.slice(1)}\n`}create index if not exists ${ctx.nam
     undefined,
     { impliedBy: "subset" },
   )}
-${lockModuleTable(ctx, "invoices", { read: true })}${invoiceTemplatesOn(ctx) ? `\n${templateGuardSql({ fn: ctx.fn("invoice_template_guard"), trigger: ctx.trigger("invoice_template"), table: t("invoices"), column: ctx.colName("invoices", "template"), hint: "INVOICE_TEMPLATE_IMMUTABLE" })}\n${triggerGrant(`${ctx.fn("invoice_template_guard")}()`)}` : ""}
+${lockModuleTable(ctx, "invoices", { read: true })}${invoiceTemplatesOn(ctx) ? `\n${templateGuardSql({ fn: ctx.fn("invoice_template_guard"), trigger: ctx.trigger("invoice_template"), table: t("invoices"), column: ctx.colName("invoices", "template"), hint: "INVOICE_TEMPLATE_IMMUTABLE" })}\n${triggerGrant(`${ctx.fn("invoice_template_guard")}()`)}\n${templateRowPoliciesSql(ctx, "invoices", { tenant: "tenant", template: "template" })}` : ""}
 ${renderPolicy(
   makePolicy({
     table: t("invoices"),
@@ -981,6 +982,7 @@ export const INVOICES: BlockSqlDefinition = {
           table: `${schema}.${name}`,
           templateColumn: own.colName("invoices", "template"),
           idColumn: own.colName("invoices", "id"),
+          tenantColumn: own.colName("invoices", "tenant"),
           children: [
             {
               table: `${schema}.${own.tableName("lines").name}`,

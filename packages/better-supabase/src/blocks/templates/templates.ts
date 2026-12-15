@@ -333,6 +333,13 @@ export interface Templates<F extends object = Record<never, never>> {
     overrides?: Readonly<Record<string, unknown>> | undefined;
   }): AsyncResult<unknown>;
   /**
+   * Snapshots a rows template (its root row, the child rows of its type and its
+   * extension) into the template's draft version, which `versions.publish` then
+   * publishes. Needs `templates.manage`, or the service role for a system
+   * template. Returns the draft.
+   */
+  pack(templateId: string): AsyncResult<TemplateVersion>;
+  /**
    * Upserts the system templates by key and publishes a new version of each
    * whose body changed. Service role. Returns how many it published.
    */
@@ -816,6 +823,10 @@ export function createTemplates<
           overrides: overrides ?? null,
         },
         (value) => value,
+      ),
+    pack: (templateId) =>
+      call("pack_template", { template: templateId }, (value) =>
+        versionOf(recordOf(value, "pack_template")),
       ),
     sync: (starters) =>
       AsyncResult.from(async () => {
