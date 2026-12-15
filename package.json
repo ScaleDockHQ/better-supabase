@@ -63,6 +63,7 @@
     "prepare": "node scripts/prepare.ts",
     "recipes": "node scripts/build-recipes.ts --write",
     "recipes:check": "node scripts/build-recipes.ts --check",
+    "regen": "node scripts/regen.ts",
     "registry:build": "pnpm --filter @better-supabase/registry registry:build",
     "release": "pnpm run build && changeset publish",
     "size": "turbo run test --filter=@better-supabase/bundle",
