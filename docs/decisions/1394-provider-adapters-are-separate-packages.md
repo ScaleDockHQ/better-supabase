@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-13
+- Summary: Provider adapters are separate private packages `@better-supabase/<provider>` that depend on better-supabase as a peer
 
 ## Context
 

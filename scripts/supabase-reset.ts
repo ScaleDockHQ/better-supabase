@@ -9,6 +9,8 @@
 import { spawnSync } from "node:child_process";
 import { argv, exit } from "node:process";
 
+import { prepareLocalStack } from "./supabase-prepare.ts";
+
 export type ResetStep = readonly [command: string, args: readonly string[]];
 
 /** The commands a reset runs, in order. */
@@ -21,6 +23,8 @@ export const resetSteps = (args: readonly string[]): readonly ResetStep[] => {
 };
 
 if (import.meta.main) {
+  prepareLocalStack();
+
   for (const [command, args] of resetSteps(argv.slice(2))) {
     const result = spawnSync(command, [...args], { stdio: "inherit" });
 

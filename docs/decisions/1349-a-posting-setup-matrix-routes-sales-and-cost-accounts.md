@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: A posting setup matrix by customer group and product group routes sales, discount, cost of goods and purchase accounts
 
 ## Context
 

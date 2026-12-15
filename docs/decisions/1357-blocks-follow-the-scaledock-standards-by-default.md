@@ -1,7 +1,8 @@
-# 1340: Blocks follow the ScaleDock standards by default
+# 1357: Blocks follow the ScaleDock standards by default
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Blocks follow the ScaleDock standards by default; data conventions are ratcheted over the rendered SQL, and the remaining deviations are listed
 
 ## Context
 

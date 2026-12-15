@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: Adapters start from tested templates in `tests/adapter-templates` and a Write an adapter docs page, one per port
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Summary: Support sessions keep `act.kind` as `support` and add `session_kind`, `tenant_id`, authorizers and a per-kind write deny list
 
 ## Context
 

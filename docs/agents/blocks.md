@@ -239,7 +239,7 @@ block with only SQL gets a directory with just the manifest (and
   (ADR 0689): `mutability` (`editable`, `append-only`, `state-machine` or
   `read-only`) and, per method, `emits`. A new block declares them, and a
   mutating method that records no event goes on `tests/blocks/emit-gaps.ts`
-  only with a reason in review. `pnpm catalog` regenerates the entity matrix in
+  only with a reason in review. `pnpm regen catalog` regenerates the entity matrix in
   the audit report.
 - `consumes` and `provides` name ports from `src/blocks/ports.ts`
   (`notifier`, `files`, `attachments`, `workflows`, `sink`). A block reaches
@@ -304,8 +304,8 @@ never add a new block to one.
 - A binding write (`writes.<name>`) takes `{ input, run, permission? }`. Its
   input is a schema of plain JSON: `bsb.record(...).actions` exposes it as a
   Server Action, so a Temporal value or a class can't cross it.
-- `pnpm catalog` records each binding's writes in the catalog (`record`).
-  Add a write, then run `pnpm catalog` and the records golden test
+- `pnpm regen catalog` records each binding's writes in the catalog (`record`).
+  Add a write, then run `pnpm regen catalog` and the records golden test
   (`tests/cli/gen/records.test.ts`).
 - A binding whose block needs more than the transport (attachments needs
   `storage`) gets it from the shared options `bsb.record` and
@@ -316,7 +316,7 @@ never add a new block to one.
 
 `package.json` `exports` and `publishConfig.exports`, the entry list in
 `tsdown.config.ts`, `tests/bundle/baseline.json` (`pnpm size`), the export
-snapshot (`vitest run tests/exports.test.ts -u`, then review
+snapshot (`pnpm regen exports`, then review
 `api/exports.json`). The docs page that imports the subpath is what
 `scripts/docs-drift.ts` checks.
 
@@ -331,6 +331,7 @@ snapshot (`vitest run tests/exports.test.ts -u`, then review
   installs the module in a transaction and calls it as a user
   (`tests/integration/<name>.integration.test.ts`, with
   `tests/integration/block-session.ts`).
+- `pnpm block:prove <name>` runs all of these for one block and prints what ran.
 - A changeset.
 
 ## Filters an index can serve
@@ -405,7 +406,7 @@ prioritized list at the top of the roadmap page
 A block that adds the list contract follows ADR 1292 and the five-step recipe
 under "The list contract" in `apps/docs/content/docs/(reference)/extending/blocks.mdx`.
 Three things trip it: a list also needs a `get` (add the SQL function, its
-contract, its name in `src/sql/client-functions.ts` and the client method), a
+contract, the client method, then `pnpm regen client-functions`), a
 new `security-definer-functions` count raises `tests/sql/practices-baseline.json`
 for that module, and the example's `better-supabase upgrade` rewrites the
 `900_*.sql` schema files that the migration is diffed from.
@@ -413,5 +414,5 @@ for that module, and the example's `better-supabase upgrade` rewrites the
 - Never merge generated files by hand (`api/exports.json`,
   `tests/bundle/baseline.json`, fixtures, the examples' `src/lib/supabase/*`);
   regenerate them after each rebase.
-- On a rebase conflict in `docs/decisions/README.md` or the changelogs, keep
-  both sides.
+- On a rebase conflict in `docs/decisions/README.md`, run `pnpm regen adr-index`; in the
+  changelogs, keep both sides.

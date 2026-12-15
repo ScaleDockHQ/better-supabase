@@ -2,6 +2,7 @@
 
 - Status: accepted; amends ADR 0332 and 0360
 - Date: 2026-11-24
+- Summary: Detect SvelteKit, TanStack Start and React Router with their own bindings, and pin adapterBase use
 
 ## Context
 

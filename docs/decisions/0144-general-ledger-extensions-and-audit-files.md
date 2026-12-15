@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-30
+- Summary: `accounting` gains levels, locks, opening balances, open items and payment batches; SAF-T and XAF as an adapter subpath
 
 ## Context
 

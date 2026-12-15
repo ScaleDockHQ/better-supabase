@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Documents submit, cancel and amend through a side table, and a submitted record is read-only for every role
 
 ## Context
 

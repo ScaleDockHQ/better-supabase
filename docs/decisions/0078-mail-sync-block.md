@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Member mailboxes sync into engagements through a versioned mail provider over fetch
 
 ## Context
 

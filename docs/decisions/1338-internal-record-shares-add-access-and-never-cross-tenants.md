@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-09
+- Summary: Internal record shares add read or write on one record to one member, never delete, and never cross tenants
 
 ## Context
 

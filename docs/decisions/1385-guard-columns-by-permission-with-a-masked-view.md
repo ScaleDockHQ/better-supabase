@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Columns are guarded by permission with a masked read view and a write trigger, and a provider's views and field writes replace ours
 
 ## Context
 

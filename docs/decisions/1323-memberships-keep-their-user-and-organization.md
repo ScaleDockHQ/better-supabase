@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: Memberships keep their user and organization: clients never move one, insert one only with a named insert key, and the guarding trigger carries a guards comment for BS213
 
 ## Context
 

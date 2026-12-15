@@ -40,8 +40,8 @@ catalog:
   "@manypkg/get-packages": 3.1.0
   "@json-render/core": 0.24.0
   "@json-render/react": 0.24.0
-  "@modelcontextprotocol/client": 2.4.0
-  "@modelcontextprotocol/server": 2.4.0
+  "@modelcontextprotocol/client": 2.5.0
+  "@modelcontextprotocol/server": 2.5.0
   "@nestjs/common": 12.6.3
   # The version next depends on, so the config shares Next's loaded env state.
   "@next/env": 16.5.1
@@ -159,6 +159,8 @@ catalog:
   expo-server: 58.1.1
   expo-web-browser: 58.1.0
   express: 5.3.0
+  # Property tests in the library (tests/**/*.property.test.ts, ADR 1291).
+  fast-check: 4.11.0
   fastest-levenshtein: 1.0.16
   fastify: 5.12.8
   flags: 4.6.1

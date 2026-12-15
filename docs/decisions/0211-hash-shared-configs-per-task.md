@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-03
+- Summary: Hash shared configs per task and build the library once before the unit shards
 
 ## Context
 

@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:622c8bef0ab918c1ffa4c543b92e5fc96a27dca63365ff93f21b5db7acdbe869
+-- @bsb-hash sha256:1f2ff288dc6c8ca28901bf1aaae52f1dbed3f7a8b109a447ea85979d17786b67
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1229,6 +1229,49 @@ revoke all on "better_supabase"."accounting_posting_gaps" from public, anon, aut
 grant select on "better_supabase"."accounting_posting_gaps" to authenticated;
 grant all on "better_supabase"."accounting_posting_gaps" to service_role;
 create policy bsb_accounting_posting_gaps_read on "better_supabase"."accounting_posting_gaps"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- The Dutch reference chart of accounts (RGS) code of each account, for the
+-- annual accounts and the tax filings. An account has at most one code; a code
+-- can sit on several accounts.
+create table "better_supabase"."accounting_rgs_mappings" (
+  "tenant_id" uuid not null,
+  "account_id" uuid not null references "better_supabase"."accounting_accounts" ("id") on delete cascade,
+  "rgs_code" text not null constraint bsb_accounting_rgs_mappings_rgs_code_check check ("rgs_code" ~ '^[BW][A-Za-z]{2,29}$'),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  primary key ("tenant_id", "account_id")
+);
+create index "accounting_rgs_mappings_code_idx" on "better_supabase"."accounting_rgs_mappings" ("tenant_id", "rgs_code");
+create index "accounting_rgs_mappings_account_idx" on "better_supabase"."accounting_rgs_mappings" ("account_id");
+alter table "better_supabase"."accounting_rgs_mappings" enable row level security;
+revoke all on "better_supabase"."accounting_rgs_mappings" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_rgs_mappings" to authenticated;
+grant all on "better_supabase"."accounting_rgs_mappings" to service_role;
+create policy bsb_accounting_rgs_mappings_read on "better_supabase"."accounting_rgs_mappings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
+
+-- One automatic posting run of imported transactions. posted holds
+-- { transactionId, entryId, ruleId } and skipped holds
+-- { transactionId, reason, detail }. A report is never changed.
+create table "better_supabase"."accounting_import_reports" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "report_date" date not null,
+  "source" text not null constraint bsb_accounting_import_reports_source_check check (length("source") >= 1 and length("source") <= 50),
+  "posted" jsonb not null default '[]'::jsonb constraint bsb_accounting_import_reports_posted_check check (jsonb_typeof("posted") = 'array'),
+  "skipped" jsonb not null default '[]'::jsonb constraint bsb_accounting_import_reports_skipped_check check (jsonb_typeof("skipped") = 'array'),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now()
+);
+create index "accounting_import_reports_tenant_date_idx" on "better_supabase"."accounting_import_reports" ("tenant_id", "report_date" desc);
+alter table "better_supabase"."accounting_import_reports" enable row level security;
+revoke all on "better_supabase"."accounting_import_reports" from public, anon, authenticated;
+grant select on "better_supabase"."accounting_import_reports" to authenticated;
+grant all on "better_supabase"."accounting_import_reports" to service_role;
+create policy bsb_accounting_import_reports_read on "better_supabase"."accounting_import_reports"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
@@ -4650,6 +4693,278 @@ $$;
 revoke execute on function "better_supabase"."accounting_tax_report"(uuid, date, date) from public, anon;
 grant execute on function "better_supabase"."accounting_tax_report"(uuid, date, date) to authenticated, service_role;
 
+-- Sets or clears the RGS code of accounts in one call. mappings is an array of
+-- { accountId or accountCode, rgsCode }; a null rgsCode clears the account's
+-- code. The call is all or nothing, and returns every mapping.
+create or replace function "better_supabase"."set_accounting_rgs_mappings"(tenant uuid, mappings jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_item jsonb;
+  v_account uuid;
+  v_code text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_accounting_rgs_mappings.tenant, 'accounting.manage'), false)) then
+    raise exception 'not allowed to manage the RGS mapping' using errcode = '42501', hint = 'ACCOUNTING_RGS_FORBIDDEN';
+  end if;
+  if set_accounting_rgs_mappings.mappings is null or jsonb_typeof(set_accounting_rgs_mappings.mappings) <> 'array' then
+    raise exception 'mappings is an array of accounts with an RGS code' using errcode = '22023', hint = 'ACCOUNTING_RGS_INVALID';
+  end if;
+  if jsonb_array_length(set_accounting_rgs_mappings.mappings) > 5000 then
+    raise exception 'at most 5000 mappings per call' using errcode = '22023', hint = 'ACCOUNTING_RGS_INVALID';
+  end if;
+  for v_item in select value from jsonb_array_elements(set_accounting_rgs_mappings.mappings) loop
+    if jsonb_typeof(v_item) <> 'object' then
+      raise exception 'each mapping is an object' using errcode = '22023', hint = 'ACCOUNTING_RGS_INVALID';
+    end if;
+    v_code := nullif(trim(v_item ->> 'rgsCode'), '');
+    if v_code is not null and v_code !~ '^[BW][A-Za-z]{2,29}$' then
+      raise exception 'an RGS code starts with B or W and has 2 to 29 letters' using errcode = '22023', hint = 'ACCOUNTING_RGS_INVALID';
+    end if;
+    select y."id" into v_account from "better_supabase"."accounting_accounts" y
+    where y."tenant_id" = set_accounting_rgs_mappings.tenant
+      and ((v_item ->> 'accountId' is not null and y."id" = (v_item ->> 'accountId')::uuid)
+        or (v_item ->> 'accountId' is null and v_item ->> 'accountCode' is not null and y."code" = v_item ->> 'accountCode'));
+    if v_account is null then
+      raise exception 'account not found' using errcode = 'P0002', hint = 'ACCOUNTING_ACCOUNT_NOT_FOUND';
+    end if;
+    if v_code is null then
+      delete from "better_supabase"."accounting_rgs_mappings" y where y."tenant_id" = set_accounting_rgs_mappings.tenant and y."account_id" = v_account;
+    else
+      insert into "better_supabase"."accounting_rgs_mappings" ("tenant_id", "account_id", "rgs_code")
+      values (set_accounting_rgs_mappings.tenant, v_account, v_code)
+      on conflict ("tenant_id", "account_id") do update set "rgs_code" = excluded."rgs_code", "updated_at" = now();
+    end if;
+  end loop;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('organizationId', x."tenant_id", 'accountId', x."account_id", 'accountCode', y."code", 'accountName', y."name", 'rgsCode', x."rgs_code", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by y."code")
+    from "better_supabase"."accounting_rgs_mappings" x join "better_supabase"."accounting_accounts" y on y."id" = x."account_id"
+    where x."tenant_id" = set_accounting_rgs_mappings.tenant
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_accounting_rgs_mappings"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_accounting_rgs_mappings"(uuid, jsonb) to authenticated, service_role;
+
+-- Every mapping of the organization, by account code.
+create or replace function "better_supabase"."list_accounting_rgs_mappings"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce((
+    select jsonb_agg(jsonb_build_object('organizationId', x."tenant_id", 'accountId', x."account_id", 'accountCode', y."code", 'accountName', y."name", 'rgsCode', x."rgs_code", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by y."code")
+    from "better_supabase"."accounting_rgs_mappings" x join "better_supabase"."accounting_accounts" y on y."id" = x."account_id"
+    where x."tenant_id" = list_accounting_rgs_mappings.tenant
+  ), '[]'::jsonb)
+$$;
+revoke execute on function "better_supabase"."list_accounting_rgs_mappings"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_accounting_rgs_mappings"(uuid) to authenticated, service_role;
+
+-- The facts the control rules read for a date range: every account with its
+-- roles, RGS code and balance at the end of the range, entries that do not
+-- balance, entries posted after their period closed, the draft entries of the
+-- range and, when the books carry tax codes, the net tax of the tax report
+-- against the net credit movement of the tax accounts. Movement from bank and
+-- cash journals is left out, so paying the tax office does not read as a
+-- difference. Lists hold at most 200 entries.
+create or replace function "better_supabase"."accounting_control_snapshot"(tenant uuid, since date, until date)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_vat jsonb := null;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', accounting_control_snapshot.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_CONTROL_FORBIDDEN';
+  end if;
+  if accounting_control_snapshot.since is null or accounting_control_snapshot.until is null or accounting_control_snapshot.until < accounting_control_snapshot.since then
+    raise exception 'a control run needs a range with a start on or before its end' using errcode = '22023', hint = 'ACCOUNTING_CONTROL_INVALID';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
+    where z."tenant_id" = accounting_control_snapshot.tenant and y."tax_code_id" is not null
+      and z."status" in ('posted', 'reversed')
+      and z."entry_date" >= accounting_control_snapshot.since and z."entry_date" <= accounting_control_snapshot.until
+  ) then
+    select jsonb_build_object(
+      'reportNetTax', ("better_supabase"."accounting_tax_report"(accounting_control_snapshot.tenant, accounting_control_snapshot.since, accounting_control_snapshot.until) ->> 'netTax'),
+      'ledgerNetTax', coalesce((
+        select sum(y."credit" - y."debit")
+        from "better_supabase"."accounting_entry_lines" y
+        join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
+        join "better_supabase"."accounting_journals" w on w."id" = z."journal_id"
+        join "better_supabase"."accounting_account_roles" q on q."account_id" = y."account_id" and q."tenant_id" = z."tenant_id" and q."role" in ('tax_payable', 'tax_receivable')
+        where z."tenant_id" = accounting_control_snapshot.tenant and z."status" in ('posted', 'reversed')
+          and w."type" not in ('bank', 'cash')
+          and z."entry_date" >= accounting_control_snapshot.since and z."entry_date" <= accounting_control_snapshot.until
+      ), 0)::text
+    ) into v_vat;
+  end if;
+  return jsonb_build_object(
+    'organizationId', accounting_control_snapshot.tenant,
+    'since', accounting_control_snapshot.since,
+    'until', accounting_control_snapshot.until,
+    'accounts', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', x."id", 'code', x."code", 'name', x."name", 'type', x."type", 'subtype', x."subtype",
+        'normalSide', x."normal_side",
+        'roles', coalesce((select jsonb_agg(q."role" order by q."role") from "better_supabase"."accounting_account_roles" q where q."tenant_id" = x."tenant_id" and q."account_id" = x."id"), '[]'::jsonb),
+        'rgsCode', g."rgs_code",
+        'active', x."active" and x."archived_at" is null,
+        'used', b.net is not null,
+        'balance', coalesce(b.net, 0)::text
+      ) order by x."code")
+      from "better_supabase"."accounting_accounts" x
+      left join "better_supabase"."accounting_rgs_mappings" g on g."tenant_id" = x."tenant_id" and g."account_id" = x."id"
+      left join (
+        select y."account_id" as account, sum(y."debit" - y."credit") as net
+        from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
+        where z."tenant_id" = accounting_control_snapshot.tenant and z."status" in ('posted', 'reversed')
+          and z."entry_date" <= accounting_control_snapshot.until
+        group by y."account_id"
+      ) b on b.account = x."id"
+      where x."tenant_id" = accounting_control_snapshot.tenant
+    ), '[]'::jsonb),
+    'unbalancedEntries', coalesce((
+      select jsonb_agg(u.item order by u.entry_date, u.number) from (
+        select z."entry_date" as entry_date, z."number" as number, jsonb_build_object(
+          'id', z."id", 'number', z."number", 'entryDate', z."entry_date", 'status', z."status",
+          'debit', sum(y."debit")::text, 'credit', sum(y."credit")::text) as item
+        from "better_supabase"."accounting_entries" z join "better_supabase"."accounting_entry_lines" y on y."entry_id" = z."id"
+        where z."tenant_id" = accounting_control_snapshot.tenant
+          and z."entry_date" >= accounting_control_snapshot.since and z."entry_date" <= accounting_control_snapshot.until
+        group by z."id"
+        having sum(y."debit") <> sum(y."credit")
+        order by z."entry_date", z."number"
+        limit 200
+      ) u
+    ), '[]'::jsonb),
+    'lateEntries', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', z."id", 'number', z."number", 'entryDate', z."entry_date", 'postedAt', z."posted_at",
+        'periodId', w."id", 'closedAt', w."closed_at") order by z."entry_date", z."number")
+      from "better_supabase"."accounting_entries" z join "better_supabase"."accounting_periods" w on w."id" = z."period_id"
+      where z."tenant_id" = accounting_control_snapshot.tenant and z."status" in ('posted', 'reversed')
+        and w."status" in ('closed', 'locked') and w."closed_at" is not null and z."posted_at" > w."closed_at"
+        and z."entry_date" >= accounting_control_snapshot.since and z."entry_date" <= accounting_control_snapshot.until
+    ), '[]'::jsonb),
+    'draftEntries', (
+      select count(*) from "better_supabase"."accounting_entries" z
+      where z."tenant_id" = accounting_control_snapshot.tenant and z."status" = 'draft'
+        and z."entry_date" >= accounting_control_snapshot.since and z."entry_date" <= accounting_control_snapshot.until
+    ),
+    'vat', v_vat
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_control_snapshot"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."accounting_control_snapshot"(uuid, date, date) to authenticated, service_role;
+
+-- Saves the report of one run. posted and skipped are arrays; a report with
+-- neither is refused, since a run that saw no transactions has nothing to
+-- report.
+create or replace function "better_supabase"."save_accounting_import_report"(tenant uuid, report_date date, source text, posted jsonb default '[]'::jsonb, skipped jsonb default '[]'::jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."accounting_import_reports"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_accounting_import_report.tenant, 'accounting.post'), false)) then
+    raise exception 'not allowed to post accounting entries' using errcode = '42501', hint = 'ACCOUNTING_IMPORT_REPORT_FORBIDDEN';
+  end if;
+  if save_accounting_import_report.report_date is null or nullif(trim(save_accounting_import_report.source), '') is null or length(trim(save_accounting_import_report.source)) > 50 then
+    raise exception 'a report needs a date and a source of at most 50 characters' using errcode = '22023', hint = 'ACCOUNTING_IMPORT_REPORT_INVALID';
+  end if;
+  if jsonb_typeof(coalesce(save_accounting_import_report.posted, 'null'::jsonb)) <> 'array' or jsonb_typeof(coalesce(save_accounting_import_report.skipped, 'null'::jsonb)) <> 'array' then
+    raise exception 'posted and skipped are arrays' using errcode = '22023', hint = 'ACCOUNTING_IMPORT_REPORT_INVALID';
+  end if;
+  if jsonb_array_length(save_accounting_import_report.posted) + jsonb_array_length(save_accounting_import_report.skipped) = 0 then
+    raise exception 'a report lists at least one transaction' using errcode = '22023', hint = 'ACCOUNTING_IMPORT_REPORT_INVALID';
+  end if;
+  insert into "better_supabase"."accounting_import_reports" ("tenant_id", "report_date", "source", "posted", "skipped", "created_by")
+  values (save_accounting_import_report.tenant, save_accounting_import_report.report_date, trim(save_accounting_import_report.source),
+    save_accounting_import_report.posted, save_accounting_import_report.skipped, (select auth.uid()))
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'reportDate', v_row."report_date", 'source', v_row."source", 'posted', v_row."posted", 'skipped', v_row."skipped", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_accounting_import_report"(uuid, date, text, jsonb, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_accounting_import_report"(uuid, date, text, jsonb, jsonb) to authenticated, service_role;
+
+-- The reports of a date range (default every report), the latest first.
+create or replace function "better_supabase"."list_accounting_import_reports"(tenant uuid, since date default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_accounting_import_reports.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_IMPORT_REPORT_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'reportDate', x."report_date", 'source', x."source", 'posted', x."posted", 'skipped', x."skipped", 'createdBy', x."created_by", 'createdAt', x."created_at") order by x."report_date" desc, x."created_at" desc), '[]'::jsonb)
+    from "better_supabase"."accounting_import_reports" x
+    where x."tenant_id" = list_accounting_import_reports.tenant
+      and (list_accounting_import_reports.since is null or x."report_date" >= list_accounting_import_reports.since)
+      and (list_accounting_import_reports.until is null or x."report_date" <= list_accounting_import_reports.until)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_accounting_import_reports"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."list_accounting_import_reports"(uuid, date, date) to authenticated, service_role;
+
+-- Which of the source ids already have an entry of this source type, whatever
+-- its status. A reversed entry counts: undoing a booking is a decision a rule
+-- run must not take back.
+create or replace function "better_supabase"."accounting_imported_sources"(tenant uuid, source_type text, source_ids jsonb)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', accounting_imported_sources.tenant, 'accounting.read'), false)) then
+    raise exception 'not allowed to read accounting' using errcode = '42501', hint = 'ACCOUNTING_IMPORT_REPORT_FORBIDDEN';
+  end if;
+  if accounting_imported_sources.source_ids is null or jsonb_typeof(accounting_imported_sources.source_ids) <> 'array' then
+    raise exception 'source_ids is an array of ids' using errcode = '22023', hint = 'ACCOUNTING_IMPORT_REPORT_INVALID';
+  end if;
+  return (
+    select coalesce(jsonb_agg(distinct y."source_id"), '[]'::jsonb)
+    from "better_supabase"."accounting_entries" y
+    where y."tenant_id" = accounting_imported_sources.tenant
+      and y."source_type" = accounting_imported_sources.source_type
+      and y."source_id" in (select value from jsonb_array_elements_text(accounting_imported_sources.source_ids))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_imported_sources"(uuid, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."accounting_imported_sources"(uuid, text, jsonb) to authenticated, service_role;
+
 create table "better_supabase"."accounting_budgets" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -6253,6 +6568,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_posting_g
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_posting_gaps" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_rgs_mappings" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_rgs_mappings" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_rgs_mappings" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_rgs_mappings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."accounting_import_reports" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."accounting_import_reports" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."accounting_import_reports" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."accounting_import_reports" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
@@ -6639,6 +6986,9 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_acc
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_rgs_mappings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
@@ -7312,6 +7662,64 @@ set search_path = ''
 as $$ select "better_supabase"."accounting_tax_report"($1, $2, $3) $$;
 revoke execute on function "api"."accounting_tax_report"(uuid, date, date) from public, anon;
 grant execute on function "api"."accounting_tax_report"(uuid, date, date) to authenticated, service_role;
+
+create or replace function "api"."set_accounting_rgs_mappings"(tenant uuid, mappings jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_accounting_rgs_mappings"($1, $2) $$;
+revoke execute on function "api"."set_accounting_rgs_mappings"(uuid, jsonb) from public, anon;
+grant execute on function "api"."set_accounting_rgs_mappings"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_rgs_mappings"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_rgs_mappings"($1) $$;
+revoke execute on function "api"."list_accounting_rgs_mappings"(uuid) from public, anon;
+grant execute on function "api"."list_accounting_rgs_mappings"(uuid) to authenticated, service_role;
+
+create or replace function "api"."accounting_control_snapshot"(tenant uuid, since date, until date)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."accounting_control_snapshot"($1, $2, $3) $$;
+revoke execute on function "api"."accounting_control_snapshot"(uuid, date, date) from public, anon;
+grant execute on function "api"."accounting_control_snapshot"(uuid, date, date) to authenticated, service_role;
+
+create or replace function "api"."save_accounting_import_report"(tenant uuid, report_date date, source text, posted jsonb default '[]'::jsonb, skipped jsonb default '[]'::jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_accounting_import_report"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."save_accounting_import_report"(uuid, date, text, jsonb, jsonb) from public, anon;
+grant execute on function "api"."save_accounting_import_report"(uuid, date, text, jsonb, jsonb) to authenticated, service_role;
+
+create or replace function "api"."list_accounting_import_reports"(tenant uuid, since date default null, until date default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_accounting_import_reports"($1, $2, $3) $$;
+revoke execute on function "api"."list_accounting_import_reports"(uuid, date, date) from public, anon;
+grant execute on function "api"."list_accounting_import_reports"(uuid, date, date) to authenticated, service_role;
+
+create or replace function "api"."accounting_imported_sources"(tenant uuid, source_type text, source_ids jsonb)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."accounting_imported_sources"($1, $2, $3) $$;
+revoke execute on function "api"."accounting_imported_sources"(uuid, text, jsonb) from public, anon;
+grant execute on function "api"."accounting_imported_sources"(uuid, text, jsonb) to authenticated, service_role;
 
 create or replace function "api"."upsert_accounting_budget"(tenant uuid, name text, fiscal_year integer, status text default null, lines jsonb default null, budget_id uuid default null)
 returns jsonb

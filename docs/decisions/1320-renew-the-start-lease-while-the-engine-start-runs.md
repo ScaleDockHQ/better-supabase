@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: `startOnce` renews its dispatch lease while the engine start runs, and a start that takes over a reserved key looks its run up in the World first
 
 ## Context
 

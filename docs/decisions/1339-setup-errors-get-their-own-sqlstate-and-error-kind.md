@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Setup errors a tenant administrator must fix raise SQLSTATE `BSCFG` and map to the `configuration` error kind, not `not_found`
 
 ## Context
 

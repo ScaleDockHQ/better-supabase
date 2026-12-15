@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Summary: Subject types are declared once in `config.subjects`; modules fall back to the registry
 
 ## Context
 

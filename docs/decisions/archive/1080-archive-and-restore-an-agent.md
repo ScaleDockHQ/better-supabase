@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Archive and restore an agent
 - Amends: 1052
 
 ## Context

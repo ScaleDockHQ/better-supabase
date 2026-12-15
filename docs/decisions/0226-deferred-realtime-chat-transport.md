@@ -2,6 +2,7 @@
 
 - Status: rejected
 - Date: 2026-11-03
+- Summary: Realtime ChatTransport: rejected, streams resume over SSE through ADR 0220
 - Decided: 2026-12-06
 
 ## Context

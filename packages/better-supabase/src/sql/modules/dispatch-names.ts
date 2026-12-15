@@ -252,6 +252,31 @@ export const DISPATCH_NAMES: BlockSqlNames = {
         decisionNote: "decision_note",
       },
     },
+    phases: {
+      name: "work_order_phases",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        workOrder: "work_order_id",
+        position: "position",
+        label: "label",
+        hours: "hours",
+        resource: "resource_id",
+      },
+    },
+    dependencies: {
+      name: "work_order_dependencies",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        tenant: "tenant_id",
+        workOrder: "work_order_id",
+        dependsOn: "depends_on_id",
+        behavior: "behavior",
+      },
+    },
     parts: {
       name: "work_order_parts",
       app: {},
@@ -283,6 +308,22 @@ export function dispatchContract(
   );
 
   return [
+    {
+      name: "save_work_order_phases",
+      args: ["uuid", "jsonb"],
+      returns: "jsonb",
+    },
+    {
+      name: "set_work_order_dependency",
+      args: ["uuid", "uuid", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "remove_work_order_dependency",
+      args: ["uuid", "uuid"],
+      returns: "boolean",
+    },
+    { name: "get_work_order_plan_inputs", args: ["{id}"], returns: "jsonb" },
     {
       name: "create_work_order",
       args: [

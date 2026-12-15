@@ -85,6 +85,8 @@ const config: KnipConfig = {
     // Provider adapters (ADR 1394) are checked like any package: the exports
     // map is the entry.
     "packages/mollie": {},
+    "packages/moneybird": {},
+    "packages/exact-online": {},
     // Registry items are copied into apps by the shadcn CLI, so each one is
     // an entry; the stubs stand in for the app files they import.
     "packages/registry": { entry: ["items/**/*.ts"] },

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: Audit retention runs from maintenance(), and doctor lists the audit exemptions
 
 ## Context
 

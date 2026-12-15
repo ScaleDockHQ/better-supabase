@@ -10,6 +10,7 @@ import {
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { commissionAccount } from "./commissions-accrual.ts";
 import { commissionJson } from "./commissions-tables.ts";
+import { netClawbacks, statementTotal, termsOn } from "./commissions-terms.ts";
 
 /** The `ctx.record` statement for a statement event over `v_statement`. */
 function statementRecord(
@@ -54,8 +55,9 @@ export function commissionStatements(k: CommissionSql): string {
     "P0002",
   );
 
-  const total = (alias: string): string =>
-    `coalesce((select sum(e.${c("amount")}) from ${entries} e where e.${c("statement")} = ${alias}.${s("id")} and e.${c("status")} = 'accrued'), 0)`;
+  const total = (alias: string): string => statementTotal(k, alias);
+
+  const terms = termsOn(k.ctx);
 
   const idKey = (col: (name: string) => string) =>
     ({ expr: `x.${col("id")}`, dir: "asc", type: "uuid" }) as const;
@@ -161,9 +163,10 @@ export function commissionStatements(k: CommissionSql): string {
   } as const;
 
   return `
--- Collects a seller's accrued commissions dated from starts_on to ends_on
--- that are on no statement into the open statement of that range, and
--- updates its total. Without checking the caller: build_commission_statement
+-- Collects a seller's accrued commissions payable from starts_on to ends_on
+-- (the sale's date, or with a payout plan its date plus the hold) that are on
+-- no statement into the open statement of that range, takes the seller's
+-- pending clawbacks off it, and updates its total. Without checking the caller: build_commission_statement
 -- and the period close call it.
 create or replace function ${fn("commission_statement_build")}(tenant ${idType}, seller_id uuid, currency text, starts_on date, ends_on date)
 returns uuid
@@ -191,7 +194,7 @@ begin
   update ${entries} x set ${c("statement")} = v_statement.${s("id")}
   where x.${c("tenant")} = commission_statement_build.tenant and x.${c("seller")} = commission_statement_build.seller_id
     and x.${c("currency")} = commission_statement_build.currency and x.${c("status")} = 'accrued' and x.${c("statement")} is null
-    and x.${c("occurredOn")} between commission_statement_build.starts_on and commission_statement_build.ends_on;
+    and ${terms ? `coalesce(x.${c("payableOn")}, x.${c("occurredOn")})` : `x.${c("occurredOn")}`} between commission_statement_build.starts_on and commission_statement_build.ends_on;${netClawbacks(k, "commission_statement_build.tenant", "commission_statement_build.seller_id", "commission_statement_build.currency")}
   update ${statements} x set ${s("endsOn")} = commission_statement_build.ends_on, ${s("total")} = ${total("x")}
   where x.${s("id")} = v_statement.${s("id")};
   return v_statement.${s("id")};

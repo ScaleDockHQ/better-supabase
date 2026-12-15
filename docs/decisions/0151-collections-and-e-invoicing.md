@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Party payments keep their rest as ledger credit, dunning levels raise overdue invoices, and e-invoices are UBL without a bundled validator
 
 ## Context
 

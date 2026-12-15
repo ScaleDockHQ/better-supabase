@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: A renamed lifecycle name keeps a deprecated alias, and both events, for one minor release
 
 ## Context
 

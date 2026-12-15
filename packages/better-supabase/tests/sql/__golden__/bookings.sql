@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@2 managed
--- @bsb-hash sha256:a3a2e6ee44562b247edcd0f110cdff4f04a297b4418638955b2db4e6fca6ac16
+-- @bsb-hash sha256:a7268eb7756d5b344df9039d1442bf1094acb0a04830b29a290b9be51ef0fee6
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -293,6 +293,76 @@ create policy bsb_booking_waitlist_entries_read on "better_supabase"."booking_wa
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+-- A pencil booking: a tentative hold on a resource for a deal or an expected
+-- order. It never blocks a real booking; confirming it books the slot.
+create table "better_supabase"."booking_pencils" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "resource_id" uuid not null references "better_supabase"."booking_resources" ("id") on delete cascade,
+  "service_id" uuid references "better_supabase"."booking_services" ("id") on delete set null,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'pencil' constraint bsb_booking_pencils_status_check check ("status" in ('pencil', 'confirmed', 'released', 'expired')),
+  "source_type" text,
+  "source_id" text,
+  "customer_name" text,
+  "customer_email" text,
+  "note" text,
+  "expires_at" timestamptz,
+  "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null,
+  "decided_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_booking_pencils_check check ("ends_at" > "starts_at"),
+  constraint bsb_booking_pencils_check1 check (("source_type" is null) = ("source_id" is null)),
+  constraint bsb_booking_pencils_check2 check (("status" = 'pencil') = ("decided_at" is null))
+);
+create index "booking_pencils_resource_idx" on "better_supabase"."booking_pencils" ("resource_id", "starts_at") where "status" = 'pencil';
+create index "booking_pencils_tenant_idx" on "better_supabase"."booking_pencils" ("tenant_id", "status");
+create index "booking_pencils_booking_idx" on "better_supabase"."booking_pencils" ("booking_id");
+create index "booking_pencils_resource_fk_idx" on "better_supabase"."booking_pencils" ("resource_id");
+create index "booking_pencils_service_idx" on "better_supabase"."booking_pencils" ("service_id");
+alter table "better_supabase"."booking_pencils" enable row level security;
+revoke all on "better_supabase"."booking_pencils" from public, anon, authenticated;
+grant select on "better_supabase"."booking_pencils" to authenticated;
+grant all on "better_supabase"."booking_pencils" to service_role;
+create policy bsb_booking_pencils_read on "better_supabase"."booking_pencils"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
+
+-- A loan car (courtesy car) on a planning item: a resource of kind loan_car
+-- reserved for the period of a booking or a work order. A car has one
+-- reservation at a time.
+create table "better_supabase"."booking_loan_cars" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "car_resource_id" uuid not null references "better_supabase"."booking_resources" ("id") on delete cascade,
+  "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null,
+  "subject_type" text,
+  "subject_id" text,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'reserved' constraint bsb_booking_loan_cars_status_check check ("status" in ('reserved', 'out', 'returned', 'cancelled')),
+  "mileage_out" integer constraint bsb_booking_loan_cars_mileage_out_check check ("mileage_out" >= 0),
+  "mileage_in" integer constraint bsb_booking_loan_cars_mileage_in_check check ("mileage_in" >= 0),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_booking_loan_cars_check check ("ends_at" > "starts_at"),
+  constraint bsb_booking_loan_cars_check1 check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_booking_loan_cars_check2 check ("mileage_in" is null or "mileage_out" is null or "mileage_in" >= "mileage_out")
+);
+create index "booking_loan_cars_car_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id", "starts_at") where "status" in ('reserved', 'out');
+create index "booking_loan_cars_tenant_idx" on "better_supabase"."booking_loan_cars" ("tenant_id", "status");
+create index "booking_loan_cars_booking_idx" on "better_supabase"."booking_loan_cars" ("booking_id");
+create index "booking_loan_cars_car_fk_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id");
+alter table "better_supabase"."booking_loan_cars" enable row level security;
+revoke all on "better_supabase"."booking_loan_cars" from public, anon, authenticated;
+grant select on "better_supabase"."booking_loan_cars" to authenticated;
+grant all on "better_supabase"."booking_loan_cars" to service_role;
+create policy bsb_booking_loan_cars_read on "better_supabase"."booking_loan_cars"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
 
 alter table "better_supabase"."bookings" add constraint "bsb_bookings_bookings_customer_email_lower"
   check ("customer_email" = lower("customer_email"));
@@ -1713,6 +1783,282 @@ $$;
 revoke all on function "better_supabase"."claim_booking_waitlist_offer"(text) from public;
 grant execute on function "better_supabase"."claim_booking_waitlist_offer"(text) to anon, authenticated, service_role;
 
+-- Pencils a slot: attrs is { resourceId, serviceId, startsAt, endsAt, sourceType,
+-- sourceId (a deal or an expected order), customerName, customerEmail, note,
+-- expiresAt }. A pencil does not block anything; the answer says how many live
+-- bookings it overlaps. Needs the manage permission.
+create or replace function "better_supabase"."create_booking_pencil"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(create_booking_pencil.attrs, '{}'::jsonb);
+  v_row "better_supabase"."booking_pencils"%rowtype;
+  v_overlaps integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', create_booking_pencil.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'resourceId')::uuid and x."tenant_id" = create_booking_pencil.tenant) then
+    raise exception 'no such resource in this organization' using errcode = 'P0002', hint = 'BOOKING_RESOURCE_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase"."booking_pencils" ("tenant_id", "resource_id", "service_id", "starts_at", "ends_at", "source_type", "source_id", "customer_name", "customer_email", "note", "expires_at", "created_by")
+    values (create_booking_pencil.tenant, (v_a ->> 'resourceId')::uuid, (v_a ->> 'serviceId')::uuid, (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz,
+      v_a ->> 'sourceType', v_a ->> 'sourceId', v_a ->> 'customerName', v_a ->> 'customerEmail', v_a ->> 'note', (v_a ->> 'expiresAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a pencil needs a known resource, a start before its end, and a source with both its type and id' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end;
+  select count(*) into v_overlaps from "better_supabase"."bookings" bk
+  where bk."resource_id" = v_row."resource_id" and (bk."status" = 'confirmed' or (bk."status" = 'hold' and bk."hold_expires_at" > now()))
+    and tstzrange(v_row."starts_at", v_row."ends_at") && bk."during";
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('overlaps', v_overlaps);
+end;
+$$;
+revoke execute on function "better_supabase"."create_booking_pencil"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_booking_pencil"(uuid, jsonb) to authenticated, service_role;
+
+-- Confirms a pencil: books its service on its resource at its start through
+-- place_booking, with the pencil's customer. The pencil needs a service. The
+-- booking can fail the way any booking can, and the pencil then stays.
+create or replace function "better_supabase"."confirm_booking_pencil"(pencil_id uuid, party integer default 1)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."booking_pencils"%rowtype;
+  v_booking jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_pencils" x where x."id" = confirm_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' or (v_row."expires_at" is not null and v_row."expires_at" < now()) then
+    raise exception 'the pencil was already decided or has expired' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  if v_row."service_id" is null then
+    raise exception 'a pencil needs a service before it is confirmed' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end if;
+  v_booking := "better_supabase"."place_booking"(v_row."service_id", v_row."resource_id", v_row."starts_at",
+    jsonb_build_object('name', v_row."customer_name", 'email', v_row."customer_email"), true, auth.uid(), confirm_booking_pencil.party);
+  update "better_supabase"."booking_pencils" x set "status" = 'confirmed', "decided_at" = now(), "booking_id" = (v_booking ->> 'id')::uuid
+  where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('booking', v_booking);
+end;
+$$;
+revoke execute on function "better_supabase"."confirm_booking_pencil"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."confirm_booking_pencil"(uuid, integer) to authenticated, service_role;
+
+-- Releases a pencil that is no longer wanted. A released one stays for the
+-- record. Needs the manage permission.
+create or replace function "better_supabase"."release_booking_pencil"(pencil_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."booking_pencils"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_pencils" x where x."id" = release_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' then
+    raise exception 'the pencil was already decided' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  update "better_supabase"."booking_pencils" x set "status" = 'released', "decided_at" = now() where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."release_booking_pencil"(uuid) from public, anon;
+grant execute on function "better_supabase"."release_booking_pencil"(uuid) to authenticated, service_role;
+
+-- Marks pencils past their expiry as expired. Returns how many. Safe to run on
+-- a schedule; the service role runs it.
+create or replace function "better_supabase"."expire_booking_pencils"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  update "better_supabase"."booking_pencils" x set "status" = 'expired', "decided_at" = now()
+  where x."status" = 'pencil' and x."expires_at" is not null and x."expires_at" < now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."expire_booking_pencils"() from public, anon, authenticated;
+grant execute on function "better_supabase"."expire_booking_pencils"() to service_role;
+
+-- The pencils of an organization, soonest first. status narrows them, and
+-- source narrows to the deal or order they were made for.
+create or replace function "better_supabase"."list_booking_pencils"(tenant uuid, status text default null, source_type text default null, source_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_booking_pencils.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'resourceId', q."resource_id", 'serviceId', q."service_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'sourceType', q."source_type", 'sourceId', q."source_id", 'customerName', q."customer_name", 'customerEmail', q."customer_email", 'note', q."note", 'expiresAt', q."expires_at", 'bookingId', q."booking_id", 'decidedAt', q."decided_at", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "better_supabase"."booking_pencils" q
+    where q."tenant_id" = list_booking_pencils.tenant
+      and (list_booking_pencils.status is null or q."status" = list_booking_pencils.status)
+      and (list_booking_pencils.source_type is null or (q."source_type" = list_booking_pencils.source_type and q."source_id" = list_booking_pencils.source_id))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_booking_pencils"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."list_booking_pencils"(uuid, text, text, text) to authenticated, service_role;
+
+-- Reserves a loan car for a period on a planning item (a booking, or a record
+-- such as a work order): attrs is { carId, startsAt, endsAt, bookingId,
+-- subjectType, subjectId }. The resource must be of kind loan_car and free for
+-- the period. Needs the manage permission.
+create or replace function "better_supabase"."reserve_loan_car"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(reserve_loan_car.attrs, '{}'::jsonb);
+  v_car "better_supabase"."booking_resources"%rowtype;
+  v_row "better_supabase"."booking_loan_cars"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', reserve_loan_car.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  select * into v_car from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'carId')::uuid and x."tenant_id" = reserve_loan_car.tenant for update;
+  if not found or v_car."kind" <> 'loan_car' or not v_car."active" then
+    raise exception 'no such active loan car in this organization' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."booking_loan_cars" y
+    where y."car_resource_id" = v_car."id" and y."status" in ('reserved', 'out')
+      and tstzrange(y."starts_at", y."ends_at") && tstzrange((v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz)
+  ) then
+    raise exception 'the loan car is already reserved for that period' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_BUSY';
+  end if;
+  begin
+    insert into "better_supabase"."booking_loan_cars" ("tenant_id", "car_resource_id", "booking_id", "subject_type", "subject_id", "starts_at", "ends_at", "created_by")
+    values (reserve_loan_car.tenant, v_car."id", (v_a ->> 'bookingId')::uuid, v_a ->> 'subjectType', v_a ->> 'subjectId',
+      (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a reservation needs a start before its end, and a subject with both its type and id' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."reserve_loan_car"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."reserve_loan_car"(uuid, jsonb) to authenticated, service_role;
+
+-- Moves a loan car reservation along: action is hand_over (reserved to out,
+-- with mileage), return (out to returned, with mileage) or cancel (a reserved
+-- one). Needs the manage permission.
+create or replace function "better_supabase"."update_loan_car"(reservation_id uuid, action text, mileage integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."booking_loan_cars"%rowtype;
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_loan_cars" x where x."id" = update_loan_car.reservation_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such reservation you can change' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  v_to := case
+    when update_loan_car.action = 'hand_over' and v_row."status" = 'reserved' then 'out'
+    when update_loan_car.action = 'return' and v_row."status" = 'out' then 'returned'
+    when update_loan_car.action = 'cancel' and v_row."status" = 'reserved' then 'cancelled'
+  end;
+  if v_to is null then
+    if update_loan_car.action not in ('hand_over', 'return', 'cancel') then
+      raise exception 'action is hand_over, return or cancel' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+    end if;
+    raise exception 'the reservation is not in a state that action applies to' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_STATE';
+  end if;
+  begin
+    update "better_supabase"."booking_loan_cars" x set "status" = v_to,
+      "mileage_out" = case when v_to = 'out' then update_loan_car.mileage else x."mileage_out" end,
+      "mileage_in" = case when v_to = 'returned' then update_loan_car.mileage else x."mileage_in" end
+    where x."id" = v_row."id" returning * into v_row;
+  exception when check_violation then
+    raise exception 'mileage is zero or more, and a car returns with at least the mileage it left with' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  if v_to = 'returned' then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."update_loan_car"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."update_loan_car"(uuid, text, integer) to authenticated, service_role;
+
+-- The loan car reservations of an organization, soonest first. status and
+-- a planning item (subject) narrow them.
+create or replace function "better_supabase"."list_loan_cars"(tenant uuid, status text default null, subject_type text default null, subject_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_loan_cars.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'carId', q."car_resource_id", 'bookingId', q."booking_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'mileageOut', q."mileage_out", 'mileageIn', q."mileage_in", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "better_supabase"."booking_loan_cars" q
+    where q."tenant_id" = list_loan_cars.tenant
+      and (list_loan_cars.status is null or q."status" = list_loan_cars.status)
+      and (list_loan_cars.subject_type is null or (q."subject_type" = list_loan_cars.subject_type and q."subject_id" = list_loan_cars.subject_id))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_loan_cars"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."list_loan_cars"(uuid, text, text, text) to authenticated, service_role;
+
 -- The tenant's resources, as the caller (the table's policy decides who sees
 -- them). Inactive ones are left out unless include_inactive is set.
 create or replace function "better_supabase"."list_booking_resources"(tenant uuid, include_inactive boolean default false)
@@ -2279,6 +2625,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."booking_waitlist_ent
 create policy bsb_tenant_scope_delete on "better_supabase"."booking_waitlist_entries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."booking_pencils" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_pencils" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."booking_pencils" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_pencils" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."booking_loan_cars" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_loan_cars" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."booking_loan_cars" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_loan_cars" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -2314,7 +2692,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@2 managed
--- @bsb-hash sha256:cd0cb92bea4ed36aaa9499e720ffb4add24bbefb016611d1363704d73fc894f6
+-- @bsb-hash sha256:52b49b9a0a1d4438525d4e8912791db24008d220391fce3bca44392a8b823f22
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2606,6 +2984,76 @@ create policy bsb_booking_waitlist_entries_read on "better_supabase"."booking_wa
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+-- A pencil booking: a tentative hold on a resource for a deal or an expected
+-- order. It never blocks a real booking; confirming it books the slot.
+create table "better_supabase"."booking_pencils" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "resource_id" uuid not null references "better_supabase"."booking_resources" ("id") on delete cascade,
+  "service_id" uuid references "better_supabase"."booking_services" ("id") on delete set null,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'pencil' constraint bsb_booking_pencils_status_check check ("status" in ('pencil', 'confirmed', 'released', 'expired')),
+  "source_type" text,
+  "source_id" text,
+  "customer_name" text,
+  "customer_email" text,
+  "note" text,
+  "expires_at" timestamptz,
+  "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null,
+  "decided_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_booking_pencils_check check ("ends_at" > "starts_at"),
+  constraint bsb_booking_pencils_check1 check (("source_type" is null) = ("source_id" is null)),
+  constraint bsb_booking_pencils_check2 check (("status" = 'pencil') = ("decided_at" is null))
+);
+create index "booking_pencils_resource_idx" on "better_supabase"."booking_pencils" ("resource_id", "starts_at") where "status" = 'pencil';
+create index "booking_pencils_tenant_idx" on "better_supabase"."booking_pencils" ("tenant_id", "status");
+create index "booking_pencils_booking_idx" on "better_supabase"."booking_pencils" ("booking_id");
+create index "booking_pencils_resource_fk_idx" on "better_supabase"."booking_pencils" ("resource_id");
+create index "booking_pencils_service_idx" on "better_supabase"."booking_pencils" ("service_id");
+alter table "better_supabase"."booking_pencils" enable row level security;
+revoke all on "better_supabase"."booking_pencils" from public, anon, authenticated;
+grant select on "better_supabase"."booking_pencils" to authenticated;
+grant all on "better_supabase"."booking_pencils" to service_role;
+create policy bsb_booking_pencils_read on "better_supabase"."booking_pencils"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
+
+-- A loan car (courtesy car) on a planning item: a resource of kind loan_car
+-- reserved for the period of a booking or a work order. A car has one
+-- reservation at a time.
+create table "better_supabase"."booking_loan_cars" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "car_resource_id" uuid not null references "better_supabase"."booking_resources" ("id") on delete cascade,
+  "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null,
+  "subject_type" text,
+  "subject_id" text,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'reserved' constraint bsb_booking_loan_cars_status_check check ("status" in ('reserved', 'out', 'returned', 'cancelled')),
+  "mileage_out" integer constraint bsb_booking_loan_cars_mileage_out_check check ("mileage_out" >= 0),
+  "mileage_in" integer constraint bsb_booking_loan_cars_mileage_in_check check ("mileage_in" >= 0),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_booking_loan_cars_check check ("ends_at" > "starts_at"),
+  constraint bsb_booking_loan_cars_check1 check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_booking_loan_cars_check2 check ("mileage_in" is null or "mileage_out" is null or "mileage_in" >= "mileage_out")
+);
+create index "booking_loan_cars_car_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id", "starts_at") where "status" in ('reserved', 'out');
+create index "booking_loan_cars_tenant_idx" on "better_supabase"."booking_loan_cars" ("tenant_id", "status");
+create index "booking_loan_cars_booking_idx" on "better_supabase"."booking_loan_cars" ("booking_id");
+create index "booking_loan_cars_car_fk_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id");
+alter table "better_supabase"."booking_loan_cars" enable row level security;
+revoke all on "better_supabase"."booking_loan_cars" from public, anon, authenticated;
+grant select on "better_supabase"."booking_loan_cars" to authenticated;
+grant all on "better_supabase"."booking_loan_cars" to service_role;
+create policy bsb_booking_loan_cars_read on "better_supabase"."booking_loan_cars"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
 
 alter table "better_supabase"."bookings" add constraint "bsb_bookings_bookings_customer_email_lower"
   check ("customer_email" = lower("customer_email"));
@@ -4071,6 +4519,282 @@ $$;
 revoke all on function "better_supabase"."claim_booking_waitlist_offer"(text) from public;
 grant execute on function "better_supabase"."claim_booking_waitlist_offer"(text) to anon, authenticated, service_role;
 
+-- Pencils a slot: attrs is { resourceId, serviceId, startsAt, endsAt, sourceType,
+-- sourceId (a deal or an expected order), customerName, customerEmail, note,
+-- expiresAt }. A pencil does not block anything; the answer says how many live
+-- bookings it overlaps. Needs the manage permission.
+create or replace function "better_supabase"."create_booking_pencil"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(create_booking_pencil.attrs, '{}'::jsonb);
+  v_row "better_supabase"."booking_pencils"%rowtype;
+  v_overlaps integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', create_booking_pencil.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'resourceId')::uuid and x."tenant_id" = create_booking_pencil.tenant) then
+    raise exception 'no such resource in this organization' using errcode = 'P0002', hint = 'BOOKING_RESOURCE_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase"."booking_pencils" ("tenant_id", "resource_id", "service_id", "starts_at", "ends_at", "source_type", "source_id", "customer_name", "customer_email", "note", "expires_at", "created_by")
+    values (create_booking_pencil.tenant, (v_a ->> 'resourceId')::uuid, (v_a ->> 'serviceId')::uuid, (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz,
+      v_a ->> 'sourceType', v_a ->> 'sourceId', v_a ->> 'customerName', v_a ->> 'customerEmail', v_a ->> 'note', (v_a ->> 'expiresAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a pencil needs a known resource, a start before its end, and a source with both its type and id' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end;
+  select count(*) into v_overlaps from "better_supabase"."bookings" bk
+  where bk."resource_id" = v_row."resource_id" and (bk."status" = 'confirmed' or (bk."status" = 'hold' and bk."hold_expires_at" > now()))
+    and tstzrange(v_row."starts_at", v_row."ends_at") && bk."during";
+  perform "better_supabase".emit_event('booking_pencil.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."resource_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"), 'booking-pencils/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('overlaps', v_overlaps);
+end;
+$$;
+revoke execute on function "better_supabase"."create_booking_pencil"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_booking_pencil"(uuid, jsonb) to authenticated, service_role;
+
+-- Confirms a pencil: books its service on its resource at its start through
+-- place_booking, with the pencil's customer. The pencil needs a service. The
+-- booking can fail the way any booking can, and the pencil then stays.
+create or replace function "better_supabase"."confirm_booking_pencil"(pencil_id uuid, party integer default 1)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."booking_pencils"%rowtype;
+  v_booking jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_pencils" x where x."id" = confirm_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' or (v_row."expires_at" is not null and v_row."expires_at" < now()) then
+    raise exception 'the pencil was already decided or has expired' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  if v_row."service_id" is null then
+    raise exception 'a pencil needs a service before it is confirmed' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end if;
+  v_booking := "better_supabase"."place_booking"(v_row."service_id", v_row."resource_id", v_row."starts_at",
+    jsonb_build_object('name', v_row."customer_name", 'email', v_row."customer_email"), true, auth.uid(), confirm_booking_pencil.party);
+  update "better_supabase"."booking_pencils" x set "status" = 'confirmed', "decided_at" = now(), "booking_id" = (v_booking ->> 'id')::uuid
+  where x."id" = v_row."id" returning * into v_row;
+  perform "better_supabase".emit_event('booking_pencil.confirmed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."resource_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"), 'booking-pencils/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('booking', v_booking);
+end;
+$$;
+revoke execute on function "better_supabase"."confirm_booking_pencil"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."confirm_booking_pencil"(uuid, integer) to authenticated, service_role;
+
+-- Releases a pencil that is no longer wanted. A released one stays for the
+-- record. Needs the manage permission.
+create or replace function "better_supabase"."release_booking_pencil"(pencil_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."booking_pencils"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_pencils" x where x."id" = release_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' then
+    raise exception 'the pencil was already decided' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  update "better_supabase"."booking_pencils" x set "status" = 'released', "decided_at" = now() where x."id" = v_row."id" returning * into v_row;
+  perform "better_supabase".emit_event('booking_pencil.released', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."resource_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"), 'booking-pencils/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."release_booking_pencil"(uuid) from public, anon;
+grant execute on function "better_supabase"."release_booking_pencil"(uuid) to authenticated, service_role;
+
+-- Marks pencils past their expiry as expired. Returns how many. Safe to run on
+-- a schedule; the service role runs it.
+create or replace function "better_supabase"."expire_booking_pencils"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  update "better_supabase"."booking_pencils" x set "status" = 'expired', "decided_at" = now()
+  where x."status" = 'pencil' and x."expires_at" is not null and x."expires_at" < now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."expire_booking_pencils"() from public, anon, authenticated;
+grant execute on function "better_supabase"."expire_booking_pencils"() to service_role;
+
+-- The pencils of an organization, soonest first. status narrows them, and
+-- source narrows to the deal or order they were made for.
+create or replace function "better_supabase"."list_booking_pencils"(tenant uuid, status text default null, source_type text default null, source_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_booking_pencils.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'resourceId', q."resource_id", 'serviceId', q."service_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'sourceType', q."source_type", 'sourceId', q."source_id", 'customerName', q."customer_name", 'customerEmail', q."customer_email", 'note', q."note", 'expiresAt', q."expires_at", 'bookingId', q."booking_id", 'decidedAt', q."decided_at", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "better_supabase"."booking_pencils" q
+    where q."tenant_id" = list_booking_pencils.tenant
+      and (list_booking_pencils.status is null or q."status" = list_booking_pencils.status)
+      and (list_booking_pencils.source_type is null or (q."source_type" = list_booking_pencils.source_type and q."source_id" = list_booking_pencils.source_id))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_booking_pencils"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."list_booking_pencils"(uuid, text, text, text) to authenticated, service_role;
+
+-- Reserves a loan car for a period on a planning item (a booking, or a record
+-- such as a work order): attrs is { carId, startsAt, endsAt, bookingId,
+-- subjectType, subjectId }. The resource must be of kind loan_car and free for
+-- the period. Needs the manage permission.
+create or replace function "better_supabase"."reserve_loan_car"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(reserve_loan_car.attrs, '{}'::jsonb);
+  v_car "better_supabase"."booking_resources"%rowtype;
+  v_row "better_supabase"."booking_loan_cars"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', reserve_loan_car.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  select * into v_car from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'carId')::uuid and x."tenant_id" = reserve_loan_car.tenant for update;
+  if not found or v_car."kind" <> 'loan_car' or not v_car."active" then
+    raise exception 'no such active loan car in this organization' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."booking_loan_cars" y
+    where y."car_resource_id" = v_car."id" and y."status" in ('reserved', 'out')
+      and tstzrange(y."starts_at", y."ends_at") && tstzrange((v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz)
+  ) then
+    raise exception 'the loan car is already reserved for that period' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_BUSY';
+  end if;
+  begin
+    insert into "better_supabase"."booking_loan_cars" ("tenant_id", "car_resource_id", "booking_id", "subject_type", "subject_id", "starts_at", "ends_at", "created_by")
+    values (reserve_loan_car.tenant, v_car."id", (v_a ->> 'bookingId')::uuid, v_a ->> 'subjectType', v_a ->> 'subjectId',
+      (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a reservation needs a start before its end, and a subject with both its type and id' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  perform "better_supabase".emit_event('booking_loan_car.reserved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."car_resource_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'booking-loan-cars/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."reserve_loan_car"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."reserve_loan_car"(uuid, jsonb) to authenticated, service_role;
+
+-- Moves a loan car reservation along: action is hand_over (reserved to out,
+-- with mileage), return (out to returned, with mileage) or cancel (a reserved
+-- one). Needs the manage permission.
+create or replace function "better_supabase"."update_loan_car"(reservation_id uuid, action text, mileage integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."booking_loan_cars"%rowtype;
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_loan_cars" x where x."id" = update_loan_car.reservation_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such reservation you can change' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  v_to := case
+    when update_loan_car.action = 'hand_over' and v_row."status" = 'reserved' then 'out'
+    when update_loan_car.action = 'return' and v_row."status" = 'out' then 'returned'
+    when update_loan_car.action = 'cancel' and v_row."status" = 'reserved' then 'cancelled'
+  end;
+  if v_to is null then
+    if update_loan_car.action not in ('hand_over', 'return', 'cancel') then
+      raise exception 'action is hand_over, return or cancel' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+    end if;
+    raise exception 'the reservation is not in a state that action applies to' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_STATE';
+  end if;
+  begin
+    update "better_supabase"."booking_loan_cars" x set "status" = v_to,
+      "mileage_out" = case when v_to = 'out' then update_loan_car.mileage else x."mileage_out" end,
+      "mileage_in" = case when v_to = 'returned' then update_loan_car.mileage else x."mileage_in" end
+    where x."id" = v_row."id" returning * into v_row;
+  exception when check_violation then
+    raise exception 'mileage is zero or more, and a car returns with at least the mileage it left with' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  if v_to = 'returned' then
+    perform "better_supabase".emit_event('booking_loan_car.returned', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."car_resource_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'booking-loan-cars/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."update_loan_car"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."update_loan_car"(uuid, text, integer) to authenticated, service_role;
+
+-- The loan car reservations of an organization, soonest first. status and
+-- a planning item (subject) narrow them.
+create or replace function "better_supabase"."list_loan_cars"(tenant uuid, status text default null, subject_type text default null, subject_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_loan_cars.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'carId', q."car_resource_id", 'bookingId', q."booking_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'mileageOut', q."mileage_out", 'mileageIn', q."mileage_in", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "better_supabase"."booking_loan_cars" q
+    where q."tenant_id" = list_loan_cars.tenant
+      and (list_loan_cars.status is null or q."status" = list_loan_cars.status)
+      and (list_loan_cars.subject_type is null or (q."subject_type" = list_loan_cars.subject_type and q."subject_id" = list_loan_cars.subject_id))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_loan_cars"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."list_loan_cars"(uuid, text, text, text) to authenticated, service_role;
+
 -- The tenant's resources, as the caller (the table's policy decides who sees
 -- them). Inactive ones are left out unless include_inactive is set.
 create or replace function "better_supabase"."list_booking_resources"(tenant uuid, include_inactive boolean default false)
@@ -4924,6 +5648,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."booking_waitlist_ent
 create policy bsb_tenant_scope_delete on "better_supabase"."booking_waitlist_entries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."booking_pencils" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_pencils" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."booking_pencils" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_pencils" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."booking_loan_cars" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_loan_cars" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."booking_loan_cars" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_loan_cars" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -4962,7 +5718,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@2 managed
--- @bsb-hash sha256:273a1d31a8c36a01b7ac15d468e204e16252325df3204d2deeb128cf1a60b6eb
+-- @bsb-hash sha256:0ea8d0de9fe4ba4adccf96370e1b9640017b9266704758dbf20d24e0d2255497
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5259,6 +6015,76 @@ create policy bsb_booking_waitlist_entries_read on "app_private"."booking_waitli
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+-- A pencil booking: a tentative hold on a resource for a deal or an expected
+-- order. It never blocks a real booking; confirming it books the slot.
+create table "app_private"."booking_pencils" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "resource_id" uuid not null references "app_private"."booking_resources" ("id") on delete cascade,
+  "service_id" uuid references "app_private"."booking_services" ("id") on delete set null,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'pencil' constraint bsb_booking_pencils_status_check check ("status" in ('pencil', 'confirmed', 'released', 'expired')),
+  "source_type" text,
+  "source_id" text,
+  "customer_name" text,
+  "customer_email" text,
+  "note" text,
+  "expires_at" timestamptz,
+  "booking_id" uuid references "app_private"."bookings" ("id") on delete set null,
+  "decided_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_booking_pencils_check check ("ends_at" > "starts_at"),
+  constraint bsb_booking_pencils_check1 check (("source_type" is null) = ("source_id" is null)),
+  constraint bsb_booking_pencils_check2 check (("status" = 'pencil') = ("decided_at" is null))
+);
+create index "booking_pencils_resource_idx" on "app_private"."booking_pencils" ("resource_id", "starts_at") where "status" = 'pencil';
+create index "booking_pencils_tenant_idx" on "app_private"."booking_pencils" ("tenant_id", "status");
+create index "booking_pencils_booking_idx" on "app_private"."booking_pencils" ("booking_id");
+create index "booking_pencils_resource_fk_idx" on "app_private"."booking_pencils" ("resource_id");
+create index "booking_pencils_service_idx" on "app_private"."booking_pencils" ("service_id");
+alter table "app_private"."booking_pencils" enable row level security;
+revoke all on "app_private"."booking_pencils" from public, anon, authenticated;
+grant select on "app_private"."booking_pencils" to authenticated;
+grant all on "app_private"."booking_pencils" to service_role;
+create policy bsb_booking_pencils_read on "app_private"."booking_pencils"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
+
+-- A loan car (courtesy car) on a planning item: a resource of kind loan_car
+-- reserved for the period of a booking or a work order. A car has one
+-- reservation at a time.
+create table "app_private"."booking_loan_cars" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "car_resource_id" uuid not null references "app_private"."booking_resources" ("id") on delete cascade,
+  "booking_id" uuid references "app_private"."bookings" ("id") on delete set null,
+  "subject_type" text,
+  "subject_id" text,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'reserved' constraint bsb_booking_loan_cars_status_check check ("status" in ('reserved', 'out', 'returned', 'cancelled')),
+  "mileage_out" integer constraint bsb_booking_loan_cars_mileage_out_check check ("mileage_out" >= 0),
+  "mileage_in" integer constraint bsb_booking_loan_cars_mileage_in_check check ("mileage_in" >= 0),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_booking_loan_cars_check check ("ends_at" > "starts_at"),
+  constraint bsb_booking_loan_cars_check1 check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_booking_loan_cars_check2 check ("mileage_in" is null or "mileage_out" is null or "mileage_in" >= "mileage_out")
+);
+create index "booking_loan_cars_car_idx" on "app_private"."booking_loan_cars" ("car_resource_id", "starts_at") where "status" in ('reserved', 'out');
+create index "booking_loan_cars_tenant_idx" on "app_private"."booking_loan_cars" ("tenant_id", "status");
+create index "booking_loan_cars_booking_idx" on "app_private"."booking_loan_cars" ("booking_id");
+create index "booking_loan_cars_car_fk_idx" on "app_private"."booking_loan_cars" ("car_resource_id");
+alter table "app_private"."booking_loan_cars" enable row level security;
+revoke all on "app_private"."booking_loan_cars" from public, anon, authenticated;
+grant select on "app_private"."booking_loan_cars" to authenticated;
+grant all on "app_private"."booking_loan_cars" to service_role;
+create policy bsb_booking_loan_cars_read on "app_private"."booking_loan_cars"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
 
 alter table "app_private"."bookings" add constraint "bsb_bookings_bookings_customer_email_lower"
   check ("customer_email" = lower("customer_email"));
@@ -6679,6 +7505,282 @@ $$;
 revoke all on function "app_private"."claim_booking_waitlist_offer"(text) from public;
 grant execute on function "app_private"."claim_booking_waitlist_offer"(text) to anon, authenticated, service_role;
 
+-- Pencils a slot: attrs is { resourceId, serviceId, startsAt, endsAt, sourceType,
+-- sourceId (a deal or an expected order), customerName, customerEmail, note,
+-- expiresAt }. A pencil does not block anything; the answer says how many live
+-- bookings it overlaps. Needs the manage permission.
+create or replace function "app_private"."create_booking_pencil"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(create_booking_pencil.attrs, '{}'::jsonb);
+  v_row "app_private"."booking_pencils"%rowtype;
+  v_overlaps integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', create_booking_pencil.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "app_private"."booking_resources" x where x."id" = (v_a ->> 'resourceId')::uuid and x."tenant_id" = create_booking_pencil.tenant) then
+    raise exception 'no such resource in this organization' using errcode = 'P0002', hint = 'BOOKING_RESOURCE_NOT_FOUND';
+  end if;
+  begin
+    insert into "app_private"."booking_pencils" ("tenant_id", "resource_id", "service_id", "starts_at", "ends_at", "source_type", "source_id", "customer_name", "customer_email", "note", "expires_at", "created_by")
+    values (create_booking_pencil.tenant, (v_a ->> 'resourceId')::uuid, (v_a ->> 'serviceId')::uuid, (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz,
+      v_a ->> 'sourceType', v_a ->> 'sourceId', v_a ->> 'customerName', v_a ->> 'customerEmail', v_a ->> 'note', (v_a ->> 'expiresAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a pencil needs a known resource, a start before its end, and a source with both its type and id' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end;
+  select count(*) into v_overlaps from "app_private"."bookings" bk
+  where bk."resource_id" = v_row."resource_id" and (bk."status" = 'confirmed' or (bk."status" = 'hold' and bk."hold_expires_at" > now()))
+    and tstzrange(v_row."starts_at", v_row."ends_at") && bk."during";
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('overlaps', v_overlaps);
+end;
+$$;
+revoke execute on function "app_private"."create_booking_pencil"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."create_booking_pencil"(uuid, jsonb) to authenticated, service_role;
+
+-- Confirms a pencil: books its service on its resource at its start through
+-- place_booking, with the pencil's customer. The pencil needs a service. The
+-- booking can fail the way any booking can, and the pencil then stays.
+create or replace function "app_private"."confirm_booking_pencil"(pencil_id uuid, party integer default 1)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private"."booking_pencils"%rowtype;
+  v_booking jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."booking_pencils" x where x."id" = confirm_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' or (v_row."expires_at" is not null and v_row."expires_at" < now()) then
+    raise exception 'the pencil was already decided or has expired' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  if v_row."service_id" is null then
+    raise exception 'a pencil needs a service before it is confirmed' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end if;
+  v_booking := "app_private"."place_booking"(v_row."service_id", v_row."resource_id", v_row."starts_at",
+    jsonb_build_object('name', v_row."customer_name", 'email', v_row."customer_email"), true, auth.uid(), confirm_booking_pencil.party);
+  update "app_private"."booking_pencils" x set "status" = 'confirmed', "decided_at" = now(), "booking_id" = (v_booking ->> 'id')::uuid
+  where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('booking', v_booking);
+end;
+$$;
+revoke execute on function "app_private"."confirm_booking_pencil"(uuid, integer) from public, anon;
+grant execute on function "app_private"."confirm_booking_pencil"(uuid, integer) to authenticated, service_role;
+
+-- Releases a pencil that is no longer wanted. A released one stays for the
+-- record. Needs the manage permission.
+create or replace function "app_private"."release_booking_pencil"(pencil_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."booking_pencils"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."booking_pencils" x where x."id" = release_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' then
+    raise exception 'the pencil was already decided' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  update "app_private"."booking_pencils" x set "status" = 'released', "decided_at" = now() where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."release_booking_pencil"(uuid) from public, anon;
+grant execute on function "app_private"."release_booking_pencil"(uuid) to authenticated, service_role;
+
+-- Marks pencils past their expiry as expired. Returns how many. Safe to run on
+-- a schedule; the service role runs it.
+create or replace function "app_private"."expire_booking_pencils"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  update "app_private"."booking_pencils" x set "status" = 'expired', "decided_at" = now()
+  where x."status" = 'pencil' and x."expires_at" is not null and x."expires_at" < now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "app_private"."expire_booking_pencils"() from public, anon, authenticated;
+grant execute on function "app_private"."expire_booking_pencils"() to service_role;
+
+-- The pencils of an organization, soonest first. status narrows them, and
+-- source narrows to the deal or order they were made for.
+create or replace function "app_private"."list_booking_pencils"(tenant uuid, status text default null, source_type text default null, source_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_booking_pencils.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'resourceId', q."resource_id", 'serviceId', q."service_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'sourceType', q."source_type", 'sourceId', q."source_id", 'customerName', q."customer_name", 'customerEmail', q."customer_email", 'note', q."note", 'expiresAt', q."expires_at", 'bookingId', q."booking_id", 'decidedAt', q."decided_at", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "app_private"."booking_pencils" q
+    where q."tenant_id" = list_booking_pencils.tenant
+      and (list_booking_pencils.status is null or q."status" = list_booking_pencils.status)
+      and (list_booking_pencils.source_type is null or (q."source_type" = list_booking_pencils.source_type and q."source_id" = list_booking_pencils.source_id))
+  );
+end;
+$$;
+revoke execute on function "app_private"."list_booking_pencils"(uuid, text, text, text) from public, anon;
+grant execute on function "app_private"."list_booking_pencils"(uuid, text, text, text) to authenticated, service_role;
+
+-- Reserves a loan car for a period on a planning item (a booking, or a record
+-- such as a work order): attrs is { carId, startsAt, endsAt, bookingId,
+-- subjectType, subjectId }. The resource must be of kind loan_car and free for
+-- the period. Needs the manage permission.
+create or replace function "app_private"."reserve_loan_car"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(reserve_loan_car.attrs, '{}'::jsonb);
+  v_car "app_private"."booking_resources"%rowtype;
+  v_row "app_private"."booking_loan_cars"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', reserve_loan_car.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  select * into v_car from "app_private"."booking_resources" x where x."id" = (v_a ->> 'carId')::uuid and x."tenant_id" = reserve_loan_car.tenant for update;
+  if not found or v_car."kind" <> 'loan_car' or not v_car."active" then
+    raise exception 'no such active loan car in this organization' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  if exists (
+    select 1 from "app_private"."booking_loan_cars" y
+    where y."car_resource_id" = v_car."id" and y."status" in ('reserved', 'out')
+      and tstzrange(y."starts_at", y."ends_at") && tstzrange((v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz)
+  ) then
+    raise exception 'the loan car is already reserved for that period' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_BUSY';
+  end if;
+  begin
+    insert into "app_private"."booking_loan_cars" ("tenant_id", "car_resource_id", "booking_id", "subject_type", "subject_id", "starts_at", "ends_at", "created_by")
+    values (reserve_loan_car.tenant, v_car."id", (v_a ->> 'bookingId')::uuid, v_a ->> 'subjectType', v_a ->> 'subjectId',
+      (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a reservation needs a start before its end, and a subject with both its type and id' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."reserve_loan_car"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."reserve_loan_car"(uuid, jsonb) to authenticated, service_role;
+
+-- Moves a loan car reservation along: action is hand_over (reserved to out,
+-- with mileage), return (out to returned, with mileage) or cancel (a reserved
+-- one). Needs the manage permission.
+create or replace function "app_private"."update_loan_car"(reservation_id uuid, action text, mileage integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."booking_loan_cars"%rowtype;
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."booking_loan_cars" x where x."id" = update_loan_car.reservation_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such reservation you can change' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  v_to := case
+    when update_loan_car.action = 'hand_over' and v_row."status" = 'reserved' then 'out'
+    when update_loan_car.action = 'return' and v_row."status" = 'out' then 'returned'
+    when update_loan_car.action = 'cancel' and v_row."status" = 'reserved' then 'cancelled'
+  end;
+  if v_to is null then
+    if update_loan_car.action not in ('hand_over', 'return', 'cancel') then
+      raise exception 'action is hand_over, return or cancel' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+    end if;
+    raise exception 'the reservation is not in a state that action applies to' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_STATE';
+  end if;
+  begin
+    update "app_private"."booking_loan_cars" x set "status" = v_to,
+      "mileage_out" = case when v_to = 'out' then update_loan_car.mileage else x."mileage_out" end,
+      "mileage_in" = case when v_to = 'returned' then update_loan_car.mileage else x."mileage_in" end
+    where x."id" = v_row."id" returning * into v_row;
+  exception when check_violation then
+    raise exception 'mileage is zero or more, and a car returns with at least the mileage it left with' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  if v_to = 'returned' then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."update_loan_car"(uuid, text, integer) from public, anon;
+grant execute on function "app_private"."update_loan_car"(uuid, text, integer) to authenticated, service_role;
+
+-- The loan car reservations of an organization, soonest first. status and
+-- a planning item (subject) narrow them.
+create or replace function "app_private"."list_loan_cars"(tenant uuid, status text default null, subject_type text default null, subject_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_loan_cars.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'carId', q."car_resource_id", 'bookingId', q."booking_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'mileageOut', q."mileage_out", 'mileageIn', q."mileage_in", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "app_private"."booking_loan_cars" q
+    where q."tenant_id" = list_loan_cars.tenant
+      and (list_loan_cars.status is null or q."status" = list_loan_cars.status)
+      and (list_loan_cars.subject_type is null or (q."subject_type" = list_loan_cars.subject_type and q."subject_id" = list_loan_cars.subject_id))
+  );
+end;
+$$;
+revoke execute on function "app_private"."list_loan_cars"(uuid, text, text, text) from public, anon;
+grant execute on function "app_private"."list_loan_cars"(uuid, text, text, text) to authenticated, service_role;
+
 -- The tenant's resources, as the caller (the table's policy decides who sees
 -- them). Inactive ones are left out unless include_inactive is set.
 create or replace function "app_private"."list_booking_resources"(tenant uuid, include_inactive boolean default false)
@@ -7245,6 +8347,38 @@ create policy bsb_tenant_scope_update on "app_private"."booking_waitlist_entries
 create policy bsb_tenant_scope_delete on "app_private"."booking_waitlist_entries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."booking_pencils" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."booking_pencils" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."booking_pencils" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."booking_pencils" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."booking_loan_cars" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."booking_loan_cars" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."booking_loan_cars" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."booking_loan_cars" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -7280,7 +8414,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@2 managed
--- @bsb-hash sha256:a4062d8297e022d5c5ba32f234d72932940fa77a5070bdf9b5837c236600a7b4
+-- @bsb-hash sha256:41dc797b0e7425a1cf66a2e0f07e35598d4b679879da180e753837105cf03952
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7572,6 +8706,76 @@ create policy bsb_booking_waitlist_entries_read on "better_supabase"."booking_wa
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+-- A pencil booking: a tentative hold on a resource for a deal or an expected
+-- order. It never blocks a real booking; confirming it books the slot.
+create table "better_supabase"."booking_pencils" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "resource_id" uuid not null references "better_supabase"."booking_resources" ("id") on delete cascade,
+  "service_id" uuid references "better_supabase"."booking_services" ("id") on delete set null,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'pencil' constraint bsb_booking_pencils_status_check check ("status" in ('pencil', 'confirmed', 'released', 'expired')),
+  "source_type" text,
+  "source_id" text,
+  "customer_name" text,
+  "customer_email" text,
+  "note" text,
+  "expires_at" timestamptz,
+  "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null,
+  "decided_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_booking_pencils_check check ("ends_at" > "starts_at"),
+  constraint bsb_booking_pencils_check1 check (("source_type" is null) = ("source_id" is null)),
+  constraint bsb_booking_pencils_check2 check (("status" = 'pencil') = ("decided_at" is null))
+);
+create index "booking_pencils_resource_idx" on "better_supabase"."booking_pencils" ("resource_id", "starts_at") where "status" = 'pencil';
+create index "booking_pencils_tenant_idx" on "better_supabase"."booking_pencils" ("tenant_id", "status");
+create index "booking_pencils_booking_idx" on "better_supabase"."booking_pencils" ("booking_id");
+create index "booking_pencils_resource_fk_idx" on "better_supabase"."booking_pencils" ("resource_id");
+create index "booking_pencils_service_idx" on "better_supabase"."booking_pencils" ("service_id");
+alter table "better_supabase"."booking_pencils" enable row level security;
+revoke all on "better_supabase"."booking_pencils" from public, anon, authenticated;
+grant select on "better_supabase"."booking_pencils" to authenticated;
+grant all on "better_supabase"."booking_pencils" to service_role;
+create policy bsb_booking_pencils_read on "better_supabase"."booking_pencils"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
+
+-- A loan car (courtesy car) on a planning item: a resource of kind loan_car
+-- reserved for the period of a booking or a work order. A car has one
+-- reservation at a time.
+create table "better_supabase"."booking_loan_cars" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "car_resource_id" uuid not null references "better_supabase"."booking_resources" ("id") on delete cascade,
+  "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null,
+  "subject_type" text,
+  "subject_id" text,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'reserved' constraint bsb_booking_loan_cars_status_check check ("status" in ('reserved', 'out', 'returned', 'cancelled')),
+  "mileage_out" integer constraint bsb_booking_loan_cars_mileage_out_check check ("mileage_out" >= 0),
+  "mileage_in" integer constraint bsb_booking_loan_cars_mileage_in_check check ("mileage_in" >= 0),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_booking_loan_cars_check check ("ends_at" > "starts_at"),
+  constraint bsb_booking_loan_cars_check1 check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_booking_loan_cars_check2 check ("mileage_in" is null or "mileage_out" is null or "mileage_in" >= "mileage_out")
+);
+create index "booking_loan_cars_car_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id", "starts_at") where "status" in ('reserved', 'out');
+create index "booking_loan_cars_tenant_idx" on "better_supabase"."booking_loan_cars" ("tenant_id", "status");
+create index "booking_loan_cars_booking_idx" on "better_supabase"."booking_loan_cars" ("booking_id");
+create index "booking_loan_cars_car_fk_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id");
+alter table "better_supabase"."booking_loan_cars" enable row level security;
+revoke all on "better_supabase"."booking_loan_cars" from public, anon, authenticated;
+grant select on "better_supabase"."booking_loan_cars" to authenticated;
+grant all on "better_supabase"."booking_loan_cars" to service_role;
+create policy bsb_booking_loan_cars_read on "better_supabase"."booking_loan_cars"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
 
 alter table "better_supabase"."bookings" add constraint "bsb_bookings_bookings_customer_email_lower"
   check ("customer_email" = lower("customer_email"));
@@ -8992,6 +10196,282 @@ $$;
 revoke all on function "better_supabase"."claim_booking_waitlist_offer"(text) from public;
 grant execute on function "better_supabase"."claim_booking_waitlist_offer"(text) to anon, authenticated, service_role;
 
+-- Pencils a slot: attrs is { resourceId, serviceId, startsAt, endsAt, sourceType,
+-- sourceId (a deal or an expected order), customerName, customerEmail, note,
+-- expiresAt }. A pencil does not block anything; the answer says how many live
+-- bookings it overlaps. Needs the manage permission.
+create or replace function "better_supabase"."create_booking_pencil"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(create_booking_pencil.attrs, '{}'::jsonb);
+  v_row "better_supabase"."booking_pencils"%rowtype;
+  v_overlaps integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', create_booking_pencil.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'resourceId')::uuid and x."tenant_id" = create_booking_pencil.tenant) then
+    raise exception 'no such resource in this organization' using errcode = 'P0002', hint = 'BOOKING_RESOURCE_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase"."booking_pencils" ("tenant_id", "resource_id", "service_id", "starts_at", "ends_at", "source_type", "source_id", "customer_name", "customer_email", "note", "expires_at", "created_by")
+    values (create_booking_pencil.tenant, (v_a ->> 'resourceId')::uuid, (v_a ->> 'serviceId')::uuid, (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz,
+      v_a ->> 'sourceType', v_a ->> 'sourceId', v_a ->> 'customerName', v_a ->> 'customerEmail', v_a ->> 'note', (v_a ->> 'expiresAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a pencil needs a known resource, a start before its end, and a source with both its type and id' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end;
+  select count(*) into v_overlaps from "better_supabase"."bookings" bk
+  where bk."resource_id" = v_row."resource_id" and (bk."status" = 'confirmed' or (bk."status" = 'hold' and bk."hold_expires_at" > now()))
+    and tstzrange(v_row."starts_at", v_row."ends_at") && bk."during";
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('overlaps', v_overlaps);
+end;
+$$;
+revoke execute on function "better_supabase"."create_booking_pencil"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_booking_pencil"(uuid, jsonb) to authenticated, service_role;
+
+-- Confirms a pencil: books its service on its resource at its start through
+-- place_booking, with the pencil's customer. The pencil needs a service. The
+-- booking can fail the way any booking can, and the pencil then stays.
+create or replace function "better_supabase"."confirm_booking_pencil"(pencil_id uuid, party integer default 1)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."booking_pencils"%rowtype;
+  v_booking jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_pencils" x where x."id" = confirm_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' or (v_row."expires_at" is not null and v_row."expires_at" < now()) then
+    raise exception 'the pencil was already decided or has expired' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  if v_row."service_id" is null then
+    raise exception 'a pencil needs a service before it is confirmed' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end if;
+  v_booking := "better_supabase"."place_booking"(v_row."service_id", v_row."resource_id", v_row."starts_at",
+    jsonb_build_object('name', v_row."customer_name", 'email', v_row."customer_email"), true, auth.uid(), confirm_booking_pencil.party);
+  update "better_supabase"."booking_pencils" x set "status" = 'confirmed', "decided_at" = now(), "booking_id" = (v_booking ->> 'id')::uuid
+  where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('booking', v_booking);
+end;
+$$;
+revoke execute on function "better_supabase"."confirm_booking_pencil"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."confirm_booking_pencil"(uuid, integer) to authenticated, service_role;
+
+-- Releases a pencil that is no longer wanted. A released one stays for the
+-- record. Needs the manage permission.
+create or replace function "better_supabase"."release_booking_pencil"(pencil_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."booking_pencils"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_pencils" x where x."id" = release_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' then
+    raise exception 'the pencil was already decided' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  update "better_supabase"."booking_pencils" x set "status" = 'released', "decided_at" = now() where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."release_booking_pencil"(uuid) from public, anon;
+grant execute on function "better_supabase"."release_booking_pencil"(uuid) to authenticated, service_role;
+
+-- Marks pencils past their expiry as expired. Returns how many. Safe to run on
+-- a schedule; the service role runs it.
+create or replace function "better_supabase"."expire_booking_pencils"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  update "better_supabase"."booking_pencils" x set "status" = 'expired', "decided_at" = now()
+  where x."status" = 'pencil' and x."expires_at" is not null and x."expires_at" < now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."expire_booking_pencils"() from public, anon, authenticated;
+grant execute on function "better_supabase"."expire_booking_pencils"() to service_role;
+
+-- The pencils of an organization, soonest first. status narrows them, and
+-- source narrows to the deal or order they were made for.
+create or replace function "better_supabase"."list_booking_pencils"(tenant uuid, status text default null, source_type text default null, source_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_booking_pencils.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'resourceId', q."resource_id", 'serviceId', q."service_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'sourceType', q."source_type", 'sourceId', q."source_id", 'customerName', q."customer_name", 'customerEmail', q."customer_email", 'note', q."note", 'expiresAt', q."expires_at", 'bookingId', q."booking_id", 'decidedAt', q."decided_at", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "better_supabase"."booking_pencils" q
+    where q."tenant_id" = list_booking_pencils.tenant
+      and (list_booking_pencils.status is null or q."status" = list_booking_pencils.status)
+      and (list_booking_pencils.source_type is null or (q."source_type" = list_booking_pencils.source_type and q."source_id" = list_booking_pencils.source_id))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_booking_pencils"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."list_booking_pencils"(uuid, text, text, text) to authenticated, service_role;
+
+-- Reserves a loan car for a period on a planning item (a booking, or a record
+-- such as a work order): attrs is { carId, startsAt, endsAt, bookingId,
+-- subjectType, subjectId }. The resource must be of kind loan_car and free for
+-- the period. Needs the manage permission.
+create or replace function "better_supabase"."reserve_loan_car"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(reserve_loan_car.attrs, '{}'::jsonb);
+  v_car "better_supabase"."booking_resources"%rowtype;
+  v_row "better_supabase"."booking_loan_cars"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', reserve_loan_car.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  select * into v_car from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'carId')::uuid and x."tenant_id" = reserve_loan_car.tenant for update;
+  if not found or v_car."kind" <> 'loan_car' or not v_car."active" then
+    raise exception 'no such active loan car in this organization' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."booking_loan_cars" y
+    where y."car_resource_id" = v_car."id" and y."status" in ('reserved', 'out')
+      and tstzrange(y."starts_at", y."ends_at") && tstzrange((v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz)
+  ) then
+    raise exception 'the loan car is already reserved for that period' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_BUSY';
+  end if;
+  begin
+    insert into "better_supabase"."booking_loan_cars" ("tenant_id", "car_resource_id", "booking_id", "subject_type", "subject_id", "starts_at", "ends_at", "created_by")
+    values (reserve_loan_car.tenant, v_car."id", (v_a ->> 'bookingId')::uuid, v_a ->> 'subjectType', v_a ->> 'subjectId',
+      (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a reservation needs a start before its end, and a subject with both its type and id' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."reserve_loan_car"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."reserve_loan_car"(uuid, jsonb) to authenticated, service_role;
+
+-- Moves a loan car reservation along: action is hand_over (reserved to out,
+-- with mileage), return (out to returned, with mileage) or cancel (a reserved
+-- one). Needs the manage permission.
+create or replace function "better_supabase"."update_loan_car"(reservation_id uuid, action text, mileage integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."booking_loan_cars"%rowtype;
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_loan_cars" x where x."id" = update_loan_car.reservation_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such reservation you can change' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  v_to := case
+    when update_loan_car.action = 'hand_over' and v_row."status" = 'reserved' then 'out'
+    when update_loan_car.action = 'return' and v_row."status" = 'out' then 'returned'
+    when update_loan_car.action = 'cancel' and v_row."status" = 'reserved' then 'cancelled'
+  end;
+  if v_to is null then
+    if update_loan_car.action not in ('hand_over', 'return', 'cancel') then
+      raise exception 'action is hand_over, return or cancel' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+    end if;
+    raise exception 'the reservation is not in a state that action applies to' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_STATE';
+  end if;
+  begin
+    update "better_supabase"."booking_loan_cars" x set "status" = v_to,
+      "mileage_out" = case when v_to = 'out' then update_loan_car.mileage else x."mileage_out" end,
+      "mileage_in" = case when v_to = 'returned' then update_loan_car.mileage else x."mileage_in" end
+    where x."id" = v_row."id" returning * into v_row;
+  exception when check_violation then
+    raise exception 'mileage is zero or more, and a car returns with at least the mileage it left with' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  if v_to = 'returned' then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."update_loan_car"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."update_loan_car"(uuid, text, integer) to authenticated, service_role;
+
+-- The loan car reservations of an organization, soonest first. status and
+-- a planning item (subject) narrow them.
+create or replace function "better_supabase"."list_loan_cars"(tenant uuid, status text default null, subject_type text default null, subject_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_loan_cars.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'carId', q."car_resource_id", 'bookingId', q."booking_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'mileageOut', q."mileage_out", 'mileageIn', q."mileage_in", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "better_supabase"."booking_loan_cars" q
+    where q."tenant_id" = list_loan_cars.tenant
+      and (list_loan_cars.status is null or q."status" = list_loan_cars.status)
+      and (list_loan_cars.subject_type is null or (q."subject_type" = list_loan_cars.subject_type and q."subject_id" = list_loan_cars.subject_id))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_loan_cars"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."list_loan_cars"(uuid, text, text, text) to authenticated, service_role;
+
 -- The tenant's resources, as the caller (the table's policy decides who sees
 -- them). Inactive ones are left out unless include_inactive is set.
 create or replace function "better_supabase"."list_booking_resources"(tenant uuid, include_inactive boolean default false)
@@ -9558,6 +11038,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."booking_waitlist_ent
 create policy bsb_tenant_scope_delete on "better_supabase"."booking_waitlist_entries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."booking_pencils" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_pencils" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."booking_pencils" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_pencils" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."booking_loan_cars" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_loan_cars" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."booking_loan_cars" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_loan_cars" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -9883,6 +11395,80 @@ as $$ select "better_supabase"."claim_booking_waitlist_offer"($1) $$;
 revoke execute on function "api"."claim_booking_waitlist_offer"(text) from public;
 grant execute on function "api"."claim_booking_waitlist_offer"(text) to anon, authenticated, service_role;
 
+create or replace function "api"."create_booking_pencil"(tenant uuid, attrs jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."create_booking_pencil"($1, $2) $$;
+revoke execute on function "api"."create_booking_pencil"(uuid, jsonb) from public, anon;
+grant execute on function "api"."create_booking_pencil"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."confirm_booking_pencil"(pencil_id uuid, party integer default 1)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."confirm_booking_pencil"($1, $2) $$;
+revoke execute on function "api"."confirm_booking_pencil"(uuid, integer) from public, anon;
+grant execute on function "api"."confirm_booking_pencil"(uuid, integer) to authenticated, service_role;
+
+create or replace function "api"."release_booking_pencil"(pencil_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."release_booking_pencil"($1) $$;
+revoke execute on function "api"."release_booking_pencil"(uuid) from public, anon;
+grant execute on function "api"."release_booking_pencil"(uuid) to authenticated, service_role;
+
+create or replace function "api"."expire_booking_pencils"()
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."expire_booking_pencils"() $$;
+revoke execute on function "api"."expire_booking_pencils"() from public, anon, authenticated;
+grant execute on function "api"."expire_booking_pencils"() to service_role;
+
+create or replace function "api"."list_booking_pencils"(tenant uuid, status text default null, source_type text default null, source_id text default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_booking_pencils"($1, $2, $3, $4) $$;
+revoke execute on function "api"."list_booking_pencils"(uuid, text, text, text) from public, anon;
+grant execute on function "api"."list_booking_pencils"(uuid, text, text, text) to authenticated, service_role;
+
+create or replace function "api"."reserve_loan_car"(tenant uuid, attrs jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."reserve_loan_car"($1, $2) $$;
+revoke execute on function "api"."reserve_loan_car"(uuid, jsonb) from public, anon;
+grant execute on function "api"."reserve_loan_car"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."update_loan_car"(reservation_id uuid, action text, mileage integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."update_loan_car"($1, $2, $3) $$;
+revoke execute on function "api"."update_loan_car"(uuid, text, integer) from public, anon;
+grant execute on function "api"."update_loan_car"(uuid, text, integer) to authenticated, service_role;
+
+create or replace function "api"."list_loan_cars"(tenant uuid, status text default null, subject_type text default null, subject_id text default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_loan_cars"($1, $2, $3, $4) $$;
+revoke execute on function "api"."list_loan_cars"(uuid, text, text, text) from public, anon;
+grant execute on function "api"."list_loan_cars"(uuid, text, text, text) to authenticated, service_role;
+
 create or replace function "api"."list_booking_resources"(tenant uuid, include_inactive boolean default false)
 returns jsonb
 language sql
@@ -9952,7 +11538,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@2 managed
--- @bsb-hash sha256:8d45f6f71b2a91869e37265722ae8beda6891c9c8dd8738b211abec0b0346957
+-- @bsb-hash sha256:3b3dbe24924f8c88708bfd64b5732e4de66031a8b6a356329b4432af3276f489
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10213,6 +11799,66 @@ create policy bsb_booking_waitlist_entries_select on "better_supabase"."booking_
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+-- A pencil booking: a tentative hold on a resource for a deal or an expected
+-- order. It never blocks a real booking; confirming it books the slot.
+-- better_supabase.booking_pencils is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."booking_pencils" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."booking_pencils" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."booking_pencils" add column if not exists "resource_id" uuid references "better_supabase"."booking_resources" ("id") on delete cascade;
+alter table "better_supabase"."booking_pencils" add column if not exists "service_id" uuid references "better_supabase"."booking_services" ("id") on delete set null;
+alter table "better_supabase"."booking_pencils" add column if not exists "starts_at" timestamptz;
+alter table "better_supabase"."booking_pencils" add column if not exists "ends_at" timestamptz;
+alter table "better_supabase"."booking_pencils" add column if not exists "status" text not null default 'pencil' constraint bsb_booking_pencils_status_check check ("status" in ('pencil', 'confirmed', 'released', 'expired'));
+alter table "better_supabase"."booking_pencils" add column if not exists "source_type" text;
+alter table "better_supabase"."booking_pencils" add column if not exists "source_id" text;
+alter table "better_supabase"."booking_pencils" add column if not exists "customer_name" text;
+alter table "better_supabase"."booking_pencils" add column if not exists "customer_email" text;
+alter table "better_supabase"."booking_pencils" add column if not exists "note" text;
+alter table "better_supabase"."booking_pencils" add column if not exists "expires_at" timestamptz;
+alter table "better_supabase"."booking_pencils" add column if not exists "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null;
+alter table "better_supabase"."booking_pencils" add column if not exists "decided_at" timestamptz;
+alter table "better_supabase"."booking_pencils" add column if not exists "created_by" uuid;
+alter table "better_supabase"."booking_pencils" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "booking_pencils_resource_idx" on "better_supabase"."booking_pencils" ("resource_id", "starts_at") where "status" = 'pencil';
+create index if not exists "booking_pencils_tenant_idx" on "better_supabase"."booking_pencils" ("tenant_id", "status");
+create index if not exists "booking_pencils_booking_idx" on "better_supabase"."booking_pencils" ("booking_id");
+create index if not exists "booking_pencils_resource_fk_idx" on "better_supabase"."booking_pencils" ("resource_id");
+create index if not exists "booking_pencils_service_idx" on "better_supabase"."booking_pencils" ("service_id");
+alter table "better_supabase"."booking_pencils" enable row level security;
+grant select on "better_supabase"."booking_pencils" to authenticated;
+grant all on "better_supabase"."booking_pencils" to service_role;
+create policy bsb_booking_pencils_select on "better_supabase"."booking_pencils"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
+
+-- A loan car (courtesy car) on a planning item: a resource of kind loan_car
+-- reserved for the period of a booking or a work order. A car has one
+-- reservation at a time.
+-- better_supabase.booking_loan_cars is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."booking_loan_cars" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."booking_loan_cars" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."booking_loan_cars" add column if not exists "car_resource_id" uuid references "better_supabase"."booking_resources" ("id") on delete cascade;
+alter table "better_supabase"."booking_loan_cars" add column if not exists "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null;
+alter table "better_supabase"."booking_loan_cars" add column if not exists "subject_type" text;
+alter table "better_supabase"."booking_loan_cars" add column if not exists "subject_id" text;
+alter table "better_supabase"."booking_loan_cars" add column if not exists "starts_at" timestamptz;
+alter table "better_supabase"."booking_loan_cars" add column if not exists "ends_at" timestamptz;
+alter table "better_supabase"."booking_loan_cars" add column if not exists "status" text not null default 'reserved' constraint bsb_booking_loan_cars_status_check check ("status" in ('reserved', 'out', 'returned', 'cancelled'));
+alter table "better_supabase"."booking_loan_cars" add column if not exists "mileage_out" integer constraint bsb_booking_loan_cars_mileage_out_check check ("mileage_out" >= 0);
+alter table "better_supabase"."booking_loan_cars" add column if not exists "mileage_in" integer constraint bsb_booking_loan_cars_mileage_in_check check ("mileage_in" >= 0);
+alter table "better_supabase"."booking_loan_cars" add column if not exists "created_by" uuid;
+alter table "better_supabase"."booking_loan_cars" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "booking_loan_cars_car_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id", "starts_at") where "status" in ('reserved', 'out');
+create index if not exists "booking_loan_cars_tenant_idx" on "better_supabase"."booking_loan_cars" ("tenant_id", "status");
+create index if not exists "booking_loan_cars_booking_idx" on "better_supabase"."booking_loan_cars" ("booking_id");
+create index if not exists "booking_loan_cars_car_fk_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id");
+alter table "better_supabase"."booking_loan_cars" enable row level security;
+grant select on "better_supabase"."booking_loan_cars" to authenticated;
+grant all on "better_supabase"."booking_loan_cars" to service_role;
+create policy bsb_booking_loan_cars_select on "better_supabase"."booking_loan_cars"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
 
 
 -- The free seats of a resource over block, lowest first.
@@ -11629,6 +13275,282 @@ $$;
 revoke all on function "better_supabase"."claim_booking_waitlist_offer"(text) from public;
 grant execute on function "better_supabase"."claim_booking_waitlist_offer"(text) to anon, authenticated, service_role;
 
+-- Pencils a slot: attrs is { resourceId, serviceId, startsAt, endsAt, sourceType,
+-- sourceId (a deal or an expected order), customerName, customerEmail, note,
+-- expiresAt }. A pencil does not block anything; the answer says how many live
+-- bookings it overlaps. Needs the manage permission.
+create or replace function "better_supabase"."create_booking_pencil"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(create_booking_pencil.attrs, '{}'::jsonb);
+  v_row "better_supabase"."booking_pencils"%rowtype;
+  v_overlaps integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', create_booking_pencil.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'resourceId')::uuid and x."tenant_id" = create_booking_pencil.tenant) then
+    raise exception 'no such resource in this organization' using errcode = 'P0002', hint = 'BOOKING_RESOURCE_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase"."booking_pencils" ("tenant_id", "resource_id", "service_id", "starts_at", "ends_at", "source_type", "source_id", "customer_name", "customer_email", "note", "expires_at", "created_by")
+    values (create_booking_pencil.tenant, (v_a ->> 'resourceId')::uuid, (v_a ->> 'serviceId')::uuid, (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz,
+      v_a ->> 'sourceType', v_a ->> 'sourceId', v_a ->> 'customerName', v_a ->> 'customerEmail', v_a ->> 'note', (v_a ->> 'expiresAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a pencil needs a known resource, a start before its end, and a source with both its type and id' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end;
+  select count(*) into v_overlaps from "better_supabase"."bookings" bk
+  where bk."resource_id" = v_row."resource_id" and (bk."status" = 'confirmed' or (bk."status" = 'hold' and bk."hold_expires_at" > now()))
+    and tstzrange(v_row."starts_at", v_row."ends_at") && bk."during";
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('overlaps', v_overlaps);
+end;
+$$;
+revoke execute on function "better_supabase"."create_booking_pencil"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_booking_pencil"(uuid, jsonb) to authenticated, service_role;
+
+-- Confirms a pencil: books its service on its resource at its start through
+-- place_booking, with the pencil's customer. The pencil needs a service. The
+-- booking can fail the way any booking can, and the pencil then stays.
+create or replace function "better_supabase"."confirm_booking_pencil"(pencil_id uuid, party integer default 1)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."booking_pencils"%rowtype;
+  v_booking jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_pencils" x where x."id" = confirm_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' or (v_row."expires_at" is not null and v_row."expires_at" < now()) then
+    raise exception 'the pencil was already decided or has expired' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  if v_row."service_id" is null then
+    raise exception 'a pencil needs a service before it is confirmed' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end if;
+  v_booking := "better_supabase"."place_booking"(v_row."service_id", v_row."resource_id", v_row."starts_at",
+    jsonb_build_object('name', v_row."customer_name", 'email', v_row."customer_email"), true, auth.uid(), confirm_booking_pencil.party);
+  update "better_supabase"."booking_pencils" x set "status" = 'confirmed', "decided_at" = now(), "booking_id" = (v_booking ->> 'id')::uuid
+  where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('booking', v_booking);
+end;
+$$;
+revoke execute on function "better_supabase"."confirm_booking_pencil"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."confirm_booking_pencil"(uuid, integer) to authenticated, service_role;
+
+-- Releases a pencil that is no longer wanted. A released one stays for the
+-- record. Needs the manage permission.
+create or replace function "better_supabase"."release_booking_pencil"(pencil_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."booking_pencils"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_pencils" x where x."id" = release_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' then
+    raise exception 'the pencil was already decided' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  update "better_supabase"."booking_pencils" x set "status" = 'released', "decided_at" = now() where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."release_booking_pencil"(uuid) from public, anon;
+grant execute on function "better_supabase"."release_booking_pencil"(uuid) to authenticated, service_role;
+
+-- Marks pencils past their expiry as expired. Returns how many. Safe to run on
+-- a schedule; the service role runs it.
+create or replace function "better_supabase"."expire_booking_pencils"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  update "better_supabase"."booking_pencils" x set "status" = 'expired', "decided_at" = now()
+  where x."status" = 'pencil' and x."expires_at" is not null and x."expires_at" < now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."expire_booking_pencils"() from public, anon, authenticated;
+grant execute on function "better_supabase"."expire_booking_pencils"() to service_role;
+
+-- The pencils of an organization, soonest first. status narrows them, and
+-- source narrows to the deal or order they were made for.
+create or replace function "better_supabase"."list_booking_pencils"(tenant uuid, status text default null, source_type text default null, source_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_booking_pencils.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'resourceId', q."resource_id", 'serviceId', q."service_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'sourceType', q."source_type", 'sourceId', q."source_id", 'customerName', q."customer_name", 'customerEmail', q."customer_email", 'note', q."note", 'expiresAt', q."expires_at", 'bookingId', q."booking_id", 'decidedAt', q."decided_at", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "better_supabase"."booking_pencils" q
+    where q."tenant_id" = list_booking_pencils.tenant
+      and (list_booking_pencils.status is null or q."status" = list_booking_pencils.status)
+      and (list_booking_pencils.source_type is null or (q."source_type" = list_booking_pencils.source_type and q."source_id" = list_booking_pencils.source_id))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_booking_pencils"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."list_booking_pencils"(uuid, text, text, text) to authenticated, service_role;
+
+-- Reserves a loan car for a period on a planning item (a booking, or a record
+-- such as a work order): attrs is { carId, startsAt, endsAt, bookingId,
+-- subjectType, subjectId }. The resource must be of kind loan_car and free for
+-- the period. Needs the manage permission.
+create or replace function "better_supabase"."reserve_loan_car"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(reserve_loan_car.attrs, '{}'::jsonb);
+  v_car "better_supabase"."booking_resources"%rowtype;
+  v_row "better_supabase"."booking_loan_cars"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', reserve_loan_car.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  select * into v_car from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'carId')::uuid and x."tenant_id" = reserve_loan_car.tenant for update;
+  if not found or v_car."kind" <> 'loan_car' or not v_car."active" then
+    raise exception 'no such active loan car in this organization' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."booking_loan_cars" y
+    where y."car_resource_id" = v_car."id" and y."status" in ('reserved', 'out')
+      and tstzrange(y."starts_at", y."ends_at") && tstzrange((v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz)
+  ) then
+    raise exception 'the loan car is already reserved for that period' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_BUSY';
+  end if;
+  begin
+    insert into "better_supabase"."booking_loan_cars" ("tenant_id", "car_resource_id", "booking_id", "subject_type", "subject_id", "starts_at", "ends_at", "created_by")
+    values (reserve_loan_car.tenant, v_car."id", (v_a ->> 'bookingId')::uuid, v_a ->> 'subjectType', v_a ->> 'subjectId',
+      (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a reservation needs a start before its end, and a subject with both its type and id' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."reserve_loan_car"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."reserve_loan_car"(uuid, jsonb) to authenticated, service_role;
+
+-- Moves a loan car reservation along: action is hand_over (reserved to out,
+-- with mileage), return (out to returned, with mileage) or cancel (a reserved
+-- one). Needs the manage permission.
+create or replace function "better_supabase"."update_loan_car"(reservation_id uuid, action text, mileage integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."booking_loan_cars"%rowtype;
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_loan_cars" x where x."id" = update_loan_car.reservation_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'bookings.manage'), false)) then
+    raise exception 'no such reservation you can change' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  v_to := case
+    when update_loan_car.action = 'hand_over' and v_row."status" = 'reserved' then 'out'
+    when update_loan_car.action = 'return' and v_row."status" = 'out' then 'returned'
+    when update_loan_car.action = 'cancel' and v_row."status" = 'reserved' then 'cancelled'
+  end;
+  if v_to is null then
+    if update_loan_car.action not in ('hand_over', 'return', 'cancel') then
+      raise exception 'action is hand_over, return or cancel' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+    end if;
+    raise exception 'the reservation is not in a state that action applies to' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_STATE';
+  end if;
+  begin
+    update "better_supabase"."booking_loan_cars" x set "status" = v_to,
+      "mileage_out" = case when v_to = 'out' then update_loan_car.mileage else x."mileage_out" end,
+      "mileage_in" = case when v_to = 'returned' then update_loan_car.mileage else x."mileage_in" end
+    where x."id" = v_row."id" returning * into v_row;
+  exception when check_violation then
+    raise exception 'mileage is zero or more, and a car returns with at least the mileage it left with' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  if v_to = 'returned' then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."update_loan_car"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."update_loan_car"(uuid, text, integer) to authenticated, service_role;
+
+-- The loan car reservations of an organization, soonest first. status and
+-- a planning item (subject) narrow them.
+create or replace function "better_supabase"."list_loan_cars"(tenant uuid, status text default null, subject_type text default null, subject_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_loan_cars.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'carId', q."car_resource_id", 'bookingId', q."booking_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'mileageOut', q."mileage_out", 'mileageIn', q."mileage_in", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "better_supabase"."booking_loan_cars" q
+    where q."tenant_id" = list_loan_cars.tenant
+      and (list_loan_cars.status is null or q."status" = list_loan_cars.status)
+      and (list_loan_cars.subject_type is null or (q."subject_type" = list_loan_cars.subject_type and q."subject_id" = list_loan_cars.subject_id))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_loan_cars"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."list_loan_cars"(uuid, text, text, text) to authenticated, service_role;
+
 -- The tenant's resources, as the caller (the table's policy decides who sees
 -- them). Inactive ones are left out unless include_inactive is set.
 create or replace function "better_supabase"."list_booking_resources"(tenant uuid, include_inactive boolean default false)
@@ -12195,6 +14117,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."booking_waitlist_ent
 create policy bsb_tenant_scope_delete on "better_supabase"."booking_waitlist_entries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."booking_pencils" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_pencils" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."booking_pencils" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_pencils" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."booking_loan_cars" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_loan_cars" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."booking_loan_cars" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_loan_cars" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -12230,7 +14184,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@2 managed
--- @bsb-hash sha256:a6a07e33abb5e3a496977776a34b24896826585e761a8285fc1f065f799944cd
+-- @bsb-hash sha256:41052db24b63ad6ac5e04ceaf815653d65002d13221039a176d18c606b7a5337
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12522,6 +14476,76 @@ create policy bsb_booking_waitlist_entries_read on "better_supabase"."booking_wa
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+-- A pencil booking: a tentative hold on a resource for a deal or an expected
+-- order. It never blocks a real booking; confirming it books the slot.
+create table "better_supabase"."booking_pencils" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "resource_id" uuid not null references "better_supabase"."booking_resources" ("id") on delete cascade,
+  "service_id" uuid references "better_supabase"."booking_services" ("id") on delete set null,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'pencil' constraint bsb_booking_pencils_status_check check ("status" in ('pencil', 'confirmed', 'released', 'expired')),
+  "source_type" text,
+  "source_id" text,
+  "customer_name" text,
+  "customer_email" text,
+  "note" text,
+  "expires_at" timestamptz,
+  "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null,
+  "decided_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_booking_pencils_check check ("ends_at" > "starts_at"),
+  constraint bsb_booking_pencils_check1 check (("source_type" is null) = ("source_id" is null)),
+  constraint bsb_booking_pencils_check2 check (("status" = 'pencil') = ("decided_at" is null))
+);
+create index "booking_pencils_resource_idx" on "better_supabase"."booking_pencils" ("resource_id", "starts_at") where "status" = 'pencil';
+create index "booking_pencils_tenant_idx" on "better_supabase"."booking_pencils" ("org_id", "status");
+create index "booking_pencils_booking_idx" on "better_supabase"."booking_pencils" ("booking_id");
+create index "booking_pencils_resource_fk_idx" on "better_supabase"."booking_pencils" ("resource_id");
+create index "booking_pencils_service_idx" on "better_supabase"."booking_pencils" ("service_id");
+alter table "better_supabase"."booking_pencils" enable row level security;
+revoke all on "better_supabase"."booking_pencils" from public, anon, authenticated;
+grant select on "better_supabase"."booking_pencils" to authenticated;
+grant all on "better_supabase"."booking_pencils" to service_role;
+create policy bsb_booking_pencils_read on "better_supabase"."booking_pencils"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
+
+-- A loan car (courtesy car) on a planning item: a resource of kind loan_car
+-- reserved for the period of a booking or a work order. A car has one
+-- reservation at a time.
+create table "better_supabase"."booking_loan_cars" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "car_resource_id" uuid not null references "better_supabase"."booking_resources" ("id") on delete cascade,
+  "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null,
+  "subject_type" text,
+  "subject_id" text,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  "status" text not null default 'reserved' constraint bsb_booking_loan_cars_status_check check ("status" in ('reserved', 'out', 'returned', 'cancelled')),
+  "mileage_out" integer constraint bsb_booking_loan_cars_mileage_out_check check ("mileage_out" >= 0),
+  "mileage_in" integer constraint bsb_booking_loan_cars_mileage_in_check check ("mileage_in" >= 0),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_booking_loan_cars_check check ("ends_at" > "starts_at"),
+  constraint bsb_booking_loan_cars_check1 check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_booking_loan_cars_check2 check ("mileage_in" is null or "mileage_out" is null or "mileage_in" >= "mileage_out")
+);
+create index "booking_loan_cars_car_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id", "starts_at") where "status" in ('reserved', 'out');
+create index "booking_loan_cars_tenant_idx" on "better_supabase"."booking_loan_cars" ("org_id", "status");
+create index "booking_loan_cars_booking_idx" on "better_supabase"."booking_loan_cars" ("booking_id");
+create index "booking_loan_cars_car_fk_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id");
+alter table "better_supabase"."booking_loan_cars" enable row level security;
+revoke all on "better_supabase"."booking_loan_cars" from public, anon, authenticated;
+grant select on "better_supabase"."booking_loan_cars" to authenticated;
+grant all on "better_supabase"."booking_loan_cars" to service_role;
+create policy bsb_booking_loan_cars_read on "better_supabase"."booking_loan_cars"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
 
 alter table "better_supabase"."bookings" add constraint "bsb_bookings_bookings_customer_email_lower"
   check ("customer_email" = lower("customer_email"));
@@ -13942,6 +15966,282 @@ $$;
 revoke all on function "better_supabase"."claim_booking_waitlist_offer"(text) from public;
 grant execute on function "better_supabase"."claim_booking_waitlist_offer"(text) to anon, authenticated, service_role;
 
+-- Pencils a slot: attrs is { resourceId, serviceId, startsAt, endsAt, sourceType,
+-- sourceId (a deal or an expected order), customerName, customerEmail, note,
+-- expiresAt }. A pencil does not block anything; the answer says how many live
+-- bookings it overlaps. Needs the manage permission.
+create or replace function "better_supabase"."create_booking_pencil"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(create_booking_pencil.attrs, '{}'::jsonb);
+  v_row "better_supabase"."booking_pencils"%rowtype;
+  v_overlaps integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', create_booking_pencil.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  if not exists (select 1 from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'resourceId')::uuid and x."org_id" = create_booking_pencil.tenant) then
+    raise exception 'no such resource in this organization' using errcode = 'P0002', hint = 'BOOKING_RESOURCE_NOT_FOUND';
+  end if;
+  begin
+    insert into "better_supabase"."booking_pencils" ("org_id", "resource_id", "service_id", "starts_at", "ends_at", "source_type", "source_id", "customer_name", "customer_email", "note", "expires_at", "created_by")
+    values (create_booking_pencil.tenant, (v_a ->> 'resourceId')::uuid, (v_a ->> 'serviceId')::uuid, (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz,
+      v_a ->> 'sourceType', v_a ->> 'sourceId', v_a ->> 'customerName', v_a ->> 'customerEmail', v_a ->> 'note', (v_a ->> 'expiresAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a pencil needs a known resource, a start before its end, and a source with both its type and id' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end;
+  select count(*) into v_overlaps from "better_supabase"."bookings" bk
+  where bk."resource_id" = v_row."resource_id" and (bk."status" = 'confirmed' or (bk."status" = 'hold' and bk."hold_expires_at" > now()))
+    and tstzrange(v_row."starts_at", v_row."ends_at") && bk."during";
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('overlaps', v_overlaps);
+end;
+$$;
+revoke execute on function "better_supabase"."create_booking_pencil"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_booking_pencil"(uuid, jsonb) to authenticated, service_role;
+
+-- Confirms a pencil: books its service on its resource at its start through
+-- place_booking, with the pencil's customer. The pencil needs a service. The
+-- booking can fail the way any booking can, and the pencil then stays.
+create or replace function "better_supabase"."confirm_booking_pencil"(pencil_id uuid, party integer default 1)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."booking_pencils"%rowtype;
+  v_booking jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_pencils" x where x."id" = confirm_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."org_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' or (v_row."expires_at" is not null and v_row."expires_at" < now()) then
+    raise exception 'the pencil was already decided or has expired' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  if v_row."service_id" is null then
+    raise exception 'a pencil needs a service before it is confirmed' using errcode = '22023', hint = 'BOOKING_PENCIL_INVALID';
+  end if;
+  v_booking := "better_supabase"."place_booking"(v_row."service_id", v_row."resource_id", v_row."starts_at",
+    jsonb_build_object('name', v_row."customer_name", 'email', v_row."customer_email"), true, auth.uid(), confirm_booking_pencil.party);
+  update "better_supabase"."booking_pencils" x set "status" = 'confirmed', "decided_at" = now(), "booking_id" = (v_booking ->> 'id')::uuid
+  where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('booking', v_booking);
+end;
+$$;
+revoke execute on function "better_supabase"."confirm_booking_pencil"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."confirm_booking_pencil"(uuid, integer) to authenticated, service_role;
+
+-- Releases a pencil that is no longer wanted. A released one stays for the
+-- record. Needs the manage permission.
+create or replace function "better_supabase"."release_booking_pencil"(pencil_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."booking_pencils"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_pencils" x where x."id" = release_booking_pencil.pencil_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."org_id", 'bookings.manage'), false)) then
+    raise exception 'no such pencil you can change' using errcode = 'P0002', hint = 'BOOKING_PENCIL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pencil' then
+    raise exception 'the pencil was already decided' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
+  end if;
+  update "better_supabase"."booking_pencils" x set "status" = 'released', "decided_at" = now() where x."id" = v_row."id" returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."release_booking_pencil"(uuid) from public, anon;
+grant execute on function "better_supabase"."release_booking_pencil"(uuid) to authenticated, service_role;
+
+-- Marks pencils past their expiry as expired. Returns how many. Safe to run on
+-- a schedule; the service role runs it.
+create or replace function "better_supabase"."expire_booking_pencils"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  update "better_supabase"."booking_pencils" x set "status" = 'expired', "decided_at" = now()
+  where x."status" = 'pencil' and x."expires_at" is not null and x."expires_at" < now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."expire_booking_pencils"() from public, anon, authenticated;
+grant execute on function "better_supabase"."expire_booking_pencils"() to service_role;
+
+-- The pencils of an organization, soonest first. status narrows them, and
+-- source narrows to the deal or order they were made for.
+create or replace function "better_supabase"."list_booking_pencils"(tenant uuid, status text default null, source_type text default null, source_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_booking_pencils.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."org_id", 'resourceId', q."resource_id", 'serviceId', q."service_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'sourceType', q."source_type", 'sourceId', q."source_id", 'customerName', q."customer_name", 'customerEmail', q."customer_email", 'note', q."note", 'expiresAt', q."expires_at", 'bookingId', q."booking_id", 'decidedAt', q."decided_at", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "better_supabase"."booking_pencils" q
+    where q."org_id" = list_booking_pencils.tenant
+      and (list_booking_pencils.status is null or q."status" = list_booking_pencils.status)
+      and (list_booking_pencils.source_type is null or (q."source_type" = list_booking_pencils.source_type and q."source_id" = list_booking_pencils.source_id))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_booking_pencils"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."list_booking_pencils"(uuid, text, text, text) to authenticated, service_role;
+
+-- Reserves a loan car for a period on a planning item (a booking, or a record
+-- such as a work order): attrs is { carId, startsAt, endsAt, bookingId,
+-- subjectType, subjectId }. The resource must be of kind loan_car and free for
+-- the period. Needs the manage permission.
+create or replace function "better_supabase"."reserve_loan_car"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(reserve_loan_car.attrs, '{}'::jsonb);
+  v_car "better_supabase"."booking_resources"%rowtype;
+  v_row "better_supabase"."booking_loan_cars"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', reserve_loan_car.tenant, 'bookings.manage'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  select * into v_car from "better_supabase"."booking_resources" x where x."id" = (v_a ->> 'carId')::uuid and x."org_id" = reserve_loan_car.tenant for update;
+  if not found or v_car."kind" <> 'loan_car' or not v_car."active" then
+    raise exception 'no such active loan car in this organization' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."booking_loan_cars" y
+    where y."car_resource_id" = v_car."id" and y."status" in ('reserved', 'out')
+      and tstzrange(y."starts_at", y."ends_at") && tstzrange((v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz)
+  ) then
+    raise exception 'the loan car is already reserved for that period' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_BUSY';
+  end if;
+  begin
+    insert into "better_supabase"."booking_loan_cars" ("org_id", "car_resource_id", "booking_id", "subject_type", "subject_id", "starts_at", "ends_at", "created_by")
+    values (reserve_loan_car.tenant, v_car."id", (v_a ->> 'bookingId')::uuid, v_a ->> 'subjectType', v_a ->> 'subjectId',
+      (v_a ->> 'startsAt')::timestamptz, (v_a ->> 'endsAt')::timestamptz, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
+    raise exception 'a reservation needs a start before its end, and a subject with both its type and id' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  null;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."reserve_loan_car"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."reserve_loan_car"(uuid, jsonb) to authenticated, service_role;
+
+-- Moves a loan car reservation along: action is hand_over (reserved to out,
+-- with mileage), return (out to returned, with mileage) or cancel (a reserved
+-- one). Needs the manage permission.
+create or replace function "better_supabase"."update_loan_car"(reservation_id uuid, action text, mileage integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."booking_loan_cars"%rowtype;
+  v_to text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."booking_loan_cars" x where x."id" = update_loan_car.reservation_id for update;
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_row."org_id", 'bookings.manage'), false)) then
+    raise exception 'no such reservation you can change' using errcode = 'P0002', hint = 'BOOKING_LOAN_CAR_NOT_FOUND';
+  end if;
+  v_to := case
+    when update_loan_car.action = 'hand_over' and v_row."status" = 'reserved' then 'out'
+    when update_loan_car.action = 'return' and v_row."status" = 'out' then 'returned'
+    when update_loan_car.action = 'cancel' and v_row."status" = 'reserved' then 'cancelled'
+  end;
+  if v_to is null then
+    if update_loan_car.action not in ('hand_over', 'return', 'cancel') then
+      raise exception 'action is hand_over, return or cancel' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+    end if;
+    raise exception 'the reservation is not in a state that action applies to' using errcode = 'PT409', hint = 'BOOKING_LOAN_CAR_STATE';
+  end if;
+  begin
+    update "better_supabase"."booking_loan_cars" x set "status" = v_to,
+      "mileage_out" = case when v_to = 'out' then update_loan_car.mileage else x."mileage_out" end,
+      "mileage_in" = case when v_to = 'returned' then update_loan_car.mileage else x."mileage_in" end
+    where x."id" = v_row."id" returning * into v_row;
+  exception when check_violation then
+    raise exception 'mileage is zero or more, and a car returns with at least the mileage it left with' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
+  end;
+  if v_to = 'returned' then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."update_loan_car"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."update_loan_car"(uuid, text, integer) to authenticated, service_role;
+
+-- The loan car reservations of an organization, soonest first. status and
+-- a planning item (subject) narrow them.
+create or replace function "better_supabase"."list_loan_cars"(tenant uuid, status text default null, subject_type text default null, subject_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_loan_cars.tenant, 'bookings.read'), false)) then
+    raise exception 'not allowed to plan bookings' using errcode = '42501', hint = 'BOOKING_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."org_id", 'carId', q."car_resource_id", 'bookingId', q."booking_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'startsAt', q."starts_at", 'endsAt', q."ends_at", 'status', q."status", 'mileageOut', q."mileage_out", 'mileageIn', q."mileage_in", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."starts_at", q."id"), '[]'::jsonb)
+    from "better_supabase"."booking_loan_cars" q
+    where q."org_id" = list_loan_cars.tenant
+      and (list_loan_cars.status is null or q."status" = list_loan_cars.status)
+      and (list_loan_cars.subject_type is null or (q."subject_type" = list_loan_cars.subject_type and q."subject_id" = list_loan_cars.subject_id))
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_loan_cars"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."list_loan_cars"(uuid, text, text, text) to authenticated, service_role;
+
 -- The tenant's resources, as the caller (the table's policy decides who sees
 -- them). Inactive ones are left out unless include_inactive is set.
 create or replace function "better_supabase"."list_booking_resources"(tenant uuid, include_inactive boolean default false)
@@ -14506,6 +16806,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."booking_waitlist_ent
   using ("org_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."booking_waitlist_entries" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."booking_pencils" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_pencils" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."booking_pencils" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_pencils" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."booking_loan_cars" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_loan_cars" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."booking_loan_cars" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_loan_cars" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 

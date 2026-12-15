@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Accounting books intercompany charges between entities and consolidates them in a report that posts no elimination journal
 
 ## Context
 

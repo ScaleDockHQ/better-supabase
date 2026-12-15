@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-25
+- Summary: Per-command tenant scope to public, default privileges, anonymous excluded, rls-guard on
 
 ## Context
 

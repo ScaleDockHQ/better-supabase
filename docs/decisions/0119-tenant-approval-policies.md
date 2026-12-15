@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: Tenant approval policies tighten config floors with conditions and a confirm or authorize mode; manager approvers; approvals consumed once
 
 ## Context
 

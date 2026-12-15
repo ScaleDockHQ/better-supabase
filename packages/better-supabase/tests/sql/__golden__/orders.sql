@@ -3044,7 +3044,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@6 managed
--- @bsb-hash sha256:2eb8878271fa34e91e370c1a6743c44fd6a4c166ff5f77312f5dc891fcd1ff04
+-- @bsb-hash sha256:d1e38a595e23633b7750ed112470318952c56abd5b961cab6fe1b40b63d93e1b
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4684,7 +4684,7 @@ begin
     and not v_quote."is_selected" then
     raise exception 'this quote is one of several variants; select a variant first' using errcode = '55000', hint = 'QUOTE_VARIANT_NOT_SELECTED';
   end if;
-  if exists (select 1 from "better_supabase"."quote_lines" x where x."parent_id" = v_quote."id" and (not x."optional" or x."selected")
+  if exists (select 1 from "better_supabase"."quote_lines" x where x."parent_id" = v_quote."id" and (not x."optional" or x."selected") and not exists (select 1 from "better_supabase"."quote_line_terms" ct where ct."line_id" = x."id" and not ct."continues")
     and x."quantity" <> round(x."quantity", 0)) then
     raise exception 'an order line has at most 0 decimals (options.quantityScale); the quote has a line with more' using errcode = '22023', hint = 'ORDERS_QUANTITY_INVALID';
   end if;
@@ -4703,7 +4703,7 @@ begin
     x."tax_rate_bps" as rate) s
   left join "better_supabase"."product_variants" cv on x."product_type"::text = 'product_variant' and x."product_id" ~* '^[0-9a-f-]{36}$' and cv."id" = x."product_id"::uuid and cv."tenant_id" = v_quote."tenant_id"
   left join "better_supabase"."products" cp on cp."id" = cv."product_id"
-  where x."parent_id" = v_quote."id" and (not x."optional" or x."selected") and x."quantity" > 0;
+  where x."parent_id" = v_quote."id" and (not x."optional" or x."selected") and not exists (select 1 from "better_supabase"."quote_line_terms" ct where ct."line_id" = x."id" and not ct."continues") and x."quantity" > 0;
   if jsonb_array_length(v_lines) = 0 then
     raise exception 'the quote has no lines to order' using errcode = '55000', hint = 'ORDERS_LINES_INVALID';
   end if;

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Summary: Housekeeping prunes `cron.job_run_details`, revoked refresh tokens and expired sessions every hour
 
 ## Context
 

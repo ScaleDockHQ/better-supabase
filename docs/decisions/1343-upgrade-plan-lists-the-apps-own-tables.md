@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: `upgrade --plan` and the reviewed migration list the app's own tables that each upgrade step changes
 
 ## Context
 

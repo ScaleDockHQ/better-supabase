@@ -67,6 +67,24 @@ export interface PaymentMethodEventData {
   readonly type: string;
 }
 
+/** A SEPA mandate as its events carry it. */
+export interface PaymentMandateEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly payerType: string;
+  readonly payerId: string;
+  /** The unique mandate reference (`MndtId`). */
+  readonly reference: string;
+  readonly status: "pending" | "active" | "revoked" | "completed";
+  readonly collections: number;
+  /** Retries made since the last regular collection. */
+  readonly retryAttempts: number;
+  /** The day the next retry is due, as `YYYY-MM-DD`. */
+  readonly nextRetryOn: string | null;
+  /** The retries are spent: the payer is asked to pay online instead. */
+  readonly requestDue: boolean;
+}
+
 /** The events of the `payments` block: type to data. */
 export type PaymentsEvents = {
   readonly "payment.created": PaymentEventData;
@@ -84,6 +102,11 @@ export type PaymentsEvents = {
   readonly "payment_account.updated": PaymentAccountEventData;
   readonly "payment_method.created": PaymentMethodEventData;
   readonly "payment_method.deleted": PaymentMethodEventData;
+  readonly "payment_mandate.created": PaymentMandateEventData;
+  readonly "payment_mandate.activated": PaymentMandateEventData;
+  readonly "payment_mandate.revoked": PaymentMandateEventData;
+  readonly "payment_mandate.collected": PaymentMandateEventData;
+  readonly "payment_mandate.reversed": PaymentMandateEventData;
 };
 
 /** The `payments` block's event types, for its manifest and `onBlockEvent`. */
@@ -103,4 +126,9 @@ export const paymentsEvents: Events<PaymentsEvents> = defineEvents({
   "payment_account.updated": event<PaymentAccountEventData>(),
   "payment_method.created": event<PaymentMethodEventData>(),
   "payment_method.deleted": event<PaymentMethodEventData>(),
+  "payment_mandate.created": event<PaymentMandateEventData>(),
+  "payment_mandate.activated": event<PaymentMandateEventData>(),
+  "payment_mandate.revoked": event<PaymentMandateEventData>(),
+  "payment_mandate.collected": event<PaymentMandateEventData>(),
+  "payment_mandate.reversed": event<PaymentMandateEventData>(),
 });

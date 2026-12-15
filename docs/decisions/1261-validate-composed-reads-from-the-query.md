@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-26
+- Summary: Validate a composed read from the query, not a generated page type
 
 ## Context
 

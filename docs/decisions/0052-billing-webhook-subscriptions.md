@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-20
+- Summary: Billing can store subscriptions from webhooks, with an `event_at` guard and a checkout block
 
 ## Context
 

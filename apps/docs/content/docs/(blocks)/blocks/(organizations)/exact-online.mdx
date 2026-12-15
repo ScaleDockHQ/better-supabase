@@ -1,0 +1,93 @@
+---
+title: Exact Online
+description: The Exact Online sync provider for the sync block, with accounts, sales invoices, general journal entries, OAuth2 token refresh, division handling, rate limits and open receivables.
+---
+
+`@better-supabase/exact-online` implements the [sync](/docs/blocks/sync)
+provider port for the Exact Online REST API. It pushes accounts (contacts), sales
+invoices and general journal entries and pulls open receivables. It uses plain
+`fetch`, which you can replace in tests, and needs no Exact SDK. The package is
+private until publishing is enabled for the `@better-supabase` npm scope
+([ADR 1394](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1394-provider-adapters-are-separate-packages.md)),
+so today it is used from this repository.
+
+This page follows the Exact Online REST API reference at
+[start.exactonline.nl/docs/HlpRestAPIResources.aspx](https://start.exactonline.nl/docs/HlpRestAPIResources.aspx).
+The adapter was built from public documentation and tested against hand-written
+fixtures. It has not been run against a live account, so try it on a test
+division before you rely on it. Only the `SalesInvoices` create body could be
+read from the documentation while writing it. These parts come from the
+author's memory of the API and need checking against a real division first: the
+`Accounts` and `GeneralJournalEntries` field names, the `X-RateLimit-*` header
+names and the reset units, the `ReceivablesList` fields and the `Me` lookup.
+
+```ts
+import { exactOnlineSync } from "@better-supabase/exact-online";
+
+const provider = exactOnlineSync({
+  baseUrl: "https://start.exactonline.nl",
+  accessToken:
+    (connection) =>
+    async ({ refresh }) =>
+      refresh
+        ? refreshExactToken(connection.credentialRef)
+        : readExactToken(connection.credentialRef),
+});
+```
+
+## Tokens
+
+Exact uses OAuth2 and your app owns the token exchange. `accessToken` is an
+injected provider: it returns the current access token, and with
+`refresh: true` it exchanges the refresh token and returns the new access token.
+The adapter calls it with `refresh: true` once after a 401 and retries the call;
+a second 401 fails as `unauthorized`, which moves the connection to
+`needs_auth`. Exact rotates refresh tokens, so store the new one before you
+return. `baseUrl` is the country host: `.nl`, `.be`, `.co.uk` and so on.
+
+## Settings
+
+| Key                | What it sets                                                 |
+| ------------------ | ------------------------------------------------------------ |
+| `division`         | The division number. Read from `/current/Me` when absent     |
+| `salesJournal`     | The sales journal code, required for invoices                |
+| `generalJournal`   | The general journal code, required for postings              |
+| `vatCodes`         | Tax rate in percent (`"21"`) to the Exact VAT code           |
+| `ledgerAccounts`   | Your ledger account code to the Exact GL account id (a GUID) |
+| `paymentCondition` | The payment condition code on created invoices               |
+
+An unmapped VAT code or account fails the record as `permanent`. Ids and the
+division are checked before they go into a URL.
+
+## Entities
+
+| Entity    | Exact Online call                                                                    |
+| --------- | ------------------------------------------------------------------------------------ |
+| `contact` | `POST crm/Accounts`, or `PUT crm/Accounts(guid'...')` with a remote id               |
+| `invoice` | `POST salesinvoice/SalesInvoices` with `SalesInvoiceLines`                           |
+| `posting` | `POST generaljournalentry/GeneralJournalEntries`, debit positive and credit negative |
+
+Exact takes no idempotency key. A retried invoice create looks for an invoice
+with the same `YourRef` first and returns it, so one invoice is never created
+twice. A posted invoice or journal entry is not changed: when the id map already
+holds a remote id, the push returns it without writing. A retried account
+create is not de-duplicated, so key your contact requests on the id map.
+
+## Rate limits
+
+Exact limits calls per minute and per day for each division and app, and
+answers every call with the remaining counts in `X-RateLimit-*` headers. On a
+429 the adapter reads the minutely reset time, or the daily reset time when the
+daily allowance is spent, and throws a `rate_limited` error with
+`scope: "connection"`, so the block holds back the whole connection until the
+limit resets. It falls back to `Retry-After`. The provider asks for batches of
+10 with one push at a time.
+
+## Open receivables
+
+The `payments` stream reads `read/financial/ReceivablesList` and returns one
+`payment_status` item for each open receivable, following the `__next` link
+page by page (a link to another host is refused). Exact reports what is still
+owed, not what was paid, so each item has state `open`, `paid` of `0` and the
+amount in `outstanding`. An invoice that no longer appears is settled; your
+`apply` hook decides what to do with that. Payments are not reported as such.

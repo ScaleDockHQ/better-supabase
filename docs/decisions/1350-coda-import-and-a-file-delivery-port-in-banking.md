@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: CODA import maps into the statement types with the OGM as the match reference, and a file delivery port feeds `syncDelivery`
 
 ## Context
 

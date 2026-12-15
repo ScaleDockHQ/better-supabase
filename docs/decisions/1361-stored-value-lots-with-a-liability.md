@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Stored value is lots on a ledger with a deferred revenue liability, spent earliest expiry first, with exact paid shares and gift card codes kept as hashes
 
 ## Context
 

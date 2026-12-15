@@ -25,6 +25,21 @@ export interface CommissionEventData {
   readonly currency: string;
 }
 
+/** What `commission.recovered` carries. */
+export interface CommissionClawbackEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly commissionId: string;
+  readonly sellerId: string;
+  readonly sourceType: string;
+  readonly sourceId: string;
+  /** The amount taken back, in minor units, as text. */
+  readonly amount: string;
+  readonly currency: string;
+  /** `reversed` or `netted`. */
+  readonly status: string;
+}
+
 /** What the `commission_statement.*` events carry. */
 export interface CommissionStatementEventData {
   readonly organizationId: string;
@@ -44,6 +59,7 @@ export type CommissionsEvents = {
   readonly "commission_plan.updated": CommissionPlanEventData;
   readonly "commission.accrued": CommissionEventData;
   readonly "commission.reversed": CommissionEventData;
+  readonly "commission.recovered": CommissionClawbackEventData;
   readonly "commission_statement.finalized": CommissionStatementEventData;
   readonly "commission_statement.paid": CommissionStatementEventData;
 };
@@ -54,6 +70,7 @@ export const commissionsEvents: Events<CommissionsEvents> = defineEvents({
   "commission_plan.updated": event<CommissionPlanEventData>(),
   "commission.accrued": event<CommissionEventData>(),
   "commission.reversed": event<CommissionEventData>(),
+  "commission.recovered": event<CommissionClawbackEventData>(),
   "commission_statement.finalized": event<CommissionStatementEventData>(),
   "commission_statement.paid": event<CommissionStatementEventData>(),
 });

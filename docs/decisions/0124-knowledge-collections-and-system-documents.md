@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: Knowledge collections with a visibility, a priority and grants; system documents without a tenant
 
 ## Context
 

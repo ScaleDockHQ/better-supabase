@@ -443,32 +443,36 @@ The module calls `before_quote_send(quote uuid)`, `after_quote_send(quote uuid)`
 
 ## Errors
 
-| Hint                                                                                   | Cause                                                                    |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `QUOTE_FORBIDDEN`                                                                      | the caller lacks `quotes.write`                                          |
-| `QUOTE_ATTRS_INVALID`                                                                  | a missing title or a field with a bad value                              |
-| `QUOTE_NOT_FOUND`                                                                      | no quote the caller can edit                                             |
-| `QUOTE_NOT_EDITABLE`                                                                   | the quote was sent; revise it                                            |
-| `QUOTE_ACCEPTED`                                                                       | an accepted quote isn't revised; start a new quote                       |
-| `QUOTE_SELECTION_INVALID`                                                              | `selected` names a position that isn't an optional line                  |
-| `QUOTE_VERSION_FROZEN`                                                                 | a published version never changes                                        |
-| `QUOTE_VERSION_NOT_FOUND`                                                              | the quote has no version at that revision                                |
-| `QUOTE_PRICING_UNSUPPORTED`, `QUOTE_DISCOUNT_UNSUPPORTED`, `QUOTE_DEPOSIT_UNSUPPORTED` | your quotes table has no column for that setting                         |
-| `QUOTE_DEPOSIT_REQUIRED`                                                               | the customer pays the deposit before accepting; the app calls `decide`   |
-| `QUOTE_ACTOR_INVALID`                                                                  | `actor` isn't an object, or its `ip` or `id` isn't valid                 |
-| `QUOTE_ACTOR_FORBIDDEN`                                                                | only the service role names who opened a quote                           |
-| `QUOTE_TOTALS_FROZEN`                                                                  | with `totals: "app"`, an answered, expired or withdrawn quote's totals   |
-| `QUOTE_EMPTY`                                                                          | a quote without lines can't be sent                                      |
-| `QUOTE_NOT_OPEN`                                                                       | the quote doesn't take an answer now                                     |
-| `QUOTE_NOT_SENT`                                                                       | a draft is edited, not revised                                           |
-| `QUOTE_DECISION_INVALID`                                                               | answer `accepted`, `rejected` or `changes_requested`                     |
-| `QUOTE_FIELD_UNKNOWN`                                                                  | `decide` got a field `options.decisionFields` doesn't list               |
-| `QUOTE_LINK_INVALID`                                                                   | the link is unknown or was withdrawn                                     |
-| `QUOTE_NAME_REQUIRED`                                                                  | the customer's answer needs a name                                       |
-| `QUOTE_ORIGIN_NOT_FOUND`                                                               | no deal the caller can quote                                             |
-| `CURRENCY_MISMATCH`                                                                    | a line isn't in the record's currency; returned before any database call |
-| `CURRENCY_INVALID`                                                                     | the currency isn't an ISO 4217 code                                      |
-| `LINES_CURRENCY`                                                                       | a line sent straight to SQL isn't in the record's currency               |
+| Hint                                                                                   | Cause                                                                           |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `QUOTE_FORBIDDEN`                                                                      | the caller lacks `quotes.write`                                                 |
+| `QUOTE_ATTRS_INVALID`                                                                  | a missing title or a field with a bad value                                     |
+| `QUOTE_NOT_FOUND`                                                                      | no quote the caller can edit                                                    |
+| `QUOTE_NOT_EDITABLE`                                                                   | the quote was sent; revise it                                                   |
+| `QUOTE_ACCEPTED`                                                                       | an accepted quote isn't revised; start a new quote                              |
+| `QUOTE_SELECTION_INVALID`                                                              | `selected` names a position that isn't an optional line                         |
+| `QUOTE_VERSION_FROZEN`                                                                 | a published version never changes                                               |
+| `QUOTE_VERSION_NOT_FOUND`                                                              | the quote has no version at that revision                                       |
+| `QUOTE_PRICING_UNSUPPORTED`, `QUOTE_DISCOUNT_UNSUPPORTED`, `QUOTE_DEPOSIT_UNSUPPORTED` | your quotes table has no column for that setting                                |
+| `QUOTE_DEPOSIT_REQUIRED`                                                               | the customer pays the deposit before accepting; the app calls `decide`          |
+| `QUOTE_ACTOR_INVALID`                                                                  | `actor` isn't an object, or its `ip` or `id` isn't valid                        |
+| `QUOTE_ACTOR_FORBIDDEN`                                                                | only the service role names who opened a quote                                  |
+| `QUOTE_TOTALS_FROZEN`                                                                  | with `totals: "app"`, an answered, expired or withdrawn quote's totals          |
+| `QUOTE_EMPTY`                                                                          | a quote without lines can't be sent                                             |
+| `QUOTE_NOT_OPEN`                                                                       | the quote doesn't take an answer now                                            |
+| `QUOTE_NOT_SENT`                                                                       | a draft is edited, not revised                                                  |
+| `QUOTE_DECISION_INVALID`                                                               | answer `accepted`, `rejected` or `changes_requested`                            |
+| `QUOTE_FIELD_UNKNOWN`                                                                  | `decide` got a field `options.decisionFields` doesn't list                      |
+| `QUOTE_LINK_INVALID`                                                                   | the link is unknown or was withdrawn                                            |
+| `QUOTE_NAME_REQUIRED`                                                                  | the customer's answer needs a name                                              |
+| `QUOTE_ORIGIN_NOT_FOUND`                                                               | no deal the caller can quote                                                    |
+| `QUOTE_LINE_TERMS_INVALID`                                                             | a group, billing method or price that `setLineTerms` or `setLineGroups` refuses |
+| `QUOTE_NOT_ACCEPTED`                                                                   | `chooseContinuation` needs an accepted quote                                    |
+| `QUOTE_ALTERNATIVES_INVALID`                                                           | alternatives need two to ten different quotes                                   |
+| `QUOTE_ALTERNATIVES_EXIST`                                                             | the deal or a quote is already in a set of alternatives                         |
+| `CURRENCY_MISMATCH`                                                                    | a line isn't in the record's currency; returned before any database call        |
+| `CURRENCY_INVALID`                                                                     | the currency isn't an ISO 4217 code                                             |
+| `LINES_CURRENCY`                                                                       | a line sent straight to SQL isn't in the record's currency                      |
 
 ## Without the client
 
@@ -509,6 +513,48 @@ same product can appear on several lines. `billingParty` says who pays a
 line (`customer`, `internal`, `own_warranty`, `supplier_warranty` or
 `cost_account`), with a `billingPartyId` or `billingAccountId`.
 `quote_totals_by_billing_party(document)` returns the totals and the cost per billing party.
+
+## Line groups, billing methods and tiered prices
+
+Lines can be grouped, billed in different ways and priced from their quantity. These live in the `quote_line_groups` and `quote_line_terms` tables, next to the lines.
+
+```ts
+await quotes.setLineGroups({
+  quoteId,
+  groups: [{ key: "build", title: "Website build", hideDetail: true }],
+});
+
+await quotes.setLineTerms({
+  quoteId,
+  terms: [
+    { position: 1, group: "build", billingMethod: "time_and_materials" },
+    {
+      position: 2,
+      group: "build",
+      pricing: {
+        kind: "tiered",
+        mode: "volume",
+        tiers: [
+          { upTo: 5, unitAmount: "6000" },
+          { upTo: null, unitAmount: "4000" },
+        ],
+      },
+    },
+    { position: 3, billingMethod: "subscription" },
+  ],
+});
+```
+
+- A group with `hideDetail` shows the customer one line named after the group with the group's net total, in the public link, the portal and the published versions. Staff read every line with `getLineTerms`.
+- `billingMethod` is `fixed` (the default), `time_and_materials` or `subscription`. It is stored on the line and returned by `continuingLines`, so the order or invoice you build can bill each line its own way.
+- `pricing` sets the line's unit amount from its quantity, and the totals follow. A `tiered` price in `volume` mode charges every unit at the tier the quantity falls in, and in `graduated` mode each slice at its own tier with the average as the unit amount. A `cost_plus` price is the cost plus `markupBps` (2500 is 25%). Amounts are minor units as text and round half up; `priceLine` computes the same amount in TypeScript for a preview.
+- `setLineTerms` refuses a quote that is no longer open. `setLines` replaces the lines and their terms, so set the terms after the lines.
+
+After acceptance, `chooseContinuation` takes the positions of the lines that continue and stops the rest. `continuingLines` returns the lines that continue, all of them before a choice. `orderFromQuote` and `invoiceFromQuote` copy only the lines that continue. A deposit invoice still takes its share of the whole quote total.
+
+## Alternative quotes for a deal
+
+`createAlternatives` offers two to ten quotes of one deal as alternatives, one set per deal, each with an optional label. When the customer accepts one, every other open quote of the set is withdrawn (recording `quote.withdrawn`) and, with the deals module, the deal moves to its won stage. `getAlternatives` returns the set and the accepted quote. Alternatives differ from variants: variants are scopes of one quote, alternatives are separate quotes of a deal.
 
 ## Variants
 

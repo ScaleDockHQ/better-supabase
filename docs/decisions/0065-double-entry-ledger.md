@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Balances live in one double-entry ledger; inventory stock, leave balances and invoice payments move onto it (breaking)
 
 ## Context
 

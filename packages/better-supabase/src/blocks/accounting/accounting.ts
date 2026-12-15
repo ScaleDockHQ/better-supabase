@@ -21,12 +21,15 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { AccountingAutoPosting } from "./auto-posting.ts";
 import type { AccountingConsolidation } from "./consolidation.ts";
+import type { AccountingControls } from "./controls.ts";
 import type { AccountingDimensions, DimensionFilter } from "./dimensions.ts";
 import type { AccountingFx, AccountingFxFeed } from "./fx.ts";
 import type { AccountingLedger } from "./ledger.ts";
 import type { AccountingPostingSetup } from "./posting-setup.ts";
 import type { AccountingPostings } from "./postings.ts";
+import type { AccountingRgs } from "./rgs.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -35,7 +38,9 @@ import { dbError } from "../../core/errors.ts";
 import { AsyncResult, ok } from "../../core/result.ts";
 import { temporal } from "../../core/temporal-required.ts";
 import { applyTemporal, blockCall, recordOf, textOf } from "../shared.ts";
+import { accountingAutoPosting } from "./auto-posting.ts";
 import { accountingConsolidation } from "./consolidation.ts";
+import { accountingControlsClient } from "./controls.ts";
 import {
   accountOf,
   balanceSheetOf,
@@ -64,6 +69,7 @@ import {
 } from "./lists.ts";
 import { accountingPostingSetup } from "./posting-setup.ts";
 import { accountingPostings } from "./postings.ts";
+import { accountingRgs } from "./rgs.ts";
 
 export interface AccountingOptions<
   S extends StandardSchemaV1 | undefined = undefined,
@@ -477,6 +483,9 @@ export interface Accounting<F extends object = Record<never, never>>
   extends
     AccountingPostings,
     AccountingPostingSetup,
+    AccountingRgs,
+    AccountingControls,
+    AccountingAutoPosting,
     AccountingLedger,
     AccountingFx,
     AccountingConsolidation,
@@ -753,6 +762,13 @@ export function createAccounting<
     ...accountingPostings(call),
     ...accountingDimensions(call),
     ...accountingPostingSetup(call),
+    ...accountingRgs(call),
+    ...accountingControlsClient(call),
+    ...accountingAutoPosting(
+      call,
+      () => hooked,
+      () => temporal().Now.plainDateISO(),
+    ),
     ...accountingConsolidation(call),
     ...accountingLedger(call),
     ...accountingFx(call, options.fxRates),

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-25
+- Summary: The CLI plans migrations with pg-delta's library plan: renames, hazards and data loss
 
 ## Context
 

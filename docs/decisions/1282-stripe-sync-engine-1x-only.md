@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-06
+- Summary: Read Stripe Sync Engine 1.x tables only; 0.48 support is removed
 
 ## Context
 

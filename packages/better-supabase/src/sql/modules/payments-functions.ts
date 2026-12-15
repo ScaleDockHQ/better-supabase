@@ -19,6 +19,7 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
+import { activateMandate } from "./payments-mandates.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** The keys the payment reads return next to the extra columns. */
@@ -494,6 +495,7 @@ declare
   v_captured bigint;
   v_refunded bigint;
   v_settle boolean;
+  v_mandate ${ctx.table("mandates")}%rowtype;
 begin
   select * into v_old from ${payments} x where x.${p("id")} = payment_apply.payment_id for update;
   if not found then
@@ -539,7 +541,7 @@ begin
       else
         null;
     end case;
-  end if;${settlePayment}
+  end if;${activateMandate(ctx)}${settlePayment}
   return ${paymentJson("v_row")} || jsonb_build_object('changed', v_row.${p("status")} is distinct from v_old.${p("status")});
 end;
 $$;

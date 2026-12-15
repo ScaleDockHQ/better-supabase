@@ -69,11 +69,11 @@ Simple electronic signatures on a frozen version of a record: drawn, typed or cl
 - Client: `signaturesBlock` from `better-supabase/blocks/signatures`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `versions`
-- Works with: `approvals`, `attachments`, `outbox`, `audit`
+- Works with: `approvals`, `attachments`, `outbox`, `audit`, `deals`, `quotes`
 - Entities: `signature_request`
 - Tables: `signature_requests`
 - Permission keys: `signatures.read`, `signatures.request`, `signatures.manage`
-- Events (`SignaturesEvents`): `signature_request.cancelled`, `signature_request.completed`, `signature_request.declined`, `signature_request.requested`, `signature_request.signed`
+- Events (`SignaturesEvents`): `signature_request.cancelled`, `signature_request.completed`, `signature_request.declined`, `signature_request.expired`, `signature_request.requested`, `signature_request.signed`, `signature_request.verification_started`, `signature_request.verified`
 
 ## templates
 

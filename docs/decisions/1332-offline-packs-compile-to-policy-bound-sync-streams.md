@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-09
+- Summary: Offline packs compile to one sync stream each, filtered by the tables' own select policies, and upload under a conflict rule per table
 - Amends: [0926](0926-derive-the-powersync-stream-rules-from-the-offline-declaration.md),
   [1031](1031-declare-the-offline-joins-in-the-manifest.md)
 

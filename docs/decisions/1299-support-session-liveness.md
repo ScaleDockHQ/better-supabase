@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Summary: A support token is live only while its session row is open and unexpired
 
 ## Context
 

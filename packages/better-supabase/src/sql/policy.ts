@@ -67,14 +67,47 @@ export function catalogPolicy(entry: Policy): CatalogPolicy {
 
 const PLAIN = /^[a-z_][a-z0-9_$]*$/;
 
+/**
+ * The Postgres 17 keywords that can't stand bare for a policy, schema or role
+ * name: the reserved ones and the type and function names (Appendix C of the
+ * Postgres docs). `tests/sql/policy.property.test.ts` renders each one and
+ * parses the result with the pinned grammar.
+ */
+const KEYWORDS: ReadonlySet<string> = new Set(
+  "all analyse analyze and any array as asc asymmetric authorization binary both case cast check collate collation column concurrently constraint create cross current_catalog current_date current_role current_schema current_time current_timestamp current_user default deferrable desc distinct do else end except false fetch for foreign freeze from full grant group having ilike in initially inner intersect into is isnull join lateral leading left like limit localtime localtimestamp natural not notnull null offset on only or order outer overlaps placing primary references returning right select session_user similar some symmetric system_user table tablesample then to trailing true union unique user using variadic verbose when where window with".split(
+    " ",
+  ),
+);
+
+/** In a `to` list these name the session's role, so they stay bare there. */
+const SESSION_ROLES: ReadonlySet<string> = new Set([
+  "current_role",
+  "current_user",
+  "session_user",
+]);
+
 /** `name`, double quoted unless it is a plain lowercase identifier. */
 function quoteIdentifier(name: string): string {
-  return PLAIN.test(name) ? name : `"${name.replaceAll('"', '""')}"`;
+  return PLAIN.test(name) && !KEYWORDS.has(name)
+    ? name
+    : `"${name.replaceAll('"', '""')}"`;
 }
 
-/** `schema.table` quoted for SQL. */
+/** A role of a `to` list, quoted like a name unless it is the session's role. */
+function quoteRole(role: string): string {
+  return SESSION_ROLES.has(role) ? role : quoteIdentifier(role);
+}
+
+/**
+ * `schema.table` quoted for SQL. `table` is unquoted already, as `policy()`
+ * stores it, so its case stays.
+ */
 function quotedTable(table: string): string {
-  return qualifiedName(table).split(".").map(quoteIdentifier).join(".");
+  const parts = table.split(".");
+
+  return (parts.length === 1 ? ["public", ...parts] : parts)
+    .map(quoteIdentifier)
+    .join(".");
 }
 
 function qualifiedName(table: string): string {
@@ -133,7 +166,7 @@ export function renderPolicy(
     table: options.target ?? quotedTable(entry.table),
     permissive: entry.permissive,
     command: entry.command,
-    roles: entry.roles.map(quoteIdentifier),
+    roles: entry.roles.map(quoteRole),
     using: entry.using,
     check: entry.check,
   });
@@ -358,6 +391,23 @@ function clauseBody(
     : { at: match.index, body: original.slice(open + 1, close) };
 }
 
+/** `text` cut at each comma of `masked`, its masked copy. */
+function splitAt(text: string, masked: string): string[] {
+  const parts: string[] = [];
+  let from = 0;
+
+  for (let index = 0; index < masked.length; index += 1) {
+    if (masked[index] === ",") {
+      parts.push(text.slice(from, index));
+      from = index + 1;
+    }
+  }
+
+  parts.push(text.slice(from));
+
+  return parts;
+}
+
 /** The first of `statement`'s clauses that sit at the top level. */
 function getStatement(original: string, masked: string): Policy | undefined {
   HEADER.lastIndex = 0;
@@ -405,7 +455,19 @@ function getStatement(original: string, masked: string): Policy | undefined {
     "delete",
   ];
 
-  const roles = /\bto\s+([\s\S]+?);?\s*$/i.exec(header)?.[1];
+  // The roles come from the text, split at the commas the masked text shows,
+  // so a quoted role keeps its name and a comma inside it.
+  const rolesSpan = /\bto\s+([\s\S]+?);?\s*$/di.exec(header)?.indices?.[1];
+
+  const rolesAt = head[0].length + (rolesSpan?.[0] ?? 0);
+
+  const roles =
+    rolesSpan === undefined
+      ? undefined
+      : splitAt(
+          original.slice(rolesAt, head[0].length + rolesSpan[1]),
+          masked.slice(rolesAt, head[0].length + rolesSpan[1]),
+        );
 
   return {
     table,
@@ -415,7 +477,6 @@ function getStatement(original: string, masked: string): Policy | undefined {
       roles === undefined
         ? ["public"]
         : roles
-            .split(",")
             .map((role) => splitName(role.trim()).join("."))
             .filter((role) => role !== ""),
     permissive: !/\bas\s+restrictive\b/i.test(header),

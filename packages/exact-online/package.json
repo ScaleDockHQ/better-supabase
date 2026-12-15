@@ -1,0 +1,58 @@
+{
+  "name": "@better-supabase/exact-online",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A better-supabase sync provider for Exact Online: accounts, sales invoices, journal entries and open receivables.",
+  "keywords": [
+    "accounting",
+    "better-supabase",
+    "exact-online",
+    "sync"
+  ],
+  "homepage": "https://bettersupabase.com/docs/blocks/exact-online",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ScaleDockHQ/better-supabase.git",
+    "directory": "packages/exact-online"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@better-supabase/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsdown",
+    "check:publish": "publint",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@better-supabase/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "better-supabase": "workspace:*",
+    "oxlint": "catalog:",
+    "publint": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "better-supabase": ">=0.111.0"
+  }
+}

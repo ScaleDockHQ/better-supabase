@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: Invoices keep Peppol participant ids and one delivery log behind one channel port in `better-supabase/e-invoicing`
 - Amends: 0151, 0159
 - Supersedes: 0175
 

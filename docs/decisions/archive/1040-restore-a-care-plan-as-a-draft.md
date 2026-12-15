@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Restore a care plan as a draft
 - Amends: 1028
 
 ## Context

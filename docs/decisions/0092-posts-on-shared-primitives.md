@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Posts keep only boards and posts; votes, replies and moderation stay in reactions, comments and moderation
 
 ## Context
 

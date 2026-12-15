@@ -239,3 +239,69 @@ describe("registerWorkflowLifecycle failures and sinks", () => {
     expect(seen).toEqual(["workflow_sdk.run_failed"]);
   });
 });
+
+describe("registerWorkflowLifecycle with runs", () => {
+  it("records the end state of each run in the workflows module", async () => {
+    let hooks: Hooks | undefined;
+    const recorded: Record<string, unknown>[] = [];
+
+    registerWorkflowLifecycle({
+      runs: {
+        record: (input) => {
+          recorded.push({ ...input });
+
+          return AsyncResult.from(async () => ok("run_1"));
+        },
+      },
+      register: (given) => {
+        hooks = given;
+
+        return () => undefined;
+      },
+    });
+
+    await hooks!.onRunCompleted!({ run, workflowName: name });
+    await hooks!.onRunFailed!({
+      run,
+      workflowName: name,
+      error: { errorCode: "USER_ERROR", cause: new Error("nope") },
+    } as never);
+
+    expect(recorded).toMatchObject([
+      {
+        engine: "workflow-sdk",
+        externalId: "wrun_1",
+        definition: name,
+        status: "completed",
+      },
+      { externalId: "wrun_1", status: "failed", error: "USER_ERROR" },
+    ]);
+  });
+
+  it("logs a failed mirror write and does not throw", async () => {
+    let hooks: Hooks | undefined;
+    const error = vi.fn();
+
+    registerWorkflowLifecycle({
+      runs: {
+        record: () =>
+          AsyncResult.from(async () => {
+            throw new Error("down");
+          }),
+      },
+      logger: { error } as never,
+      register: (given) => {
+        hooks = given;
+
+        return () => undefined;
+      },
+    });
+
+    await expect(
+      hooks!.onRunCompleted!({ run, workflowName: name }),
+    ).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith("workflow run mirror write failed", {
+      cause: expect.objectContaining({ message: "down" }),
+    });
+  });
+});

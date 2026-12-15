@@ -1,6 +1,6 @@
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:7c68ade8e9415e22dab5d5f37d4c976c543f846ae5f61892c419093cf7e1cbb6
+-- @bsb-hash sha256:f196be56624070f5f0f35e6d58177029a9341099c63c0be67b1f9adee63dee6c
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -61,6 +61,87 @@ revoke all on "better_supabase"."project_budget_lines" from public, anon, authen
 grant select on "better_supabase"."project_budget_lines" to authenticated;
 grant all on "better_supabase"."project_budget_lines" to service_role;
 create policy bsb_project_budget_lines_read on "better_supabase"."project_budget_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('project_budgets.read'))));
+
+-- How a project is billed, next to its budget: one row per budget.
+create table "better_supabase"."project_billing_methods" (
+  "budget_id" uuid primary key references "better_supabase"."project_budgets" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "method" text not null constraint bsb_project_billing_methods_method_check check ("method" in ('fixed_price', 'time_and_materials', 'hours_card', 'subscription', 'per_phase')),
+  -- The prepaid card that pays for time under the hours_card method.
+  "hours_card_id" uuid references "better_supabase"."hours_cards" ("id") on delete set null,
+  -- The fee per period under the subscription method, in minor units.
+  "fee" bigint constraint bsb_project_billing_methods_fee_check check ("fee" is null or "fee" >= 0),
+  "interval" text constraint bsb_project_billing_methods_interval_check check ("interval" in ('monthly', 'quarterly', 'yearly')),
+  "starts_on" date,
+  "ends_on" date,
+  "last_billed_period" date,
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_project_billing_methods_check check ("method" <> 'subscription' or ("fee" is not null and "interval" is not null and "starts_on" is not null)),
+  constraint bsb_project_billing_methods_check1 check ("method" <> 'hours_card' or "hours_card_id" is not null)
+);
+create index "project_billing_methods_tenant_idx" on "better_supabase"."project_billing_methods" ("tenant_id");
+create index "project_billing_methods_card_idx" on "better_supabase"."project_billing_methods" ("hours_card_id");
+alter table "better_supabase"."project_billing_methods" enable row level security;
+revoke all on "better_supabase"."project_billing_methods" from public, anon, authenticated;
+grant select on "better_supabase"."project_billing_methods" to authenticated;
+grant all on "better_supabase"."project_billing_methods" to service_role;
+create policy bsb_project_billing_methods_read on "better_supabase"."project_billing_methods"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('project_budgets.read'))));
+
+-- A phase of a project billed on its own, under the per_phase method.
+create table "better_supabase"."project_phase_fees" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "budget_id" uuid not null references "better_supabase"."project_budgets" ("id") on delete cascade,
+  "position" integer not null constraint bsb_project_phase_fees_position_check check ("position" >= 0),
+  "label" text not null constraint bsb_project_phase_fees_label_check check (length("label") >= 1 and length("label") <= 200),
+  "amount" bigint not null constraint bsb_project_phase_fees_amount_check check ("amount" >= 0),
+  "completed_at" timestamptz,
+  "billed_at" timestamptz,
+  unique ("budget_id", "position"),
+  constraint bsb_project_phase_fees_check check ("billed_at" is null or "completed_at" is not null)
+);
+alter table "better_supabase"."project_phase_fees" enable row level security;
+revoke all on "better_supabase"."project_phase_fees" from public, anon, authenticated;
+grant select on "better_supabase"."project_phase_fees" to authenticated;
+grant all on "better_supabase"."project_phase_fees" to service_role;
+create policy bsb_project_phase_fees_read on "better_supabase"."project_phase_fees"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('project_budgets.read'))));
+
+-- Extra work and reduced work (meer- en minderwerk) on a budget. A change is
+-- a positive amount of hours and money in one direction; only an approved one
+-- moves the budget.
+create table "better_supabase"."project_change_orders" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "budget_id" uuid not null references "better_supabase"."project_budgets" ("id") on delete cascade,
+  "number" integer not null constraint bsb_project_change_orders_number_check check ("number" > 0),
+  "title" text not null constraint bsb_project_change_orders_title_check check (length("title") >= 1 and length("title") <= 200),
+  "kind" text not null constraint bsb_project_change_orders_kind_check check ("kind" in ('addition', 'reduction')),
+  "hours" numeric not null default 0 constraint bsb_project_change_orders_hours_check check ("hours" >= 0),
+  "amount" bigint not null default 0 constraint bsb_project_change_orders_amount_check check ("amount" >= 0),
+  "reason" text,
+  "status" text not null default 'draft' constraint bsb_project_change_orders_status_check check ("status" in ('draft', 'submitted', 'approved', 'rejected', 'withdrawn')),
+  "submitted_at" timestamptz,
+  "decided_by" uuid,
+  "decided_at" timestamptz,
+  "decision_note" text,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  unique ("budget_id", "number"),
+  constraint bsb_project_change_orders_check check ("hours" > 0 or "amount" > 0)
+);
+create index "project_change_orders_budget_idx" on "better_supabase"."project_change_orders" ("budget_id", "status");
+create index "project_change_orders_tenant_idx" on "better_supabase"."project_change_orders" ("tenant_id");
+alter table "better_supabase"."project_change_orders" enable row level security;
+revoke all on "better_supabase"."project_change_orders" from public, anon, authenticated;
+grant select on "better_supabase"."project_change_orders" to authenticated;
+grant all on "better_supabase"."project_change_orders" to service_role;
+create policy bsb_project_change_orders_read on "better_supabase"."project_change_orders"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('project_budgets.read'))));
 
@@ -624,6 +705,296 @@ $$;
 revoke execute on function "better_supabase"."project_billing_preview"(uuid) from public, anon;
 grant execute on function "better_supabase"."project_billing_preview"(uuid) to authenticated, service_role;
 
+-- Sets how a project is billed: attrs is { method (fixed_price,
+-- time_and_materials, hours_card, subscription or per_phase), hoursCardId, fee
+-- (minor units), interval (monthly, quarterly or yearly), startsOn, endsOn }.
+-- phases, for per_phase, replaces the phase fees: [{ label, amount }]. Needs
+-- project_budgets.manage.
+create or replace function "better_supabase"."save_project_billing_method"(tenant uuid, project_id uuid, attrs jsonb, phases jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(save_project_billing_method.attrs, '{}'::jsonb);
+  v_budget "better_supabase"."project_budgets"%rowtype;
+  v_row "better_supabase"."project_billing_methods"%rowtype;
+  v_phase jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_budget from "better_supabase"."project_budgets" x where x."project_id" = save_project_billing_method.project_id and x."tenant_id" = save_project_billing_method.tenant;
+  if not found then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
+    raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
+  end if;
+  if save_project_billing_method.phases is not null and jsonb_typeof(save_project_billing_method.phases) <> 'array' then
+    raise exception 'phases must be a list' using errcode = '22023', hint = 'PROJECT_BILLING_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."project_billing_methods" ("budget_id", "tenant_id", "method", "hours_card_id", "fee", "interval", "starts_on", "ends_on")
+    values (v_budget."id", v_budget."tenant_id", v_a ->> 'method', (v_a ->> 'hoursCardId')::uuid, (v_a ->> 'fee')::bigint, v_a ->> 'interval', (v_a ->> 'startsOn')::date, (v_a ->> 'endsOn')::date)
+    on conflict ("budget_id") do update set "method" = excluded."method", "hours_card_id" = excluded."hours_card_id", "fee" = excluded."fee",
+      "interval" = excluded."interval", "starts_on" = excluded."starts_on", "ends_on" = excluded."ends_on", "updated_at" = now()
+    returning * into v_row;
+    if save_project_billing_method.phases is not null then
+      if exists (select 1 from "better_supabase"."project_phase_fees" y where y."budget_id" = v_budget."id" and y."billed_at" is not null) then
+        raise exception 'a billed phase cannot be replaced' using errcode = 'PT409', hint = 'PROJECT_PHASE_BILLED';
+      end if;
+      delete from "better_supabase"."project_phase_fees" y where y."budget_id" = v_budget."id";
+      for v_phase in select value from jsonb_array_elements(save_project_billing_method.phases) loop
+        insert into "better_supabase"."project_phase_fees" ("tenant_id", "budget_id", "position", "label", "amount")
+        values (v_budget."tenant_id", v_budget."id", v_position, coalesce(v_phase ->> 'label', ''), (v_phase ->> 'amount')::bigint);
+        v_position := v_position + 1;
+      end loop;
+    end if;
+  exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or foreign_key_violation then
+    raise exception 'the method is incomplete: subscription needs a fee, interval and start, hours_card needs a known card, and phases need a label and an amount' using errcode = '22023', hint = 'PROJECT_BILLING_INVALID';
+  end;
+  return jsonb_build_object('budgetId', v_row."budget_id", 'projectId', v_budget."project_id", 'organizationId', v_row."tenant_id", 'method', v_row."method", 'hoursCardId', v_row."hours_card_id", 'fee', v_row."fee"::text, 'interval', v_row."interval", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'lastBilledPeriod', v_row."last_billed_period", 'updatedAt', v_row."updated_at",
+      'phases', (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'label', y."label", 'amount', y."amount"::text, 'completedAt', y."completed_at", 'billedAt', y."billed_at") order by y."position"), '[]'::jsonb) from "better_supabase"."project_phase_fees" y where y."budget_id" = v_row."budget_id"));
+end;
+$$;
+revoke execute on function "better_supabase"."save_project_billing_method"(uuid, uuid, jsonb, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_project_billing_method"(uuid, uuid, jsonb, jsonb) to authenticated, service_role;
+
+-- A project's billing method with its phase fees, or null when none is set.
+create or replace function "better_supabase"."get_project_billing_method"(project_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_budget "better_supabase"."project_budgets"%rowtype;
+  v_row "better_supabase"."project_billing_methods"%rowtype;
+begin
+  select * into v_budget from "better_supabase"."project_budgets" x where x."project_id" = get_project_billing_method.project_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  select * into v_row from "better_supabase"."project_billing_methods" x where x."budget_id" = v_budget."id";
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('budgetId', v_row."budget_id", 'projectId', v_budget."project_id", 'organizationId', v_row."tenant_id", 'method', v_row."method", 'hoursCardId', v_row."hours_card_id", 'fee', v_row."fee"::text, 'interval', v_row."interval", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'lastBilledPeriod', v_row."last_billed_period", 'updatedAt', v_row."updated_at",
+      'phases', (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'label', y."label", 'amount', y."amount"::text, 'completedAt', y."completed_at", 'billedAt', y."billed_at") order by y."position"), '[]'::jsonb) from "better_supabase"."project_phase_fees" y where y."budget_id" = v_row."budget_id"));
+end;
+$$;
+revoke execute on function "better_supabase"."get_project_billing_method"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_project_billing_method"(uuid) to authenticated, service_role;
+
+-- Marks a phase complete or billed: attrs is { complete, billed } as booleans.
+-- Needs project_budgets.manage.
+create or replace function "better_supabase"."update_project_phase"(phase_id uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_a jsonb := coalesce(update_project_phase.attrs, '{}'::jsonb);
+  v_row "better_supabase"."project_phase_fees"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."project_phase_fees" x where x."id" = update_project_phase.phase_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'no such phase you can read' using errcode = 'P0002', hint = 'PROJECT_PHASE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+    raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
+  end if;
+  begin
+    update "better_supabase"."project_phase_fees" x set
+      "completed_at" = case when v_a ? 'complete' then (case when (v_a ->> 'complete')::boolean then coalesce(x."completed_at", now()) end) else x."completed_at" end,
+      "billed_at" = case when v_a ? 'billed' then (case when (v_a ->> 'billed')::boolean then coalesce(x."billed_at", now()) end) else x."billed_at" end
+    where x."id" = v_row."id" returning * into v_row;
+  exception when check_violation or invalid_text_representation then
+    raise exception 'a phase must be complete before it is billed' using errcode = '22023', hint = 'PROJECT_PHASE_INVALID';
+  end;
+  return jsonb_build_object('id', v_row."id", 'budgetId', v_row."budget_id", 'label', v_row."label", 'amount', v_row."amount"::text, 'completedAt', v_row."completed_at", 'billedAt', v_row."billed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."update_project_phase"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."update_project_phase"(uuid, jsonb) to authenticated, service_role;
+
+-- Starts a change order on a project's budget: attrs is { title, kind
+-- (addition or reduction), hours, amount (minor units), reason }. It is a draft
+-- until submitted. Needs project_budgets.manage.
+create or replace function "better_supabase"."create_change_order"(tenant uuid, project_id uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(create_change_order.attrs, '{}'::jsonb);
+  v_budget "better_supabase"."project_budgets"%rowtype;
+  v_row "better_supabase"."project_change_orders"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_budget from "better_supabase"."project_budgets" x where x."project_id" = create_change_order.project_id and x."tenant_id" = create_change_order.tenant;
+  if not found then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.manage'), false)) then
+    raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('change_order:' || v_budget."id"::text, 0));
+  begin
+    insert into "better_supabase"."project_change_orders" ("tenant_id", "budget_id", "number", "title", "kind", "hours", "amount", "reason", "created_by")
+    values (v_budget."tenant_id", v_budget."id",
+      coalesce((select max(y."number") from "better_supabase"."project_change_orders" y where y."budget_id" = v_budget."id"), 0) + 1,
+      coalesce(v_a ->> 'title', ''), v_a ->> 'kind', coalesce((v_a ->> 'hours')::numeric, 0), coalesce((v_a ->> 'amount')::bigint, 0), v_a ->> 'reason', auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
+    raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
+  end;
+  perform "better_supabase".emit_event('change_order.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"), 'change-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
+  perform better_supabase.audit_event(
+    event_type => 'change_order.created',
+    category => 'billing',
+    target_type => 'change_order',
+    record_id => v_row."id"::text,
+    target_label => v_row."title",
+    summary => 'started a change order',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind")
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'budgetId', v_row."budget_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'hours', v_row."hours"::text, 'amount', v_row."amount"::text, 'reason', v_row."reason", 'status', v_row."status", 'submittedAt', v_row."submitted_at", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."create_change_order"(uuid, uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_change_order"(uuid, uuid, jsonb) to authenticated, service_role;
+
+-- Moves a change order along: action is submit (draft to submitted), withdraw
+-- (a draft or submitted one), approve or reject (a submitted one). An approved
+-- change moves the budget; a decided one is final. Needs project_budgets.manage.
+create or replace function "better_supabase"."decide_change_order"(change_id uuid, action text, note text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."project_change_orders"%rowtype;
+  v_to text;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."project_change_orders" x where x."id" = decide_change_order.change_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'no such change order you can read' using errcode = 'P0002', hint = 'BUDGET_CHANGE_ORDER_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'project_budgets.manage'), false)) then
+    raise exception 'not allowed to manage project budgets' using errcode = '42501', hint = 'PROJECT_BUDGET_FORBIDDEN';
+  end if;
+  select k.t into v_to from (values
+    ('submit', 'draft', 'submitted'), ('approve', 'submitted', 'approved'), ('reject', 'submitted', 'rejected'),
+    ('withdraw', 'draft', 'withdrawn'), ('withdraw', 'submitted', 'withdrawn')) as k(a, f, t)
+  where k.a = decide_change_order.action and k.f = v_row."status";
+  if v_to is null then
+    if decide_change_order.action not in ('submit', 'approve', 'reject', 'withdraw') then
+      raise exception 'action is submit, approve, reject or withdraw' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
+    end if;
+    raise exception 'the change order is not in a state that action applies to' using errcode = 'PT409', hint = 'BUDGET_CHANGE_ORDER_STATE';
+  end if;
+  update "better_supabase"."project_change_orders" x set "status" = v_to,
+    "submitted_at" = case when v_to = 'submitted' then now() else x."submitted_at" end,
+    "decided_by" = case when v_to in ('approved', 'rejected') then auth.uid() else x."decided_by" end,
+    "decided_at" = case when v_to in ('approved', 'rejected') then now() else x."decided_at" end,
+    "decision_note" = case when v_to in ('approved', 'rejected') then decide_change_order.note else x."decision_note" end
+  where x."id" = v_row."id" returning * into v_row;
+  if v_to = 'submitted' then
+    perform "better_supabase".emit_event('change_order.submitted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"), 'change-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
+  perform better_supabase.audit_event(
+    event_type => 'change_order.submitted',
+    category => 'billing',
+    target_type => 'change_order',
+    record_id => v_row."id"::text,
+    target_label => v_row."title",
+    summary => 'submitted a change order',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind")
+  );
+  elsif v_to = 'approved' then
+    perform "better_supabase".emit_event('change_order.approved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"), 'change-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
+  perform better_supabase.audit_event(
+    event_type => 'change_order.approved',
+    category => 'billing',
+    target_type => 'change_order',
+    record_id => v_row."id"::text,
+    target_label => v_row."title",
+    summary => 'approved a change order',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind")
+  );
+  elsif v_to = 'rejected' then
+    perform "better_supabase".emit_event('change_order.rejected', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"), 'change-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
+  perform better_supabase.audit_event(
+    event_type => 'change_order.rejected',
+    category => 'billing',
+    target_type => 'change_order',
+    record_id => v_row."id"::text,
+    target_label => v_row."title",
+    summary => 'rejected a change order',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind")
+  );
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'budgetId', v_row."budget_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'hours', v_row."hours"::text, 'amount', v_row."amount"::text, 'reason', v_row."reason", 'status', v_row."status", 'submittedAt', v_row."submitted_at", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."decide_change_order"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."decide_change_order"(uuid, text, text) to authenticated, service_role;
+
+-- The change orders of a project's budget, oldest first. status narrows them.
+create or replace function "better_supabase"."list_change_orders"(project_id uuid, status text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_budget "better_supabase"."project_budgets"%rowtype;
+begin
+  select * into v_budget from "better_supabase"."project_budgets" x where x."project_id" = list_change_orders.project_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_budget."tenant_id", 'project_budgets.read'), false)) then
+    raise exception 'the project has no budget' using errcode = 'P0002', hint = 'PROJECT_BUDGET_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'budgetId', q."budget_id", 'number', q."number", 'title', q."title", 'kind', q."kind", 'hours', q."hours"::text, 'amount', q."amount"::text, 'reason', q."reason", 'status', q."status", 'submittedAt', q."submitted_at", 'decidedBy', q."decided_by", 'decidedAt', q."decided_at", 'decisionNote', q."decision_note", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."number"), '[]'::jsonb)
+    from "better_supabase"."project_change_orders" q
+    where q."budget_id" = v_budget."id" and (list_change_orders.status is null or q."status" = list_change_orders.status)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_change_orders"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_change_orders"(uuid, text) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -641,6 +1012,54 @@ create policy bsb_tenant_scope_update on "better_supabase"."project_budgets" as 
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."project_budgets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."project_billing_methods" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('project_budgets.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."project_billing_methods" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."project_billing_methods" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."project_billing_methods" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."project_phase_fees" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('project_budgets.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."project_phase_fees" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."project_phase_fees" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."project_phase_fees" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."project_change_orders" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('project_budgets.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."project_change_orders" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."project_change_orders" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."project_change_orders" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."project_budget_lines" as restrictive
@@ -662,9 +1081,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."project_budget_lines
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "project_phase_fees_tenant_idx" on "better_supabase"."project_phase_fees" ("tenant_id");
 create index "project_budget_lines_tenant_idx" on "better_supabase"."project_budget_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."project_budgets"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."project_billing_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
@@ -752,3 +1175,59 @@ set search_path = ''
 as $$ select "better_supabase"."project_billing_preview"($1) $$;
 revoke execute on function "api"."project_billing_preview"(uuid) from public, anon;
 grant execute on function "api"."project_billing_preview"(uuid) to authenticated, service_role;
+
+create or replace function "api"."save_project_billing_method"(tenant uuid, project_id uuid, attrs jsonb, phases jsonb default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_project_billing_method"($1, $2, $3, $4) $$;
+revoke execute on function "api"."save_project_billing_method"(uuid, uuid, jsonb, jsonb) from public, anon;
+grant execute on function "api"."save_project_billing_method"(uuid, uuid, jsonb, jsonb) to authenticated, service_role;
+
+create or replace function "api"."get_project_billing_method"(project_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_project_billing_method"($1) $$;
+revoke execute on function "api"."get_project_billing_method"(uuid) from public, anon;
+grant execute on function "api"."get_project_billing_method"(uuid) to authenticated, service_role;
+
+create or replace function "api"."update_project_phase"(phase_id uuid, attrs jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."update_project_phase"($1, $2) $$;
+revoke execute on function "api"."update_project_phase"(uuid, jsonb) from public, anon;
+grant execute on function "api"."update_project_phase"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."create_change_order"(tenant uuid, project_id uuid, attrs jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."create_change_order"($1, $2, $3) $$;
+revoke execute on function "api"."create_change_order"(uuid, uuid, jsonb) from public, anon;
+grant execute on function "api"."create_change_order"(uuid, uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."decide_change_order"(change_id uuid, action text, note text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."decide_change_order"($1, $2, $3) $$;
+revoke execute on function "api"."decide_change_order"(uuid, text, text) from public, anon;
+grant execute on function "api"."decide_change_order"(uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."list_change_orders"(project_id uuid, status text default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_change_orders"($1, $2) $$;
+revoke execute on function "api"."list_change_orders"(uuid, text) from public, anon;
+grant execute on function "api"."list_change_orders"(uuid, text) to authenticated, service_role;

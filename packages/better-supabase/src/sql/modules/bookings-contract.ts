@@ -42,6 +42,33 @@ export function contract(
     },
     { name: "confirm_booking", args: ["uuid"], returns: "jsonb" },
     {
+      name: "create_booking_pencil",
+      args: ["{id}", "jsonb"],
+      returns: "jsonb",
+    },
+    {
+      name: "confirm_booking_pencil",
+      args: ["uuid", "integer"],
+      returns: "jsonb",
+    },
+    { name: "release_booking_pencil", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "list_booking_pencils",
+      args: ["{id}", "text", "text", "text"],
+      returns: "jsonb",
+    },
+    { name: "reserve_loan_car", args: ["{id}", "jsonb"], returns: "jsonb" },
+    {
+      name: "update_loan_car",
+      args: ["uuid", "text", "integer"],
+      returns: "jsonb",
+    },
+    {
+      name: "list_loan_cars",
+      args: ["{id}", "text", "text", "text"],
+      returns: "jsonb",
+    },
+    {
       name: "list_booking_resources",
       args: ["{id}", "boolean"],
       returns: "jsonb",

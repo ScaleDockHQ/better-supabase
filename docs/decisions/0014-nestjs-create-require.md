@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
+- Summary: `better-supabase/nestjs` loads `@nestjs/common` with a synchronous `createRequire`
 
 ## Context
 

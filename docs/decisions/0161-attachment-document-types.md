@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Attachments carry per-organization document types with typed metadata, a source and external id index, and can be registered metadata-first
 
 ## Context
 

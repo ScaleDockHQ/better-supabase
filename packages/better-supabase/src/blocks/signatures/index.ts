@@ -18,6 +18,22 @@ export {
 } from "./signatures.ts";
 
 export {
+  createFakeCodeSender,
+  createFakeIdin,
+  generateSignatureCode,
+  type FakeCodeSender,
+  type IdinPort,
+  type IdinResult,
+  type SignatureCodeChannel,
+  type SignatureCodeCheck,
+  type SignatureCodeSender,
+  type SignatureProof,
+  type SignatureProofKind,
+  type SignatureProofStatus,
+  signatureCodeHash,
+} from "./proof.ts";
+
+export {
   type SignatureEvidenceInput,
   type SignatureHashAlg,
   signatureEvidence,

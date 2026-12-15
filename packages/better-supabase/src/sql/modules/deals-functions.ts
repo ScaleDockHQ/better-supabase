@@ -627,6 +627,43 @@ end;
 $$;
 ${userGrant(`${fn("close_deal")}(uuid, text, text)`)}
 
+-- Moves a deal to its pipeline's first success stage with no permission
+-- check, for the signed-in decision of a customer's own acceptance: the
+-- signatures and quotes modules call it once the customer consented. Only
+-- functions of this schema can call it. Returns null for an unknown deal
+-- and the unchanged deal when it is already won.
+create or replace function ${fn("mark_deal_won")}(deal uuid, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row ${t("deals")};
+  v_stage uuid;
+begin
+  select * into v_row from ${t("deals")} x where x.${d("id")} = mark_deal_won.deal for update;
+  if v_row.${d("id")} is null then
+    return null;
+  end if;
+  if v_row.${d("outcome")} = 'won' then
+    return ${row("v_row")};
+  end if;
+  select st.${s("id")} into v_stage from ${stages} st
+  where st.${s("pipeline")} = v_row.${d("pipeline")} and st.${s("archivedAt")} is null
+    and st.${s("outcome")} = 'success'
+  order by st.${s("rank")} collate "C" limit 1;
+  if v_stage is null then
+    ${fail("DEAL_STAGE_MISSING", "the pipeline has no stage for that outcome", "P0002")}
+  end if;
+  update ${t("deals")} x set ${d("stage")} = v_stage,
+    ${d("note")} = coalesce(nullif(trim(mark_deal_won.reason), ''), x.${d("note")})
+  where x.${d("id")} = v_row.${d("id")};
+  return (select ${row("x")} from ${t("deals")} x where x.${d("id")} = v_row.${d("id")});
+end;
+$$;
+revoke execute on function ${fn("mark_deal_won")}(uuid, text) from public, anon, authenticated;
+
 -- Opens a closed deal again in stage, or its pipeline's first open stage.
 create or replace function ${fn("reopen_deal")}(deal uuid, stage uuid)
 returns jsonb

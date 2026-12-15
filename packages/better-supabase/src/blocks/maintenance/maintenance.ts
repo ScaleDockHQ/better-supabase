@@ -89,6 +89,8 @@ export interface MaintenancePlan {
   readonly nextDueAt?: Temporal.Instant;
   /** The open dispatch work order, if one was generated. */
   readonly workOrderId?: string;
+  /** The open task, with `workItems: "tasks"`, if one was generated. */
+  readonly taskId?: string;
   /** Whether a work order should be generated now. */
   readonly due: boolean;
   /**
@@ -137,6 +139,12 @@ export interface MaintenanceCalibration {
 export interface MaintenanceGenerated {
   readonly planId: string;
   readonly workOrderId: string;
+}
+
+/** A task `generateTasks` opened for a plan. */
+export interface MaintenanceGeneratedTask {
+  readonly planId: string;
+  readonly taskId: string;
 }
 
 export interface MaintenancePlanInput {
@@ -269,6 +277,11 @@ export interface Maintenance {
    * has none open. A done work order moves the plan's next due date.
    */
   generateWorkOrders(): AsyncResult<readonly MaintenanceGenerated[]>;
+  /**
+   * Opens a task for every due plan without an open one, with
+   * `options.workItems: "tasks"`. The plan moves on when its task completes.
+   */
+  generateTasks(): AsyncResult<readonly MaintenanceGeneratedTask[]>;
   /** Adds a meter; needs `maintenance.manage`. */
   createMeter(input: {
     readonly name: string;
@@ -405,6 +418,7 @@ function planOf(value: unknown, fn: string): MaintenancePlan {
     ...optional("lastDoneAt", optionalInstant(row["lastDoneAt"])),
     ...optional("nextDueAt", optionalInstant(row["nextDueAt"])),
     ...optional("workOrderId", optionalText(row["workOrderId"])),
+    ...optional("taskId", optionalText(row["taskId"])),
   };
 }
 
@@ -575,6 +589,18 @@ export function createMaintenance(options: MaintenanceOptions): Maintenance {
             recordsOf(value, "generate_maintenance_work_orders").map((row) => ({
               planId: textOf(row["planId"]),
               workOrderId: textOf(row["workOrderId"]),
+            })),
+        ),
+      ),
+    generateTasks: () =>
+      tenant().andThen((organizationId) =>
+        call(
+          "generate_maintenance_tasks",
+          { tenant: organizationId },
+          (value) =>
+            recordsOf(value, "generate_maintenance_tasks").map((row) => ({
+              planId: textOf(row["planId"]),
+              taskId: textOf(row["taskId"]),
             })),
         ),
       ),

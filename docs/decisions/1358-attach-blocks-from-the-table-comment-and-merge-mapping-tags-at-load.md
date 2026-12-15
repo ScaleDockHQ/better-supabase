@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: An `on=<block>` table tag holds a block's per-type entry, and mapping tags merge into the resolved config when it loads
 - Amends: 0102, 1190
 
 ## Context

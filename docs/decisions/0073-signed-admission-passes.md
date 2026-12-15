@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Admission passes carry a token signed with the signing-keys block; the database keeps the nonce and decides every scan
 
 ## Context
 

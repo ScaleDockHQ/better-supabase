@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: List reads on the service-role AI blocks
 - Amends: 0999
 
 ## Context

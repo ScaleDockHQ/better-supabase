@@ -1,20 +1,39 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+
 import { resumeHook } from "workflow/api";
 import { HookNotFoundError } from "workflow/errors";
 
-import type { ApprovalWaiter, ApprovalWaitOptions } from "./approval-wait.ts";
+import type { ApprovalWaiter, ApprovalWakeOptions } from "./approval-wait.ts";
 
 import {
   approvalWaiter as workflowApprovalWaiter,
+  checkDecision,
   tokenOf,
 } from "./approval-wait.ts";
 
 export type {
   ApprovalHandle,
+  ApprovalWaitCheckedOptions,
+  ApprovalWaitCheckedResult,
   ApprovalWaiter,
+  ApprovalWaitInvalid,
   ApprovalWaitOptions,
   ApprovalWaitResult,
+  ApprovalWakeOptions,
   WorkflowApprovalWaiter,
 } from "./approval-wait.ts";
+
+/** Thrown by `approvalWaiter.wake` when the payload does not pass its `schema`. */
+export class ApprovalDecisionInvalidError extends TypeError {
+  readonly code = "APPROVAL_DECISION_INVALID";
+  readonly issues: readonly StandardSchemaV1.Issue[];
+
+  constructor(issues: readonly StandardSchemaV1.Issue[]) {
+    super("better-supabase: the approval decision does not pass its schema");
+    this.name = "ApprovalDecisionInvalidError";
+    this.issues = issues;
+  }
+}
 
 const WAKE_ATTEMPTS = 4;
 const WAKE_RETRY_MS = 150;
@@ -28,10 +47,21 @@ const WAKE_RETRY_MS = 150;
 export const approvalWaiter: ApprovalWaiter = Object.freeze({
   create: <P = unknown>(token: string) =>
     workflowApprovalWaiter.create<P>(token),
-  wait: async <P = unknown>(token: string, options: ApprovalWaitOptions) =>
-    workflowApprovalWaiter.wait<P>(token, options),
-  async wake(token: string, payload: unknown = null): Promise<void> {
+  wait: workflowApprovalWaiter.wait.bind(workflowApprovalWaiter),
+  async wake(
+    token: string,
+    payload: unknown = null,
+    options: ApprovalWakeOptions = {},
+  ): Promise<void> {
     const key = tokenOf(token);
+
+    if (options.schema !== undefined) {
+      const outcome = await checkDecision(options.schema, payload);
+
+      if (!outcome.ok) {
+        throw new ApprovalDecisionInvalidError(outcome.issues);
+      }
+    }
 
     // The approver can decide before the run reaches `createHook`, so a missing
     // hook is retried a few times before it counts as "nobody waits".

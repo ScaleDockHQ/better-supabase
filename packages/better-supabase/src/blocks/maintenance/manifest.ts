@@ -9,6 +9,7 @@ import {
   maintenancePlanListSurface,
 } from "./lists.ts";
 import { createMaintenance } from "./maintenance.ts";
+import { maintenanceSqlOptions } from "./options.ts";
 import {
   maintenanceCalibrationInputSchema,
   maintenancePlanInputSchema,
@@ -22,6 +23,7 @@ export const maintenanceBlock: BlockOf<
 > = defineBlock({
   name: "maintenance",
   sql: ["maintenance"],
+  options: { maintenance: maintenanceSqlOptions },
   events: maintenanceEvents,
   schemas: {
     maintenance_plan: { input: maintenancePlanInputSchema },

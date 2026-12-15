@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Write safety stays declared per entity and is rolled out by category; the gap lists and the entity matrix enforce it
 
 ## Context
 

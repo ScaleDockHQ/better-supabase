@@ -2,6 +2,7 @@
 
 - Status: superseded for the CLI version by [1249](archive/1249-supabase-cli-3-3-is-the-floor.md)
 - Date: 2026-11-22
+- Summary: Supabase CLI 3.2.0 is the floor, and one module reads the config (superseded for the CLI version by 1249)
 
 ## Context
 

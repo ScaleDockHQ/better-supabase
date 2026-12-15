@@ -1,12 +1,13 @@
 /**
- * Starts the local stack after checking the macOS shared memory cap. Every
- * running native stack holds segments and `kern.sysv.shmmni` allows 32, so a
- * start past the cap fails late with an unclear error; this fails early and
- * names the fix.
+ * Prepares the signing key, then starts the local stack after checking the
+ * macOS shared memory cap. Every running native stack holds segments and
+ * `kern.sysv.shmmni` allows 32, so a start past the cap fails late with an
+ * unclear error; this fails early and names the fix.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { exit, platform } from "node:process";
 
+import { prepareLocalStack } from "./supabase-prepare.ts";
 import { countSegments } from "./supabase-prune.ts";
 
 /** Segments one stack needs, with room for the next one. */
@@ -29,6 +30,8 @@ function main(): void {
       exit(1);
     }
   }
+
+  prepareLocalStack();
 
   for (const [command, args] of [
     ["pnpm", ["exec", "supabase", "start", "--runtime", "native"]],

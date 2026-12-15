@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Gate plain selects on audited records behind `subject_read`, which logs the read (`reads.gate`)
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: deferred (not built); revisit on the triggers under Consequences
 - Date: 2026-11-26
+- Summary: Directives for scope helpers: deferred, not built, with the triggers to revisit
 
 ## Context
 

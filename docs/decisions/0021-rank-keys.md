@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Summary: Rows are ordered by base-62 fractional rank keys; `move()` changes the group as the caller
 
 ## Context
 

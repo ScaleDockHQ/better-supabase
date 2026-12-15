@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-26
+- Summary: Per-project task identifiers are opt-in and keep a retired identifier resolvable
 
 ## Context
 

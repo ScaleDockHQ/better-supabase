@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Summary: A subject binding can name the adopted table its rows live in
 
 ## Context
 

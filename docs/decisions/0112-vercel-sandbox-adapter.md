@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-27
+- Summary: Vercel Sandbox runs chat sandboxes through an optional-peer adapter; credentials reach the VM only at its firewall
 
 ## Context
 

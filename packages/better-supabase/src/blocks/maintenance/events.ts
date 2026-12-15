@@ -20,6 +20,12 @@ export interface MaintenancePlanWorkOrderEventData extends MaintenancePlanEventD
   readonly workOrderId: string;
 }
 
+/** `maintenance_plan.task_opened` and `maintenance_plan.task_completed`. */
+export interface MaintenancePlanTaskEventData extends MaintenancePlanEventData {
+  /** The task the plan opened (`workItems: "tasks"`). */
+  readonly taskId: string;
+}
+
 /** `maintenance_meter_reading.recorded`. */
 export interface MaintenanceMeterReadingEventData {
   readonly organizationId: string;
@@ -48,6 +54,8 @@ export type MaintenanceEvents = {
   readonly "maintenance_plan.purged": MaintenancePlanEventData;
   readonly "maintenance_plan.triggered": MaintenancePlanWorkOrderEventData;
   readonly "maintenance_plan.completed": MaintenancePlanWorkOrderEventData;
+  readonly "maintenance_plan.task_opened": MaintenancePlanTaskEventData;
+  readonly "maintenance_plan.task_completed": MaintenancePlanTaskEventData;
   readonly "maintenance_meter_reading.recorded": MaintenanceMeterReadingEventData;
   readonly "maintenance_calibration.recorded": MaintenanceCalibrationEventData;
 };
@@ -61,6 +69,8 @@ export const maintenanceEvents: Events<MaintenanceEvents> = defineEvents({
   "maintenance_plan.purged": event<MaintenancePlanEventData>(),
   "maintenance_plan.triggered": event<MaintenancePlanWorkOrderEventData>(),
   "maintenance_plan.completed": event<MaintenancePlanWorkOrderEventData>(),
+  "maintenance_plan.task_opened": event<MaintenancePlanTaskEventData>(),
+  "maintenance_plan.task_completed": event<MaintenancePlanTaskEventData>(),
   "maintenance_meter_reading.recorded":
     event<MaintenanceMeterReadingEventData>(),
   "maintenance_calibration.recorded": event<MaintenanceCalibrationEventData>(),

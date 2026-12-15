@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Row scopes narrow a tenant's rows by link value, owner or linked record with one restrictive policy per record type
 
 ## Context
 

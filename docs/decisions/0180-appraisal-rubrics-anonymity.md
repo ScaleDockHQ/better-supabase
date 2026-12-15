@@ -1,6 +1,8 @@
 # 0180: Appraisal rubrics and reviewer anonymity
 
 - Status: accepted
+- Date: 2026-11-01
+- Summary: Appraisal cycles carry a weighted competency rubric and hide peer reviewers from the appraised person or from every reader
 - Amends: 0167
 
 ## Context

@@ -137,6 +137,25 @@ its next due date. A cancelled work order frees the plan to open another. The
 caller of `generateWorkOrders` needs `maintenance.manage` and the dispatch
 permission to create work orders; the service role needs neither.
 
+### Tasks instead of work orders
+
+Set `options.workItems` to `"tasks"` to open a task from the
+[tasks](/docs/blocks/tasks) block for each due plan instead of a dispatch work
+order. The plan gets a `task_id` column and `generateTasks` opens the tasks,
+with the plan's title, priority and next due date.
+
+```ts title="better-supabase.config.ts"
+blocks: ["tasks", { block: "maintenance", options: { workItems: "tasks" } }],
+```
+
+```ts
+const opened = await db.maintenance.generateTasks().orThrow();
+```
+
+When the task reaches a completed state, the plan records the completion and
+moves its next due date, the same way a done work order does. A task closed any
+other way frees the plan. The default, `"dispatch"`, keeps work orders.
+
 ## Meters and calibrations
 
 `createMeter` adds a meter and `recordReading` records a reading. A reading
@@ -164,6 +183,7 @@ await db.maintenance
 | ---------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | `maintenance_plan.created`, `maintenance_plan.updated`, `maintenance_plan.deleted` | `organizationId`, `id`, `title`, `kind`, `status`         |
 | `maintenance_plan.triggered`, `maintenance_plan.completed`                         | the plan data and `workOrderId`                           |
+| `maintenance_plan.task_opened`, `maintenance_plan.task_completed`                  | the plan data and `taskId`                                |
 | `maintenance_meter_reading.recorded`                                               | `organizationId`, `meterId`, `value`, `readAt`            |
 | `maintenance_calibration.recorded`                                                 | `organizationId`, `id`, `assetId`, `instrument`, `result` |
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: The tasks block names its agent session kinds and approves each hold kind on its own
 
 ## Context
 

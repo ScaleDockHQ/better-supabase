@@ -36,6 +36,9 @@ const RESTORABLE: ReadonlySet<string> = new Set<string>([
   "accounting.consolidationMembers",
   "accounting.roles",
   "assignment.members",
+  // Timesheet sign-offs and the entries they cover, not access grants.
+  "billable-time.hoursApprovalEntries",
+  "billable-time.hoursApprovals",
   "contacts.identities",
   "forms.answerKeys",
   "segments.members",

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-27
+- Summary: Flags keep revisions in Postgres, roll out on schedules and draw weighted splits from a second bucket
 
 ## Context
 

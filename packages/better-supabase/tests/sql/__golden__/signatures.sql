@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:3b0981cc9ffa17c778e789dca013d33903d9cca1477de98c78d6d4d5b8dd6108
+-- @bsb-hash sha256:31b08129857a0e4dbef70a83bc9da56a92cd65a716f64730da76036322d9d02d
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,7 +15,7 @@ create table "better_supabase"."signature_requests" (
   "content_hash" text not null,
   "signers" uuid[] not null constraint bsb_signature_requests_signers_check check (cardinality("signers") >= 1 and cardinality("signers") <= 20 and array_position("signers", null) is null),
   "sign_order" text not null default 'parallel' constraint bsb_signature_requests_sign_order_check check ("sign_order" in ('parallel', 'sequential')),
-  "status" text not null default 'pending' constraint bsb_signature_requests_status_check check ("status" in ('pending', 'completed', 'declined', 'cancelled')),
+  "status" text not null default 'pending',
   "approval_request_id" uuid,
   "message" text constraint bsb_signature_requests_message_check check ("message" is null or length("message") <= 2000),
   "meaning" text,
@@ -25,6 +25,16 @@ create table "better_supabase"."signature_requests" (
 );
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 
+-- Proof of consent next to the signature: the proofs every signer must give
+-- (code, idin, voicelog), how long the request waits for them after the last
+-- signature, and when that wait ends.
+alter table "better_supabase"."signature_requests" add column "verification" text[];
+alter table "better_supabase"."signature_requests" add column "verification_ttl" integer;
+alter table "better_supabase"."signature_requests" add column "verify_until" timestamptz;
+alter table "better_supabase"."signature_requests" add constraint "bsb_signatures_status"
+  check ("status" in ('pending', 'awaiting_verification', 'completed', 'declined', 'cancelled', 'expired'));
+alter table "better_supabase"."signature_requests" add constraint "bsb_signatures_verification"
+  check ("verification" is null or "verification" <@ array['code', 'idin', 'voicelog']::text[]);
 create index "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("tenant_id", "subject_type", "subject_id");
 create index "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
 create index "signature_requests_created_idx" on "better_supabase"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
@@ -72,6 +82,42 @@ grant all on "better_supabase"."signatures" to service_role;
 create policy bsb_signatures_read on "better_supabase"."signatures"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+-- What each signer proved next to the signature. A code is kept only as a
+-- salted SHA-256 hash with its expiry and attempt count, an address only as a
+-- hash, an iDIN outcome as the result the app's port returned, and a voicelog
+-- as the storage path of its recording.
+create table "better_supabase"."signature_proofs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "request_id" uuid not null references "better_supabase"."signature_requests" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "signer" uuid not null,
+  "kind" text not null constraint bsb_signature_proofs_kind_check check ("kind" in ('code', 'idin', 'voicelog')),
+  "status" text not null default 'pending' constraint bsb_signature_proofs_status_check check ("status" in ('pending', 'verified', 'failed', 'expired', 'superseded')),
+  "channel" text constraint bsb_signature_proofs_channel_check check ("channel" in ('email', 'sms')),
+  "destination_hash" text,
+  "code_hash" text,
+  "expires_at" timestamptz,
+  "attempts" integer not null default 0 constraint bsb_signature_proofs_attempts_check check ("attempts" >= 0),
+  "max_attempts" integer not null default 5 constraint bsb_signature_proofs_max_attempts_check check ("max_attempts" >= 1 and "max_attempts" <= 20),
+  "result" jsonb,
+  "path" text constraint bsb_signature_proofs_path_check check ("path" is null or (length("path") <= 1024 and "path" !~ '^[a-z][a-z0-9+.-]*:')),
+  "ip" text constraint bsb_signature_proofs_ip_check check ("ip" is null or length("ip") <= 64),
+  "user_agent" text constraint bsb_signature_proofs_user_agent_check check ("user_agent" is null or length("user_agent") <= 512),
+  "verified_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_signature_proofs_check check ("kind" <> 'code' or ("channel" is not null and "code_hash" is not null and "expires_at" is not null)),
+  constraint bsb_signature_proofs_check1 check ("kind" <> 'voicelog' or "path" is not null)
+);
+create index "signature_proofs_request_idx" on "better_supabase"."signature_proofs" ("request_id", "kind", "created_at" desc);
+create index "signature_proofs_tenant_idx" on "better_supabase"."signature_proofs" ("tenant_id", "created_at" desc);
+alter table "better_supabase"."signature_proofs" enable row level security;
+revoke all on "better_supabase"."signature_proofs" from public, anon, authenticated;
+grant select on "better_supabase"."signature_proofs" to authenticated;
+grant all on "better_supabase"."signature_proofs" to service_role;
+create policy bsb_signature_proofs_read on "better_supabase"."signature_proofs"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+
 
 -- Asks members to sign one version of a record. The version is frozen, so
 -- retention and delete_version keep it; without one, the record's columns
@@ -153,7 +199,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requiredProofs', to_jsonb(v_row."verification"), 'verifyBy', v_row."verify_until", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text) from public, anon;
@@ -286,10 +332,20 @@ begin
   returning * into v_row;
   null;
   if v_count + 1 >= cardinality(v_req."signers") then
-    update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
+    if coalesce(cardinality(v_req."verification"), 0) > 0 then
+      update "better_supabase"."signature_requests" x set "status" = 'awaiting_verification',
+        "verify_until" = v_at + make_interval(secs => coalesce(v_req."verification_ttl", 86400))
+        where x."id" = v_req."id"
+        returning * into v_req;
+      null;
+      perform "better_supabase"."complete_signature_request"(v_req."id");
+      select * into v_req from "better_supabase"."signature_requests" x where x."id" = v_req."id";
+    else
+      update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
       where x."id" = v_req."id"
       returning * into v_req;
     null;
+    end if;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_signature_sign"(uuid, text)');
@@ -372,7 +428,7 @@ begin
     where x."id" = v_req."id"
     returning * into v_req;
   null;
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
@@ -408,7 +464,7 @@ begin
     where x."id" = v_req."id"
     returning * into v_req;
   null;
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."cancel_signature_request"(uuid) from public, anon;
@@ -434,7 +490,7 @@ begin
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
 $$;
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
@@ -457,7 +513,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requiredProofs', to_jsonb(q."verification"), 'verifyBy', q."verify_until", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."signature_requests" x
     where x."tenant_id" = list_signature_requests.tenant
@@ -566,7 +622,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -590,7 +646,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -614,7 +670,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -638,7 +694,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -662,7 +718,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -686,7 +742,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -726,6 +782,382 @@ $$;
 revoke execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) to authenticated, service_role;
 
+-- Whether every signer gave every proof the request asks for. A request
+-- that asks for none is met.
+create or replace function "better_supabase"."signature_proofs_met"(request_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select not exists (
+    select 1
+    from "better_supabase"."signature_requests" x
+    cross join unnest(x."signers") as s (signer)
+    cross join unnest(coalesce(x."verification", array[]::text[])) as k (kind)
+    where x."id" = signature_proofs_met.request_id
+      and not exists (
+        select 1 from "better_supabase"."signature_proofs" q
+        where q."request_id" = x."id" and q."signer" = s.signer
+          and q."kind" = k.kind and q."status" = 'verified'
+      )
+  );
+$$;
+revoke execute on function "better_supabase"."signature_proofs_met"(uuid) from public, anon, authenticated;
+
+-- Completes a request that waits for proofs once they are all in and its wait
+-- has not ended, records signature_request.verified and signature_request.completed,
+-- and moves the deal the request is about to won. Only functions of this
+-- schema call it.
+create or replace function "better_supabase"."complete_signature_request"(request_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+
+begin
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = complete_signature_request.request_id for update;
+  if not found or v_req."status" <> 'awaiting_verification' then
+    return null;
+  end if;
+  if v_req."verify_until" is not null and v_req."verify_until" < clock_timestamp() then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  if not "better_supabase"."signature_proofs_met"(v_req."id") then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = clock_timestamp()
+    where x."id" = v_req."id"
+    returning * into v_req;
+  null;
+  null;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."complete_signature_request"(uuid) from public, anon, authenticated;
+
+-- Asks every signer of a pending request that has no signature yet for proofs
+-- of consent: kinds is a list of code (a one-time code by email or SMS), idin
+-- (an iDIN result the app's port recorded) and voicelog (a recording). After
+-- the last signature the request is awaiting_verification for ttl_seconds,
+-- then it expires. The requester, a manager or the service role may ask.
+create or replace function "better_supabase"."require_signature_verification"(request_id uuid, kinds text[], ttl_seconds integer default 86400)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = require_signature_verification.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
+    raise exception 'not allowed to ask for proofs on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" <> 'pending' or exists (select 1 from "better_supabase"."signatures" g where g."request_id" = v_req."id") then
+    raise exception 'proofs can be asked only of a pending request nobody signed yet' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  if coalesce(cardinality(require_signature_verification.kinds), 0) = 0
+    or array_position(require_signature_verification.kinds, null) is not null
+    or not (require_signature_verification.kinds <@ array['code', 'idin', 'voicelog']::text[])
+    or (select count(distinct x) from unnest(require_signature_verification.kinds) x) <> cardinality(require_signature_verification.kinds) then
+    raise exception 'kinds is a list of different values from code, idin, voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if require_signature_verification.ttl_seconds is null or require_signature_verification.ttl_seconds not between 60 and 2592000 then
+    raise exception 'ttl_seconds is between 60 and 2592000' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "better_supabase"."signature_requests" x set "verification" = require_signature_verification.kinds, "verification_ttl" = require_signature_verification.ttl_seconds
+    where x."id" = v_req."id"
+    returning * into v_req;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) from public, anon;
+grant execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) to authenticated, service_role;
+
+-- Stores a one-time code the app generated and sent to the signer by email
+-- or SMS: code_hash is signature_code_hash(request, code), never the code.
+-- An earlier open code of the signer is superseded. The service role only.
+create or replace function "better_supabase"."issue_signature_code"(request_id uuid, signer uuid, channel text, destination text, code_hash text, ttl_seconds integer default 600, max_attempts integer default 5)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues codes' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = issue_signature_code.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('code' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no one-time code' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (issue_signature_code.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if issue_signature_code.channel not in ('email', 'sms') then
+    raise exception 'channel is email or sms' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.code_hash !~ '^[0-9a-f]{64}$' or nullif(trim(issue_signature_code.destination), '') is null then
+    raise exception 'pass the SHA-256 hex hash of the code and the address it went to' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.ttl_seconds not between 30 and 86400 or issue_signature_code.max_attempts not between 1 and 20 then
+    raise exception 'ttl_seconds is between 30 and 86400 and max_attempts between 1 and 20' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "better_supabase"."signature_proofs" q set "status" = 'superseded'
+    where q."request_id" = v_req."id" and q."signer" = issue_signature_code.signer
+      and q."kind" = 'code' and q."status" = 'pending';
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "channel", "destination_hash", "code_hash", "expires_at", "max_attempts")
+  values (v_req."id", v_req."tenant_id", issue_signature_code.signer, 'code', issue_signature_code.channel,
+    encode(extensions.digest(convert_to(lower(trim(issue_signature_code.destination)), 'UTF8'), 'sha256'), 'hex'),
+    issue_signature_code.code_hash, clock_timestamp() + make_interval(secs => issue_signature_code.ttl_seconds), issue_signature_code.max_attempts)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) to service_role;
+
+-- The hash issue_signature_code stores: SHA-256 (hex) of the request id, a
+-- colon and the code. The salt makes one code's hash useless for another
+-- request.
+create or replace function "better_supabase"."signature_code_hash"(request_id uuid, code text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$ select encode(sha256(convert_to(signature_code_hash.request_id::text || ':' || signature_code_hash.code, 'UTF8')), 'hex') $$;
+revoke execute on function "better_supabase"."signature_code_hash"(uuid, text) from public, anon, authenticated;
+
+-- A signer enters the code they were sent. A wrong code counts an attempt and
+-- the code fails at max_attempts; an expired code is closed. Returns verified,
+-- the reason when it is false, the attempts left and the request's status.
+-- A wrong or expired code returns false instead of raising, so the count
+-- stays.
+create or replace function "better_supabase"."verify_signature_code"(request_id uuid, code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := auth.uid();
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_me is null then
+    raise exception 'sign in to verify a code' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = verify_signature_code.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') then
+    raise exception 'this request is no longer open' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  select * into v_row from "better_supabase"."signature_proofs" q
+    where q."request_id" = v_req."id" and q."signer" = v_me and q."kind" = 'code' and q."status" = 'pending'
+    order by q."created_at" desc limit 1
+    for update;
+  if not found then
+    return jsonb_build_object('verified', false, 'reason', 'no_code', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."expires_at" < clock_timestamp() then
+    update "better_supabase"."signature_proofs" q set "status" = 'expired' where q."id" = v_row."id";
+    return jsonb_build_object('verified', false, 'reason', 'expired', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."code_hash" is distinct from encode(sha256(convert_to(v_req."id"::text || ':' || verify_signature_code.code, 'UTF8')), 'hex') then
+    update "better_supabase"."signature_proofs" q set "attempts" = q."attempts" + 1,
+      "status" = case when q."attempts" + 1 >= q."max_attempts" then 'failed' else q."status" end
+      where q."id" = v_row."id"
+      returning * into v_row;
+    return jsonb_build_object('verified', false, 'reason', case when v_row."status" = 'failed' then 'locked' else 'mismatch' end,
+      'attemptsLeft', greatest(v_row."max_attempts" - v_row."attempts", 0), 'requestStatus', v_req."status");
+  end if;
+  update "better_supabase"."signature_proofs" q set "status" = 'verified', "verified_at" = clock_timestamp(), "attempts" = q."attempts" + 1,
+    "ip" = left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    "user_agent" = left(v_headers ->> 'user-agent', 512)
+    where q."id" = v_row."id";
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('verified', true, 'reason', null, 'attemptsLeft', null,
+    'requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."verify_signature_code"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."verify_signature_code"(uuid, text) to authenticated, service_role;
+
+-- Stores the outcome of an iDIN authentication the app's port ran for the
+-- signer: result is the port's answer (status success or failed, the
+-- transaction id and what the bank confirmed), kept as given. A success is a
+-- verified proof. The service role only.
+create or replace function "better_supabase"."record_signature_idin"(request_id uuid, signer uuid, result jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_ok boolean := record_signature_idin.result ->> 'status' = 'success';
+  v_done jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role records an iDIN result' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_signature_idin.result) is distinct from 'object' or record_signature_idin.result ->> 'status' not in ('success', 'failed') then
+    raise exception 'result is an object with status success or failed' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = record_signature_idin.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('idin' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no iDIN result' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (record_signature_idin.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "status", "result", "verified_at")
+  values (v_req."id", v_req."tenant_id", record_signature_idin.signer, 'idin', case when v_ok then 'verified' else 'failed' end,
+    record_signature_idin.result, case when v_ok then clock_timestamp() end)
+  returning * into v_row;
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) to service_role;
+
+-- Attaches the recording of a spoken consent: path is the storage path of the
+-- file, never a URL. The signer or the service role may attach it, and it
+-- counts as the voicelog proof.
+create or replace function "better_supabase"."attach_signature_voicelog"(request_id uuid, path text, signer uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := coalesce(attach_signature_voicelog.signer, auth.uid());
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = attach_signature_voicelog.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if attach_signature_voicelog.signer is not null and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role attaches a voicelog for another signer' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_me is null or not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('voicelog' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if nullif(trim(attach_signature_voicelog.path), '') is null or attach_signature_voicelog.path ~ '^[a-z][a-z0-9+.-]*:' then
+    raise exception 'path is the storage path of the recording, not a URL' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "status", "path", "ip", "user_agent", "verified_at")
+  values (v_req."id", v_req."tenant_id", v_me, 'voicelog', 'verified', trim(attach_signature_voicelog.path),
+    left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    left(v_headers ->> 'user-agent', 512), clock_timestamp())
+  returning * into v_row;
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) from public, anon;
+grant execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) to authenticated, service_role;
+
+-- Closes the requests that waited for proofs past their deadline, and their
+-- open proofs, and records signature_request.expired for each. Returns how many
+-- expired. The service role only, for a scheduled job.
+create or replace function "better_supabase"."expire_signature_requests"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role expires requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  for v_req in
+    select * from "better_supabase"."signature_requests" x
+    where x."status" = 'awaiting_verification' and x."verify_until" < clock_timestamp()
+    order by x."verify_until"
+    for update skip locked
+  loop
+    update "better_supabase"."signature_requests" x set "status" = 'expired', "completed_at" = clock_timestamp()
+      where x."id" = v_req."id"
+      returning * into v_req;
+    update "better_supabase"."signature_proofs" q set "status" = 'expired'
+      where q."request_id" = v_req."id" and q."status" = 'pending';
+    null;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."expire_signature_requests"() from public, anon, authenticated;
+grant execute on function "better_supabase"."expire_signature_requests"() to service_role;
+
+-- The proofs of a request, oldest first, for the signers and the readers who
+-- can see the request. Hashes are never returned.
+create or replace function "better_supabase"."list_signature_proofs"(request_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+begin
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = list_signature_proofs.request_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', q."id", 'requestId', q."request_id", 'signer', q."signer", 'kind', q."kind", 'status', q."status", 'channel', q."channel", 'expiresAt', q."expires_at", 'attempts', q."attempts", 'maxAttempts', q."max_attempts", 'result', q."result", 'path', q."path", 'ip', q."ip", 'verifiedAt', q."verified_at", 'createdAt', q."created_at") order by q."created_at") from "better_supabase"."signature_proofs" q where q."request_id" = v_req."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_signature_proofs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_signature_proofs"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -761,6 +1193,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."signatures" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."signature_proofs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."signature_proofs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."signature_proofs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -783,7 +1231,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:45c7d58a1a3fb448832c934ee02759b140aaebd9e4007255c724fec215472c1c
+-- @bsb-hash sha256:5e90e5cbc3f98737dc0ce69a77c571190ed4737c95266cf3401e572a786cd8e5
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -797,7 +1245,7 @@ create table "better_supabase"."signature_requests" (
   "content_hash" text not null,
   "signers" uuid[] not null constraint bsb_signature_requests_signers_check check (cardinality("signers") >= 1 and cardinality("signers") <= 20 and array_position("signers", null) is null),
   "sign_order" text not null default 'parallel' constraint bsb_signature_requests_sign_order_check check ("sign_order" in ('parallel', 'sequential')),
-  "status" text not null default 'pending' constraint bsb_signature_requests_status_check check ("status" in ('pending', 'completed', 'declined', 'cancelled')),
+  "status" text not null default 'pending',
   "approval_request_id" uuid,
   "message" text constraint bsb_signature_requests_message_check check ("message" is null or length("message") <= 2000),
   "meaning" text,
@@ -807,6 +1255,16 @@ create table "better_supabase"."signature_requests" (
 );
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 
+-- Proof of consent next to the signature: the proofs every signer must give
+-- (code, idin, voicelog), how long the request waits for them after the last
+-- signature, and when that wait ends.
+alter table "better_supabase"."signature_requests" add column "verification" text[];
+alter table "better_supabase"."signature_requests" add column "verification_ttl" integer;
+alter table "better_supabase"."signature_requests" add column "verify_until" timestamptz;
+alter table "better_supabase"."signature_requests" add constraint "bsb_signatures_status"
+  check ("status" in ('pending', 'awaiting_verification', 'completed', 'declined', 'cancelled', 'expired'));
+alter table "better_supabase"."signature_requests" add constraint "bsb_signatures_verification"
+  check ("verification" is null or "verification" <@ array['code', 'idin', 'voicelog']::text[]);
 create index "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("tenant_id", "subject_type", "subject_id");
 create index "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
 create index "signature_requests_created_idx" on "better_supabase"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
@@ -854,6 +1312,42 @@ grant all on "better_supabase"."signatures" to service_role;
 create policy bsb_signatures_read on "better_supabase"."signatures"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+-- What each signer proved next to the signature. A code is kept only as a
+-- salted SHA-256 hash with its expiry and attempt count, an address only as a
+-- hash, an iDIN outcome as the result the app's port returned, and a voicelog
+-- as the storage path of its recording.
+create table "better_supabase"."signature_proofs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "request_id" uuid not null references "better_supabase"."signature_requests" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "signer" uuid not null,
+  "kind" text not null constraint bsb_signature_proofs_kind_check check ("kind" in ('code', 'idin', 'voicelog')),
+  "status" text not null default 'pending' constraint bsb_signature_proofs_status_check check ("status" in ('pending', 'verified', 'failed', 'expired', 'superseded')),
+  "channel" text constraint bsb_signature_proofs_channel_check check ("channel" in ('email', 'sms')),
+  "destination_hash" text,
+  "code_hash" text,
+  "expires_at" timestamptz,
+  "attempts" integer not null default 0 constraint bsb_signature_proofs_attempts_check check ("attempts" >= 0),
+  "max_attempts" integer not null default 5 constraint bsb_signature_proofs_max_attempts_check check ("max_attempts" >= 1 and "max_attempts" <= 20),
+  "result" jsonb,
+  "path" text constraint bsb_signature_proofs_path_check check ("path" is null or (length("path") <= 1024 and "path" !~ '^[a-z][a-z0-9+.-]*:')),
+  "ip" text constraint bsb_signature_proofs_ip_check check ("ip" is null or length("ip") <= 64),
+  "user_agent" text constraint bsb_signature_proofs_user_agent_check check ("user_agent" is null or length("user_agent") <= 512),
+  "verified_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_signature_proofs_check check ("kind" <> 'code' or ("channel" is not null and "code_hash" is not null and "expires_at" is not null)),
+  constraint bsb_signature_proofs_check1 check ("kind" <> 'voicelog' or "path" is not null)
+);
+create index "signature_proofs_request_idx" on "better_supabase"."signature_proofs" ("request_id", "kind", "created_at" desc);
+create index "signature_proofs_tenant_idx" on "better_supabase"."signature_proofs" ("tenant_id", "created_at" desc);
+alter table "better_supabase"."signature_proofs" enable row level security;
+revoke all on "better_supabase"."signature_proofs" from public, anon, authenticated;
+grant select on "better_supabase"."signature_proofs" to authenticated;
+grant all on "better_supabase"."signature_proofs" to service_role;
+create policy bsb_signature_proofs_read on "better_supabase"."signature_proofs"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+
 
 -- Asks members to sign one version of a record. The version is frozen, so
 -- retention and delete_version keep it; without one, the record's columns
@@ -950,7 +1444,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requiredProofs', to_jsonb(v_row."verification"), 'verifyBy', v_row."verify_until", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text) from public, anon;
@@ -1100,10 +1594,20 @@ begin
     perform "better_supabase"."decide_approval"(v_req."approval_request_id", 'approved', 'Signed electronically');
   end if;
   if v_count + 1 >= cardinality(v_req."signers") then
-    update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
+    if coalesce(cardinality(v_req."verification"), 0) > 0 then
+      update "better_supabase"."signature_requests" x set "status" = 'awaiting_verification',
+        "verify_until" = v_at + make_interval(secs => coalesce(v_req."verification_ttl", 86400))
+        where x."id" = v_req."id"
+        returning * into v_req;
+      perform "better_supabase".emit_event('signature_request.verification_started', jsonb_build_object('organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id", 'verification', to_jsonb(v_req."verification")), 'signature-requests/' || v_req."id"::text, (v_req."tenant_id")::text, null, 'better-supabase/signatures');
+      perform "better_supabase"."complete_signature_request"(v_req."id");
+      select * into v_req from "better_supabase"."signature_requests" x where x."id" = v_req."id";
+    else
+      update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
       where x."id" = v_req."id"
       returning * into v_req;
     perform "better_supabase".emit_event('signature_request.completed', jsonb_build_object('organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id", 'versionId', v_req."version_id", 'meaning', v_req."meaning"), 'signature-requests/' || v_req."id"::text, (v_req."tenant_id")::text, null, 'better-supabase/signatures');
+    end if;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_signature_sign"(uuid, text)');
@@ -1195,7 +1699,7 @@ begin
     tenant => (v_req."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id", 'signer', v_me)
   );
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
@@ -1240,7 +1744,7 @@ begin
     tenant => (v_req."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id")
   );
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."cancel_signature_request"(uuid) from public, anon;
@@ -1266,7 +1770,7 @@ begin
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
 $$;
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
@@ -1289,7 +1793,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requiredProofs', to_jsonb(q."verification"), 'verifyBy', q."verify_until", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."signature_requests" x
     where x."tenant_id" = list_signature_requests.tenant
@@ -1398,7 +1902,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -1422,7 +1926,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -1446,7 +1950,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -1470,7 +1974,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -1494,7 +1998,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -1518,7 +2022,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -1558,6 +2062,414 @@ $$;
 revoke execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) to authenticated, service_role;
 
+-- Whether every signer gave every proof the request asks for. A request
+-- that asks for none is met.
+create or replace function "better_supabase"."signature_proofs_met"(request_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select not exists (
+    select 1
+    from "better_supabase"."signature_requests" x
+    cross join unnest(x."signers") as s (signer)
+    cross join unnest(coalesce(x."verification", array[]::text[])) as k (kind)
+    where x."id" = signature_proofs_met.request_id
+      and not exists (
+        select 1 from "better_supabase"."signature_proofs" q
+        where q."request_id" = x."id" and q."signer" = s.signer
+          and q."kind" = k.kind and q."status" = 'verified'
+      )
+  );
+$$;
+revoke execute on function "better_supabase"."signature_proofs_met"(uuid) from public, anon, authenticated;
+
+-- Completes a request that waits for proofs once they are all in and its wait
+-- has not ended, records signature_request.verified and signature_request.completed,
+-- and moves the deal the request is about to won. Only functions of this
+-- schema call it.
+create or replace function "better_supabase"."complete_signature_request"(request_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_deal uuid;
+  v_origin text;
+begin
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = complete_signature_request.request_id for update;
+  if not found or v_req."status" <> 'awaiting_verification' then
+    return null;
+  end if;
+  if v_req."verify_until" is not null and v_req."verify_until" < clock_timestamp() then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  if not "better_supabase"."signature_proofs_met"(v_req."id") then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = clock_timestamp()
+    where x."id" = v_req."id"
+    returning * into v_req;
+  perform "better_supabase".emit_event('signature_request.verified', jsonb_build_object('organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id", 'verification', to_jsonb(v_req."verification")), 'signature-requests/' || v_req."id"::text, (v_req."tenant_id")::text, null, 'better-supabase/signatures');
+  perform better_supabase.audit_event(
+    event_type => 'signature_request.verified',
+    category => 'data',
+    target_type => 'signature_request',
+    record_id => v_req."id"::text,
+    summary => 'verified the consent of the signers of ' || v_req."subject_type" || ' ' || v_req."subject_id",
+    tenant => (v_req."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id", 'verification', to_jsonb(v_req."verification"))
+  );
+  perform "better_supabase".emit_event('signature_request.completed', jsonb_build_object('organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id", 'versionId', v_req."version_id", 'meaning', v_req."meaning"), 'signature-requests/' || v_req."id"::text, (v_req."tenant_id")::text, null, 'better-supabase/signatures');
+  if v_req."subject_type" = 'deal' and v_req."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    v_deal := v_req."subject_id"::uuid;
+  elsif v_req."subject_type" = 'quote' and v_req."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    select x."origin_id" into v_origin from "better_supabase"."quotes" x
+    where x."id" = v_req."subject_id"::uuid
+      and x."origin_type" = 'deal';
+    if v_origin ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+      v_deal := v_origin::uuid;
+    end if;
+  end if;
+  if v_deal is not null then
+    perform "better_supabase"."mark_deal_won"(v_deal, 'Signed with proof of consent');
+  end if;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."complete_signature_request"(uuid) from public, anon, authenticated;
+
+-- Asks every signer of a pending request that has no signature yet for proofs
+-- of consent: kinds is a list of code (a one-time code by email or SMS), idin
+-- (an iDIN result the app's port recorded) and voicelog (a recording). After
+-- the last signature the request is awaiting_verification for ttl_seconds,
+-- then it expires. The requester, a manager or the service role may ask.
+create or replace function "better_supabase"."require_signature_verification"(request_id uuid, kinds text[], ttl_seconds integer default 86400)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = require_signature_verification.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
+    raise exception 'not allowed to ask for proofs on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" <> 'pending' or exists (select 1 from "better_supabase"."signatures" g where g."request_id" = v_req."id") then
+    raise exception 'proofs can be asked only of a pending request nobody signed yet' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  if coalesce(cardinality(require_signature_verification.kinds), 0) = 0
+    or array_position(require_signature_verification.kinds, null) is not null
+    or not (require_signature_verification.kinds <@ array['code', 'idin', 'voicelog']::text[])
+    or (select count(distinct x) from unnest(require_signature_verification.kinds) x) <> cardinality(require_signature_verification.kinds) then
+    raise exception 'kinds is a list of different values from code, idin, voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if require_signature_verification.ttl_seconds is null or require_signature_verification.ttl_seconds not between 60 and 2592000 then
+    raise exception 'ttl_seconds is between 60 and 2592000' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "better_supabase"."signature_requests" x set "verification" = require_signature_verification.kinds, "verification_ttl" = require_signature_verification.ttl_seconds
+    where x."id" = v_req."id"
+    returning * into v_req;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) from public, anon;
+grant execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) to authenticated, service_role;
+
+-- Stores a one-time code the app generated and sent to the signer by email
+-- or SMS: code_hash is signature_code_hash(request, code), never the code.
+-- An earlier open code of the signer is superseded. The service role only.
+create or replace function "better_supabase"."issue_signature_code"(request_id uuid, signer uuid, channel text, destination text, code_hash text, ttl_seconds integer default 600, max_attempts integer default 5)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues codes' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = issue_signature_code.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('code' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no one-time code' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (issue_signature_code.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if issue_signature_code.channel not in ('email', 'sms') then
+    raise exception 'channel is email or sms' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.code_hash !~ '^[0-9a-f]{64}$' or nullif(trim(issue_signature_code.destination), '') is null then
+    raise exception 'pass the SHA-256 hex hash of the code and the address it went to' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.ttl_seconds not between 30 and 86400 or issue_signature_code.max_attempts not between 1 and 20 then
+    raise exception 'ttl_seconds is between 30 and 86400 and max_attempts between 1 and 20' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "better_supabase"."signature_proofs" q set "status" = 'superseded'
+    where q."request_id" = v_req."id" and q."signer" = issue_signature_code.signer
+      and q."kind" = 'code' and q."status" = 'pending';
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "channel", "destination_hash", "code_hash", "expires_at", "max_attempts")
+  values (v_req."id", v_req."tenant_id", issue_signature_code.signer, 'code', issue_signature_code.channel,
+    encode(extensions.digest(convert_to(lower(trim(issue_signature_code.destination)), 'UTF8'), 'sha256'), 'hex'),
+    issue_signature_code.code_hash, clock_timestamp() + make_interval(secs => issue_signature_code.ttl_seconds), issue_signature_code.max_attempts)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) to service_role;
+
+-- The hash issue_signature_code stores: SHA-256 (hex) of the request id, a
+-- colon and the code. The salt makes one code's hash useless for another
+-- request.
+create or replace function "better_supabase"."signature_code_hash"(request_id uuid, code text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$ select encode(sha256(convert_to(signature_code_hash.request_id::text || ':' || signature_code_hash.code, 'UTF8')), 'hex') $$;
+revoke execute on function "better_supabase"."signature_code_hash"(uuid, text) from public, anon, authenticated;
+
+-- A signer enters the code they were sent. A wrong code counts an attempt and
+-- the code fails at max_attempts; an expired code is closed. Returns verified,
+-- the reason when it is false, the attempts left and the request's status.
+-- A wrong or expired code returns false instead of raising, so the count
+-- stays.
+create or replace function "better_supabase"."verify_signature_code"(request_id uuid, code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := auth.uid();
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_me is null then
+    raise exception 'sign in to verify a code' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = verify_signature_code.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') then
+    raise exception 'this request is no longer open' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  select * into v_row from "better_supabase"."signature_proofs" q
+    where q."request_id" = v_req."id" and q."signer" = v_me and q."kind" = 'code' and q."status" = 'pending'
+    order by q."created_at" desc limit 1
+    for update;
+  if not found then
+    return jsonb_build_object('verified', false, 'reason', 'no_code', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."expires_at" < clock_timestamp() then
+    update "better_supabase"."signature_proofs" q set "status" = 'expired' where q."id" = v_row."id";
+    return jsonb_build_object('verified', false, 'reason', 'expired', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."code_hash" is distinct from encode(sha256(convert_to(v_req."id"::text || ':' || verify_signature_code.code, 'UTF8')), 'hex') then
+    update "better_supabase"."signature_proofs" q set "attempts" = q."attempts" + 1,
+      "status" = case when q."attempts" + 1 >= q."max_attempts" then 'failed' else q."status" end
+      where q."id" = v_row."id"
+      returning * into v_row;
+    return jsonb_build_object('verified', false, 'reason', case when v_row."status" = 'failed' then 'locked' else 'mismatch' end,
+      'attemptsLeft', greatest(v_row."max_attempts" - v_row."attempts", 0), 'requestStatus', v_req."status");
+  end if;
+  update "better_supabase"."signature_proofs" q set "status" = 'verified', "verified_at" = clock_timestamp(), "attempts" = q."attempts" + 1,
+    "ip" = left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    "user_agent" = left(v_headers ->> 'user-agent', 512)
+    where q."id" = v_row."id";
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('verified', true, 'reason', null, 'attemptsLeft', null,
+    'requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."verify_signature_code"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."verify_signature_code"(uuid, text) to authenticated, service_role;
+
+-- Stores the outcome of an iDIN authentication the app's port ran for the
+-- signer: result is the port's answer (status success or failed, the
+-- transaction id and what the bank confirmed), kept as given. A success is a
+-- verified proof. The service role only.
+create or replace function "better_supabase"."record_signature_idin"(request_id uuid, signer uuid, result jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_ok boolean := record_signature_idin.result ->> 'status' = 'success';
+  v_done jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role records an iDIN result' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_signature_idin.result) is distinct from 'object' or record_signature_idin.result ->> 'status' not in ('success', 'failed') then
+    raise exception 'result is an object with status success or failed' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = record_signature_idin.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('idin' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no iDIN result' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (record_signature_idin.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "status", "result", "verified_at")
+  values (v_req."id", v_req."tenant_id", record_signature_idin.signer, 'idin', case when v_ok then 'verified' else 'failed' end,
+    record_signature_idin.result, case when v_ok then clock_timestamp() end)
+  returning * into v_row;
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) to service_role;
+
+-- Attaches the recording of a spoken consent: path is the storage path of the
+-- file, never a URL. The signer or the service role may attach it, and it
+-- counts as the voicelog proof.
+create or replace function "better_supabase"."attach_signature_voicelog"(request_id uuid, path text, signer uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := coalesce(attach_signature_voicelog.signer, auth.uid());
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = attach_signature_voicelog.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if attach_signature_voicelog.signer is not null and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role attaches a voicelog for another signer' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_me is null or not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('voicelog' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if nullif(trim(attach_signature_voicelog.path), '') is null or attach_signature_voicelog.path ~ '^[a-z][a-z0-9+.-]*:' then
+    raise exception 'path is the storage path of the recording, not a URL' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "status", "path", "ip", "user_agent", "verified_at")
+  values (v_req."id", v_req."tenant_id", v_me, 'voicelog', 'verified', trim(attach_signature_voicelog.path),
+    left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    left(v_headers ->> 'user-agent', 512), clock_timestamp())
+  returning * into v_row;
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) from public, anon;
+grant execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) to authenticated, service_role;
+
+-- Closes the requests that waited for proofs past their deadline, and their
+-- open proofs, and records signature_request.expired for each. Returns how many
+-- expired. The service role only, for a scheduled job.
+create or replace function "better_supabase"."expire_signature_requests"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role expires requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  for v_req in
+    select * from "better_supabase"."signature_requests" x
+    where x."status" = 'awaiting_verification' and x."verify_until" < clock_timestamp()
+    order by x."verify_until"
+    for update skip locked
+  loop
+    update "better_supabase"."signature_requests" x set "status" = 'expired', "completed_at" = clock_timestamp()
+      where x."id" = v_req."id"
+      returning * into v_req;
+    update "better_supabase"."signature_proofs" q set "status" = 'expired'
+      where q."request_id" = v_req."id" and q."status" = 'pending';
+    perform "better_supabase".emit_event('signature_request.expired', jsonb_build_object('organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id"), 'signature-requests/' || v_req."id"::text, (v_req."tenant_id")::text, null, 'better-supabase/signatures');
+  perform better_supabase.audit_event(
+    event_type => 'signature_request.expired',
+    category => 'data',
+    target_type => 'signature_request',
+    record_id => v_req."id"::text,
+    summary => 'ended the wait for proofs of consent',
+    tenant => (v_req."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id")
+  );
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."expire_signature_requests"() from public, anon, authenticated;
+grant execute on function "better_supabase"."expire_signature_requests"() to service_role;
+
+-- The proofs of a request, oldest first, for the signers and the readers who
+-- can see the request. Hashes are never returned.
+create or replace function "better_supabase"."list_signature_proofs"(request_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+begin
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = list_signature_proofs.request_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', q."id", 'requestId', q."request_id", 'signer', q."signer", 'kind', q."kind", 'status', q."status", 'channel', q."channel", 'expiresAt', q."expires_at", 'attempts', q."attempts", 'maxAttempts', q."max_attempts", 'result', q."result", 'path', q."path", 'ip', q."ip", 'verifiedAt', q."verified_at", 'createdAt', q."created_at") order by q."created_at") from "better_supabase"."signature_proofs" q where q."request_id" = v_req."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_signature_proofs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_signature_proofs"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1593,6 +2505,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."signatures" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."signature_proofs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."signature_proofs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."signature_proofs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -1618,7 +2546,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:7163b768d14373b9fe9dae39ca6591684a153b3e5db52bb0eb311f826f4b72a9
+-- @bsb-hash sha256:c0c2f91b8134f1221dd67bd59cd4c3b07a30d36368baead18d7ff5f747b02a8f
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1637,7 +2565,7 @@ create table "app_private"."signature_requests" (
   "content_hash" text not null,
   "signers" uuid[] not null constraint bsb_signature_requests_signers_check check (cardinality("signers") >= 1 and cardinality("signers") <= 20 and array_position("signers", null) is null),
   "sign_order" text not null default 'parallel' constraint bsb_signature_requests_sign_order_check check ("sign_order" in ('parallel', 'sequential')),
-  "status" text not null default 'pending' constraint bsb_signature_requests_status_check check ("status" in ('pending', 'completed', 'declined', 'cancelled')),
+  "status" text not null default 'pending',
   "approval_request_id" uuid,
   "message" text constraint bsb_signature_requests_message_check check ("message" is null or length("message") <= 2000),
   "meaning" text,
@@ -1647,6 +2575,16 @@ create table "app_private"."signature_requests" (
 );
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 
+-- Proof of consent next to the signature: the proofs every signer must give
+-- (code, idin, voicelog), how long the request waits for them after the last
+-- signature, and when that wait ends.
+alter table "app_private"."signature_requests" add column "verification" text[];
+alter table "app_private"."signature_requests" add column "verification_ttl" integer;
+alter table "app_private"."signature_requests" add column "verify_until" timestamptz;
+alter table "app_private"."signature_requests" add constraint "bsb_signatures_status"
+  check ("status" in ('pending', 'awaiting_verification', 'completed', 'declined', 'cancelled', 'expired'));
+alter table "app_private"."signature_requests" add constraint "bsb_signatures_verification"
+  check ("verification" is null or "verification" <@ array['code', 'idin', 'voicelog']::text[]);
 create index "signature_requests_subject_idx" on "app_private"."signature_requests" ("tenant_id", "subject_type", "subject_id");
 create index "signature_requests_version_idx" on "app_private"."signature_requests" ("version_id");
 create index "signature_requests_created_idx" on "app_private"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
@@ -1694,6 +2632,42 @@ grant all on "app_private"."signatures" to service_role;
 create policy bsb_signatures_read on "app_private"."signatures"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+-- What each signer proved next to the signature. A code is kept only as a
+-- salted SHA-256 hash with its expiry and attempt count, an address only as a
+-- hash, an iDIN outcome as the result the app's port returned, and a voicelog
+-- as the storage path of its recording.
+create table "app_private"."signature_proofs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "request_id" uuid not null references "app_private"."signature_requests" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "signer" uuid not null,
+  "kind" text not null constraint bsb_signature_proofs_kind_check check ("kind" in ('code', 'idin', 'voicelog')),
+  "status" text not null default 'pending' constraint bsb_signature_proofs_status_check check ("status" in ('pending', 'verified', 'failed', 'expired', 'superseded')),
+  "channel" text constraint bsb_signature_proofs_channel_check check ("channel" in ('email', 'sms')),
+  "destination_hash" text,
+  "code_hash" text,
+  "expires_at" timestamptz,
+  "attempts" integer not null default 0 constraint bsb_signature_proofs_attempts_check check ("attempts" >= 0),
+  "max_attempts" integer not null default 5 constraint bsb_signature_proofs_max_attempts_check check ("max_attempts" >= 1 and "max_attempts" <= 20),
+  "result" jsonb,
+  "path" text constraint bsb_signature_proofs_path_check check ("path" is null or (length("path") <= 1024 and "path" !~ '^[a-z][a-z0-9+.-]*:')),
+  "ip" text constraint bsb_signature_proofs_ip_check check ("ip" is null or length("ip") <= 64),
+  "user_agent" text constraint bsb_signature_proofs_user_agent_check check ("user_agent" is null or length("user_agent") <= 512),
+  "verified_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_signature_proofs_check check ("kind" <> 'code' or ("channel" is not null and "code_hash" is not null and "expires_at" is not null)),
+  constraint bsb_signature_proofs_check1 check ("kind" <> 'voicelog' or "path" is not null)
+);
+create index "signature_proofs_request_idx" on "app_private"."signature_proofs" ("request_id", "kind", "created_at" desc);
+create index "signature_proofs_tenant_idx" on "app_private"."signature_proofs" ("tenant_id", "created_at" desc);
+alter table "app_private"."signature_proofs" enable row level security;
+revoke all on "app_private"."signature_proofs" from public, anon, authenticated;
+grant select on "app_private"."signature_proofs" to authenticated;
+grant all on "app_private"."signature_proofs" to service_role;
+create policy bsb_signature_proofs_read on "app_private"."signature_proofs"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+
 
 -- Asks members to sign one version of a record. The version is frozen, so
 -- retention and delete_version keep it; without one, the record's columns
@@ -1775,7 +2749,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requiredProofs', to_jsonb(v_row."verification"), 'verifyBy', v_row."verify_until", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
 end;
 $$;
 revoke execute on function "app_private"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text) from public, anon;
@@ -1908,10 +2882,20 @@ begin
   returning * into v_row;
   null;
   if v_count + 1 >= cardinality(v_req."signers") then
-    update "app_private"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
+    if coalesce(cardinality(v_req."verification"), 0) > 0 then
+      update "app_private"."signature_requests" x set "status" = 'awaiting_verification',
+        "verify_until" = v_at + make_interval(secs => coalesce(v_req."verification_ttl", 86400))
+        where x."id" = v_req."id"
+        returning * into v_req;
+      null;
+      perform "app_private"."complete_signature_request"(v_req."id");
+      select * into v_req from "app_private"."signature_requests" x where x."id" = v_req."id";
+    else
+      update "app_private"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
       where x."id" = v_req."id"
       returning * into v_req;
     null;
+    end if;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_signature_sign"(uuid, text)');
@@ -1994,7 +2978,7 @@ begin
     where x."id" = v_req."id"
     returning * into v_req;
   null;
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "app_private"."decline_signature_request"(uuid, text) from public, anon;
@@ -2030,7 +3014,7 @@ begin
     where x."id" = v_req."id"
     returning * into v_req;
   null;
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "app_private"."cancel_signature_request"(uuid) from public, anon;
@@ -2056,7 +3040,7 @@ begin
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "app_private"."signatures" g where g."request_id" = v_req."id";
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "app_private"."signature_verification"(v_req."id"));
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "app_private"."signature_verification"(v_req."id"));
 end;
 $$;
 revoke execute on function "app_private"."get_signature_request"(uuid) from public, anon;
@@ -2079,7 +3063,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requiredProofs', to_jsonb(q."verification"), 'verifyBy', q."verify_until", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "app_private"."signature_requests" x
     where x."tenant_id" = list_signature_requests.tenant
@@ -2188,7 +3172,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -2212,7 +3196,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -2236,7 +3220,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -2260,7 +3244,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -2284,7 +3268,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "app_private"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -2308,7 +3292,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "app_private"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -2348,6 +3332,382 @@ $$;
 revoke execute on function "app_private"."page_signature_requests"(uuid, jsonb) from public, anon;
 grant execute on function "app_private"."page_signature_requests"(uuid, jsonb) to authenticated, service_role;
 
+-- Whether every signer gave every proof the request asks for. A request
+-- that asks for none is met.
+create or replace function "app_private"."signature_proofs_met"(request_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select not exists (
+    select 1
+    from "app_private"."signature_requests" x
+    cross join unnest(x."signers") as s (signer)
+    cross join unnest(coalesce(x."verification", array[]::text[])) as k (kind)
+    where x."id" = signature_proofs_met.request_id
+      and not exists (
+        select 1 from "app_private"."signature_proofs" q
+        where q."request_id" = x."id" and q."signer" = s.signer
+          and q."kind" = k.kind and q."status" = 'verified'
+      )
+  );
+$$;
+revoke execute on function "app_private"."signature_proofs_met"(uuid) from public, anon, authenticated;
+
+-- Completes a request that waits for proofs once they are all in and its wait
+-- has not ended, records signature_request.verified and signature_request.completed,
+-- and moves the deal the request is about to won. Only functions of this
+-- schema call it.
+create or replace function "app_private"."complete_signature_request"(request_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "app_private"."signature_requests"%rowtype;
+
+begin
+  select * into v_req from "app_private"."signature_requests" x where x."id" = complete_signature_request.request_id for update;
+  if not found or v_req."status" <> 'awaiting_verification' then
+    return null;
+  end if;
+  if v_req."verify_until" is not null and v_req."verify_until" < clock_timestamp() then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  if not "app_private"."signature_proofs_met"(v_req."id") then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  update "app_private"."signature_requests" x set "status" = 'completed', "completed_at" = clock_timestamp()
+    where x."id" = v_req."id"
+    returning * into v_req;
+  null;
+  null;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "app_private"."complete_signature_request"(uuid) from public, anon, authenticated;
+
+-- Asks every signer of a pending request that has no signature yet for proofs
+-- of consent: kinds is a list of code (a one-time code by email or SMS), idin
+-- (an iDIN result the app's port recorded) and voicelog (a recording). After
+-- the last signature the request is awaiting_verification for ttl_seconds,
+-- then it expires. The requester, a manager or the service role may ask.
+create or replace function "app_private"."require_signature_verification"(request_id uuid, kinds text[], ttl_seconds integer default 86400)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "app_private"."signature_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "app_private"."signature_requests" x where x."id" = require_signature_verification.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
+    raise exception 'not allowed to ask for proofs on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" <> 'pending' or exists (select 1 from "app_private"."signatures" g where g."request_id" = v_req."id") then
+    raise exception 'proofs can be asked only of a pending request nobody signed yet' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  if coalesce(cardinality(require_signature_verification.kinds), 0) = 0
+    or array_position(require_signature_verification.kinds, null) is not null
+    or not (require_signature_verification.kinds <@ array['code', 'idin', 'voicelog']::text[])
+    or (select count(distinct x) from unnest(require_signature_verification.kinds) x) <> cardinality(require_signature_verification.kinds) then
+    raise exception 'kinds is a list of different values from code, idin, voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if require_signature_verification.ttl_seconds is null or require_signature_verification.ttl_seconds not between 60 and 2592000 then
+    raise exception 'ttl_seconds is between 60 and 2592000' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "app_private"."signature_requests" x set "verification" = require_signature_verification.kinds, "verification_ttl" = require_signature_verification.ttl_seconds
+    where x."id" = v_req."id"
+    returning * into v_req;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "app_private"."require_signature_verification"(uuid, text[], integer) from public, anon;
+grant execute on function "app_private"."require_signature_verification"(uuid, text[], integer) to authenticated, service_role;
+
+-- Stores a one-time code the app generated and sent to the signer by email
+-- or SMS: code_hash is signature_code_hash(request, code), never the code.
+-- An earlier open code of the signer is superseded. The service role only.
+create or replace function "app_private"."issue_signature_code"(request_id uuid, signer uuid, channel text, destination text, code_hash text, ttl_seconds integer default 600, max_attempts integer default 5)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "app_private"."signature_requests"%rowtype;
+  v_row "app_private"."signature_proofs"%rowtype;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues codes' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "app_private"."signature_requests" x where x."id" = issue_signature_code.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('code' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no one-time code' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (issue_signature_code.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if issue_signature_code.channel not in ('email', 'sms') then
+    raise exception 'channel is email or sms' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.code_hash !~ '^[0-9a-f]{64}$' or nullif(trim(issue_signature_code.destination), '') is null then
+    raise exception 'pass the SHA-256 hex hash of the code and the address it went to' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.ttl_seconds not between 30 and 86400 or issue_signature_code.max_attempts not between 1 and 20 then
+    raise exception 'ttl_seconds is between 30 and 86400 and max_attempts between 1 and 20' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "app_private"."signature_proofs" q set "status" = 'superseded'
+    where q."request_id" = v_req."id" and q."signer" = issue_signature_code.signer
+      and q."kind" = 'code' and q."status" = 'pending';
+  insert into "app_private"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "channel", "destination_hash", "code_hash", "expires_at", "max_attempts")
+  values (v_req."id", v_req."tenant_id", issue_signature_code.signer, 'code', issue_signature_code.channel,
+    encode(extensions.digest(convert_to(lower(trim(issue_signature_code.destination)), 'UTF8'), 'sha256'), 'hex'),
+    issue_signature_code.code_hash, clock_timestamp() + make_interval(secs => issue_signature_code.ttl_seconds), issue_signature_code.max_attempts)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) from public, anon, authenticated;
+grant execute on function "app_private"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) to service_role;
+
+-- The hash issue_signature_code stores: SHA-256 (hex) of the request id, a
+-- colon and the code. The salt makes one code's hash useless for another
+-- request.
+create or replace function "app_private"."signature_code_hash"(request_id uuid, code text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$ select encode(sha256(convert_to(signature_code_hash.request_id::text || ':' || signature_code_hash.code, 'UTF8')), 'hex') $$;
+revoke execute on function "app_private"."signature_code_hash"(uuid, text) from public, anon, authenticated;
+
+-- A signer enters the code they were sent. A wrong code counts an attempt and
+-- the code fails at max_attempts; an expired code is closed. Returns verified,
+-- the reason when it is false, the attempts left and the request's status.
+-- A wrong or expired code returns false instead of raising, so the count
+-- stays.
+create or replace function "app_private"."verify_signature_code"(request_id uuid, code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := auth.uid();
+  v_req "app_private"."signature_requests"%rowtype;
+  v_row "app_private"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_me is null then
+    raise exception 'sign in to verify a code' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "app_private"."signature_requests" x where x."id" = verify_signature_code.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') then
+    raise exception 'this request is no longer open' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  select * into v_row from "app_private"."signature_proofs" q
+    where q."request_id" = v_req."id" and q."signer" = v_me and q."kind" = 'code' and q."status" = 'pending'
+    order by q."created_at" desc limit 1
+    for update;
+  if not found then
+    return jsonb_build_object('verified', false, 'reason', 'no_code', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."expires_at" < clock_timestamp() then
+    update "app_private"."signature_proofs" q set "status" = 'expired' where q."id" = v_row."id";
+    return jsonb_build_object('verified', false, 'reason', 'expired', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."code_hash" is distinct from encode(sha256(convert_to(v_req."id"::text || ':' || verify_signature_code.code, 'UTF8')), 'hex') then
+    update "app_private"."signature_proofs" q set "attempts" = q."attempts" + 1,
+      "status" = case when q."attempts" + 1 >= q."max_attempts" then 'failed' else q."status" end
+      where q."id" = v_row."id"
+      returning * into v_row;
+    return jsonb_build_object('verified', false, 'reason', case when v_row."status" = 'failed' then 'locked' else 'mismatch' end,
+      'attemptsLeft', greatest(v_row."max_attempts" - v_row."attempts", 0), 'requestStatus', v_req."status");
+  end if;
+  update "app_private"."signature_proofs" q set "status" = 'verified', "verified_at" = clock_timestamp(), "attempts" = q."attempts" + 1,
+    "ip" = left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    "user_agent" = left(v_headers ->> 'user-agent', 512)
+    where q."id" = v_row."id";
+  v_done := "app_private"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('verified', true, 'reason', null, 'attemptsLeft', null,
+    'requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "app_private"."verify_signature_code"(uuid, text) from public, anon;
+grant execute on function "app_private"."verify_signature_code"(uuid, text) to authenticated, service_role;
+
+-- Stores the outcome of an iDIN authentication the app's port ran for the
+-- signer: result is the port's answer (status success or failed, the
+-- transaction id and what the bank confirmed), kept as given. A success is a
+-- verified proof. The service role only.
+create or replace function "app_private"."record_signature_idin"(request_id uuid, signer uuid, result jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "app_private"."signature_requests"%rowtype;
+  v_row "app_private"."signature_proofs"%rowtype;
+  v_ok boolean := record_signature_idin.result ->> 'status' = 'success';
+  v_done jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role records an iDIN result' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_signature_idin.result) is distinct from 'object' or record_signature_idin.result ->> 'status' not in ('success', 'failed') then
+    raise exception 'result is an object with status success or failed' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  select * into v_req from "app_private"."signature_requests" x where x."id" = record_signature_idin.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('idin' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no iDIN result' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (record_signature_idin.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  insert into "app_private"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "status", "result", "verified_at")
+  values (v_req."id", v_req."tenant_id", record_signature_idin.signer, 'idin', case when v_ok then 'verified' else 'failed' end,
+    record_signature_idin.result, case when v_ok then clock_timestamp() end)
+  returning * into v_row;
+  v_done := "app_private"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "app_private"."record_signature_idin"(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."record_signature_idin"(uuid, uuid, jsonb) to service_role;
+
+-- Attaches the recording of a spoken consent: path is the storage path of the
+-- file, never a URL. The signer or the service role may attach it, and it
+-- counts as the voicelog proof.
+create or replace function "app_private"."attach_signature_voicelog"(request_id uuid, path text, signer uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := coalesce(attach_signature_voicelog.signer, auth.uid());
+  v_req "app_private"."signature_requests"%rowtype;
+  v_row "app_private"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "app_private"."signature_requests" x where x."id" = attach_signature_voicelog.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if attach_signature_voicelog.signer is not null and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role attaches a voicelog for another signer' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_me is null or not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('voicelog' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if nullif(trim(attach_signature_voicelog.path), '') is null or attach_signature_voicelog.path ~ '^[a-z][a-z0-9+.-]*:' then
+    raise exception 'path is the storage path of the recording, not a URL' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  insert into "app_private"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "status", "path", "ip", "user_agent", "verified_at")
+  values (v_req."id", v_req."tenant_id", v_me, 'voicelog', 'verified', trim(attach_signature_voicelog.path),
+    left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    left(v_headers ->> 'user-agent', 512), clock_timestamp())
+  returning * into v_row;
+  v_done := "app_private"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "app_private"."attach_signature_voicelog"(uuid, text, uuid) from public, anon;
+grant execute on function "app_private"."attach_signature_voicelog"(uuid, text, uuid) to authenticated, service_role;
+
+-- Closes the requests that waited for proofs past their deadline, and their
+-- open proofs, and records signature_request.expired for each. Returns how many
+-- expired. The service role only, for a scheduled job.
+create or replace function "app_private"."expire_signature_requests"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "app_private"."signature_requests"%rowtype;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role expires requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  for v_req in
+    select * from "app_private"."signature_requests" x
+    where x."status" = 'awaiting_verification' and x."verify_until" < clock_timestamp()
+    order by x."verify_until"
+    for update skip locked
+  loop
+    update "app_private"."signature_requests" x set "status" = 'expired', "completed_at" = clock_timestamp()
+      where x."id" = v_req."id"
+      returning * into v_req;
+    update "app_private"."signature_proofs" q set "status" = 'expired'
+      where q."request_id" = v_req."id" and q."status" = 'pending';
+    null;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "app_private"."expire_signature_requests"() from public, anon, authenticated;
+grant execute on function "app_private"."expire_signature_requests"() to service_role;
+
+-- The proofs of a request, oldest first, for the signers and the readers who
+-- can see the request. Hashes are never returned.
+create or replace function "app_private"."list_signature_proofs"(request_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "app_private"."signature_requests"%rowtype;
+begin
+  select * into v_req from "app_private"."signature_requests" x where x."id" = list_signature_proofs.request_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', q."id", 'requestId', q."request_id", 'signer', q."signer", 'kind', q."kind", 'status', q."status", 'channel', q."channel", 'expiresAt', q."expires_at", 'attempts', q."attempts", 'maxAttempts', q."max_attempts", 'result', q."result", 'path', q."path", 'ip', q."ip", 'verifiedAt', q."verified_at", 'createdAt', q."created_at") order by q."created_at") from "app_private"."signature_proofs" q where q."request_id" = v_req."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."list_signature_proofs"(uuid) from public, anon;
+grant execute on function "app_private"."list_signature_proofs"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2383,6 +3743,22 @@ create policy bsb_tenant_scope_update on "app_private"."signatures" as restricti
 create policy bsb_tenant_scope_delete on "app_private"."signatures" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."signature_proofs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."signature_proofs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."signature_proofs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."signature_proofs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -2405,7 +3781,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:c3962d0f7ee3d50d198b752da8ae30d42f6017f4f8f1b21f9e0fc8ffbaf48134
+-- @bsb-hash sha256:ca5bf0b8b47167555f02a65b974ad9465a47da3b86180ffe58a6ca93b5574e9f
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2419,7 +3795,7 @@ create table "better_supabase"."signature_requests" (
   "content_hash" text not null,
   "signers" uuid[] not null constraint bsb_signature_requests_signers_check check (cardinality("signers") >= 1 and cardinality("signers") <= 20 and array_position("signers", null) is null),
   "sign_order" text not null default 'parallel' constraint bsb_signature_requests_sign_order_check check ("sign_order" in ('parallel', 'sequential')),
-  "status" text not null default 'pending' constraint bsb_signature_requests_status_check check ("status" in ('pending', 'completed', 'declined', 'cancelled')),
+  "status" text not null default 'pending',
   "approval_request_id" uuid,
   "message" text constraint bsb_signature_requests_message_check check ("message" is null or length("message") <= 2000),
   "meaning" text,
@@ -2429,6 +3805,16 @@ create table "better_supabase"."signature_requests" (
 );
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 
+-- Proof of consent next to the signature: the proofs every signer must give
+-- (code, idin, voicelog), how long the request waits for them after the last
+-- signature, and when that wait ends.
+alter table "better_supabase"."signature_requests" add column "verification" text[];
+alter table "better_supabase"."signature_requests" add column "verification_ttl" integer;
+alter table "better_supabase"."signature_requests" add column "verify_until" timestamptz;
+alter table "better_supabase"."signature_requests" add constraint "bsb_signatures_status"
+  check ("status" in ('pending', 'awaiting_verification', 'completed', 'declined', 'cancelled', 'expired'));
+alter table "better_supabase"."signature_requests" add constraint "bsb_signatures_verification"
+  check ("verification" is null or "verification" <@ array['code', 'idin', 'voicelog']::text[]);
 create index "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("tenant_id", "subject_type", "subject_id");
 create index "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
 create index "signature_requests_created_idx" on "better_supabase"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
@@ -2476,6 +3862,42 @@ grant all on "better_supabase"."signatures" to service_role;
 create policy bsb_signatures_read on "better_supabase"."signatures"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+-- What each signer proved next to the signature. A code is kept only as a
+-- salted SHA-256 hash with its expiry and attempt count, an address only as a
+-- hash, an iDIN outcome as the result the app's port returned, and a voicelog
+-- as the storage path of its recording.
+create table "better_supabase"."signature_proofs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "request_id" uuid not null references "better_supabase"."signature_requests" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "signer" uuid not null,
+  "kind" text not null constraint bsb_signature_proofs_kind_check check ("kind" in ('code', 'idin', 'voicelog')),
+  "status" text not null default 'pending' constraint bsb_signature_proofs_status_check check ("status" in ('pending', 'verified', 'failed', 'expired', 'superseded')),
+  "channel" text constraint bsb_signature_proofs_channel_check check ("channel" in ('email', 'sms')),
+  "destination_hash" text,
+  "code_hash" text,
+  "expires_at" timestamptz,
+  "attempts" integer not null default 0 constraint bsb_signature_proofs_attempts_check check ("attempts" >= 0),
+  "max_attempts" integer not null default 5 constraint bsb_signature_proofs_max_attempts_check check ("max_attempts" >= 1 and "max_attempts" <= 20),
+  "result" jsonb,
+  "path" text constraint bsb_signature_proofs_path_check check ("path" is null or (length("path") <= 1024 and "path" !~ '^[a-z][a-z0-9+.-]*:')),
+  "ip" text constraint bsb_signature_proofs_ip_check check ("ip" is null or length("ip") <= 64),
+  "user_agent" text constraint bsb_signature_proofs_user_agent_check check ("user_agent" is null or length("user_agent") <= 512),
+  "verified_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_signature_proofs_check check ("kind" <> 'code' or ("channel" is not null and "code_hash" is not null and "expires_at" is not null)),
+  constraint bsb_signature_proofs_check1 check ("kind" <> 'voicelog' or "path" is not null)
+);
+create index "signature_proofs_request_idx" on "better_supabase"."signature_proofs" ("request_id", "kind", "created_at" desc);
+create index "signature_proofs_tenant_idx" on "better_supabase"."signature_proofs" ("tenant_id", "created_at" desc);
+alter table "better_supabase"."signature_proofs" enable row level security;
+revoke all on "better_supabase"."signature_proofs" from public, anon, authenticated;
+grant select on "better_supabase"."signature_proofs" to authenticated;
+grant all on "better_supabase"."signature_proofs" to service_role;
+create policy bsb_signature_proofs_read on "better_supabase"."signature_proofs"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+
 
 -- Asks members to sign one version of a record. The version is frozen, so
 -- retention and delete_version keep it; without one, the record's columns
@@ -2557,7 +3979,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requiredProofs', to_jsonb(v_row."verification"), 'verifyBy', v_row."verify_until", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text) from public, anon;
@@ -2690,10 +4112,20 @@ begin
   returning * into v_row;
   null;
   if v_count + 1 >= cardinality(v_req."signers") then
-    update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
+    if coalesce(cardinality(v_req."verification"), 0) > 0 then
+      update "better_supabase"."signature_requests" x set "status" = 'awaiting_verification',
+        "verify_until" = v_at + make_interval(secs => coalesce(v_req."verification_ttl", 86400))
+        where x."id" = v_req."id"
+        returning * into v_req;
+      null;
+      perform "better_supabase"."complete_signature_request"(v_req."id");
+      select * into v_req from "better_supabase"."signature_requests" x where x."id" = v_req."id";
+    else
+      update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
       where x."id" = v_req."id"
       returning * into v_req;
     null;
+    end if;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_signature_sign"(uuid, text)');
@@ -2776,7 +4208,7 @@ begin
     where x."id" = v_req."id"
     returning * into v_req;
   null;
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
@@ -2812,7 +4244,7 @@ begin
     where x."id" = v_req."id"
     returning * into v_req;
   null;
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."cancel_signature_request"(uuid) from public, anon;
@@ -2838,7 +4270,7 @@ begin
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
 $$;
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
@@ -2861,7 +4293,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requiredProofs', to_jsonb(q."verification"), 'verifyBy', q."verify_until", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."signature_requests" x
     where x."tenant_id" = list_signature_requests.tenant
@@ -2970,7 +4402,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -2994,7 +4426,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3018,7 +4450,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3042,7 +4474,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3066,7 +4498,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3090,7 +4522,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3130,6 +4562,382 @@ $$;
 revoke execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) to authenticated, service_role;
 
+-- Whether every signer gave every proof the request asks for. A request
+-- that asks for none is met.
+create or replace function "better_supabase"."signature_proofs_met"(request_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select not exists (
+    select 1
+    from "better_supabase"."signature_requests" x
+    cross join unnest(x."signers") as s (signer)
+    cross join unnest(coalesce(x."verification", array[]::text[])) as k (kind)
+    where x."id" = signature_proofs_met.request_id
+      and not exists (
+        select 1 from "better_supabase"."signature_proofs" q
+        where q."request_id" = x."id" and q."signer" = s.signer
+          and q."kind" = k.kind and q."status" = 'verified'
+      )
+  );
+$$;
+revoke execute on function "better_supabase"."signature_proofs_met"(uuid) from public, anon, authenticated;
+
+-- Completes a request that waits for proofs once they are all in and its wait
+-- has not ended, records signature_request.verified and signature_request.completed,
+-- and moves the deal the request is about to won. Only functions of this
+-- schema call it.
+create or replace function "better_supabase"."complete_signature_request"(request_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+
+begin
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = complete_signature_request.request_id for update;
+  if not found or v_req."status" <> 'awaiting_verification' then
+    return null;
+  end if;
+  if v_req."verify_until" is not null and v_req."verify_until" < clock_timestamp() then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  if not "better_supabase"."signature_proofs_met"(v_req."id") then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = clock_timestamp()
+    where x."id" = v_req."id"
+    returning * into v_req;
+  null;
+  null;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."complete_signature_request"(uuid) from public, anon, authenticated;
+
+-- Asks every signer of a pending request that has no signature yet for proofs
+-- of consent: kinds is a list of code (a one-time code by email or SMS), idin
+-- (an iDIN result the app's port recorded) and voicelog (a recording). After
+-- the last signature the request is awaiting_verification for ttl_seconds,
+-- then it expires. The requester, a manager or the service role may ask.
+create or replace function "better_supabase"."require_signature_verification"(request_id uuid, kinds text[], ttl_seconds integer default 86400)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = require_signature_verification.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
+    raise exception 'not allowed to ask for proofs on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" <> 'pending' or exists (select 1 from "better_supabase"."signatures" g where g."request_id" = v_req."id") then
+    raise exception 'proofs can be asked only of a pending request nobody signed yet' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  if coalesce(cardinality(require_signature_verification.kinds), 0) = 0
+    or array_position(require_signature_verification.kinds, null) is not null
+    or not (require_signature_verification.kinds <@ array['code', 'idin', 'voicelog']::text[])
+    or (select count(distinct x) from unnest(require_signature_verification.kinds) x) <> cardinality(require_signature_verification.kinds) then
+    raise exception 'kinds is a list of different values from code, idin, voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if require_signature_verification.ttl_seconds is null or require_signature_verification.ttl_seconds not between 60 and 2592000 then
+    raise exception 'ttl_seconds is between 60 and 2592000' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "better_supabase"."signature_requests" x set "verification" = require_signature_verification.kinds, "verification_ttl" = require_signature_verification.ttl_seconds
+    where x."id" = v_req."id"
+    returning * into v_req;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) from public, anon;
+grant execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) to authenticated, service_role;
+
+-- Stores a one-time code the app generated and sent to the signer by email
+-- or SMS: code_hash is signature_code_hash(request, code), never the code.
+-- An earlier open code of the signer is superseded. The service role only.
+create or replace function "better_supabase"."issue_signature_code"(request_id uuid, signer uuid, channel text, destination text, code_hash text, ttl_seconds integer default 600, max_attempts integer default 5)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues codes' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = issue_signature_code.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('code' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no one-time code' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (issue_signature_code.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if issue_signature_code.channel not in ('email', 'sms') then
+    raise exception 'channel is email or sms' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.code_hash !~ '^[0-9a-f]{64}$' or nullif(trim(issue_signature_code.destination), '') is null then
+    raise exception 'pass the SHA-256 hex hash of the code and the address it went to' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.ttl_seconds not between 30 and 86400 or issue_signature_code.max_attempts not between 1 and 20 then
+    raise exception 'ttl_seconds is between 30 and 86400 and max_attempts between 1 and 20' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "better_supabase"."signature_proofs" q set "status" = 'superseded'
+    where q."request_id" = v_req."id" and q."signer" = issue_signature_code.signer
+      and q."kind" = 'code' and q."status" = 'pending';
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "channel", "destination_hash", "code_hash", "expires_at", "max_attempts")
+  values (v_req."id", v_req."tenant_id", issue_signature_code.signer, 'code', issue_signature_code.channel,
+    encode(extensions.digest(convert_to(lower(trim(issue_signature_code.destination)), 'UTF8'), 'sha256'), 'hex'),
+    issue_signature_code.code_hash, clock_timestamp() + make_interval(secs => issue_signature_code.ttl_seconds), issue_signature_code.max_attempts)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) to service_role;
+
+-- The hash issue_signature_code stores: SHA-256 (hex) of the request id, a
+-- colon and the code. The salt makes one code's hash useless for another
+-- request.
+create or replace function "better_supabase"."signature_code_hash"(request_id uuid, code text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$ select encode(sha256(convert_to(signature_code_hash.request_id::text || ':' || signature_code_hash.code, 'UTF8')), 'hex') $$;
+revoke execute on function "better_supabase"."signature_code_hash"(uuid, text) from public, anon, authenticated;
+
+-- A signer enters the code they were sent. A wrong code counts an attempt and
+-- the code fails at max_attempts; an expired code is closed. Returns verified,
+-- the reason when it is false, the attempts left and the request's status.
+-- A wrong or expired code returns false instead of raising, so the count
+-- stays.
+create or replace function "better_supabase"."verify_signature_code"(request_id uuid, code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := auth.uid();
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_me is null then
+    raise exception 'sign in to verify a code' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = verify_signature_code.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') then
+    raise exception 'this request is no longer open' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  select * into v_row from "better_supabase"."signature_proofs" q
+    where q."request_id" = v_req."id" and q."signer" = v_me and q."kind" = 'code' and q."status" = 'pending'
+    order by q."created_at" desc limit 1
+    for update;
+  if not found then
+    return jsonb_build_object('verified', false, 'reason', 'no_code', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."expires_at" < clock_timestamp() then
+    update "better_supabase"."signature_proofs" q set "status" = 'expired' where q."id" = v_row."id";
+    return jsonb_build_object('verified', false, 'reason', 'expired', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."code_hash" is distinct from encode(sha256(convert_to(v_req."id"::text || ':' || verify_signature_code.code, 'UTF8')), 'hex') then
+    update "better_supabase"."signature_proofs" q set "attempts" = q."attempts" + 1,
+      "status" = case when q."attempts" + 1 >= q."max_attempts" then 'failed' else q."status" end
+      where q."id" = v_row."id"
+      returning * into v_row;
+    return jsonb_build_object('verified', false, 'reason', case when v_row."status" = 'failed' then 'locked' else 'mismatch' end,
+      'attemptsLeft', greatest(v_row."max_attempts" - v_row."attempts", 0), 'requestStatus', v_req."status");
+  end if;
+  update "better_supabase"."signature_proofs" q set "status" = 'verified', "verified_at" = clock_timestamp(), "attempts" = q."attempts" + 1,
+    "ip" = left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    "user_agent" = left(v_headers ->> 'user-agent', 512)
+    where q."id" = v_row."id";
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('verified', true, 'reason', null, 'attemptsLeft', null,
+    'requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."verify_signature_code"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."verify_signature_code"(uuid, text) to authenticated, service_role;
+
+-- Stores the outcome of an iDIN authentication the app's port ran for the
+-- signer: result is the port's answer (status success or failed, the
+-- transaction id and what the bank confirmed), kept as given. A success is a
+-- verified proof. The service role only.
+create or replace function "better_supabase"."record_signature_idin"(request_id uuid, signer uuid, result jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_ok boolean := record_signature_idin.result ->> 'status' = 'success';
+  v_done jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role records an iDIN result' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_signature_idin.result) is distinct from 'object' or record_signature_idin.result ->> 'status' not in ('success', 'failed') then
+    raise exception 'result is an object with status success or failed' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = record_signature_idin.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('idin' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no iDIN result' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (record_signature_idin.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "status", "result", "verified_at")
+  values (v_req."id", v_req."tenant_id", record_signature_idin.signer, 'idin', case when v_ok then 'verified' else 'failed' end,
+    record_signature_idin.result, case when v_ok then clock_timestamp() end)
+  returning * into v_row;
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) to service_role;
+
+-- Attaches the recording of a spoken consent: path is the storage path of the
+-- file, never a URL. The signer or the service role may attach it, and it
+-- counts as the voicelog proof.
+create or replace function "better_supabase"."attach_signature_voicelog"(request_id uuid, path text, signer uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := coalesce(attach_signature_voicelog.signer, auth.uid());
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = attach_signature_voicelog.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if attach_signature_voicelog.signer is not null and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role attaches a voicelog for another signer' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_me is null or not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('voicelog' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if nullif(trim(attach_signature_voicelog.path), '') is null or attach_signature_voicelog.path ~ '^[a-z][a-z0-9+.-]*:' then
+    raise exception 'path is the storage path of the recording, not a URL' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "status", "path", "ip", "user_agent", "verified_at")
+  values (v_req."id", v_req."tenant_id", v_me, 'voicelog', 'verified', trim(attach_signature_voicelog.path),
+    left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    left(v_headers ->> 'user-agent', 512), clock_timestamp())
+  returning * into v_row;
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) from public, anon;
+grant execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) to authenticated, service_role;
+
+-- Closes the requests that waited for proofs past their deadline, and their
+-- open proofs, and records signature_request.expired for each. Returns how many
+-- expired. The service role only, for a scheduled job.
+create or replace function "better_supabase"."expire_signature_requests"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role expires requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  for v_req in
+    select * from "better_supabase"."signature_requests" x
+    where x."status" = 'awaiting_verification' and x."verify_until" < clock_timestamp()
+    order by x."verify_until"
+    for update skip locked
+  loop
+    update "better_supabase"."signature_requests" x set "status" = 'expired', "completed_at" = clock_timestamp()
+      where x."id" = v_req."id"
+      returning * into v_req;
+    update "better_supabase"."signature_proofs" q set "status" = 'expired'
+      where q."request_id" = v_req."id" and q."status" = 'pending';
+    null;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."expire_signature_requests"() from public, anon, authenticated;
+grant execute on function "better_supabase"."expire_signature_requests"() to service_role;
+
+-- The proofs of a request, oldest first, for the signers and the readers who
+-- can see the request. Hashes are never returned.
+create or replace function "better_supabase"."list_signature_proofs"(request_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+begin
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = list_signature_proofs.request_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', q."id", 'requestId', q."request_id", 'signer', q."signer", 'kind', q."kind", 'status', q."status", 'channel', q."channel", 'expiresAt', q."expires_at", 'attempts', q."attempts", 'maxAttempts', q."max_attempts", 'result', q."result", 'path', q."path", 'ip', q."ip", 'verifiedAt', q."verified_at", 'createdAt', q."created_at") order by q."created_at") from "better_supabase"."signature_proofs" q where q."request_id" = v_req."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_signature_proofs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_signature_proofs"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -3163,6 +4971,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."signatures" as restr
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."signature_proofs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."signature_proofs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."signature_proofs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
@@ -3249,6 +5073,70 @@ as $$ select "better_supabase"."page_signature_requests"($1, $2) $$;
 revoke execute on function "api"."page_signature_requests"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_signature_requests"(uuid, jsonb) to authenticated, service_role;
 
+create or replace function "api"."require_signature_verification"(request_id uuid, kinds text[], ttl_seconds integer default 86400)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."require_signature_verification"($1, $2, $3) $$;
+revoke execute on function "api"."require_signature_verification"(uuid, text[], integer) from public, anon;
+grant execute on function "api"."require_signature_verification"(uuid, text[], integer) to authenticated, service_role;
+
+create or replace function "api"."issue_signature_code"(request_id uuid, signer uuid, channel text, destination text, code_hash text, ttl_seconds integer default 600, max_attempts integer default 5)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."issue_signature_code"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) from public, anon, authenticated;
+grant execute on function "api"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) to service_role;
+
+create or replace function "api"."verify_signature_code"(request_id uuid, code text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."verify_signature_code"($1, $2) $$;
+revoke execute on function "api"."verify_signature_code"(uuid, text) from public, anon;
+grant execute on function "api"."verify_signature_code"(uuid, text) to authenticated, service_role;
+
+create or replace function "api"."record_signature_idin"(request_id uuid, signer uuid, result jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_signature_idin"($1, $2, $3) $$;
+revoke execute on function "api"."record_signature_idin"(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "api"."record_signature_idin"(uuid, uuid, jsonb) to service_role;
+
+create or replace function "api"."attach_signature_voicelog"(request_id uuid, path text, signer uuid default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."attach_signature_voicelog"($1, $2, $3) $$;
+revoke execute on function "api"."attach_signature_voicelog"(uuid, text, uuid) from public, anon;
+grant execute on function "api"."attach_signature_voicelog"(uuid, text, uuid) to authenticated, service_role;
+
+create or replace function "api"."expire_signature_requests"()
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."expire_signature_requests"() $$;
+revoke execute on function "api"."expire_signature_requests"() from public, anon, authenticated;
+grant execute on function "api"."expire_signature_requests"() to service_role;
+
+create or replace function "api"."list_signature_proofs"(request_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_signature_proofs"($1) $$;
+revoke execute on function "api"."list_signature_proofs"(uuid) from public, anon;
+grant execute on function "api"."list_signature_proofs"(uuid) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
@@ -3266,7 +5154,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:ceed8bc4c51144d6f715915c598a17926138cfc63cf8bc4586f113bece310674
+-- @bsb-hash sha256:b60859ee52d3384acce72711cffe72692750473eef63cb1061ee867b56d357dd
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3280,7 +5168,7 @@ alter table "better_supabase"."signature_requests" add column if not exists "ver
 alter table "better_supabase"."signature_requests" add column if not exists "content_hash" text;
 alter table "better_supabase"."signature_requests" add column if not exists "signers" uuid[] constraint bsb_signature_requests_signers_check check (cardinality("signers") >= 1 and cardinality("signers") <= 20 and array_position("signers", null) is null);
 alter table "better_supabase"."signature_requests" add column if not exists "sign_order" text not null default 'parallel' constraint bsb_signature_requests_sign_order_check check ("sign_order" in ('parallel', 'sequential'));
-alter table "better_supabase"."signature_requests" add column if not exists "status" text not null default 'pending' constraint bsb_signature_requests_status_check check ("status" in ('pending', 'completed', 'declined', 'cancelled'));
+alter table "better_supabase"."signature_requests" add column if not exists "status" text not null default 'pending';
 alter table "better_supabase"."signature_requests" add column if not exists "approval_request_id" uuid;
 alter table "better_supabase"."signature_requests" add column if not exists "message" text constraint bsb_signature_requests_message_check check ("message" is null or length("message") <= 2000);
 alter table "better_supabase"."signature_requests" add column if not exists "meaning" text;
@@ -3289,6 +5177,12 @@ alter table "better_supabase"."signature_requests" add column if not exists "cre
 alter table "better_supabase"."signature_requests" add column if not exists "completed_at" timestamptz;
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 alter table "better_supabase"."signature_requests" add column if not exists "meaning" text;
+-- Proof of consent next to the signature: the proofs every signer must give
+-- (code, idin, voicelog), how long the request waits for them after the last
+-- signature, and when that wait ends.
+alter table "better_supabase"."signature_requests" add column if not exists "verification" text[];
+alter table "better_supabase"."signature_requests" add column if not exists "verification_ttl" integer;
+alter table "better_supabase"."signature_requests" add column if not exists "verify_until" timestamptz;
 create index if not exists "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("tenant_id", "subject_type", "subject_id");
 create index if not exists "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
 create index if not exists "signature_requests_created_idx" on "better_supabase"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
@@ -3327,6 +5221,38 @@ grant all on "better_supabase"."signatures" to service_role;
 create policy bsb_signatures_select on "better_supabase"."signatures"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+-- What each signer proved next to the signature. A code is kept only as a
+-- salted SHA-256 hash with its expiry and attempt count, an address only as a
+-- hash, an iDIN outcome as the result the app's port returned, and a voicelog
+-- as the storage path of its recording.
+-- better_supabase.signature_proofs is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."signature_proofs" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."signature_proofs" add column if not exists "request_id" uuid references "better_supabase"."signature_requests" ("id") on delete cascade;
+alter table "better_supabase"."signature_proofs" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."signature_proofs" add column if not exists "signer" uuid;
+alter table "better_supabase"."signature_proofs" add column if not exists "kind" text constraint bsb_signature_proofs_kind_check check ("kind" in ('code', 'idin', 'voicelog'));
+alter table "better_supabase"."signature_proofs" add column if not exists "status" text not null default 'pending' constraint bsb_signature_proofs_status_check check ("status" in ('pending', 'verified', 'failed', 'expired', 'superseded'));
+alter table "better_supabase"."signature_proofs" add column if not exists "channel" text constraint bsb_signature_proofs_channel_check check ("channel" in ('email', 'sms'));
+alter table "better_supabase"."signature_proofs" add column if not exists "destination_hash" text;
+alter table "better_supabase"."signature_proofs" add column if not exists "code_hash" text;
+alter table "better_supabase"."signature_proofs" add column if not exists "expires_at" timestamptz;
+alter table "better_supabase"."signature_proofs" add column if not exists "attempts" integer not null default 0 constraint bsb_signature_proofs_attempts_check check ("attempts" >= 0);
+alter table "better_supabase"."signature_proofs" add column if not exists "max_attempts" integer not null default 5 constraint bsb_signature_proofs_max_attempts_check check ("max_attempts" >= 1 and "max_attempts" <= 20);
+alter table "better_supabase"."signature_proofs" add column if not exists "result" jsonb;
+alter table "better_supabase"."signature_proofs" add column if not exists "path" text constraint bsb_signature_proofs_path_check check ("path" is null or (length("path") <= 1024 and "path" !~ '^[a-z][a-z0-9+.-]*:'));
+alter table "better_supabase"."signature_proofs" add column if not exists "ip" text constraint bsb_signature_proofs_ip_check check ("ip" is null or length("ip") <= 64);
+alter table "better_supabase"."signature_proofs" add column if not exists "user_agent" text constraint bsb_signature_proofs_user_agent_check check ("user_agent" is null or length("user_agent") <= 512);
+alter table "better_supabase"."signature_proofs" add column if not exists "verified_at" timestamptz;
+alter table "better_supabase"."signature_proofs" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "signature_proofs_request_idx" on "better_supabase"."signature_proofs" ("request_id", "kind", "created_at" desc);
+create index if not exists "signature_proofs_tenant_idx" on "better_supabase"."signature_proofs" ("tenant_id", "created_at" desc);
+alter table "better_supabase"."signature_proofs" enable row level security;
+grant select on "better_supabase"."signature_proofs" to authenticated;
+grant all on "better_supabase"."signature_proofs" to service_role;
+create policy bsb_signature_proofs_select on "better_supabase"."signature_proofs"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+
 
 -- Asks members to sign one version of a record. The version is frozen, so
 -- retention and delete_version keep it; without one, the record's columns
@@ -3408,7 +5334,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requiredProofs', to_jsonb(v_row."verification"), 'verifyBy', v_row."verify_until", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text) from public, anon;
@@ -3541,10 +5467,20 @@ begin
   returning * into v_row;
   null;
   if v_count + 1 >= cardinality(v_req."signers") then
-    update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
+    if coalesce(cardinality(v_req."verification"), 0) > 0 then
+      update "better_supabase"."signature_requests" x set "status" = 'awaiting_verification',
+        "verify_until" = v_at + make_interval(secs => coalesce(v_req."verification_ttl", 86400))
+        where x."id" = v_req."id"
+        returning * into v_req;
+      null;
+      perform "better_supabase"."complete_signature_request"(v_req."id");
+      select * into v_req from "better_supabase"."signature_requests" x where x."id" = v_req."id";
+    else
+      update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
       where x."id" = v_req."id"
       returning * into v_req;
     null;
+    end if;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_signature_sign"(uuid, text)');
@@ -3627,7 +5563,7 @@ begin
     where x."id" = v_req."id"
     returning * into v_req;
   null;
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
@@ -3663,7 +5599,7 @@ begin
     where x."id" = v_req."id"
     returning * into v_req;
   null;
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."cancel_signature_request"(uuid) from public, anon;
@@ -3689,7 +5625,7 @@ begin
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
 $$;
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
@@ -3712,7 +5648,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requiredProofs', to_jsonb(q."verification"), 'verifyBy', q."verify_until", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."signature_requests" x
     where x."tenant_id" = list_signature_requests.tenant
@@ -3821,7 +5757,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3845,7 +5781,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3869,7 +5805,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3893,7 +5829,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3917,7 +5853,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3941,7 +5877,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."tenant_id" = page_signature_requests.tenant
@@ -3981,6 +5917,382 @@ $$;
 revoke execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) to authenticated, service_role;
 
+-- Whether every signer gave every proof the request asks for. A request
+-- that asks for none is met.
+create or replace function "better_supabase"."signature_proofs_met"(request_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select not exists (
+    select 1
+    from "better_supabase"."signature_requests" x
+    cross join unnest(x."signers") as s (signer)
+    cross join unnest(coalesce(x."verification", array[]::text[])) as k (kind)
+    where x."id" = signature_proofs_met.request_id
+      and not exists (
+        select 1 from "better_supabase"."signature_proofs" q
+        where q."request_id" = x."id" and q."signer" = s.signer
+          and q."kind" = k.kind and q."status" = 'verified'
+      )
+  );
+$$;
+revoke execute on function "better_supabase"."signature_proofs_met"(uuid) from public, anon, authenticated;
+
+-- Completes a request that waits for proofs once they are all in and its wait
+-- has not ended, records signature_request.verified and signature_request.completed,
+-- and moves the deal the request is about to won. Only functions of this
+-- schema call it.
+create or replace function "better_supabase"."complete_signature_request"(request_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+
+begin
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = complete_signature_request.request_id for update;
+  if not found or v_req."status" <> 'awaiting_verification' then
+    return null;
+  end if;
+  if v_req."verify_until" is not null and v_req."verify_until" < clock_timestamp() then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  if not "better_supabase"."signature_proofs_met"(v_req."id") then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = clock_timestamp()
+    where x."id" = v_req."id"
+    returning * into v_req;
+  null;
+  null;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."complete_signature_request"(uuid) from public, anon, authenticated;
+
+-- Asks every signer of a pending request that has no signature yet for proofs
+-- of consent: kinds is a list of code (a one-time code by email or SMS), idin
+-- (an iDIN result the app's port recorded) and voicelog (a recording). After
+-- the last signature the request is awaiting_verification for ttl_seconds,
+-- then it expires. The requester, a manager or the service role may ask.
+create or replace function "better_supabase"."require_signature_verification"(request_id uuid, kinds text[], ttl_seconds integer default 86400)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = require_signature_verification.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
+    raise exception 'not allowed to ask for proofs on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" <> 'pending' or exists (select 1 from "better_supabase"."signatures" g where g."request_id" = v_req."id") then
+    raise exception 'proofs can be asked only of a pending request nobody signed yet' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  if coalesce(cardinality(require_signature_verification.kinds), 0) = 0
+    or array_position(require_signature_verification.kinds, null) is not null
+    or not (require_signature_verification.kinds <@ array['code', 'idin', 'voicelog']::text[])
+    or (select count(distinct x) from unnest(require_signature_verification.kinds) x) <> cardinality(require_signature_verification.kinds) then
+    raise exception 'kinds is a list of different values from code, idin, voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if require_signature_verification.ttl_seconds is null or require_signature_verification.ttl_seconds not between 60 and 2592000 then
+    raise exception 'ttl_seconds is between 60 and 2592000' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "better_supabase"."signature_requests" x set "verification" = require_signature_verification.kinds, "verification_ttl" = require_signature_verification.ttl_seconds
+    where x."id" = v_req."id"
+    returning * into v_req;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) from public, anon;
+grant execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) to authenticated, service_role;
+
+-- Stores a one-time code the app generated and sent to the signer by email
+-- or SMS: code_hash is signature_code_hash(request, code), never the code.
+-- An earlier open code of the signer is superseded. The service role only.
+create or replace function "better_supabase"."issue_signature_code"(request_id uuid, signer uuid, channel text, destination text, code_hash text, ttl_seconds integer default 600, max_attempts integer default 5)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues codes' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = issue_signature_code.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('code' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no one-time code' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (issue_signature_code.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if issue_signature_code.channel not in ('email', 'sms') then
+    raise exception 'channel is email or sms' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.code_hash !~ '^[0-9a-f]{64}$' or nullif(trim(issue_signature_code.destination), '') is null then
+    raise exception 'pass the SHA-256 hex hash of the code and the address it went to' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.ttl_seconds not between 30 and 86400 or issue_signature_code.max_attempts not between 1 and 20 then
+    raise exception 'ttl_seconds is between 30 and 86400 and max_attempts between 1 and 20' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "better_supabase"."signature_proofs" q set "status" = 'superseded'
+    where q."request_id" = v_req."id" and q."signer" = issue_signature_code.signer
+      and q."kind" = 'code' and q."status" = 'pending';
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "channel", "destination_hash", "code_hash", "expires_at", "max_attempts")
+  values (v_req."id", v_req."tenant_id", issue_signature_code.signer, 'code', issue_signature_code.channel,
+    encode(extensions.digest(convert_to(lower(trim(issue_signature_code.destination)), 'UTF8'), 'sha256'), 'hex'),
+    issue_signature_code.code_hash, clock_timestamp() + make_interval(secs => issue_signature_code.ttl_seconds), issue_signature_code.max_attempts)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) to service_role;
+
+-- The hash issue_signature_code stores: SHA-256 (hex) of the request id, a
+-- colon and the code. The salt makes one code's hash useless for another
+-- request.
+create or replace function "better_supabase"."signature_code_hash"(request_id uuid, code text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$ select encode(sha256(convert_to(signature_code_hash.request_id::text || ':' || signature_code_hash.code, 'UTF8')), 'hex') $$;
+revoke execute on function "better_supabase"."signature_code_hash"(uuid, text) from public, anon, authenticated;
+
+-- A signer enters the code they were sent. A wrong code counts an attempt and
+-- the code fails at max_attempts; an expired code is closed. Returns verified,
+-- the reason when it is false, the attempts left and the request's status.
+-- A wrong or expired code returns false instead of raising, so the count
+-- stays.
+create or replace function "better_supabase"."verify_signature_code"(request_id uuid, code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := auth.uid();
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_me is null then
+    raise exception 'sign in to verify a code' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = verify_signature_code.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') then
+    raise exception 'this request is no longer open' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  select * into v_row from "better_supabase"."signature_proofs" q
+    where q."request_id" = v_req."id" and q."signer" = v_me and q."kind" = 'code' and q."status" = 'pending'
+    order by q."created_at" desc limit 1
+    for update;
+  if not found then
+    return jsonb_build_object('verified', false, 'reason', 'no_code', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."expires_at" < clock_timestamp() then
+    update "better_supabase"."signature_proofs" q set "status" = 'expired' where q."id" = v_row."id";
+    return jsonb_build_object('verified', false, 'reason', 'expired', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."code_hash" is distinct from encode(sha256(convert_to(v_req."id"::text || ':' || verify_signature_code.code, 'UTF8')), 'hex') then
+    update "better_supabase"."signature_proofs" q set "attempts" = q."attempts" + 1,
+      "status" = case when q."attempts" + 1 >= q."max_attempts" then 'failed' else q."status" end
+      where q."id" = v_row."id"
+      returning * into v_row;
+    return jsonb_build_object('verified', false, 'reason', case when v_row."status" = 'failed' then 'locked' else 'mismatch' end,
+      'attemptsLeft', greatest(v_row."max_attempts" - v_row."attempts", 0), 'requestStatus', v_req."status");
+  end if;
+  update "better_supabase"."signature_proofs" q set "status" = 'verified', "verified_at" = clock_timestamp(), "attempts" = q."attempts" + 1,
+    "ip" = left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    "user_agent" = left(v_headers ->> 'user-agent', 512)
+    where q."id" = v_row."id";
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('verified', true, 'reason', null, 'attemptsLeft', null,
+    'requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."verify_signature_code"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."verify_signature_code"(uuid, text) to authenticated, service_role;
+
+-- Stores the outcome of an iDIN authentication the app's port ran for the
+-- signer: result is the port's answer (status success or failed, the
+-- transaction id and what the bank confirmed), kept as given. A success is a
+-- verified proof. The service role only.
+create or replace function "better_supabase"."record_signature_idin"(request_id uuid, signer uuid, result jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_ok boolean := record_signature_idin.result ->> 'status' = 'success';
+  v_done jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role records an iDIN result' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_signature_idin.result) is distinct from 'object' or record_signature_idin.result ->> 'status' not in ('success', 'failed') then
+    raise exception 'result is an object with status success or failed' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = record_signature_idin.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('idin' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no iDIN result' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (record_signature_idin.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "status", "result", "verified_at")
+  values (v_req."id", v_req."tenant_id", record_signature_idin.signer, 'idin', case when v_ok then 'verified' else 'failed' end,
+    record_signature_idin.result, case when v_ok then clock_timestamp() end)
+  returning * into v_row;
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) to service_role;
+
+-- Attaches the recording of a spoken consent: path is the storage path of the
+-- file, never a URL. The signer or the service role may attach it, and it
+-- counts as the voicelog proof.
+create or replace function "better_supabase"."attach_signature_voicelog"(request_id uuid, path text, signer uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := coalesce(attach_signature_voicelog.signer, auth.uid());
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = attach_signature_voicelog.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if attach_signature_voicelog.signer is not null and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role attaches a voicelog for another signer' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_me is null or not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('voicelog' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if nullif(trim(attach_signature_voicelog.path), '') is null or attach_signature_voicelog.path ~ '^[a-z][a-z0-9+.-]*:' then
+    raise exception 'path is the storage path of the recording, not a URL' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  insert into "better_supabase"."signature_proofs" ("request_id", "tenant_id", "signer", "kind", "status", "path", "ip", "user_agent", "verified_at")
+  values (v_req."id", v_req."tenant_id", v_me, 'voicelog', 'verified', trim(attach_signature_voicelog.path),
+    left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    left(v_headers ->> 'user-agent', 512), clock_timestamp())
+  returning * into v_row;
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) from public, anon;
+grant execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) to authenticated, service_role;
+
+-- Closes the requests that waited for proofs past their deadline, and their
+-- open proofs, and records signature_request.expired for each. Returns how many
+-- expired. The service role only, for a scheduled job.
+create or replace function "better_supabase"."expire_signature_requests"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role expires requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  for v_req in
+    select * from "better_supabase"."signature_requests" x
+    where x."status" = 'awaiting_verification' and x."verify_until" < clock_timestamp()
+    order by x."verify_until"
+    for update skip locked
+  loop
+    update "better_supabase"."signature_requests" x set "status" = 'expired', "completed_at" = clock_timestamp()
+      where x."id" = v_req."id"
+      returning * into v_req;
+    update "better_supabase"."signature_proofs" q set "status" = 'expired'
+      where q."request_id" = v_req."id" and q."status" = 'pending';
+    null;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."expire_signature_requests"() from public, anon, authenticated;
+grant execute on function "better_supabase"."expire_signature_requests"() to service_role;
+
+-- The proofs of a request, oldest first, for the signers and the readers who
+-- can see the request. Hashes are never returned.
+create or replace function "better_supabase"."list_signature_proofs"(request_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+begin
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = list_signature_proofs.request_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', q."id", 'requestId', q."request_id", 'signer', q."signer", 'kind', q."kind", 'status', q."status", 'channel', q."channel", 'expiresAt', q."expires_at", 'attempts', q."attempts", 'maxAttempts', q."max_attempts", 'result', q."result", 'path', q."path", 'ip', q."ip", 'verifiedAt', q."verified_at", 'createdAt', q."created_at") order by q."created_at") from "better_supabase"."signature_proofs" q where q."request_id" = v_req."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_signature_proofs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_signature_proofs"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4016,6 +6328,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."signatures" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."signature_proofs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."signature_proofs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."signature_proofs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -4038,7 +6366,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:bcf3b33d12b2f9f42018e24708024a3f175d0221cd157fcb623def49291ba1da
+-- @bsb-hash sha256:4aebc15957ccef54f23db40416922dcfea5dc3c9c0dd451dd8ae825baa5f3655
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4052,7 +6380,7 @@ create table "better_supabase"."signature_requests" (
   "content_hash" text not null,
   "signers" uuid[] not null constraint bsb_signature_requests_signers_check check (cardinality("signers") >= 1 and cardinality("signers") <= 20 and array_position("signers", null) is null),
   "sign_order" text not null default 'parallel' constraint bsb_signature_requests_sign_order_check check ("sign_order" in ('parallel', 'sequential')),
-  "status" text not null default 'pending' constraint bsb_signature_requests_status_check check ("status" in ('pending', 'completed', 'declined', 'cancelled')),
+  "status" text not null default 'pending',
   "approval_request_id" uuid,
   "message" text constraint bsb_signature_requests_message_check check ("message" is null or length("message") <= 2000),
   "meaning" text,
@@ -4062,6 +6390,16 @@ create table "better_supabase"."signature_requests" (
 );
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 
+-- Proof of consent next to the signature: the proofs every signer must give
+-- (code, idin, voicelog), how long the request waits for them after the last
+-- signature, and when that wait ends.
+alter table "better_supabase"."signature_requests" add column "verification" text[];
+alter table "better_supabase"."signature_requests" add column "verification_ttl" integer;
+alter table "better_supabase"."signature_requests" add column "verify_until" timestamptz;
+alter table "better_supabase"."signature_requests" add constraint "bsb_signatures_status"
+  check ("status" in ('pending', 'awaiting_verification', 'completed', 'declined', 'cancelled', 'expired'));
+alter table "better_supabase"."signature_requests" add constraint "bsb_signatures_verification"
+  check ("verification" is null or "verification" <@ array['code', 'idin', 'voicelog']::text[]);
 create index "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("org_id", "subject_type", "subject_id");
 create index "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
 create index "signature_requests_created_idx" on "better_supabase"."signature_requests" ("org_id", "created_at" desc, "id" desc);
@@ -4109,6 +6447,42 @@ grant all on "better_supabase"."signatures" to service_role;
 create policy bsb_signatures_read on "better_supabase"."signatures"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+-- What each signer proved next to the signature. A code is kept only as a
+-- salted SHA-256 hash with its expiry and attempt count, an address only as a
+-- hash, an iDIN outcome as the result the app's port returned, and a voicelog
+-- as the storage path of its recording.
+create table "better_supabase"."signature_proofs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "request_id" uuid not null references "better_supabase"."signature_requests" ("id") on delete cascade,
+  "org_id" uuid not null,
+  "signer" uuid not null,
+  "kind" text not null constraint bsb_signature_proofs_kind_check check ("kind" in ('code', 'idin', 'voicelog')),
+  "status" text not null default 'pending' constraint bsb_signature_proofs_status_check check ("status" in ('pending', 'verified', 'failed', 'expired', 'superseded')),
+  "channel" text constraint bsb_signature_proofs_channel_check check ("channel" in ('email', 'sms')),
+  "destination_hash" text,
+  "code_hash" text,
+  "expires_at" timestamptz,
+  "attempts" integer not null default 0 constraint bsb_signature_proofs_attempts_check check ("attempts" >= 0),
+  "max_attempts" integer not null default 5 constraint bsb_signature_proofs_max_attempts_check check ("max_attempts" >= 1 and "max_attempts" <= 20),
+  "result" jsonb,
+  "path" text constraint bsb_signature_proofs_path_check check ("path" is null or (length("path") <= 1024 and "path" !~ '^[a-z][a-z0-9+.-]*:')),
+  "ip" text constraint bsb_signature_proofs_ip_check check ("ip" is null or length("ip") <= 64),
+  "user_agent" text constraint bsb_signature_proofs_user_agent_check check ("user_agent" is null or length("user_agent") <= 512),
+  "verified_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_signature_proofs_check check ("kind" <> 'code' or ("channel" is not null and "code_hash" is not null and "expires_at" is not null)),
+  constraint bsb_signature_proofs_check1 check ("kind" <> 'voicelog' or "path" is not null)
+);
+create index "signature_proofs_request_idx" on "better_supabase"."signature_proofs" ("request_id", "kind", "created_at" desc);
+create index "signature_proofs_tenant_idx" on "better_supabase"."signature_proofs" ("org_id", "created_at" desc);
+alter table "better_supabase"."signature_proofs" enable row level security;
+revoke all on "better_supabase"."signature_proofs" from public, anon, authenticated;
+grant select on "better_supabase"."signature_proofs" to authenticated;
+grant all on "better_supabase"."signature_proofs" to service_role;
+create policy bsb_signature_proofs_read on "better_supabase"."signature_proofs"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+
 
 -- Asks members to sign one version of a record. The version is frozen, so
 -- retention and delete_version keep it; without one, the record's columns
@@ -4190,7 +6564,7 @@ begin
         using v_row."id";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requiredProofs', to_jsonb(v_row."verification"), 'verifyBy', v_row."verify_until", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text) from public, anon;
@@ -4323,10 +6697,20 @@ begin
   returning * into v_row;
   null;
   if v_count + 1 >= cardinality(v_req."signers") then
-    update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
+    if coalesce(cardinality(v_req."verification"), 0) > 0 then
+      update "better_supabase"."signature_requests" x set "status" = 'awaiting_verification',
+        "verify_until" = v_at + make_interval(secs => coalesce(v_req."verification_ttl", 86400))
+        where x."id" = v_req."id"
+        returning * into v_req;
+      null;
+      perform "better_supabase"."complete_signature_request"(v_req."id");
+      select * into v_req from "better_supabase"."signature_requests" x where x."id" = v_req."id";
+    else
+      update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = v_at
       where x."id" = v_req."id"
       returning * into v_req;
     null;
+    end if;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_signature_sign"(uuid, text)');
@@ -4409,7 +6793,7 @@ begin
     where x."id" = v_req."id"
     returning * into v_req;
   null;
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
@@ -4445,7 +6829,7 @@ begin
     where x."id" = v_req."id"
     returning * into v_req;
   null;
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
 revoke execute on function "better_supabase"."cancel_signature_request"(uuid) from public, anon;
@@ -4471,7 +6855,7 @@ begin
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
-  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
 $$;
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
@@ -4494,7 +6878,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."org_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."org_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requiredProofs', to_jsonb(q."verification"), 'verifyBy', q."verify_until", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."signature_requests" x
     where x."org_id" = list_signature_requests.tenant
@@ -4603,7 +6987,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."org_id" = page_signature_requests.tenant
@@ -4627,7 +7011,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."org_id" = page_signature_requests.tenant
@@ -4651,7 +7035,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."org_id" = page_signature_requests.tenant
@@ -4675,7 +7059,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."org_id" = page_signature_requests.tenant
@@ -4699,7 +7083,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."org_id" = page_signature_requests.tenant
@@ -4723,7 +7107,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'versionId', x."version_id", 'contentHash', x."content_hash", 'signers', to_jsonb(x."signers"), 'order', x."sign_order", 'status', x."status", 'approvalRequestId', x."approval_request_id", 'message', x."message", 'meaning', x."meaning", 'requiredProofs', to_jsonb(x."verification"), 'verifyBy', x."verify_until", 'requestedBy', x."requested_by", 'createdAt', x."created_at", 'completedAt', x."completed_at") as j, jsonb_build_array((coalesce(x."completed_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."signature_requests" x
       where x."org_id" = page_signature_requests.tenant
@@ -4763,6 +7147,382 @@ $$;
 revoke execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) to authenticated, service_role;
 
+-- Whether every signer gave every proof the request asks for. A request
+-- that asks for none is met.
+create or replace function "better_supabase"."signature_proofs_met"(request_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select not exists (
+    select 1
+    from "better_supabase"."signature_requests" x
+    cross join unnest(x."signers") as s (signer)
+    cross join unnest(coalesce(x."verification", array[]::text[])) as k (kind)
+    where x."id" = signature_proofs_met.request_id
+      and not exists (
+        select 1 from "better_supabase"."signature_proofs" q
+        where q."request_id" = x."id" and q."signer" = s.signer
+          and q."kind" = k.kind and q."status" = 'verified'
+      )
+  );
+$$;
+revoke execute on function "better_supabase"."signature_proofs_met"(uuid) from public, anon, authenticated;
+
+-- Completes a request that waits for proofs once they are all in and its wait
+-- has not ended, records signature_request.verified and signature_request.completed,
+-- and moves the deal the request is about to won. Only functions of this
+-- schema call it.
+create or replace function "better_supabase"."complete_signature_request"(request_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+
+begin
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = complete_signature_request.request_id for update;
+  if not found or v_req."status" <> 'awaiting_verification' then
+    return null;
+  end if;
+  if v_req."verify_until" is not null and v_req."verify_until" < clock_timestamp() then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  if not "better_supabase"."signature_proofs_met"(v_req."id") then
+    return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+  end if;
+  update "better_supabase"."signature_requests" x set "status" = 'completed', "completed_at" = clock_timestamp()
+    where x."id" = v_req."id"
+    returning * into v_req;
+  null;
+  null;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."complete_signature_request"(uuid) from public, anon, authenticated;
+
+-- Asks every signer of a pending request that has no signature yet for proofs
+-- of consent: kinds is a list of code (a one-time code by email or SMS), idin
+-- (an iDIN result the app's port recorded) and voicelog (a recording). After
+-- the last signature the request is awaiting_verification for ttl_seconds,
+-- then it expires. The requester, a manager or the service role may ask.
+create or replace function "better_supabase"."require_signature_verification"(request_id uuid, kinds text[], ttl_seconds integer default 86400)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = require_signature_verification.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."org_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."org_id", 'signatures.manage'), false)) then
+    raise exception 'not allowed to ask for proofs on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" <> 'pending' or exists (select 1 from "better_supabase"."signatures" g where g."request_id" = v_req."id") then
+    raise exception 'proofs can be asked only of a pending request nobody signed yet' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  if coalesce(cardinality(require_signature_verification.kinds), 0) = 0
+    or array_position(require_signature_verification.kinds, null) is not null
+    or not (require_signature_verification.kinds <@ array['code', 'idin', 'voicelog']::text[])
+    or (select count(distinct x) from unnest(require_signature_verification.kinds) x) <> cardinality(require_signature_verification.kinds) then
+    raise exception 'kinds is a list of different values from code, idin, voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if require_signature_verification.ttl_seconds is null or require_signature_verification.ttl_seconds not between 60 and 2592000 then
+    raise exception 'ttl_seconds is between 60 and 2592000' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "better_supabase"."signature_requests" x set "verification" = require_signature_verification.kinds, "verification_ttl" = require_signature_verification.ttl_seconds
+    where x."id" = v_req."id"
+    returning * into v_req;
+  return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) from public, anon;
+grant execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) to authenticated, service_role;
+
+-- Stores a one-time code the app generated and sent to the signer by email
+-- or SMS: code_hash is signature_code_hash(request, code), never the code.
+-- An earlier open code of the signer is superseded. The service role only.
+create or replace function "better_supabase"."issue_signature_code"(request_id uuid, signer uuid, channel text, destination text, code_hash text, ttl_seconds integer default 600, max_attempts integer default 5)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role issues codes' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = issue_signature_code.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('code' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no one-time code' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (issue_signature_code.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if issue_signature_code.channel not in ('email', 'sms') then
+    raise exception 'channel is email or sms' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.code_hash !~ '^[0-9a-f]{64}$' or nullif(trim(issue_signature_code.destination), '') is null then
+    raise exception 'pass the SHA-256 hex hash of the code and the address it went to' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  if issue_signature_code.ttl_seconds not between 30 and 86400 or issue_signature_code.max_attempts not between 1 and 20 then
+    raise exception 'ttl_seconds is between 30 and 86400 and max_attempts between 1 and 20' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  update "better_supabase"."signature_proofs" q set "status" = 'superseded'
+    where q."request_id" = v_req."id" and q."signer" = issue_signature_code.signer
+      and q."kind" = 'code' and q."status" = 'pending';
+  insert into "better_supabase"."signature_proofs" ("request_id", "org_id", "signer", "kind", "channel", "destination_hash", "code_hash", "expires_at", "max_attempts")
+  values (v_req."id", v_req."org_id", issue_signature_code.signer, 'code', issue_signature_code.channel,
+    encode(extensions.digest(convert_to(lower(trim(issue_signature_code.destination)), 'UTF8'), 'sha256'), 'hex'),
+    issue_signature_code.code_hash, clock_timestamp() + make_interval(secs => issue_signature_code.ttl_seconds), issue_signature_code.max_attempts)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) to service_role;
+
+-- The hash issue_signature_code stores: SHA-256 (hex) of the request id, a
+-- colon and the code. The salt makes one code's hash useless for another
+-- request.
+create or replace function "better_supabase"."signature_code_hash"(request_id uuid, code text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$ select encode(sha256(convert_to(signature_code_hash.request_id::text || ':' || signature_code_hash.code, 'UTF8')), 'hex') $$;
+revoke execute on function "better_supabase"."signature_code_hash"(uuid, text) from public, anon, authenticated;
+
+-- A signer enters the code they were sent. A wrong code counts an attempt and
+-- the code fails at max_attempts; an expired code is closed. Returns verified,
+-- the reason when it is false, the attempts left and the request's status.
+-- A wrong or expired code returns false instead of raising, so the count
+-- stays.
+create or replace function "better_supabase"."verify_signature_code"(request_id uuid, code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := auth.uid();
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_me is null then
+    raise exception 'sign in to verify a code' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = verify_signature_code.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."org_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') then
+    raise exception 'this request is no longer open' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
+  end if;
+  select * into v_row from "better_supabase"."signature_proofs" q
+    where q."request_id" = v_req."id" and q."signer" = v_me and q."kind" = 'code' and q."status" = 'pending'
+    order by q."created_at" desc limit 1
+    for update;
+  if not found then
+    return jsonb_build_object('verified', false, 'reason', 'no_code', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."expires_at" < clock_timestamp() then
+    update "better_supabase"."signature_proofs" q set "status" = 'expired' where q."id" = v_row."id";
+    return jsonb_build_object('verified', false, 'reason', 'expired', 'attemptsLeft', 0, 'requestStatus', v_req."status");
+  end if;
+  if v_row."code_hash" is distinct from encode(sha256(convert_to(v_req."id"::text || ':' || verify_signature_code.code, 'UTF8')), 'hex') then
+    update "better_supabase"."signature_proofs" q set "attempts" = q."attempts" + 1,
+      "status" = case when q."attempts" + 1 >= q."max_attempts" then 'failed' else q."status" end
+      where q."id" = v_row."id"
+      returning * into v_row;
+    return jsonb_build_object('verified', false, 'reason', case when v_row."status" = 'failed' then 'locked' else 'mismatch' end,
+      'attemptsLeft', greatest(v_row."max_attempts" - v_row."attempts", 0), 'requestStatus', v_req."status");
+  end if;
+  update "better_supabase"."signature_proofs" q set "status" = 'verified', "verified_at" = clock_timestamp(), "attempts" = q."attempts" + 1,
+    "ip" = left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    "user_agent" = left(v_headers ->> 'user-agent', 512)
+    where q."id" = v_row."id";
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('verified', true, 'reason', null, 'attemptsLeft', null,
+    'requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."verify_signature_code"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."verify_signature_code"(uuid, text) to authenticated, service_role;
+
+-- Stores the outcome of an iDIN authentication the app's port ran for the
+-- signer: result is the port's answer (status success or failed, the
+-- transaction id and what the bank confirmed), kept as given. A success is a
+-- verified proof. The service role only.
+create or replace function "better_supabase"."record_signature_idin"(request_id uuid, signer uuid, result jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_ok boolean := record_signature_idin.result ->> 'status' = 'success';
+  v_done jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role records an iDIN result' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_signature_idin.result) is distinct from 'object' or record_signature_idin.result ->> 'status' not in ('success', 'failed') then
+    raise exception 'result is an object with status success or failed' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = record_signature_idin.request_id for update;
+  if not found then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('idin' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no iDIN result' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if not (record_signature_idin.signer = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."signature_proofs" ("request_id", "org_id", "signer", "kind", "status", "result", "verified_at")
+  values (v_req."id", v_req."org_id", record_signature_idin.signer, 'idin', case when v_ok then 'verified' else 'failed' end,
+    record_signature_idin.result, case when v_ok then clock_timestamp() end)
+  returning * into v_row;
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) to service_role;
+
+-- Attaches the recording of a spoken consent: path is the storage path of the
+-- file, never a URL. The signer or the service role may attach it, and it
+-- counts as the voicelog proof.
+create or replace function "better_supabase"."attach_signature_voicelog"(request_id uuid, path text, signer uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := coalesce(attach_signature_voicelog.signer, auth.uid());
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_row "better_supabase"."signature_proofs"%rowtype;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  v_done jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = attach_signature_voicelog.request_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."org_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  if attach_signature_voicelog.signer is not null and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role attaches a voicelog for another signer' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_me is null or not (v_me = any (v_req."signers")) then
+    raise exception 'not a signer on this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  if v_req."status" not in ('pending', 'awaiting_verification') or not ('voicelog' = any (coalesce(v_req."verification", array[]::text[]))) then
+    raise exception 'this request is closed or asks for no voicelog' using errcode = '22023', hint = 'SIGNATURE_PROOF_NOT_ASKED';
+  end if;
+  if nullif(trim(attach_signature_voicelog.path), '') is null or attach_signature_voicelog.path ~ '^[a-z][a-z0-9+.-]*:' then
+    raise exception 'path is the storage path of the recording, not a URL' using errcode = '22023', hint = 'SIGNATURE_PROOF_INVALID';
+  end if;
+  insert into "better_supabase"."signature_proofs" ("request_id", "org_id", "signer", "kind", "status", "path", "ip", "user_agent", "verified_at")
+  values (v_req."id", v_req."org_id", v_me, 'voicelog', 'verified', trim(attach_signature_voicelog.path),
+    left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
+    left(v_headers ->> 'user-agent', 512), clock_timestamp())
+  returning * into v_row;
+  v_done := "better_supabase"."complete_signature_request"(v_req."id");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
+end;
+$$;
+revoke execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) from public, anon;
+grant execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) to authenticated, service_role;
+
+-- Closes the requests that waited for proofs past their deadline, and their
+-- open proofs, and records signature_request.expired for each. Returns how many
+-- expired. The service role only, for a scheduled job.
+create or replace function "better_supabase"."expire_signature_requests"()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role expires requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
+  end if;
+  for v_req in
+    select * from "better_supabase"."signature_requests" x
+    where x."status" = 'awaiting_verification' and x."verify_until" < clock_timestamp()
+    order by x."verify_until"
+    for update skip locked
+  loop
+    update "better_supabase"."signature_requests" x set "status" = 'expired', "completed_at" = clock_timestamp()
+      where x."id" = v_req."id"
+      returning * into v_req;
+    update "better_supabase"."signature_proofs" q set "status" = 'expired'
+      where q."request_id" = v_req."id" and q."status" = 'pending';
+    null;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."expire_signature_requests"() from public, anon, authenticated;
+grant execute on function "better_supabase"."expire_signature_requests"() to service_role;
+
+-- The proofs of a request, oldest first, for the signers and the readers who
+-- can see the request. Hashes are never returned.
+create or replace function "better_supabase"."list_signature_proofs"(request_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."signature_requests"%rowtype;
+begin
+  select * into v_req from "better_supabase"."signature_requests" x where x."id" = list_signature_proofs.request_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or coalesce(v_req."requested_by" = auth.uid(), false) or (coalesce(better_supabase.can('tenant', v_req."org_id", 'signatures.read'), false) and true)) then
+    raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', q."id", 'requestId', q."request_id", 'signer', q."signer", 'kind', q."kind", 'status', q."status", 'channel', q."channel", 'expiresAt', q."expires_at", 'attempts', q."attempts", 'maxAttempts', q."max_attempts", 'result', q."result", 'path', q."path", 'ip', q."ip", 'verifiedAt', q."verified_at", 'createdAt', q."created_at") order by q."created_at") from "better_supabase"."signature_proofs" q where q."request_id" = v_req."id"), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_signature_proofs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_signature_proofs"(uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4796,6 +7556,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."signatures" as restr
   using ("org_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."signature_proofs" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."signature_proofs" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."signature_proofs" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 

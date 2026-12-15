@@ -2,6 +2,7 @@
 
 - Status: accepted; hosting superseded by 0057
 - Date: 2026-10-18
+- Summary: Create deploys a preset to the visitor's own project through a Supabase OAuth app; tokens live in a sealed cookie
 
 ## Context
 

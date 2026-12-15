@@ -2,6 +2,7 @@
 
 - Status: accepted; extends 0045; exit codes, consent and the envelope superseded by 0290
 - Date: 2026-10-19
+- Summary: The CLI contract (exit codes, `cli-result-v1`, `cli-commands-v1`, consent) is published for other CLIs to follow
 
 ## Context
 

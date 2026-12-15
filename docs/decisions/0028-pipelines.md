@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
+- Summary: Record stages run on tenant-editable pipelines with fixed outcomes, separate from status
 
 ## Context
 

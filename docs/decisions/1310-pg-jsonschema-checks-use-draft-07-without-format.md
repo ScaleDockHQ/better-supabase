@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: pg_jsonschema checks embed draft-07 without `format`, and the forms block declares draft-07 with patterns
 
 ## Context
 

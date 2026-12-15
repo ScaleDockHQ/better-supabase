@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: Calendar alarms are event data; reminders on any subject run from a block timer
 
 ## Context
 

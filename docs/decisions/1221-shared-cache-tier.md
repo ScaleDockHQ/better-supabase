@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: Keep reads across requests in a shared tier filled under RLS, filled once, shared per tenant grant
 
 ## Context
 

@@ -35,6 +35,8 @@ audited. Technicians are the organization's members who hold
 | `work_order_parts`          | The parts a job used: `name`, `quantity`, `unit`, and the `asset_id`, `variant_id` or inventory `location_id`                                                                                  |
 | `dispatch_bookings`         | One technician's visit to a work order: the slot, its own `status`, a `substatus` and `completes_work_order`                                                                                   |
 | `dispatch_booking_journals` | Working, travel and break time on a booking, each `billable` or not                                                                                                                            |
+| `work_order_phases`         | The phases of a work order in hours, each with an optional resource                                                                                                                            |
+| `work_order_dependencies`   | A work order that starts after another and what happens to it when that one moves: `shift`, `hold` or `warn`                                                                                   |
 | `work_order_postings`       | The one posting of a done work order: the billable `lines` and `billable_seconds`                                                                                                              |
 
 Every table is read through the functions only. Readers with `dispatch.read`
@@ -515,6 +517,42 @@ const overflow = plan.visits.filter((visit) => !visit.withinShift);
 
 Visits that end after the shift stay in the list with `withinShift: false`, so a
 planner can move them to another shift.
+
+## Plan on resources
+
+`autoPlan` proposes a draft plan: it puts items, measured in hours, on resources
+by working day. It follows the approach of the shifts auto-scheduler (pure,
+repeatable, ties to the lower id, a draft a person confirms), but plans hours
+per day instead of shifts. Items go in dependency order. Each goes to the capable
+resource that finishes it first, starts after every item it depends on ends and
+not before its `notBefore`, and uses at most the resource's `hoursPerDay`
+(default 8) on its working days (default Monday to Friday, minus `offDays`). An
+item that cannot be placed is reported with a reason: `no_capable_resource`,
+`no_capacity`, `dependency_unplanned` or `dependency_cycle`.
+
+```ts
+const inputs = await db.dispatch.planInputs().orThrow();
+const draft = autoPlan({
+  items: planItemsOf(inputs), // one item per phase, in order
+  resources: [{ id: technicianId, hoursPerDay: 7, skills: ["electric"] }],
+  from: "2027-03-01",
+});
+```
+
+`setPhases` stores a work order's phases (`dispatch.manage`).
+`setDependency` makes a work order depend on another, with a behavior, and
+refuses a loop with `DISPATCH_WORK_ORDER_DEPENDENCY_LOOP`; `removeDependency` removes it.
+
+`moveItem` moves one planned item and applies each dependent's behavior. `shift`
+keeps the gap and moves the dependent too, with its own dependents. `hold`
+leaves it where it is. `warn` leaves it and reports `DISPATCH_DEPENDENCY_VIOLATED` when
+it now starts before the moved item ends. A move that finds no room returns a
+`DISPATCH_NO_CAPACITY` warning and moves nothing.
+
+`workload` reports hours against capacity per resource and day or week. A period
+over `thresholdBps` of its capacity (default 10000, so full) is flagged
+(`overThreshold`) with the `shortageHours` over the limit. A period with hours
+and no capacity is flagged too.
 
 ## Parts
 

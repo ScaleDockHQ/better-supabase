@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-25
+- Summary: Adopt one rung at a time: `init`, helpers for every table, table features, blocks over your tables
 
 ## Context
 

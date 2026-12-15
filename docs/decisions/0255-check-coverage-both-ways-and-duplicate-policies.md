@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-07
+- Summary: Check coverage in both directions and duplicate policies
 - Amends: 0251
 
 ## Context

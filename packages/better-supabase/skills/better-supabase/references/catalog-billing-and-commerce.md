@@ -160,7 +160,7 @@ A rate card for time entries, by member, record or organization with effective d
 - Entities: `time_rate`, `billing_charge_rule`, `billing_charge`
 - Tables: `time_rates`, `billing_charge_rules`, `billing_charges`
 - Permission keys: `billable_time.read`, `billable_time.manage`, `billable_time.invoice`, `billable_time.approve`
-- Events (`BillableTimeEvents`): `billing_charge.approved`, `billing_charge.invoiced`, `time_entry.invoiced`
+- Events (`BillableTimeEvents`): `billing_charge.approved`, `billing_charge.invoiced`, `hours_approval.approved`, `hours_approval.rejected`, `hours_approval.requested`, `hours_card.credited`, `hours_card.debited`, `time_entry.invoiced`
 
 ## leases
 
@@ -309,8 +309,8 @@ Warehouse work over inventory: pick waves and pick lists made from stock allocat
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `inventory`
 - Works with: `tasks`, `relations`, `outbox`, `audit`
-- Entities: `pick_list`, `pick_wave`, `pick_line`, `count_plan`, `putaway_rule`, `bin_slot`, `variant_size`
-- Tables: `pick_lists`, `pick_waves`, `pick_lines`, `count_plans`, `putaway_rules`, `bin_slots`, `variant_sizes`
+- Entities: `pick_list`, `pick_wave`, `pick_line`, `count_plan`, `putaway_rule`, `bin_slot`, `variant_size`, `tyre_set`
+- Tables: `pick_lists`, `pick_waves`, `pick_lines`, `count_plans`, `putaway_rules`, `bin_slots`, `variant_sizes`, `tyre_sets`
 - Permission keys: `warehouse.read`, `warehouse.pick`, `warehouse.manage`
 - Events (`WarehouseEvents`): `count_plan.created`, `count_plan.executed`, `pick_list.created`, `pick_list.picked`, `pick_wave.completed`, `pick_wave.created`, `pick_wave.released`
 
@@ -372,7 +372,7 @@ Commission plans (flat or marginal tiers) assigned to sellers, commissions accru
 - Entities: `commission_plan`, `commission_assignment`, `commission`, `commission_statement`
 - Tables: `commission_plans`, `commission_assignments`, `commissions`, `commission_statements`
 - Permission keys: `commissions.read`, `commissions.write`, `commissions.manage`
-- Events (`CommissionsEvents`): `commission.accrued`, `commission.reversed`, `commission_plan.created`, `commission_plan.updated`, `commission_statement.finalized`, `commission_statement.paid`
+- Events (`CommissionsEvents`): `commission.accrued`, `commission.recovered`, `commission.reversed`, `commission_plan.created`, `commission_plan.updated`, `commission_statement.finalized`, `commission_statement.paid`
 
 ## referrals
 

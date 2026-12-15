@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Record presence, record mentions and saved items build on the subject registry
 
 ## Context
 

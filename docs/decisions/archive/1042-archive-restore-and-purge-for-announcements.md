@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Archive, restore and purge for announcements
 - Amends: 1041
 
 ## Context

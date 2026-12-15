@@ -76,6 +76,8 @@ export function maintenanceSql(ctx: BlockSqlContext): MaintenanceSql {
   const m = (column: string): string => ctx.col("meters", column);
   const r = (column: string): string => ctx.col("readings", column);
   const c = (column: string): string => ctx.col("calibrations", column);
+  // The plan's open task column exists only when plans open tasks.
+  const tasksOn = ctx.text("workItems", "dispatch") === "tasks";
 
   const needsBlock = fail(
     "MAINTENANCE_INVALID",
@@ -161,7 +163,7 @@ export function maintenanceSql(ctx: BlockSqlContext): MaintenanceSql {
     nextOccurrence: (dtstart, tz, rrule, after) =>
       `${ctx.fn("maintenance_next_occurrence")}(${dtstart}, ${tz}, ${rrule}, ${after})`,
     planJson: (row) =>
-      `jsonb_build_object('id', ${row}.${p("id")}, 'organizationId', ${row}.${p("tenant")}, 'title', ${row}.${p("title")}, 'kind', ${row}.${p("kind")}, 'assetId', ${row}.${p("asset")}, 'everyDays', ${row}.${p("everyDays")}, 'meterId', ${row}.${p("meter")}, 'everyValue', ${row}.${p("everyValue")}::text, 'priority', ${row}.${p("priority")}, 'status', ${row}.${p("status")}, 'lastDoneAt', ${row}.${p("lastDoneAt")}, 'lastDoneValue', ${row}.${p("lastDoneValue")}::text, 'nextDueAt', ${row}.${p("nextDueAt")}, 'workOrderId', ${row}.${p("workOrder")}, 'rrule', ${row}.${p("rrule")}, 'dtstart', ${row}.${p("dtstart")}, 'tz', ${row}.${p("tz")}, 'requiredQualifications', to_jsonb(${row}.${p("requiredQualifications")}), 'leadDays', ${ctx.has("plans", "leadDays") ? `${row}.${p("leadDays")}` : "0"}, 'archivedAt', ${ctx.has("plans", "archivedAt") ? `${row}.${p("archivedAt")}` : "null"}, 'createdAt', ${row}.${p("createdAt")}, 'updatedAt', ${row}.${p("updatedAt")})`,
+      `jsonb_build_object('id', ${row}.${p("id")}, 'organizationId', ${row}.${p("tenant")}, 'title', ${row}.${p("title")}, 'kind', ${row}.${p("kind")}, 'assetId', ${row}.${p("asset")}, 'everyDays', ${row}.${p("everyDays")}, 'meterId', ${row}.${p("meter")}, 'everyValue', ${row}.${p("everyValue")}::text, 'priority', ${row}.${p("priority")}, 'status', ${row}.${p("status")}, 'lastDoneAt', ${row}.${p("lastDoneAt")}, 'lastDoneValue', ${row}.${p("lastDoneValue")}::text, 'nextDueAt', ${row}.${p("nextDueAt")}, 'workOrderId', ${row}.${p("workOrder")}, ${tasksOn ? `'taskId', ${row}.${p("task")}, ` : ""}'rrule', ${row}.${p("rrule")}, 'dtstart', ${row}.${p("dtstart")}, 'tz', ${row}.${p("tz")}, 'requiredQualifications', to_jsonb(${row}.${p("requiredQualifications")}), 'leadDays', ${ctx.has("plans", "leadDays") ? `${row}.${p("leadDays")}` : "0"}, 'archivedAt', ${ctx.has("plans", "archivedAt") ? `${row}.${p("archivedAt")}` : "null"}, 'createdAt', ${row}.${p("createdAt")}, 'updatedAt', ${row}.${p("updatedAt")})`,
     meterJson: (row) =>
       `jsonb_build_object('id', ${row}.${m("id")}, 'organizationId', ${row}.${m("tenant")}, 'name', ${row}.${m("name")}, 'unit', ${row}.${m("unit")}, 'assetId', ${row}.${m("asset")}, 'reading', ${row}.${m("reading")}::text, 'readAt', ${row}.${m("readAt")}, 'createdAt', ${row}.${m("createdAt")})`,
     calibrationJson: (row) =>

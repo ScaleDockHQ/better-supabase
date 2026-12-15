@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-02
+- Summary: Time values in the public API are `Temporal`; the polyfill is an optional peer
 
 ## Context
 

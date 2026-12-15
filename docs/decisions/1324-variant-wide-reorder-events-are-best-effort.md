@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: The variant-wide `stock.reorder_point_reached` event is best effort under concurrent changes at two locations; the low-variant reads are exact
 
 ## Context
 

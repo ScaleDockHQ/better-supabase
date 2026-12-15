@@ -46,7 +46,7 @@ function dueBy(
 }
 
 /** The plan json with its parts and whether it is due. */
-function planView(
+export function planView(
   ctx: BlockSqlContext,
   q: MaintenanceSql,
   row: string,

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:0b5ee8b1fb20aad5938ef4a3df3c2334a4786ebdfa27e0680db74e17975ed154
+-- @bsb-hash sha256:c9e2eb0a8821c72d5cd5ed47612b9572e04d7af2ff07694ba7420dec7dc618be
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -209,6 +209,45 @@ revoke all on "better_supabase"."work_order_postings" from public, anon, authent
 grant select on "better_supabase"."work_order_postings" to authenticated;
 grant all on "better_supabase"."work_order_postings" to service_role;
 create policy bsb_work_order_postings_read on "better_supabase"."work_order_postings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- The phases of a work order, each measured in hours, for the planner.
+create table "better_supabase"."work_order_phases" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "position" integer not null constraint bsb_work_order_phases_position_check check ("position" >= 0),
+  "label" text not null constraint bsb_work_order_phases_label_check check (length("label") >= 1 and length("label") <= 200),
+  "hours" numeric(8, 2) not null constraint bsb_work_order_phases_hours_check check ("hours" > 0),
+  "resource_id" uuid,
+  unique ("work_order_id", "position")
+);
+alter table "better_supabase"."work_order_phases" enable row level security;
+revoke all on "better_supabase"."work_order_phases" from public, anon, authenticated;
+grant select on "better_supabase"."work_order_phases" to authenticated;
+grant all on "better_supabase"."work_order_phases" to service_role;
+create policy bsb_work_order_phases_read on "better_supabase"."work_order_phases"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- A work order that starts after another ends, and what happens to it when
+-- the other one moves: shift along, hold, or only warn.
+create table "better_supabase"."work_order_dependencies" (
+  "tenant_id" uuid not null,
+  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "depends_on_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "behavior" text not null default 'warn' constraint bsb_work_order_dependencies_behavior_check check ("behavior" in ('shift', 'hold', 'warn')),
+  primary key ("work_order_id", "depends_on_id"),
+  constraint bsb_work_order_dependencies_check check ("work_order_id" <> "depends_on_id")
+);
+create index "work_order_dependencies_tenant_idx" on "better_supabase"."work_order_dependencies" ("tenant_id");
+create index "work_order_dependencies_other_idx" on "better_supabase"."work_order_dependencies" ("depends_on_id");
+alter table "better_supabase"."work_order_dependencies" enable row level security;
+revoke all on "better_supabase"."work_order_dependencies" from public, anon, authenticated;
+grant select on "better_supabase"."work_order_dependencies" to authenticated;
+grant all on "better_supabase"."work_order_dependencies" to service_role;
+create policy bsb_work_order_dependencies_read on "better_supabase"."work_order_dependencies"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
@@ -1731,6 +1770,138 @@ $$;
 revoke execute on function "better_supabase"."get_work_order_posting"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_work_order_posting"(uuid) to authenticated, service_role;
 
+-- Replaces the phases of a work order: phases is [{ label, hours (above zero),
+-- resourceId }]. Needs dispatch.manage.
+create or replace function "better_supabase"."save_work_order_phases"(order_id uuid, phase_list jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_phase jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = save_work_order_phases.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if save_work_order_phases.phase_list is null or jsonb_typeof(save_work_order_phases.phase_list) <> 'array' then
+    raise exception 'phases must be a list' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end if;
+  delete from "better_supabase"."work_order_phases" x where x."work_order_id" = v_order."id";
+  begin
+    for v_phase in select value from jsonb_array_elements(save_work_order_phases.phase_list) loop
+      insert into "better_supabase"."work_order_phases" ("tenant_id", "work_order_id", "position", "label", "hours", "resource_id")
+      values (v_order."tenant_id", v_order."id", v_position, coalesce(v_phase ->> 'label', ''), (v_phase ->> 'hours')::numeric, (v_phase ->> 'resourceId')::uuid);
+      v_position := v_position + 1;
+    end loop;
+  exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
+    raise exception 'a phase has a label and hours above zero' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."work_order_id" = v_order."id");
+end;
+$$;
+revoke execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) to authenticated, service_role;
+
+-- Makes a work order depend on another one in the same organization. behavior
+-- is shift, hold or warn (default warn). A dependency that would close a loop
+-- fails. Needs dispatch.manage.
+create or replace function "better_supabase"."set_work_order_dependency"(order_id uuid, blocker_id uuid, behavior text default 'warn')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_other "better_supabase"."work_orders"%rowtype;
+  v_row "better_supabase"."work_order_dependencies"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  select * into v_other from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.blocker_id and x."tenant_id" = v_order."tenant_id";
+  if not found then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if coalesce(set_work_order_dependency.behavior, 'warn') not in ('shift', 'hold', 'warn') then
+    raise exception 'behavior is shift, hold or warn' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_INVALID';
+  end if;
+  if v_order."id" = v_other."id" or exists (
+    with recursive chain(id) as (
+      select v_other."id"
+      union
+      select z."depends_on_id" from "better_supabase"."work_order_dependencies" z join chain c on z."work_order_id" = c.id
+    )
+    select 1 from chain where id = v_order."id"
+  ) then
+    raise exception 'a work order cannot depend on itself, directly or through others' using errcode = 'PT409', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_LOOP';
+  end if;
+  insert into "better_supabase"."work_order_dependencies" ("tenant_id", "work_order_id", "depends_on_id", "behavior")
+  values (v_order."tenant_id", v_order."id", v_other."id", coalesce(set_work_order_dependency.behavior, 'warn'))
+  on conflict ("work_order_id", "depends_on_id") do update set "behavior" = excluded."behavior"
+  returning * into v_row;
+  return jsonb_build_object('workOrderId', v_row."work_order_id", 'dependsOn', v_row."depends_on_id", 'behavior', v_row."behavior");
+end;
+$$;
+revoke execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) to authenticated, service_role;
+
+-- Removes a dependency. Returns whether there was one. Needs dispatch.manage.
+create or replace function "better_supabase"."remove_work_order_dependency"(order_id uuid, blocker_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = remove_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  delete from "better_supabase"."work_order_dependencies" x where x."work_order_id" = v_order."id" and x."depends_on_id" = remove_work_order_dependency.blocker_id;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) to authenticated, service_role;
+
+-- The phases and dependencies of an organization's work orders, for the
+-- planner. Needs dispatch.read.
+create or replace function "better_supabase"."get_work_order_plan_inputs"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_work_order_plan_inputs.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read the dispatch plan' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  return jsonb_build_object(
+    'phases', (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."work_order_id", y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."tenant_id" = get_work_order_plan_inputs.tenant),
+    'dependencies', (select coalesce(jsonb_agg(jsonb_build_object('workOrderId', z."work_order_id", 'dependsOn', z."depends_on_id", 'behavior', z."behavior") order by z."work_order_id", z."depends_on_id"), '[]'::jsonb) from "better_supabase"."work_order_dependencies" z where z."tenant_id" = get_work_order_plan_inputs.tenant));
+end;
+$$;
+revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
+
 -- A route proposal for a day: what an optimizer planned, and the work orders
 -- it left out, until a planner approves or rejects it.
 create table "better_supabase"."dispatch_route_proposals" (
@@ -2102,6 +2273,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_propo
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_phases" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_phases" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_phases" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_dependencies" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_dependencies" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_dependencies" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_dependencies" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
@@ -2122,6 +2325,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
+create index "work_order_phases_tenant_idx" on "better_supabase"."work_order_phases" ("tenant_id");
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."work_orders"
@@ -2151,7 +2355,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:7095195d37765f6a2306521ef83d017843e00886e27c5b19803f0b29ff80368c
+-- @bsb-hash sha256:c9d8134f955c7d590c072de4e3bf8fe1445926d067ba8813dedbd99f900c99cc
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2370,6 +2574,45 @@ revoke all on "better_supabase"."work_order_postings" from public, anon, authent
 grant select on "better_supabase"."work_order_postings" to authenticated;
 grant all on "better_supabase"."work_order_postings" to service_role;
 create policy bsb_work_order_postings_read on "better_supabase"."work_order_postings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- The phases of a work order, each measured in hours, for the planner.
+create table "better_supabase"."work_order_phases" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "position" integer not null constraint bsb_work_order_phases_position_check check ("position" >= 0),
+  "label" text not null constraint bsb_work_order_phases_label_check check (length("label") >= 1 and length("label") <= 200),
+  "hours" numeric(8, 2) not null constraint bsb_work_order_phases_hours_check check ("hours" > 0),
+  "resource_id" uuid,
+  unique ("work_order_id", "position")
+);
+alter table "better_supabase"."work_order_phases" enable row level security;
+revoke all on "better_supabase"."work_order_phases" from public, anon, authenticated;
+grant select on "better_supabase"."work_order_phases" to authenticated;
+grant all on "better_supabase"."work_order_phases" to service_role;
+create policy bsb_work_order_phases_read on "better_supabase"."work_order_phases"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- A work order that starts after another ends, and what happens to it when
+-- the other one moves: shift along, hold, or only warn.
+create table "better_supabase"."work_order_dependencies" (
+  "tenant_id" uuid not null,
+  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "depends_on_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "behavior" text not null default 'warn' constraint bsb_work_order_dependencies_behavior_check check ("behavior" in ('shift', 'hold', 'warn')),
+  primary key ("work_order_id", "depends_on_id"),
+  constraint bsb_work_order_dependencies_check check ("work_order_id" <> "depends_on_id")
+);
+create index "work_order_dependencies_tenant_idx" on "better_supabase"."work_order_dependencies" ("tenant_id");
+create index "work_order_dependencies_other_idx" on "better_supabase"."work_order_dependencies" ("depends_on_id");
+alter table "better_supabase"."work_order_dependencies" enable row level security;
+revoke all on "better_supabase"."work_order_dependencies" from public, anon, authenticated;
+grant select on "better_supabase"."work_order_dependencies" to authenticated;
+grant all on "better_supabase"."work_order_dependencies" to service_role;
+create policy bsb_work_order_dependencies_read on "better_supabase"."work_order_dependencies"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
@@ -4042,6 +4285,138 @@ $$;
 revoke execute on function "better_supabase"."get_work_order_posting"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_work_order_posting"(uuid) to authenticated, service_role;
 
+-- Replaces the phases of a work order: phases is [{ label, hours (above zero),
+-- resourceId }]. Needs dispatch.manage.
+create or replace function "better_supabase"."save_work_order_phases"(order_id uuid, phase_list jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_phase jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = save_work_order_phases.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if save_work_order_phases.phase_list is null or jsonb_typeof(save_work_order_phases.phase_list) <> 'array' then
+    raise exception 'phases must be a list' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end if;
+  delete from "better_supabase"."work_order_phases" x where x."work_order_id" = v_order."id";
+  begin
+    for v_phase in select value from jsonb_array_elements(save_work_order_phases.phase_list) loop
+      insert into "better_supabase"."work_order_phases" ("tenant_id", "work_order_id", "position", "label", "hours", "resource_id")
+      values (v_order."tenant_id", v_order."id", v_position, coalesce(v_phase ->> 'label', ''), (v_phase ->> 'hours')::numeric, (v_phase ->> 'resourceId')::uuid);
+      v_position := v_position + 1;
+    end loop;
+  exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
+    raise exception 'a phase has a label and hours above zero' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."work_order_id" = v_order."id");
+end;
+$$;
+revoke execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) to authenticated, service_role;
+
+-- Makes a work order depend on another one in the same organization. behavior
+-- is shift, hold or warn (default warn). A dependency that would close a loop
+-- fails. Needs dispatch.manage.
+create or replace function "better_supabase"."set_work_order_dependency"(order_id uuid, blocker_id uuid, behavior text default 'warn')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_other "better_supabase"."work_orders"%rowtype;
+  v_row "better_supabase"."work_order_dependencies"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  select * into v_other from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.blocker_id and x."tenant_id" = v_order."tenant_id";
+  if not found then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if coalesce(set_work_order_dependency.behavior, 'warn') not in ('shift', 'hold', 'warn') then
+    raise exception 'behavior is shift, hold or warn' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_INVALID';
+  end if;
+  if v_order."id" = v_other."id" or exists (
+    with recursive chain(id) as (
+      select v_other."id"
+      union
+      select z."depends_on_id" from "better_supabase"."work_order_dependencies" z join chain c on z."work_order_id" = c.id
+    )
+    select 1 from chain where id = v_order."id"
+  ) then
+    raise exception 'a work order cannot depend on itself, directly or through others' using errcode = 'PT409', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_LOOP';
+  end if;
+  insert into "better_supabase"."work_order_dependencies" ("tenant_id", "work_order_id", "depends_on_id", "behavior")
+  values (v_order."tenant_id", v_order."id", v_other."id", coalesce(set_work_order_dependency.behavior, 'warn'))
+  on conflict ("work_order_id", "depends_on_id") do update set "behavior" = excluded."behavior"
+  returning * into v_row;
+  return jsonb_build_object('workOrderId', v_row."work_order_id", 'dependsOn', v_row."depends_on_id", 'behavior', v_row."behavior");
+end;
+$$;
+revoke execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) to authenticated, service_role;
+
+-- Removes a dependency. Returns whether there was one. Needs dispatch.manage.
+create or replace function "better_supabase"."remove_work_order_dependency"(order_id uuid, blocker_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = remove_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  delete from "better_supabase"."work_order_dependencies" x where x."work_order_id" = v_order."id" and x."depends_on_id" = remove_work_order_dependency.blocker_id;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) to authenticated, service_role;
+
+-- The phases and dependencies of an organization's work orders, for the
+-- planner. Needs dispatch.read.
+create or replace function "better_supabase"."get_work_order_plan_inputs"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_work_order_plan_inputs.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read the dispatch plan' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  return jsonb_build_object(
+    'phases', (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."work_order_id", y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."tenant_id" = get_work_order_plan_inputs.tenant),
+    'dependencies', (select coalesce(jsonb_agg(jsonb_build_object('workOrderId', z."work_order_id", 'dependsOn', z."depends_on_id", 'behavior', z."behavior") order by z."work_order_id", z."depends_on_id"), '[]'::jsonb) from "better_supabase"."work_order_dependencies" z where z."tenant_id" = get_work_order_plan_inputs.tenant));
+end;
+$$;
+revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
+
 -- A route proposal for a day: what an optimizer planned, and the work orders
 -- it left out, until a planner approves or rejects it.
 create table "better_supabase"."dispatch_route_proposals" (
@@ -4413,6 +4788,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_propo
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_phases" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_phases" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_phases" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_dependencies" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_dependencies" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_dependencies" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_dependencies" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
@@ -4433,6 +4840,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
+create index "work_order_phases_tenant_idx" on "better_supabase"."work_order_phases" ("tenant_id");
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."work_orders"
@@ -4467,7 +4875,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:ccfe985abfb38dc93b47f5e5b0e0963bf9a6c046c1d06922509662d4b02f46f1
+-- @bsb-hash sha256:dbe393053c31fd62d02043cc9e61501802c66d22c0dcd83df63333282c387978
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4680,6 +5088,45 @@ revoke all on "app_private"."work_order_postings" from public, anon, authenticat
 grant select on "app_private"."work_order_postings" to authenticated;
 grant all on "app_private"."work_order_postings" to service_role;
 create policy bsb_work_order_postings_read on "app_private"."work_order_postings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- The phases of a work order, each measured in hours, for the planner.
+create table "app_private"."work_order_phases" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "work_order_id" uuid not null references "app_private"."work_orders" ("id") on delete cascade,
+  "position" integer not null constraint bsb_work_order_phases_position_check check ("position" >= 0),
+  "label" text not null constraint bsb_work_order_phases_label_check check (length("label") >= 1 and length("label") <= 200),
+  "hours" numeric(8, 2) not null constraint bsb_work_order_phases_hours_check check ("hours" > 0),
+  "resource_id" uuid,
+  unique ("work_order_id", "position")
+);
+alter table "app_private"."work_order_phases" enable row level security;
+revoke all on "app_private"."work_order_phases" from public, anon, authenticated;
+grant select on "app_private"."work_order_phases" to authenticated;
+grant all on "app_private"."work_order_phases" to service_role;
+create policy bsb_work_order_phases_read on "app_private"."work_order_phases"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- A work order that starts after another ends, and what happens to it when
+-- the other one moves: shift along, hold, or only warn.
+create table "app_private"."work_order_dependencies" (
+  "tenant_id" uuid not null,
+  "work_order_id" uuid not null references "app_private"."work_orders" ("id") on delete cascade,
+  "depends_on_id" uuid not null references "app_private"."work_orders" ("id") on delete cascade,
+  "behavior" text not null default 'warn' constraint bsb_work_order_dependencies_behavior_check check ("behavior" in ('shift', 'hold', 'warn')),
+  primary key ("work_order_id", "depends_on_id"),
+  constraint bsb_work_order_dependencies_check check ("work_order_id" <> "depends_on_id")
+);
+create index "work_order_dependencies_tenant_idx" on "app_private"."work_order_dependencies" ("tenant_id");
+create index "work_order_dependencies_other_idx" on "app_private"."work_order_dependencies" ("depends_on_id");
+alter table "app_private"."work_order_dependencies" enable row level security;
+revoke all on "app_private"."work_order_dependencies" from public, anon, authenticated;
+grant select on "app_private"."work_order_dependencies" to authenticated;
+grant all on "app_private"."work_order_dependencies" to service_role;
+create policy bsb_work_order_dependencies_read on "app_private"."work_order_dependencies"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
@@ -6202,6 +6649,138 @@ $$;
 revoke execute on function "app_private"."get_work_order_posting"(uuid) from public, anon;
 grant execute on function "app_private"."get_work_order_posting"(uuid) to authenticated, service_role;
 
+-- Replaces the phases of a work order: phases is [{ label, hours (above zero),
+-- resourceId }]. Needs dispatch.manage.
+create or replace function "app_private"."save_work_order_phases"(order_id uuid, phase_list jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "app_private"."work_orders"%rowtype;
+  v_phase jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "app_private"."work_orders" x where x."id" = save_work_order_phases.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if save_work_order_phases.phase_list is null or jsonb_typeof(save_work_order_phases.phase_list) <> 'array' then
+    raise exception 'phases must be a list' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end if;
+  delete from "app_private"."work_order_phases" x where x."work_order_id" = v_order."id";
+  begin
+    for v_phase in select value from jsonb_array_elements(save_work_order_phases.phase_list) loop
+      insert into "app_private"."work_order_phases" ("tenant_id", "work_order_id", "position", "label", "hours", "resource_id")
+      values (v_order."tenant_id", v_order."id", v_position, coalesce(v_phase ->> 'label', ''), (v_phase ->> 'hours')::numeric, (v_phase ->> 'resourceId')::uuid);
+      v_position := v_position + 1;
+    end loop;
+  exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
+    raise exception 'a phase has a label and hours above zero' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."position"), '[]'::jsonb) from "app_private"."work_order_phases" y where y."work_order_id" = v_order."id");
+end;
+$$;
+revoke execute on function "app_private"."save_work_order_phases"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."save_work_order_phases"(uuid, jsonb) to authenticated, service_role;
+
+-- Makes a work order depend on another one in the same organization. behavior
+-- is shift, hold or warn (default warn). A dependency that would close a loop
+-- fails. Needs dispatch.manage.
+create or replace function "app_private"."set_work_order_dependency"(order_id uuid, blocker_id uuid, behavior text default 'warn')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "app_private"."work_orders"%rowtype;
+  v_other "app_private"."work_orders"%rowtype;
+  v_row "app_private"."work_order_dependencies"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "app_private"."work_orders" x where x."id" = set_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  select * into v_other from "app_private"."work_orders" x where x."id" = set_work_order_dependency.blocker_id and x."tenant_id" = v_order."tenant_id";
+  if not found then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if coalesce(set_work_order_dependency.behavior, 'warn') not in ('shift', 'hold', 'warn') then
+    raise exception 'behavior is shift, hold or warn' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_INVALID';
+  end if;
+  if v_order."id" = v_other."id" or exists (
+    with recursive chain(id) as (
+      select v_other."id"
+      union
+      select z."depends_on_id" from "app_private"."work_order_dependencies" z join chain c on z."work_order_id" = c.id
+    )
+    select 1 from chain where id = v_order."id"
+  ) then
+    raise exception 'a work order cannot depend on itself, directly or through others' using errcode = 'PT409', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_LOOP';
+  end if;
+  insert into "app_private"."work_order_dependencies" ("tenant_id", "work_order_id", "depends_on_id", "behavior")
+  values (v_order."tenant_id", v_order."id", v_other."id", coalesce(set_work_order_dependency.behavior, 'warn'))
+  on conflict ("work_order_id", "depends_on_id") do update set "behavior" = excluded."behavior"
+  returning * into v_row;
+  return jsonb_build_object('workOrderId', v_row."work_order_id", 'dependsOn', v_row."depends_on_id", 'behavior', v_row."behavior");
+end;
+$$;
+revoke execute on function "app_private"."set_work_order_dependency"(uuid, uuid, text) from public, anon;
+grant execute on function "app_private"."set_work_order_dependency"(uuid, uuid, text) to authenticated, service_role;
+
+-- Removes a dependency. Returns whether there was one. Needs dispatch.manage.
+create or replace function "app_private"."remove_work_order_dependency"(order_id uuid, blocker_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "app_private"."work_orders"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "app_private"."work_orders" x where x."id" = remove_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  delete from "app_private"."work_order_dependencies" x where x."work_order_id" = v_order."id" and x."depends_on_id" = remove_work_order_dependency.blocker_id;
+  return found;
+end;
+$$;
+revoke execute on function "app_private"."remove_work_order_dependency"(uuid, uuid) from public, anon;
+grant execute on function "app_private"."remove_work_order_dependency"(uuid, uuid) to authenticated, service_role;
+
+-- The phases and dependencies of an organization's work orders, for the
+-- planner. Needs dispatch.read.
+create or replace function "app_private"."get_work_order_plan_inputs"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_work_order_plan_inputs.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read the dispatch plan' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  return jsonb_build_object(
+    'phases', (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."work_order_id", y."position"), '[]'::jsonb) from "app_private"."work_order_phases" y where y."tenant_id" = get_work_order_plan_inputs.tenant),
+    'dependencies', (select coalesce(jsonb_agg(jsonb_build_object('workOrderId', z."work_order_id", 'dependsOn', z."depends_on_id", 'behavior', z."behavior") order by z."work_order_id", z."depends_on_id"), '[]'::jsonb) from "app_private"."work_order_dependencies" z where z."tenant_id" = get_work_order_plan_inputs.tenant));
+end;
+$$;
+revoke execute on function "app_private"."get_work_order_plan_inputs"(uuid) from public, anon;
+grant execute on function "app_private"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
+
 -- A route proposal for a day: what an optimizer planned, and the work orders
 -- it left out, until a planner approves or rejects it.
 create table "app_private"."dispatch_route_proposals" (
@@ -6573,6 +7152,38 @@ create policy bsb_tenant_scope_update on "app_private"."dispatch_route_proposals
 create policy bsb_tenant_scope_delete on "app_private"."dispatch_route_proposals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."work_order_phases" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."work_order_phases" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."work_order_phases" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."work_order_phases" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."work_order_dependencies" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."work_order_dependencies" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."work_order_dependencies" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."work_order_dependencies" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."work_order_parts" as restrictive
   for select to public
   using (
@@ -6593,6 +7204,7 @@ create policy bsb_tenant_scope_delete on "app_private"."work_order_parts" as res
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "dispatch_route_stops_tenant_idx" on "app_private"."dispatch_route_stops" ("tenant_id");
+create index "work_order_phases_tenant_idx" on "app_private"."work_order_phases" ("tenant_id");
 create index "work_order_parts_tenant_idx" on "app_private"."work_order_parts" ("tenant_id");
 
 create trigger bsb_updated_at before update on "app_private"."work_orders"
@@ -6622,7 +7234,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:8b13a2663920fac77ba8468f7fe4e74f000865f87011a3d9646a7e229d898dfd
+-- @bsb-hash sha256:b3b0feb8286a5bbe89ab352e645bb483d3d7e2ef4ed64e1782a9f3049e49dd64
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6830,6 +7442,45 @@ revoke all on "better_supabase"."work_order_postings" from public, anon, authent
 grant select on "better_supabase"."work_order_postings" to authenticated;
 grant all on "better_supabase"."work_order_postings" to service_role;
 create policy bsb_work_order_postings_read on "better_supabase"."work_order_postings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- The phases of a work order, each measured in hours, for the planner.
+create table "better_supabase"."work_order_phases" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "position" integer not null constraint bsb_work_order_phases_position_check check ("position" >= 0),
+  "label" text not null constraint bsb_work_order_phases_label_check check (length("label") >= 1 and length("label") <= 200),
+  "hours" numeric(8, 2) not null constraint bsb_work_order_phases_hours_check check ("hours" > 0),
+  "resource_id" uuid,
+  unique ("work_order_id", "position")
+);
+alter table "better_supabase"."work_order_phases" enable row level security;
+revoke all on "better_supabase"."work_order_phases" from public, anon, authenticated;
+grant select on "better_supabase"."work_order_phases" to authenticated;
+grant all on "better_supabase"."work_order_phases" to service_role;
+create policy bsb_work_order_phases_read on "better_supabase"."work_order_phases"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- A work order that starts after another ends, and what happens to it when
+-- the other one moves: shift along, hold, or only warn.
+create table "better_supabase"."work_order_dependencies" (
+  "tenant_id" uuid not null,
+  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "depends_on_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "behavior" text not null default 'warn' constraint bsb_work_order_dependencies_behavior_check check ("behavior" in ('shift', 'hold', 'warn')),
+  primary key ("work_order_id", "depends_on_id"),
+  constraint bsb_work_order_dependencies_check check ("work_order_id" <> "depends_on_id")
+);
+create index "work_order_dependencies_tenant_idx" on "better_supabase"."work_order_dependencies" ("tenant_id");
+create index "work_order_dependencies_other_idx" on "better_supabase"."work_order_dependencies" ("depends_on_id");
+alter table "better_supabase"."work_order_dependencies" enable row level security;
+revoke all on "better_supabase"."work_order_dependencies" from public, anon, authenticated;
+grant select on "better_supabase"."work_order_dependencies" to authenticated;
+grant all on "better_supabase"."work_order_dependencies" to service_role;
+create policy bsb_work_order_dependencies_read on "better_supabase"."work_order_dependencies"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
@@ -8352,6 +9003,138 @@ $$;
 revoke execute on function "better_supabase"."get_work_order_posting"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_work_order_posting"(uuid) to authenticated, service_role;
 
+-- Replaces the phases of a work order: phases is [{ label, hours (above zero),
+-- resourceId }]. Needs dispatch.manage.
+create or replace function "better_supabase"."save_work_order_phases"(order_id uuid, phase_list jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_phase jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = save_work_order_phases.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if save_work_order_phases.phase_list is null or jsonb_typeof(save_work_order_phases.phase_list) <> 'array' then
+    raise exception 'phases must be a list' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end if;
+  delete from "better_supabase"."work_order_phases" x where x."work_order_id" = v_order."id";
+  begin
+    for v_phase in select value from jsonb_array_elements(save_work_order_phases.phase_list) loop
+      insert into "better_supabase"."work_order_phases" ("tenant_id", "work_order_id", "position", "label", "hours", "resource_id")
+      values (v_order."tenant_id", v_order."id", v_position, coalesce(v_phase ->> 'label', ''), (v_phase ->> 'hours')::numeric, (v_phase ->> 'resourceId')::uuid);
+      v_position := v_position + 1;
+    end loop;
+  exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
+    raise exception 'a phase has a label and hours above zero' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."work_order_id" = v_order."id");
+end;
+$$;
+revoke execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) to authenticated, service_role;
+
+-- Makes a work order depend on another one in the same organization. behavior
+-- is shift, hold or warn (default warn). A dependency that would close a loop
+-- fails. Needs dispatch.manage.
+create or replace function "better_supabase"."set_work_order_dependency"(order_id uuid, blocker_id uuid, behavior text default 'warn')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_other "better_supabase"."work_orders"%rowtype;
+  v_row "better_supabase"."work_order_dependencies"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  select * into v_other from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.blocker_id and x."tenant_id" = v_order."tenant_id";
+  if not found then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if coalesce(set_work_order_dependency.behavior, 'warn') not in ('shift', 'hold', 'warn') then
+    raise exception 'behavior is shift, hold or warn' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_INVALID';
+  end if;
+  if v_order."id" = v_other."id" or exists (
+    with recursive chain(id) as (
+      select v_other."id"
+      union
+      select z."depends_on_id" from "better_supabase"."work_order_dependencies" z join chain c on z."work_order_id" = c.id
+    )
+    select 1 from chain where id = v_order."id"
+  ) then
+    raise exception 'a work order cannot depend on itself, directly or through others' using errcode = 'PT409', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_LOOP';
+  end if;
+  insert into "better_supabase"."work_order_dependencies" ("tenant_id", "work_order_id", "depends_on_id", "behavior")
+  values (v_order."tenant_id", v_order."id", v_other."id", coalesce(set_work_order_dependency.behavior, 'warn'))
+  on conflict ("work_order_id", "depends_on_id") do update set "behavior" = excluded."behavior"
+  returning * into v_row;
+  return jsonb_build_object('workOrderId', v_row."work_order_id", 'dependsOn', v_row."depends_on_id", 'behavior', v_row."behavior");
+end;
+$$;
+revoke execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) to authenticated, service_role;
+
+-- Removes a dependency. Returns whether there was one. Needs dispatch.manage.
+create or replace function "better_supabase"."remove_work_order_dependency"(order_id uuid, blocker_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = remove_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  delete from "better_supabase"."work_order_dependencies" x where x."work_order_id" = v_order."id" and x."depends_on_id" = remove_work_order_dependency.blocker_id;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) to authenticated, service_role;
+
+-- The phases and dependencies of an organization's work orders, for the
+-- planner. Needs dispatch.read.
+create or replace function "better_supabase"."get_work_order_plan_inputs"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_work_order_plan_inputs.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read the dispatch plan' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  return jsonb_build_object(
+    'phases', (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."work_order_id", y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."tenant_id" = get_work_order_plan_inputs.tenant),
+    'dependencies', (select coalesce(jsonb_agg(jsonb_build_object('workOrderId', z."work_order_id", 'dependsOn', z."depends_on_id", 'behavior', z."behavior") order by z."work_order_id", z."depends_on_id"), '[]'::jsonb) from "better_supabase"."work_order_dependencies" z where z."tenant_id" = get_work_order_plan_inputs.tenant));
+end;
+$$;
+revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
+
 -- A route proposal for a day: what an optimizer planned, and the work orders
 -- it left out, until a planner approves or rejects it.
 create table "better_supabase"."dispatch_route_proposals" (
@@ -8723,6 +9506,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_propo
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_phases" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_phases" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_phases" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_dependencies" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_dependencies" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_dependencies" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_dependencies" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
@@ -8743,6 +9558,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
+create index "work_order_phases_tenant_idx" on "better_supabase"."work_order_phases" ("tenant_id");
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."work_orders"
@@ -8985,6 +9801,43 @@ as $$ select "better_supabase"."get_work_order_posting"($1) $$;
 revoke execute on function "api"."get_work_order_posting"(uuid) from public, anon;
 grant execute on function "api"."get_work_order_posting"(uuid) to authenticated, service_role;
 
+create or replace function "api"."save_work_order_phases"(order_id uuid, phase_list jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_work_order_phases"($1, $2) $$;
+revoke execute on function "api"."save_work_order_phases"(uuid, jsonb) from public, anon;
+grant execute on function "api"."save_work_order_phases"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."set_work_order_dependency"(order_id uuid, blocker_id uuid, behavior text default 'warn')
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_work_order_dependency"($1, $2, $3) $$;
+revoke execute on function "api"."set_work_order_dependency"(uuid, uuid, text) from public, anon;
+grant execute on function "api"."set_work_order_dependency"(uuid, uuid, text) to authenticated, service_role;
+
+create or replace function "api"."remove_work_order_dependency"(order_id uuid, blocker_id uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."remove_work_order_dependency"($1, $2) $$;
+revoke execute on function "api"."remove_work_order_dependency"(uuid, uuid) from public, anon;
+grant execute on function "api"."remove_work_order_dependency"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "api"."get_work_order_plan_inputs"(tenant uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_work_order_plan_inputs"($1) $$;
+revoke execute on function "api"."get_work_order_plan_inputs"(uuid) from public, anon;
+grant execute on function "api"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
+
 create or replace function "api"."save_route_proposal"(tenant uuid, route_date date, routes jsonb, unassigned jsonb default '[]', optimizer text default null)
 returns jsonb
 language sql
@@ -9040,7 +9893,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:9e35eaaf39d04e29813455c7628ce3da67e8d62ba61d28ce07b77729d8a43d25
+-- @bsb-hash sha256:9e270d038d090a26c912f2f0c6b2b1a8b4db9f0880c522a1f3d7469463e00b33
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9230,6 +10083,39 @@ alter table "better_supabase"."work_order_postings" enable row level security;
 grant select on "better_supabase"."work_order_postings" to authenticated;
 grant all on "better_supabase"."work_order_postings" to service_role;
 create policy bsb_work_order_postings_select on "better_supabase"."work_order_postings"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- The phases of a work order, each measured in hours, for the planner.
+-- better_supabase.work_order_phases is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."work_order_phases" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."work_order_phases" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."work_order_phases" add column if not exists "work_order_id" uuid references "better_supabase"."work_orders" ("id") on delete cascade;
+alter table "better_supabase"."work_order_phases" add column if not exists "position" integer constraint bsb_work_order_phases_position_check check ("position" >= 0);
+alter table "better_supabase"."work_order_phases" add column if not exists "label" text constraint bsb_work_order_phases_label_check check (length("label") >= 1 and length("label") <= 200);
+alter table "better_supabase"."work_order_phases" add column if not exists "hours" numeric(8, 2) constraint bsb_work_order_phases_hours_check check ("hours" > 0);
+alter table "better_supabase"."work_order_phases" add column if not exists "resource_id" uuid;
+alter table "better_supabase"."work_order_phases" enable row level security;
+grant select on "better_supabase"."work_order_phases" to authenticated;
+grant all on "better_supabase"."work_order_phases" to service_role;
+create policy bsb_work_order_phases_select on "better_supabase"."work_order_phases"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- A work order that starts after another ends, and what happens to it when
+-- the other one moves: shift along, hold, or only warn.
+-- better_supabase.work_order_dependencies is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."work_order_dependencies" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."work_order_dependencies" add column if not exists "work_order_id" uuid references "better_supabase"."work_orders" ("id") on delete cascade;
+alter table "better_supabase"."work_order_dependencies" add column if not exists "depends_on_id" uuid references "better_supabase"."work_orders" ("id") on delete cascade;
+alter table "better_supabase"."work_order_dependencies" add column if not exists "behavior" text not null default 'warn' constraint bsb_work_order_dependencies_behavior_check check ("behavior" in ('shift', 'hold', 'warn'));
+create index if not exists "work_order_dependencies_tenant_idx" on "better_supabase"."work_order_dependencies" ("tenant_id");
+create index if not exists "work_order_dependencies_other_idx" on "better_supabase"."work_order_dependencies" ("depends_on_id");
+create unique index if not exists "bsb_work_order_dependencies_pair_key" on "better_supabase"."work_order_dependencies" ("work_order_id", "depends_on_id");
+alter table "better_supabase"."work_order_dependencies" enable row level security;
+grant select on "better_supabase"."work_order_dependencies" to authenticated;
+grant all on "better_supabase"."work_order_dependencies" to service_role;
+create policy bsb_work_order_dependencies_select on "better_supabase"."work_order_dependencies"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
@@ -10752,6 +11638,138 @@ $$;
 revoke execute on function "better_supabase"."get_work_order_posting"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_work_order_posting"(uuid) to authenticated, service_role;
 
+-- Replaces the phases of a work order: phases is [{ label, hours (above zero),
+-- resourceId }]. Needs dispatch.manage.
+create or replace function "better_supabase"."save_work_order_phases"(order_id uuid, phase_list jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_phase jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = save_work_order_phases.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if save_work_order_phases.phase_list is null or jsonb_typeof(save_work_order_phases.phase_list) <> 'array' then
+    raise exception 'phases must be a list' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end if;
+  delete from "better_supabase"."work_order_phases" x where x."work_order_id" = v_order."id";
+  begin
+    for v_phase in select value from jsonb_array_elements(save_work_order_phases.phase_list) loop
+      insert into "better_supabase"."work_order_phases" ("tenant_id", "work_order_id", "position", "label", "hours", "resource_id")
+      values (v_order."tenant_id", v_order."id", v_position, coalesce(v_phase ->> 'label', ''), (v_phase ->> 'hours')::numeric, (v_phase ->> 'resourceId')::uuid);
+      v_position := v_position + 1;
+    end loop;
+  exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
+    raise exception 'a phase has a label and hours above zero' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."work_order_id" = v_order."id");
+end;
+$$;
+revoke execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) to authenticated, service_role;
+
+-- Makes a work order depend on another one in the same organization. behavior
+-- is shift, hold or warn (default warn). A dependency that would close a loop
+-- fails. Needs dispatch.manage.
+create or replace function "better_supabase"."set_work_order_dependency"(order_id uuid, blocker_id uuid, behavior text default 'warn')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_other "better_supabase"."work_orders"%rowtype;
+  v_row "better_supabase"."work_order_dependencies"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  select * into v_other from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.blocker_id and x."tenant_id" = v_order."tenant_id";
+  if not found then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if coalesce(set_work_order_dependency.behavior, 'warn') not in ('shift', 'hold', 'warn') then
+    raise exception 'behavior is shift, hold or warn' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_INVALID';
+  end if;
+  if v_order."id" = v_other."id" or exists (
+    with recursive chain(id) as (
+      select v_other."id"
+      union
+      select z."depends_on_id" from "better_supabase"."work_order_dependencies" z join chain c on z."work_order_id" = c.id
+    )
+    select 1 from chain where id = v_order."id"
+  ) then
+    raise exception 'a work order cannot depend on itself, directly or through others' using errcode = 'PT409', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_LOOP';
+  end if;
+  insert into "better_supabase"."work_order_dependencies" ("tenant_id", "work_order_id", "depends_on_id", "behavior")
+  values (v_order."tenant_id", v_order."id", v_other."id", coalesce(set_work_order_dependency.behavior, 'warn'))
+  on conflict ("work_order_id", "depends_on_id") do update set "behavior" = excluded."behavior"
+  returning * into v_row;
+  return jsonb_build_object('workOrderId', v_row."work_order_id", 'dependsOn', v_row."depends_on_id", 'behavior', v_row."behavior");
+end;
+$$;
+revoke execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) to authenticated, service_role;
+
+-- Removes a dependency. Returns whether there was one. Needs dispatch.manage.
+create or replace function "better_supabase"."remove_work_order_dependency"(order_id uuid, blocker_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = remove_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  delete from "better_supabase"."work_order_dependencies" x where x."work_order_id" = v_order."id" and x."depends_on_id" = remove_work_order_dependency.blocker_id;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) to authenticated, service_role;
+
+-- The phases and dependencies of an organization's work orders, for the
+-- planner. Needs dispatch.read.
+create or replace function "better_supabase"."get_work_order_plan_inputs"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_work_order_plan_inputs.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read the dispatch plan' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  return jsonb_build_object(
+    'phases', (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."work_order_id", y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."tenant_id" = get_work_order_plan_inputs.tenant),
+    'dependencies', (select coalesce(jsonb_agg(jsonb_build_object('workOrderId', z."work_order_id", 'dependsOn', z."depends_on_id", 'behavior', z."behavior") order by z."work_order_id", z."depends_on_id"), '[]'::jsonb) from "better_supabase"."work_order_dependencies" z where z."tenant_id" = get_work_order_plan_inputs.tenant));
+end;
+$$;
+revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
+
 -- A route proposal for a day: what an optimizer planned, and the work orders
 -- it left out, until a planner approves or rejects it.
 -- better_supabase.dispatch_route_proposals is the app's table: this block adds only the columns it needs.
@@ -11120,6 +12138,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_propo
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_phases" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_phases" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_phases" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_dependencies" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_dependencies" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_dependencies" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_dependencies" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
@@ -11140,6 +12190,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index if not exists "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
+create index if not exists "work_order_phases_tenant_idx" on "better_supabase"."work_order_phases" ("tenant_id");
 create index if not exists "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."work_orders"
@@ -11169,7 +12220,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:99ba324eedec9e5374142440ea121364b64143d811b7f11add1ea5c3cb8aee62
+-- @bsb-hash sha256:2a00db9d47f5b70225064ca76941445f6554932a6bcd8142e04904a9acf30a1f
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11377,6 +12428,45 @@ revoke all on "better_supabase"."work_order_postings" from public, anon, authent
 grant select on "better_supabase"."work_order_postings" to authenticated;
 grant all on "better_supabase"."work_order_postings" to service_role;
 create policy bsb_work_order_postings_read on "better_supabase"."work_order_postings"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- The phases of a work order, each measured in hours, for the planner.
+create table "better_supabase"."work_order_phases" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "position" integer not null constraint bsb_work_order_phases_position_check check ("position" >= 0),
+  "label" text not null constraint bsb_work_order_phases_label_check check (length("label") >= 1 and length("label") <= 200),
+  "hours" numeric(8, 2) not null constraint bsb_work_order_phases_hours_check check ("hours" > 0),
+  "resource_id" uuid,
+  unique ("work_order_id", "position")
+);
+alter table "better_supabase"."work_order_phases" enable row level security;
+revoke all on "better_supabase"."work_order_phases" from public, anon, authenticated;
+grant select on "better_supabase"."work_order_phases" to authenticated;
+grant all on "better_supabase"."work_order_phases" to service_role;
+create policy bsb_work_order_phases_read on "better_supabase"."work_order_phases"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- A work order that starts after another ends, and what happens to it when
+-- the other one moves: shift along, hold, or only warn.
+create table "better_supabase"."work_order_dependencies" (
+  "org_id" uuid not null,
+  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "depends_on_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
+  "behavior" text not null default 'warn' constraint bsb_work_order_dependencies_behavior_check check ("behavior" in ('shift', 'hold', 'warn')),
+  primary key ("work_order_id", "depends_on_id"),
+  constraint bsb_work_order_dependencies_check check ("work_order_id" <> "depends_on_id")
+);
+create index "work_order_dependencies_tenant_idx" on "better_supabase"."work_order_dependencies" ("org_id");
+create index "work_order_dependencies_other_idx" on "better_supabase"."work_order_dependencies" ("depends_on_id");
+alter table "better_supabase"."work_order_dependencies" enable row level security;
+revoke all on "better_supabase"."work_order_dependencies" from public, anon, authenticated;
+grant select on "better_supabase"."work_order_dependencies" to authenticated;
+grant all on "better_supabase"."work_order_dependencies" to service_role;
+create policy bsb_work_order_dependencies_read on "better_supabase"."work_order_dependencies"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
@@ -12899,6 +13989,138 @@ $$;
 revoke execute on function "better_supabase"."get_work_order_posting"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_work_order_posting"(uuid) to authenticated, service_role;
 
+-- Replaces the phases of a work order: phases is [{ label, hours (above zero),
+-- resourceId }]. Needs dispatch.manage.
+create or replace function "better_supabase"."save_work_order_phases"(order_id uuid, phase_list jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_phase jsonb;
+  v_position integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = save_work_order_phases.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."org_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if save_work_order_phases.phase_list is null or jsonb_typeof(save_work_order_phases.phase_list) <> 'array' then
+    raise exception 'phases must be a list' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end if;
+  delete from "better_supabase"."work_order_phases" x where x."work_order_id" = v_order."id";
+  begin
+    for v_phase in select value from jsonb_array_elements(save_work_order_phases.phase_list) loop
+      insert into "better_supabase"."work_order_phases" ("org_id", "work_order_id", "position", "label", "hours", "resource_id")
+      values (v_order."org_id", v_order."id", v_position, coalesce(v_phase ->> 'label', ''), (v_phase ->> 'hours')::numeric, (v_phase ->> 'resourceId')::uuid);
+      v_position := v_position + 1;
+    end loop;
+  exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
+    raise exception 'a phase has a label and hours above zero' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_PHASE_INVALID';
+  end;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."work_order_id" = v_order."id");
+end;
+$$;
+revoke execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) to authenticated, service_role;
+
+-- Makes a work order depend on another one in the same organization. behavior
+-- is shift, hold or warn (default warn). A dependency that would close a loop
+-- fails. Needs dispatch.manage.
+create or replace function "better_supabase"."set_work_order_dependency"(order_id uuid, blocker_id uuid, behavior text default 'warn')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+  v_other "better_supabase"."work_orders"%rowtype;
+  v_row "better_supabase"."work_order_dependencies"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."org_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  select * into v_other from "better_supabase"."work_orders" x where x."id" = set_work_order_dependency.blocker_id and x."org_id" = v_order."org_id";
+  if not found then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  if coalesce(set_work_order_dependency.behavior, 'warn') not in ('shift', 'hold', 'warn') then
+    raise exception 'behavior is shift, hold or warn' using errcode = '22023', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_INVALID';
+  end if;
+  if v_order."id" = v_other."id" or exists (
+    with recursive chain(id) as (
+      select v_other."id"
+      union
+      select z."depends_on_id" from "better_supabase"."work_order_dependencies" z join chain c on z."work_order_id" = c.id
+    )
+    select 1 from chain where id = v_order."id"
+  ) then
+    raise exception 'a work order cannot depend on itself, directly or through others' using errcode = 'PT409', hint = 'DISPATCH_WORK_ORDER_DEPENDENCY_LOOP';
+  end if;
+  insert into "better_supabase"."work_order_dependencies" ("org_id", "work_order_id", "depends_on_id", "behavior")
+  values (v_order."org_id", v_order."id", v_other."id", coalesce(set_work_order_dependency.behavior, 'warn'))
+  on conflict ("work_order_id", "depends_on_id") do update set "behavior" = excluded."behavior"
+  returning * into v_row;
+  return jsonb_build_object('workOrderId', v_row."work_order_id", 'dependsOn', v_row."depends_on_id", 'behavior', v_row."behavior");
+end;
+$$;
+revoke execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) to authenticated, service_role;
+
+-- Removes a dependency. Returns whether there was one. Needs dispatch.manage.
+create or replace function "better_supabase"."remove_work_order_dependency"(order_id uuid, blocker_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order "better_supabase"."work_orders"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = remove_work_order_dependency.order_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."org_id", 'dispatch.manage'), false)) then
+    raise exception 'no such work order you can change' using errcode = 'P0002', hint = 'DISPATCH_WORK_ORDER_NOT_FOUND';
+  end if;
+  delete from "better_supabase"."work_order_dependencies" x where x."work_order_id" = v_order."id" and x."depends_on_id" = remove_work_order_dependency.blocker_id;
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) to authenticated, service_role;
+
+-- The phases and dependencies of an organization's work orders, for the
+-- planner. Needs dispatch.read.
+create or replace function "better_supabase"."get_work_order_plan_inputs"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_work_order_plan_inputs.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read the dispatch plan' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  return jsonb_build_object(
+    'phases', (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."work_order_id", y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."org_id" = get_work_order_plan_inputs.tenant),
+    'dependencies', (select coalesce(jsonb_agg(jsonb_build_object('workOrderId', z."work_order_id", 'dependsOn', z."depends_on_id", 'behavior', z."behavior") order by z."work_order_id", z."depends_on_id"), '[]'::jsonb) from "better_supabase"."work_order_dependencies" z where z."org_id" = get_work_order_plan_inputs.tenant));
+end;
+$$;
+revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
+
 -- A route proposal for a day: what an optimizer planned, and the work orders
 -- it left out, until a planner approves or rejects it.
 create table "better_supabase"."dispatch_route_proposals" (
@@ -13270,6 +14492,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_propo
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_phases" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_phases" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_phases" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_dependencies" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_dependencies" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_dependencies" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_dependencies" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
@@ -13290,6 +14544,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("org_id");
+create index "work_order_phases_tenant_idx" on "better_supabase"."work_order_phases" ("org_id");
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."work_orders"

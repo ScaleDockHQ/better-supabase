@@ -1,6 +1,6 @@
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:326edde180fece5d9b06186ad1b84dded5d7c6ca83237926b7d4c0108099dc75
+-- @bsb-hash sha256:22ac62129be340326289e2e7790b4392676e0096564a042fd9ac9b7f1768aed2
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -121,6 +121,110 @@ create policy bsb_commissions_read on "better_supabase"."commissions"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
+-- Versioned plans: every change of a plan keeps the version it replaced.
+-- clawback_days is how long after the sale a cancellation takes the
+-- commission back. payable_on is when a commission can go on a statement:
+-- the sale's date plus the seller's payout plan hold. plan_version is the
+-- plan version that priced a commission.
+alter table "better_supabase"."commission_plans" add column "clawback_days" integer constraint bsb_commission_plans_clawback_days_check check ("clawback_days" is null or "clawback_days" >= 1 and "clawback_days" <= 3650);
+alter table "better_supabase"."commission_plans" add column "version" integer not null default 1;
+alter table "better_supabase"."commissions" add column "payable_on" date;
+alter table "better_supabase"."commissions" add column "plan_version" integer;
+
+create table "better_supabase"."commission_plan_versions" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "plan_id" uuid not null,
+  "version" integer not null constraint bsb_commission_plan_versions_version_check check ("version" > 0),
+  "name" text not null,
+  "kind" text not null,
+  "rate_bps" integer,
+  "tiers" jsonb,
+  "clawback_days" integer,
+  "created_at" timestamptz not null default now(),
+  unique ("plan_id", "version"),
+  foreign key ("tenant_id", "plan_id") references "better_supabase"."commission_plans" ("tenant_id", "id") on delete cascade
+);
+create index "commission_plan_versions_tenant_idx" on "better_supabase"."commission_plan_versions" ("tenant_id", "plan_id");
+alter table "better_supabase"."commission_plan_versions" enable row level security;
+revoke all on "better_supabase"."commission_plan_versions" from public, anon, authenticated;
+grant select on "better_supabase"."commission_plan_versions" to authenticated;
+grant all on "better_supabase"."commission_plan_versions" to service_role;
+create policy bsb_commission_plan_versions_read on "better_supabase"."commission_plan_versions"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))));
+
+-- Payout plans say when an earned commission can be paid out: hold_days after
+-- the sale. They are assigned to sellers apart from the plans that earn.
+create table "better_supabase"."commission_payout_plans" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "name" text not null constraint bsb_commission_payout_plans_name_check check (length("name") >= 1 and length("name") <= 200),
+  "hold_days" integer not null constraint bsb_commission_payout_plans_hold_days_check check ("hold_days" >= 0 and "hold_days" <= 3650),
+  "archived_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("tenant_id", "id")
+);
+create index "commission_payout_plans_tenant_idx" on "better_supabase"."commission_payout_plans" ("tenant_id", "created_at" desc);
+alter table "better_supabase"."commission_payout_plans" enable row level security;
+revoke all on "better_supabase"."commission_payout_plans" from public, anon, authenticated;
+grant select on "better_supabase"."commission_payout_plans" to authenticated;
+grant all on "better_supabase"."commission_payout_plans" to service_role;
+create policy bsb_commission_payout_plans_read on "better_supabase"."commission_payout_plans"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))));
+
+create table "better_supabase"."commission_payout_assignments" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "plan_id" uuid not null,
+  "seller_id" uuid not null,
+  "starts_on" date not null default current_date,
+  "ends_on" date,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_commission_payout_assignments_check check ("ends_on" is null or "ends_on" >= "starts_on"),
+  foreign key ("tenant_id", "plan_id") references "better_supabase"."commission_payout_plans" ("tenant_id", "id") on delete cascade
+);
+create index "commission_payout_assignments_seller_idx" on "better_supabase"."commission_payout_assignments" ("tenant_id", "seller_id", "starts_on" desc);
+create index "commission_payout_assignments_plan_idx" on "better_supabase"."commission_payout_assignments" ("tenant_id", "plan_id");
+alter table "better_supabase"."commission_payout_assignments" enable row level security;
+revoke all on "better_supabase"."commission_payout_assignments" from public, anon, authenticated;
+grant select on "better_supabase"."commission_payout_assignments" to authenticated;
+grant all on "better_supabase"."commission_payout_assignments" to service_role;
+create policy bsb_commission_payout_assignments_read on "better_supabase"."commission_payout_assignments"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
+
+-- A commission taken back after the sale was cancelled inside the plan's
+-- clawback term. reversed: the commission was still open and is reversed.
+-- netted: it was already on a finalized or paid statement, so the amount comes
+-- off the seller's next statement. applied: that statement took it.
+create table "better_supabase"."commission_clawbacks" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "commission_id" uuid not null unique references "better_supabase"."commissions" ("id") on delete no action,
+  "seller_id" uuid not null,
+  "amount" bigint not null constraint bsb_commission_clawbacks_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_commission_clawbacks_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "cancelled_on" date not null,
+  "reason" text constraint bsb_commission_clawbacks_reason_check check ("reason" is null or length("reason") <= 500),
+  "status" text not null constraint bsb_commission_clawbacks_status_check check ("status" in ('reversed', 'netted', 'applied')),
+  "statement_id" uuid,
+  "ledger_transaction_id" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("tenant_id", "statement_id") references "better_supabase"."commission_statements" ("tenant_id", "id") on delete no action
+);
+create index "commission_clawbacks_seller_idx" on "better_supabase"."commission_clawbacks" ("tenant_id", "seller_id", "currency", "status");
+create index "commission_clawbacks_statement_idx" on "better_supabase"."commission_clawbacks" ("tenant_id", "statement_id");
+alter table "better_supabase"."commission_clawbacks" enable row level security;
+revoke all on "better_supabase"."commission_clawbacks" from public, anon, authenticated;
+grant select on "better_supabase"."commission_clawbacks" to authenticated;
+grant all on "better_supabase"."commission_clawbacks" to service_role;
+create policy bsb_commission_clawbacks_read on "better_supabase"."commission_clawbacks"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
+
 -- A commission as a bigint of minor units. A flat plan takes rate_bps of the
 -- basis. A tiered plan takes each tier's bps of the part of the seller's
 -- cumulative basis inside the tier, so prior is what the seller sold earlier
@@ -237,6 +341,7 @@ begin
     values (upsert_commission_plan.tenant, trim(upsert_commission_plan.name), upsert_commission_plan.kind, upsert_commission_plan.rate_bps, upsert_commission_plan.tiers,
       case when upsert_commission_plan.archived then now() end)
     returning * into v_plan;
+    perform "better_supabase"."commission_plan_version"(v_plan."id", false);
     perform "better_supabase".emit_event('commission_plan.created', jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'name', v_plan."name", 'kind', v_plan."kind"), 'commission-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
     event_type => 'commission_plan.created',
@@ -258,6 +363,8 @@ begin
     if not found then
       raise exception 'no such commission plan' using errcode = 'P0002', hint = 'COMMISSION_PLAN_NOT_FOUND';
     end if;
+    perform "better_supabase"."commission_plan_version"(v_plan."id", true);
+    select * into v_plan from "better_supabase"."commission_plans" x where x."id" = v_plan."id";
     perform "better_supabase".emit_event('commission_plan.updated', jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'name', v_plan."name", 'kind', v_plan."kind"), 'commission-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
     event_type => 'commission_plan.updated',
@@ -385,6 +492,10 @@ declare
   v_prior bigint;
   v_amount bigint;
   v_tx uuid;
+  v_kind text;
+  v_rate integer;
+  v_tiers jsonb;
+  v_version integer;
 begin
   if commission_accrue.seller_id is null or nullif(trim(commission_accrue.source_type), '') is null
     or nullif(trim(commission_accrue.source_id), '') is null or coalesce(commission_accrue.basis, 0) <= 0
@@ -407,7 +518,27 @@ begin
   where x."tenant_id" = commission_accrue.tenant and x."seller_id" = commission_accrue.seller_id
     and x."plan_id" = v_plan."id" and x."currency" = v_currency and x."status" = 'accrued'
     and date_trunc('month', x."occurred_on"::timestamp) = date_trunc('month', v_on::timestamp);
-  v_amount := "better_supabase"."commission_amount"(v_plan."kind", v_plan."rate_bps", v_plan."tiers", v_prior, commission_accrue.basis);
+  -- The plan version in force on the sale's date prices it; a sale dated
+  -- before the first version takes the first.
+  select y."version", y."kind", y."rate_bps", y."tiers"
+    into v_version, v_kind, v_rate, v_tiers
+    from "better_supabase"."commission_plan_versions" y
+    where y."plan_id" = v_plan."id" and y."created_at"::date <= v_on
+    order by y."version" desc limit 1;
+  if v_version is null then
+    select y."version", y."kind", y."rate_bps", y."tiers"
+      into v_version, v_kind, v_rate, v_tiers
+      from "better_supabase"."commission_plan_versions" y
+      where y."plan_id" = v_plan."id"
+      order by y."version" limit 1;
+  end if;
+  if v_version is null then
+    v_version := v_plan."version";
+    v_kind := v_plan."kind";
+    v_rate := v_plan."rate_bps";
+    v_tiers := v_plan."tiers";
+  end if;
+  v_amount := "better_supabase"."commission_amount"(v_kind, v_rate, v_tiers, v_prior, commission_accrue.basis);
   if v_amount <= 0 then
     return null;
   end if;
@@ -419,9 +550,9 @@ begin
     'commission:' || commission_accrue.source_type || ':' || commission_accrue.source_id || ':' || commission_accrue.seller_id::text,
     v_on::timestamptz,
     jsonb_build_object('sellerId', commission_accrue.seller_id, 'planId', v_plan."id"));
-  insert into "better_supabase"."commissions" ("tenant_id", "plan_id", "seller_id", "source_type", "source_id", "basis", "amount", "currency", "occurred_on", "ledger_transaction_id")
+  insert into "better_supabase"."commissions" ("tenant_id", "plan_id", "seller_id", "source_type", "source_id", "basis", "amount", "currency", "occurred_on", "ledger_transaction_id", "plan_version", "payable_on")
   values (commission_accrue.tenant, v_plan."id", commission_accrue.seller_id, commission_accrue.source_type, commission_accrue.source_id,
-    commission_accrue.basis, v_amount, v_currency, v_on, v_tx)
+    commission_accrue.basis, v_amount, v_currency, v_on, v_tx, v_version, v_on + "better_supabase"."commission_payout_hold"(commission_accrue.tenant, commission_accrue.seller_id, v_on))
   returning * into v_entry;
   perform "better_supabase".emit_event('commission.accrued', jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'planId', v_entry."plan_id", 'sellerId', v_entry."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_entry."amount"::text, 'currency', v_entry."currency"), 'commissions/' || v_entry."id"::text, (v_entry."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
@@ -503,7 +634,7 @@ begin
   update "better_supabase"."commissions" x set "status" = 'reversed', "reversed_at" = now()
   where x."id" = v_entry."id" returning * into v_entry;
   if v_entry."statement_id" is not null then
-    update "better_supabase"."commission_statements" y set "total" = coalesce((select sum(x."amount") from "better_supabase"."commissions" x where x."statement_id" = y."id" and x."status" = 'accrued'), 0)
+    update "better_supabase"."commission_statements" y set "total" = (coalesce((select sum(e."amount") from "better_supabase"."commissions" e where e."statement_id" = y."id" and e."status" = 'accrued'), 0) - coalesce((select sum(z."amount") from "better_supabase"."commission_clawbacks" z where z."statement_id" = y."id" and z."status" = 'applied'), 0))
     where y."id" = v_entry."statement_id";
   end if;
   perform "better_supabase".emit_event('commission.reversed', jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'planId', v_entry."plan_id", 'sellerId', v_entry."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_entry."amount"::text, 'currency', v_entry."currency"), 'commissions/' || v_entry."id"::text, (v_entry."tenant_id")::text, null, 'better-supabase/commissions');
@@ -522,9 +653,10 @@ $$;
 revoke execute on function "better_supabase"."reverse_commission"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."reverse_commission"(uuid, text) to authenticated, service_role;
 
--- Collects a seller's accrued commissions dated from starts_on to ends_on
--- that are on no statement into the open statement of that range, and
--- updates its total. Without checking the caller: build_commission_statement
+-- Collects a seller's accrued commissions payable from starts_on to ends_on
+-- (the sale's date, or with a payout plan its date plus the hold) that are on
+-- no statement into the open statement of that range, takes the seller's
+-- pending clawbacks off it, and updates its total. Without checking the caller: build_commission_statement
 -- and the period close call it.
 create or replace function "better_supabase"."commission_statement_build"(tenant uuid, seller_id uuid, currency text, starts_on date, ends_on date)
 returns uuid
@@ -552,8 +684,10 @@ begin
   update "better_supabase"."commissions" x set "statement_id" = v_statement."id"
   where x."tenant_id" = commission_statement_build.tenant and x."seller_id" = commission_statement_build.seller_id
     and x."currency" = commission_statement_build.currency and x."status" = 'accrued' and x."statement_id" is null
-    and x."occurred_on" between commission_statement_build.starts_on and commission_statement_build.ends_on;
-  update "better_supabase"."commission_statements" x set "ends_on" = commission_statement_build.ends_on, "total" = coalesce((select sum(e."amount") from "better_supabase"."commissions" e where e."statement_id" = x."id" and e."status" = 'accrued'), 0)
+    and coalesce(x."payable_on", x."occurred_on") between commission_statement_build.starts_on and commission_statement_build.ends_on;
+  update "better_supabase"."commission_clawbacks" z set "statement_id" = v_statement."id", "status" = 'applied'
+  where z."tenant_id" = commission_statement_build.tenant and z."seller_id" = commission_statement_build.seller_id and z."currency" = commission_statement_build.currency and z."status" = 'netted' and z."statement_id" is null;
+  update "better_supabase"."commission_statements" x set "ends_on" = commission_statement_build.ends_on, "total" = (coalesce((select sum(e."amount") from "better_supabase"."commissions" e where e."statement_id" = x."id" and e."status" = 'accrued'), 0) - coalesce((select sum(z."amount") from "better_supabase"."commission_clawbacks" z where z."statement_id" = x."id" and z."status" = 'applied'), 0))
   where x."id" = v_statement."id";
   return v_statement."id";
 end;
@@ -612,7 +746,7 @@ begin
   if v_statement."status" <> 'open' then
     return jsonb_build_object('id', v_statement."id", 'organizationId', v_statement."tenant_id", 'sellerId', v_statement."seller_id", 'currency', v_statement."currency", 'startsOn', v_statement."starts_on", 'endsOn', v_statement."ends_on", 'status', v_statement."status", 'total', v_statement."total"::text, 'ledgerTransactionId', v_statement."ledger_transaction_id", 'finalizedAt', v_statement."finalized_at", 'paidAt', v_statement."paid_at", 'paidBy', v_statement."paid_by", 'createdAt', v_statement."created_at");
   end if;
-  update "better_supabase"."commission_statements" x set "status" = 'finalized', "finalized_at" = now(), "total" = coalesce((select sum(e."amount") from "better_supabase"."commissions" e where e."statement_id" = x."id" and e."status" = 'accrued'), 0)
+  update "better_supabase"."commission_statements" x set "status" = 'finalized', "finalized_at" = now(), "total" = (coalesce((select sum(e."amount") from "better_supabase"."commissions" e where e."statement_id" = x."id" and e."status" = 'accrued'), 0) - coalesce((select sum(z."amount") from "better_supabase"."commission_clawbacks" z where z."statement_id" = x."id" and z."status" = 'applied'), 0))
   where x."id" = v_statement."id" returning * into v_statement;
   perform "better_supabase".emit_event('commission_statement.finalized', jsonb_build_object('organizationId', v_statement."tenant_id", 'id', v_statement."id", 'sellerId', v_statement."seller_id", 'currency', v_statement."currency", 'startsOn', v_statement."starts_on", 'endsOn', v_statement."ends_on", 'total', v_statement."total"::text, 'status', v_statement."status"), 'commission-statements/' || v_statement."id"::text, (v_statement."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
@@ -1542,6 +1676,289 @@ $$;
 revoke execute on function "better_supabase"."commission_close_range"(uuid, date, date) from public, anon, authenticated;
 grant execute on function "better_supabase"."commission_close_range"(uuid, date, date) to service_role;
 
+-- Keeps a plan's current terms as a version. bump moves the plan to its next
+-- version first. Only functions of this schema call it.
+create or replace function "better_supabase"."commission_plan_version"(plan_id uuid, bump boolean default false)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if commission_plan_version.bump then
+    update "better_supabase"."commission_plans" x set "version" = x."version" + 1 where x."id" = commission_plan_version.plan_id;
+  end if;
+  insert into "better_supabase"."commission_plan_versions" ("tenant_id", "plan_id", "version", "name", "kind", "rate_bps", "tiers", "clawback_days")
+  select x."tenant_id", x."id", x."version", x."name", x."kind", x."rate_bps", x."tiers", x."clawback_days"
+  from "better_supabase"."commission_plans" x where x."id" = commission_plan_version.plan_id
+    and not exists (select 1 from "better_supabase"."commission_plan_versions" y where y."plan_id" = x."id" and y."version" = x."version");
+end;
+$$;
+revoke execute on function "better_supabase"."commission_plan_version"(uuid, boolean) from public, anon, authenticated;
+
+-- Sets how many days after a sale a cancellation takes the commission back,
+-- or null for no clawback. It is a new version of the plan: commissions
+-- already accrued keep the version that priced them. Needs commissions.manage.
+create or replace function "better_supabase"."set_commission_plan_clawback"(plan_id uuid, clawback_days integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_plan "better_supabase"."commission_plans";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_plan from "better_supabase"."commission_plans" x where x."id" = set_commission_plan_clawback.plan_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_plan."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_plan."tenant_id", 'commissions.read'), false))) then
+    raise exception 'no such commission plan' using errcode = 'P0002', hint = 'COMMISSION_PLAN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_plan."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_plan."tenant_id", 'commissions.manage'), false))) then
+    raise exception 'not allowed to manage commission plans' using errcode = '42501', hint = 'COMMISSION_FORBIDDEN';
+  end if;
+  if set_commission_plan_clawback.clawback_days is not null and set_commission_plan_clawback.clawback_days not between 1 and 3650 then
+    raise exception 'clawback_days is from 1 to 3650, or null for none' using errcode = '22023', hint = 'COMMISSION_INVALID';
+  end if;
+  update "better_supabase"."commission_plans" x set "clawback_days" = set_commission_plan_clawback.clawback_days, "updated_at" = now()
+    where x."id" = v_plan."id";
+  perform "better_supabase"."commission_plan_version"(v_plan."id", true);
+  select * into v_plan from "better_supabase"."commission_plans" x where x."id" = v_plan."id";
+  return jsonb_build_object('id', v_plan."id", 'version', v_plan."version", 'clawbackDays', v_plan."clawback_days");
+end;
+$$;
+revoke execute on function "better_supabase"."set_commission_plan_clawback"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."set_commission_plan_clawback"(uuid, integer) to authenticated, service_role;
+
+-- The versions of a plan, newest first.
+create or replace function "better_supabase"."list_commission_plan_versions"(plan_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+begin
+  select x."tenant_id" into v_tenant from "better_supabase"."commission_plans" x where x."id" = list_commission_plan_versions.plan_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'commissions.read'), false))) then
+    raise exception 'no such commission plan' using errcode = 'P0002', hint = 'COMMISSION_PLAN_NOT_FOUND';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('version', y."version", 'name', y."name", 'kind', y."kind", 'rateBps', y."rate_bps", 'tiers', y."tiers", 'clawbackDays', y."clawback_days", 'createdAt', y."created_at") order by y."version" desc)
+    from "better_supabase"."commission_plan_versions" y where y."plan_id" = list_commission_plan_versions.plan_id), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_commission_plan_versions"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_commission_plan_versions"(uuid) to authenticated, service_role;
+
+-- Creates a payout plan, or changes the one with plan_id: hold_days is how
+-- many days after a sale its commission can go on a statement. Needs
+-- commissions.manage.
+create or replace function "better_supabase"."upsert_commission_payout_plan"(tenant uuid, name text, hold_days integer, plan_id uuid default null, archived boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."commission_payout_plans";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (upsert_commission_payout_plan.tenant is not null and coalesce(better_supabase.can('tenant', upsert_commission_payout_plan.tenant, 'commissions.manage'), false))) then
+    raise exception 'not allowed to manage commission plans' using errcode = '42501', hint = 'COMMISSION_FORBIDDEN';
+  end if;
+  if nullif(trim(upsert_commission_payout_plan.name), '') is null or length(trim(upsert_commission_payout_plan.name)) > 200
+    or upsert_commission_payout_plan.hold_days is null or upsert_commission_payout_plan.hold_days not between 0 and 3650 then
+    raise exception 'a payout plan needs a name and hold_days from 0 to 3650' using errcode = '22023', hint = 'COMMISSION_INVALID';
+  end if;
+  if upsert_commission_payout_plan.plan_id is null then
+    insert into "better_supabase"."commission_payout_plans" ("tenant_id", "name", "hold_days", "archived_at")
+    values (upsert_commission_payout_plan.tenant, trim(upsert_commission_payout_plan.name), upsert_commission_payout_plan.hold_days, case when upsert_commission_payout_plan.archived then now() end)
+    returning * into v_row;
+  else
+    update "better_supabase"."commission_payout_plans" x set "name" = trim(upsert_commission_payout_plan.name), "hold_days" = upsert_commission_payout_plan.hold_days,
+      "archived_at" = case when upsert_commission_payout_plan.archived then coalesce(x."archived_at", now()) end, "updated_at" = now()
+    where x."id" = upsert_commission_payout_plan.plan_id and x."tenant_id" = upsert_commission_payout_plan.tenant
+    returning * into v_row;
+    if not found then
+      raise exception 'no such payout plan' using errcode = 'P0002', hint = 'COMMISSION_PLAN_NOT_FOUND';
+    end if;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'holdDays', v_row."hold_days", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_commission_payout_plan"(uuid, text, integer, uuid, boolean) from public, anon;
+grant execute on function "better_supabase"."upsert_commission_payout_plan"(uuid, text, integer, uuid, boolean) to authenticated, service_role;
+
+-- Puts a seller on a payout plan from starts_on until ends_on. Needs
+-- commissions.manage.
+create or replace function "better_supabase"."assign_commission_payout_plan"(tenant uuid, plan_id uuid, seller_id uuid, starts_on date default null, ends_on date default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."commission_payout_assignments";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (assign_commission_payout_plan.tenant is not null and coalesce(better_supabase.can('tenant', assign_commission_payout_plan.tenant, 'commissions.manage'), false))) then
+    raise exception 'not allowed to assign commission plans' using errcode = '42501', hint = 'COMMISSION_FORBIDDEN';
+  end if;
+  if assign_commission_payout_plan.seller_id is null
+    or (assign_commission_payout_plan.ends_on is not null and assign_commission_payout_plan.ends_on < coalesce(assign_commission_payout_plan.starts_on, current_date)) then
+    raise exception 'an assignment needs a seller and a range that ends after it starts' using errcode = '22023', hint = 'COMMISSION_INVALID';
+  end if;
+  if not exists (
+    select 1 from "better_supabase"."commission_payout_plans" x
+    where x."id" = assign_commission_payout_plan.plan_id and x."tenant_id" = assign_commission_payout_plan.tenant and x."archived_at" is null
+  ) then
+    raise exception 'no such open payout plan' using errcode = 'P0002', hint = 'COMMISSION_PLAN_NOT_FOUND';
+  end if;
+  insert into "better_supabase"."commission_payout_assignments" ("tenant_id", "plan_id", "seller_id", "starts_on", "ends_on")
+  values (assign_commission_payout_plan.tenant, assign_commission_payout_plan.plan_id, assign_commission_payout_plan.seller_id,
+    coalesce(assign_commission_payout_plan.starts_on, current_date), assign_commission_payout_plan.ends_on)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'planId', v_row."plan_id", 'sellerId', v_row."seller_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on");
+end;
+$$;
+revoke execute on function "better_supabase"."assign_commission_payout_plan"(uuid, uuid, uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."assign_commission_payout_plan"(uuid, uuid, uuid, date, date) to authenticated, service_role;
+
+-- The hold in days a seller's payout plan gives a sale on a date; 0 without one.
+create or replace function "better_supabase"."commission_payout_hold"(tenant uuid, seller_id uuid, on_date date)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select y."hold_days" from "better_supabase"."commission_payout_assignments" x
+    join "better_supabase"."commission_payout_plans" y on y."id" = x."plan_id" and y."archived_at" is null
+    where x."tenant_id" = commission_payout_hold.tenant and x."seller_id" = commission_payout_hold.seller_id
+      and x."starts_on" <= commission_payout_hold.on_date and (x."ends_on" is null or x."ends_on" >= commission_payout_hold.on_date)
+    order by x."starts_on" desc, x."created_at" desc
+    limit 1
+  ), 0)
+$$;
+revoke execute on function "better_supabase"."commission_payout_hold"(uuid, uuid, date) from public, anon, authenticated;
+grant execute on function "better_supabase"."commission_payout_hold"(uuid, uuid, date) to service_role;
+
+-- Takes back the commissions earned on a record that was cancelled inside the
+-- clawback term of the plan version that priced them: cancelled_on (default
+-- today) is at most clawback_days after the sale. A commission that is not on
+-- a finalized or paid statement is reversed. One that is on one is reversed on
+-- the ledger and its amount comes off the seller's next statement. Calling it
+-- again changes nothing. Returns the clawbacks. Needs commissions.manage.
+create or replace function "better_supabase"."clawback_commissions"(tenant uuid, source_type text, source_id text, cancelled_on date default null, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_entry "better_supabase"."commissions";
+  v_claw "better_supabase"."commission_clawbacks";
+  v_on date := coalesce(clawback_commissions.cancelled_on, current_date);
+  v_days integer;
+  v_status text;
+  v_tx uuid;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (clawback_commissions.tenant is not null and coalesce(better_supabase.can('tenant', clawback_commissions.tenant, 'commissions.manage'), false))) then
+    raise exception 'not allowed to claw back commissions' using errcode = '42501', hint = 'COMMISSION_FORBIDDEN';
+  end if;
+  for v_entry in
+    select * from "better_supabase"."commissions" x
+    where x."tenant_id" = clawback_commissions.tenant and x."source_type" = clawback_commissions.source_type
+      and x."source_id" = clawback_commissions.source_id and x."status" = 'accrued'
+    order by x."created_at", x."id"
+    for update
+  loop
+    select coalesce(y."clawback_days", null) into v_days from "better_supabase"."commission_plan_versions" y
+      where y."plan_id" = v_entry."plan_id" and y."version" = coalesce(v_entry."plan_version", 1);
+    if not found then
+      select x."clawback_days" into v_days from "better_supabase"."commission_plans" x where x."id" = v_entry."plan_id";
+    end if;
+    continue when v_days is null or v_on > v_entry."occurred_on" + v_days;
+    v_status := null;
+    if v_entry."statement_id" is not null then
+      select y."status" into v_status from "better_supabase"."commission_statements" y where y."id" = v_entry."statement_id";
+    end if;
+    if v_status is null or v_status = 'open' then
+      perform "better_supabase"."reverse_commission"(v_entry."id", coalesce(clawback_commissions.reason, 'Clawback after a cancellation'));
+      insert into "better_supabase"."commission_clawbacks" ("tenant_id", "commission_id", "seller_id", "amount", "currency", "cancelled_on", "reason", "status")
+      values (v_entry."tenant_id", v_entry."id", v_entry."seller_id", v_entry."amount", v_entry."currency", v_on, left(nullif(trim(clawback_commissions.reason), ''), 500), 'reversed')
+      returning * into v_claw;
+    else
+      v_tx := "better_supabase"."ledger_post"(v_entry."tenant_id", 'commission.clawback',
+        (select jsonb_agg(jsonb_build_object('account', e."account_id", 'amount', (-e."amount")::text) order by e."created_at", e."id")
+          from "better_supabase"."ledger_entries" e where e."transaction_id" = v_entry."ledger_transaction_id"),
+        'commissions', v_entry."source_type" || '/' || v_entry."source_id", nullif(trim(clawback_commissions.reason), ''),
+        'commission-clawback:' || v_entry."id"::text, null,
+        jsonb_build_object('clawback', true, 'reason', nullif(trim(clawback_commissions.reason), '')),
+        v_entry."ledger_transaction_id");
+      insert into "better_supabase"."commission_clawbacks" ("tenant_id", "commission_id", "seller_id", "amount", "currency", "cancelled_on", "reason", "status", "ledger_transaction_id")
+      values (v_entry."tenant_id", v_entry."id", v_entry."seller_id", v_entry."amount", v_entry."currency", v_on, left(nullif(trim(clawback_commissions.reason), ''), 500), 'netted', v_tx)
+      returning * into v_claw;
+    end if;
+    perform "better_supabase".emit_event('commission.recovered', jsonb_build_object('organizationId', v_claw."tenant_id", 'id', v_claw."id", 'commissionId', v_claw."commission_id", 'sellerId', v_claw."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_claw."amount"::text, 'currency', v_claw."currency", 'status', v_claw."status"), 'commissions/' || v_entry."id"::text, (v_claw."tenant_id")::text, null, 'better-supabase/commissions');
+  perform better_supabase.audit_event(
+    event_type => 'commission.recovered',
+    category => 'billing',
+    target_type => 'commission',
+    record_id => v_entry."id"::text,
+    summary => 'clawed back a commission',
+    tenant => (v_claw."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_claw."tenant_id", 'id', v_claw."id", 'commissionId', v_claw."commission_id", 'sellerId', v_claw."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_claw."amount"::text, 'currency', v_claw."currency", 'status', v_claw."status")
+  );
+    v_out := v_out || jsonb_build_object('id', v_claw."id", 'organizationId', v_claw."tenant_id", 'commissionId', v_claw."commission_id", 'sellerId', v_claw."seller_id", 'amount', v_claw."amount"::text, 'currency', v_claw."currency", 'cancelledOn', v_claw."cancelled_on", 'reason', v_claw."reason", 'status', v_claw."status", 'statementId', v_claw."statement_id", 'createdAt', v_claw."created_at");
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."clawback_commissions"(uuid, text, text, date, text) from public, anon;
+grant execute on function "better_supabase"."clawback_commissions"(uuid, text, text, date, text) to authenticated, service_role;
+
+-- The clawbacks of an organization, newest first; a seller sees their own.
+create or replace function "better_supabase"."list_commission_clawbacks"(tenant uuid, seller_id uuid default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_all boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_commission_clawbacks.tenant is not null and coalesce(better_supabase.can('tenant', list_commission_clawbacks.tenant, 'commissions.read'), false)));
+begin
+  if not v_all and (list_commission_clawbacks.seller_id is distinct from auth.uid()) then
+    raise exception 'not allowed to read commission clawbacks' using errcode = '42501', hint = 'COMMISSION_FORBIDDEN';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', z."id", 'organizationId', z."tenant_id", 'commissionId', z."commission_id", 'sellerId', z."seller_id", 'amount', z."amount"::text, 'currency', z."currency", 'cancelledOn', z."cancelled_on", 'reason', z."reason", 'status', z."status", 'statementId', z."statement_id", 'createdAt', z."created_at") order by z."created_at" desc, z."id") from "better_supabase"."commission_clawbacks" z
+    where z."tenant_id" = list_commission_clawbacks.tenant
+      and (list_commission_clawbacks.seller_id is null or z."seller_id" = list_commission_clawbacks.seller_id)
+      and (v_all or z."seller_id" = auth.uid())), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_commission_clawbacks"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."list_commission_clawbacks"(uuid, uuid) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1559,6 +1976,70 @@ create policy bsb_tenant_scope_update on "better_supabase"."commission_plans" as
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_plans" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."commission_plan_versions" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."commission_plan_versions" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."commission_plan_versions" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."commission_plan_versions" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."commission_payout_plans" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."commission_payout_plans" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."commission_payout_plans" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."commission_payout_plans" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."commission_payout_assignments" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."commission_payout_assignments" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."commission_payout_assignments" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."commission_payout_assignments" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."commission_clawbacks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."commission_clawbacks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."commission_clawbacks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."commission_clawbacks" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_assignments" as restrictive
@@ -1611,6 +2092,9 @@ create policy bsb_tenant_scope_delete on "better_supabase"."commission_statement
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."commission_plans"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."commission_payout_plans"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
@@ -1811,3 +2295,69 @@ set search_path = ''
 as $$ select "better_supabase"."commission_close_range"($1, $2, $3) $$;
 revoke execute on function "api"."commission_close_range"(uuid, date, date) from public, anon, authenticated;
 grant execute on function "api"."commission_close_range"(uuid, date, date) to service_role;
+
+create or replace function "api"."set_commission_plan_clawback"(plan_id uuid, clawback_days integer)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_commission_plan_clawback"($1, $2) $$;
+revoke execute on function "api"."set_commission_plan_clawback"(uuid, integer) from public, anon;
+grant execute on function "api"."set_commission_plan_clawback"(uuid, integer) to authenticated, service_role;
+
+create or replace function "api"."list_commission_plan_versions"(plan_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_commission_plan_versions"($1) $$;
+revoke execute on function "api"."list_commission_plan_versions"(uuid) from public, anon;
+grant execute on function "api"."list_commission_plan_versions"(uuid) to authenticated, service_role;
+
+create or replace function "api"."upsert_commission_payout_plan"(tenant uuid, name text, hold_days integer, plan_id uuid default null, archived boolean default false)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."upsert_commission_payout_plan"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."upsert_commission_payout_plan"(uuid, text, integer, uuid, boolean) from public, anon;
+grant execute on function "api"."upsert_commission_payout_plan"(uuid, text, integer, uuid, boolean) to authenticated, service_role;
+
+create or replace function "api"."assign_commission_payout_plan"(tenant uuid, plan_id uuid, seller_id uuid, starts_on date default null, ends_on date default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."assign_commission_payout_plan"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."assign_commission_payout_plan"(uuid, uuid, uuid, date, date) from public, anon;
+grant execute on function "api"."assign_commission_payout_plan"(uuid, uuid, uuid, date, date) to authenticated, service_role;
+
+create or replace function "api"."commission_payout_hold"(tenant uuid, seller_id uuid, on_date date)
+returns integer
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."commission_payout_hold"($1, $2, $3) $$;
+revoke execute on function "api"."commission_payout_hold"(uuid, uuid, date) from public, anon, authenticated;
+grant execute on function "api"."commission_payout_hold"(uuid, uuid, date) to service_role;
+
+create or replace function "api"."clawback_commissions"(tenant uuid, source_type text, source_id text, cancelled_on date default null, reason text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."clawback_commissions"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."clawback_commissions"(uuid, text, text, date, text) from public, anon;
+grant execute on function "api"."clawback_commissions"(uuid, text, text, date, text) to authenticated, service_role;
+
+create or replace function "api"."list_commission_clawbacks"(tenant uuid, seller_id uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_commission_clawbacks"($1, $2) $$;
+revoke execute on function "api"."list_commission_clawbacks"(uuid, uuid) from public, anon;
+grant execute on function "api"."list_commission_clawbacks"(uuid, uuid) to authenticated, service_role;

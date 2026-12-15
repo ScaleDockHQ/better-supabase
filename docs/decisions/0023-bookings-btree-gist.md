@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Summary: The bookings block installs `btree_gist` for its exclusion constraint against double bookings
 
 ## Context
 

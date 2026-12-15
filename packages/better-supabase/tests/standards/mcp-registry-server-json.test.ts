@@ -11,13 +11,13 @@ const serverJson = JSON.parse(
 describe("MCP Registry server.json", () => {
   it("names the vendored registry schema", () => {
     expect(serverJson["$schema"]).toBe(
-      "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+      "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
     );
   });
 
   it("validates against the official server.json schema", () => {
     expect(
-      problems(validatorFor("mcp-registry-server-2025-10-17.json"), serverJson),
+      problems(validatorFor("mcp-registry-server-2025-12-11.json"), serverJson),
     ).toEqual([]);
   });
 

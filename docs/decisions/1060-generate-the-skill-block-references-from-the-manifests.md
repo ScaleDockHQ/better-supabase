@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Generate the skill block references from the manifests
 
 ## Context
 

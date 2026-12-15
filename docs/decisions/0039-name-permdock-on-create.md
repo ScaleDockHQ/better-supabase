@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-18
+- Summary: The Create page names PermDock as one optional auth choice
 
 ## Context
 

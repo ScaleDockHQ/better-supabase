@@ -13,6 +13,11 @@ import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { PAYMENT_RESERVED, paymentsFunctions } from "./payments-functions.ts";
+import {
+  MANDATE_PAYLOAD,
+  mandateFunctions,
+  mandateTable,
+} from "./payments-mandates.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const PAYMENT_PAYLOAD = [
@@ -125,6 +130,26 @@ const EVENTS: BlockSqlEvents<PaymentsEvents> = {
     subject: "payment-methods",
     payload: METHOD_PAYLOAD,
   },
+  "payment_mandate.created": {
+    subject: "payment-mandates",
+    payload: MANDATE_PAYLOAD,
+  },
+  "payment_mandate.activated": {
+    subject: "payment-mandates",
+    payload: MANDATE_PAYLOAD,
+  },
+  "payment_mandate.revoked": {
+    subject: "payment-mandates",
+    payload: MANDATE_PAYLOAD,
+  },
+  "payment_mandate.collected": {
+    subject: "payment-mandates",
+    payload: MANDATE_PAYLOAD,
+  },
+  "payment_mandate.reversed": {
+    subject: "payment-mandates",
+    payload: MANDATE_PAYLOAD,
+  },
 };
 
 const NAMES: BlockSqlNames = {
@@ -134,6 +159,7 @@ const NAMES: BlockSqlNames = {
     payment_dispute: { table: "disputes", singular: "payment_dispute" },
     payment_account: { table: "accounts", singular: "payment_account" },
     payment_method: { table: "methods", singular: "payment_method" },
+    payment_mandate: { table: "mandates", singular: "payment_mandate" },
   },
   events: EVENTS,
   tables: {
@@ -246,6 +272,42 @@ const NAMES: BlockSqlNames = {
         mandateReference: "mandate_reference",
         mandateStatus: "mandate_status",
         isDefault: "is_default",
+        createdBy: "created_by",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
+    },
+    mandates: {
+      name: "payment_mandates",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "createdBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        payerType: "payer_type",
+        payerId: "payer_id",
+        provider: "provider",
+        reference: "reference",
+        scheme: "scheme",
+        signedOn: "signed_on",
+        debtorName: "debtor_name",
+        debtorIban: "debtor_iban",
+        debtorBic: "debtor_bic",
+        oneOff: "one_off",
+        status: "status",
+        collections: "collections",
+        lastCollectedOn: "last_collected_on",
+        final: "final",
+        firstPayment: "capture_id",
+        activatedAt: "activated_at",
+        revokedOn: "revoked_on",
+        revokedReason: "revoked_reason",
+        retryAfterDays: "retry_after_days",
+        retryMaxAttempts: "retry_max_attempts",
+        retryAttempts: "retry_attempts",
+        reversedOn: "reversed_on",
+        nextRetryOn: "next_retry_on",
+        requestDue: "request_due",
         createdBy: "created_by",
         createdAt: "created_at",
         updatedAt: "updated_at",
@@ -453,7 +515,7 @@ create table if not exists ${events} (
 );
 create index if not exists ${index("providerEvents", "target_idx")} on ${events} (${e("payment")}) where ${e("payment")} is not null;
 ${lockTable(events)}
-`;
+${mandateTable(ctx)}`;
 }
 
 /** Moves a merged record's payments and a merged payer's saved methods. */
@@ -486,6 +548,14 @@ function subjectMerges(ctx: BlockSqlContext): string {
         },
         "v_type",
       ),
+      moveSubjectRows(
+        {
+          table: ctx.table("mandates"),
+          type: ctx.col("mandates", "payerType"),
+          id: ctx.col("mandates", "payerId"),
+        },
+        "v_type",
+      ),
     ].join("\n    "),
   );
 }
@@ -501,7 +571,7 @@ function build(ctx: BlockSqlContext): string {
 -- key and a mirror of the provider's status, refunds, disputes, saved methods
 -- and mandates as provider references, and provider webhooks applied once.
 -- A payment that succeeds on an invoice or an order is recorded there.
-${tables(ctx)}${paymentsFunctions(ctx)}${subjectMerges(ctx)}`;
+${tables(ctx)}${paymentsFunctions(ctx)}${mandateFunctions(ctx)}${subjectMerges(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -565,6 +635,33 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     { name: "delete_payment_method", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "create_payment_mandate",
+      args: ["{id}", "text", "text", "jsonb"],
+      returns: "jsonb",
+    },
+    { name: "link_payment_mandate", args: ["uuid", "uuid"], returns: "jsonb" },
+    { name: "get_payment_mandate", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "list_payment_mandates",
+      args: ["{id}", "jsonb"],
+      returns: "jsonb",
+    },
+    {
+      name: "revoke_payment_mandate",
+      args: ["uuid", "date", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "record_payment_mandate_collection",
+      args: ["uuid", "date", "boolean"],
+      returns: "jsonb",
+    },
+    {
+      name: "reverse_payment_mandate_collection",
+      args: ["uuid", "date", "boolean"],
+      returns: "jsonb",
+    },
     { name: "apply_payment_event", args: ["text", "jsonb"], returns: "jsonb" },
   ];
 }
@@ -574,7 +671,7 @@ export const PAYMENTS: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "Payments",
   description:
-    "Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.",
+    "Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.",
   requires: ["memberships", "permissions", "subjects"],
   integrates: ["outbox", "audit", "invoices", "orders"],
   target: "schema",

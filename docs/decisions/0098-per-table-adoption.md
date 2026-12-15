@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-24
+- Summary: Blocks detect the app's tables per table and run over them; `ownership: "adopt"` is removed
 
 ## Context
 

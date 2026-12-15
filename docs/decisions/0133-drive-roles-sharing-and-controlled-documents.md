@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-29
+- Summary: Drive commenter and upload-only roles, link passwords and download control, preview and text ports, controlled documents
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted (living record)
 - Date: 2026-12-06
+- Summary: Archive, restore and purge for block records, with the per-block outcomes (living record)
 - Absorbs: 0346, 0839, 0851, 1024, 1025, 1026, 1028, 1040, 1041, 1042, 1043,
   1044, 1045, 1046, 1047, 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1078, 1079,
   1080, 1081, 1082, 1083, 1084, 1085

@@ -2,6 +2,7 @@
 
 - Status: superseded by 0093
 - Date: 2026-10-22
+- Summary: Superseded by 0093. Blocks compose through sections, flows and three layers: library logic, generated bindings, recipes
 
 ## Context
 

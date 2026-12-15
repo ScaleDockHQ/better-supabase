@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-18
+- Summary: Partition the outbox, usage history, webhook deliveries and notification delivery events by month on opt-in
 
 ## Context
 

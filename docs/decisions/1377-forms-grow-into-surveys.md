@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Forms grow into surveys with scale and matrix questions, time limits and per-question results, not a second engine
 
 ## Context
 

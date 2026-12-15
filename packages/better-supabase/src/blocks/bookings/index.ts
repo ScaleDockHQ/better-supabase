@@ -68,8 +68,21 @@ export { bookingsEvents } from "./events.ts";
 
 export type {
   BookingChargeEventData,
+  BookingLoanCarEventData,
+  BookingPencilEventData,
   BookingsEvents,
   BookingWaitlistEventData,
 } from "./events.ts";
 
 export { bookingsBinding } from "./record-binding.ts";
+
+export {
+  type BookingPencil,
+  type BookingPencilInput,
+  type BookingPencils,
+  type BookingPencilStatus,
+  type CreatedBookingPencil,
+  type LoanCarInput,
+  type LoanCarReservation,
+  type LoanCarStatus,
+} from "./pencils.ts";

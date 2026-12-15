@@ -56,7 +56,7 @@ The other columns are optional: the block uses each one your table has, and
 leaves its feature off when you map the column to `null`. The typed columns
 may be your own enum or domain.
 
-{/* adoptable-tables:start, written by `pnpm catalog` */}
+{/* adoptable-tables:start, written by `pnpm regen catalog` */}
 
 - `access-requests`
   - `better_supabase.access_requests`: `id`, `tenant_id`, `user_id`, `role`, `previous_role`, `duration`, `approval_id`, `granted_at`, `expires_at`, `ended_at`, `created_at`
@@ -68,6 +68,8 @@ may be your own enum or domain.
   - `better_supabase.accounting_account_roles`: `tenant_id`, `role`, `account_id`, `updated_at`
   - `better_supabase.accounting_posting_setup`: `tenant_id`, `customer_group`, `product_group`, `sales_account_id`, `sales_discount_account_id`, `cogs_account_id`, `purchase_account_id`, `created_at`, `updated_at`
   - `better_supabase.accounting_posting_gaps`: `tenant_id`, `customer_group`, `product_group`, `kind`, `uses`, `first_seen_at`, `last_seen_at`
+  - `better_supabase.accounting_rgs_mappings`: `tenant_id`, `account_id`, `rgs_code`, `created_at`, `updated_at`
+  - `better_supabase.accounting_import_reports`: `id`, `tenant_id`, `report_date`, `source`, `posted`, `skipped`, `created_by`, `created_at`
   - `better_supabase.accounting_journals`: `id`, `tenant_id`, `code`, `name`, `type`, `default_account_id`, `currency`, `contra_account_id`, `bank_account_id`, `created_at`, `updated_at`
   - `better_supabase.accounting_periods`: `id`, `tenant_id`, `fiscal_year`, `number`, `starts_on`, `ends_on`, `status`, `closed_at`, `closed_by`, `locked_at`, `locked_by`, `created_at`
   - `better_supabase.accounting_entries`: `id`, `tenant_id`, `journal_id`, `fiscal_year`, `sequence`, `number`, `entry_date`, `period_id`, `status`, `reference`, `source_type`, `source_id`, `reverses_id`, `memo`, `posted_at`, `posted_by`, `created_by`, `created_at`, `updated_at`
@@ -188,6 +190,8 @@ may be your own enum or domain.
   - `better_supabase.asset_ownerships`: `id`, `tenant_id`, `asset_id`, `owner_id`, `ownership`, `started_at`, `ended_at`
   - `better_supabase.asset_meter_readings`: `id`, `tenant_id`, `asset_id`, `unit`, `value`, `read_at`, `reason`, `created_at`
   - `better_supabase.asset_due_checks`: `id`, `tenant_id`, `asset_id`, `check_type`, `interval_days`, `last_done_at`, `next_due_at`, `result`, `updated_at`
+  - `better_supabase.asset_vehicles`: `id`, `tenant_id`, `asset_id`, `plate`, `make`, `model`, `colour`, `vin`, `first_registered_on`, `apk_expires_on`, `synced_at`, `created_at`, `updated_at`
+  - `better_supabase.asset_vehicle_reports`: `id`, `tenant_id`, `asset_id`, `kind`, `performed_on`, `status`, `reference`, `message`, `reported_at`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.asset_identifiers`: `id`, `tenant_id`, `asset_id`, `type`, `value`, `updated_at`
   - `better_supabase.asset_depreciations`: `id`, `tenant_id`, `asset_id`, `period_start`, `amount`, `entry_id`, `created_at`
 - `assignment`
@@ -225,6 +229,10 @@ may be your own enum or domain.
 - `billable-time`
   - `better_supabase.time_rates`: `id`, `tenant_id`, `user_id`, `subject_type`, `subject_id`, `rate`, `currency`, `effective_from`
   - `better_supabase.time_invoice_entries`: `entry_id`, `tenant_id`, `invoice_id`, `rate`, `currency`, `seconds`
+  - `better_supabase.hours_cards`: `id`, `tenant_id`, `subject_type`, `subject_id`, `name`, `hours`, `expires_on`, `closed_at`, `created_by`, `created_at`
+  - `better_supabase.hours_card_debits`: `entry_id`, `tenant_id`, `card_id`, `seconds`, `created_at`
+  - `better_supabase.hours_approvals`: `id`, `tenant_id`, `subject_type`, `subject_id`, `status`, `note`, `requested_by`, `requested_at`, `decided_by`, `decided_at`, `decision_note`
+  - `better_supabase.hours_approval_entries`: `entry_id`, `tenant_id`, `approval_id`, `seconds`
   - `better_supabase.billing_charge_rules`: `id`, `tenant_id`, `name`, `kind`, `trigger`, `subject_type`, `subject_id`, `ref_type`, `ref_id`, `due_on`, `recurrence`, `percent`, `amount`, `currency`, `markup_bps`, `description`, `active`, `created_by`, `created_at`
   - `better_supabase.billing_charges`: `id`, `tenant_id`, `rule_id`, `kind`, `trigger_key`, `subject_type`, `subject_id`, `source_type`, `source_id`, `source_user`, `amount`, `cost_amount`, `currency`, `description`, `status`, `invoice_id`, `approved_by`, `approved_at`, `created_at`
 - `billing`
@@ -243,6 +251,8 @@ may be your own enum or domain.
   - `better_supabase.booking_policies`: `service_id`, `tenant_id`, `confirmation`, `auto_confirm_percent`, `deposit_amount`, `currency`, `unpaid_hold_for`, `cancel_window`, `late_cancel`, `late_cancel_fee`, `no_show_fee`, `waitlist`, `offer_for`, `waitlist_lock`, `updated_at`
   - `better_supabase.booking_charges`: `id`, `tenant_id`, `booking_id`, `kind`, `amount`, `currency`, `status`, `reference`, `created_at`, `settled_at`
   - `better_supabase.booking_waitlist_entries`: `id`, `tenant_id`, `service_id`, `resource_id`, `starts_at`, `party_size`, `customer_name`, `customer_email`, `customer_id`, `status`, `offer_hash`, `offer_expires_at`, `booking_id`, `created_at`, `updated_at`
+  - `better_supabase.booking_pencils`: `id`, `tenant_id`, `resource_id`, `service_id`, `starts_at`, `ends_at`, `status`, `source_type`, `source_id`, `customer_name`, `customer_email`, `note`, `expires_at`, `booking_id`, `decided_at`, `created_by`, `created_at`
+  - `better_supabase.booking_loan_cars`: `id`, `tenant_id`, `car_resource_id`, `booking_id`, `subject_type`, `subject_id`, `starts_at`, `ends_at`, `status`, `mileage_out`, `mileage_in`, `created_by`, `created_at`
 - `bulk-actions`
   - `better_supabase.bulk_runs`: `id`, `tenant_id`, `subject_type`, `action`, `args`, `ids`, `position`, `succeeded`, `failed`, `results`, `status`, `created_by`, `created_at`, `finished_at`; typed: `status`
 - `calendar`
@@ -318,6 +328,10 @@ may be your own enum or domain.
   - `better_supabase.comment_tasks`: `message_id`, `tenant_id`, `task_id`
 - `commissions`
   - `better_supabase.commission_plans`: `id`, `tenant_id`, `name`, `kind`, `rate_bps`, `tiers`, `archived_at`, `created_at`, `updated_at`
+  - `better_supabase.commission_plan_versions`: `id`, `tenant_id`, `plan_id`, `version`, `name`, `kind`, `rate_bps`, `tiers`, `clawback_days`, `created_at`
+  - `better_supabase.commission_payout_plans`: `id`, `tenant_id`, `name`, `hold_days`, `archived_at`, `created_at`, `updated_at`
+  - `better_supabase.commission_payout_assignments`: `id`, `tenant_id`, `plan_id`, `seller_id`, `starts_on`, `ends_on`, `created_at`
+  - `better_supabase.commission_clawbacks`: `id`, `tenant_id`, `commission_id`, `seller_id`, `amount`, `currency`, `cancelled_on`, `reason`, `status`, `statement_id`, `ledger_transaction_id`, `created_at`
   - `better_supabase.commission_assignments`: `id`, `tenant_id`, `plan_id`, `seller_id`, `subject_type`, `subject_id`, `starts_on`, `ends_on`, `created_at`
   - `better_supabase.commissions`: `id`, `tenant_id`, `plan_id`, `seller_id`, `source_type`, `source_id`, `basis`, `amount`, `currency`, `occurred_on`, `status`, `statement_id`, `ledger_transaction_id`, `reversed_at`, `created_at`
   - `better_supabase.commission_statements`: `id`, `tenant_id`, `seller_id`, `currency`, `starts_on`, `ends_on`, `status`, `total`, `ledger_transaction_id`, `finalized_at`, `paid_at`, `paid_by`, `created_at`
@@ -399,6 +413,9 @@ may be your own enum or domain.
   - `better_supabase.dispatch_bookings`: `id`, `tenant_id`, `work_order_id`, `technician_id`, `starts_at`, `ends_at`, `status`, `substatus`, `completes_work_order`, `en_route_at`, `arrived_at`, `completed_at`, `cancelled_at`, `note`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.dispatch_booking_journals`: `id`, `tenant_id`, `booking_id`, `kind`, `started_at`, `ended_at`, `billable`, `recorded_by`, `created_at`
   - `better_supabase.work_order_postings`: `id`, `tenant_id`, `work_order_id`, `lines`, `billable_seconds`, `posted_by`, `posted_at`
+  - `better_supabase.dispatch_route_proposals`: `id`, `tenant_id`, `route_date`, `status`, `routes`, `unassigned`, `optimizer`, `created_by`, `created_at`, `decided_by`, `decided_at`, `decision_note`
+  - `better_supabase.work_order_phases`: `id`, `tenant_id`, `work_order_id`, `position`, `label`, `hours`, `resource_id`
+  - `better_supabase.work_order_dependencies`: `tenant_id`, `work_order_id`, `depends_on_id`, `behavior`
   - `better_supabase.work_order_parts`: `id`, `tenant_id`, `work_order_id`, `name`, `quantity`, `asset_id`, `variant_id`, `location_id`, `recorded_by`, `created_at`
 - `document-lifecycle`
   - `better_supabase.lifecycle_documents`: `id`, `tenant_id`, `document_type`, `document_id`, `docstatus`, `name`, `root_name`, `amendment`, `amended_from`, `submitted_at`, `submitted_by`, `cancelled_at`, `cancelled_by`, `cancel_reason`, `created_at`, `updated_at`
@@ -613,7 +630,7 @@ may be your own enum or domain.
   - `better_supabase.mail_tracking_events`: `id`, `tenant_id`, `message_id`, `kind`, `occurred_at`; typed: `kind`
   - `better_supabase.mail_thread_subjects`: `tenant_id`, `thread_id`, `subject_type`, `subject_id`; typed: `source`
 - `maintenance`
-  - `better_supabase.maintenance_plans`: `id`, `tenant_id`, `title`, `asset_id`, `kind`, `every_days`, `meter_id`, `every_value`, `priority`, `status`, `last_done_at`, `last_done_value`, `next_due_at`, `work_order_id`, `rrule`, `dtstart`, `tz`, `required_qualifications`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.maintenance_plans`: `id`, `tenant_id`, `title`, `asset_id`, `kind`, `every_days`, `meter_id`, `every_value`, `priority`, `status`, `last_done_at`, `last_done_value`, `next_due_at`, `work_order_id`, `task_id`, `rrule`, `dtstart`, `tz`, `required_qualifications`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.maintenance_plan_parts`: `id`, `tenant_id`, `plan_id`, `name`, `quantity`, `variant_id`
   - `better_supabase.maintenance_meters`: `id`, `tenant_id`, `name`, `unit`, `asset_id`, `reading`, `read_at`, `created_at`
   - `better_supabase.maintenance_meter_readings`: `id`, `tenant_id`, `meter_id`, `value`, `read_at`, `read_by`
@@ -722,6 +739,7 @@ may be your own enum or domain.
   - `better_supabase.payment_refunds`: `id`, `tenant_id`, `payment_id`, `reference`, `idempotency_key`, `amount`, `currency`, `status`, `reason`, `settled_at`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.payment_disputes`: `id`, `tenant_id`, `payment_id`, `reference`, `amount`, `currency`, `status`, `reason`, `evidence_due_at`, `closed_at`, `created_at`, `updated_at`
   - `better_supabase.payment_methods`: `id`, `tenant_id`, `payer_type`, `payer_id`, `provider`, `customer`, `reference`, `type`, `brand`, `last4`, `expires`, `mandate_reference`, `mandate_status`, `is_default`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.payment_mandates`: `id`, `tenant_id`, `payer_type`, `payer_id`, `provider`, `reference`, `scheme`, `signed_on`, `debtor_name`, `debtor_iban`, `debtor_bic`, `one_off`, `status`, `collections`, `last_collected_on`, `final`, `capture_id`, `activated_at`, `revoked_on`, `revoked_reason`, `retry_after_days`, `retry_max_attempts`, `retry_attempts`, `reversed_on`, `next_retry_on`, `request_due`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.payment_provider_events`: `provider`, `event_id`, `type`, `payment_id`, `outcome`, `received_at`
 - `payroll-export`
   - `better_supabase.payroll_runs`: `id`, `tenant_id`, `period_from`, `period_to`, `label`, `status`, `format`, `checksum`, `exported_at`, `exported_by`, `created_by`, `created_at`, `updated_at`
@@ -750,6 +768,9 @@ may be your own enum or domain.
   - `better_supabase.profiles`: `id`; typed: `locale`
 - `project-budgets`
   - `better_supabase.project_budgets`: `id`, `tenant_id`, `project_id`, `name`, `currency`, `hours_budget`, `amount_budget`, `warn_bps`, `stop_bps`, `mode`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.project_billing_methods`: `budget_id`, `tenant_id`, `method`, `hours_card_id`, `fee`, `interval`, `starts_on`, `ends_on`, `last_billed_period`, `updated_at`
+  - `better_supabase.project_phase_fees`: `id`, `tenant_id`, `budget_id`, `position`, `label`, `amount`, `completed_at`, `billed_at`
+  - `better_supabase.project_change_orders`: `id`, `tenant_id`, `budget_id`, `number`, `title`, `kind`, `hours`, `amount`, `reason`, `status`, `submitted_at`, `decided_by`, `decided_at`, `decision_note`, `created_by`, `created_at`
   - `better_supabase.project_budget_lines`: `id`, `tenant_id`, `budget_id`, `position`, `kind`, `label`, `task_id`, `user_id`, `hours`, `amount`
 - `projects`
   - `better_supabase.project_updates`: `id`, `tenant_id`, `project_id`, `author_id`, `health`, `body`, `scope_count`, `started_count`, `completed_count`, `created_at`
@@ -779,6 +800,10 @@ may be your own enum or domain.
   - `better_supabase.job_leases`: `scope`, `key`, `holder`, `state`, `expires_at`
   - `better_supabase.job_schedules`: `job_name`, `schedule`, `timezone`, `queue`, `payload`, `next_run`, `last_run`, `lock_expires_at`, `created_at`, `tenant`, `first_after`, `probe`
 - `quotes`
+  - `better_supabase.quote_alternative_sets`: `id`, `tenant_id`, `deal_id`, `accepted_quote_id`, `created_at`
+  - `better_supabase.quote_alternatives`: `quote_id`, `tenant_id`, `set_id`, `label`
+  - `better_supabase.quote_line_groups`: `id`, `tenant_id`, `quote_id`, `key`, `title`, `hide_detail`, `position`
+  - `better_supabase.quote_line_terms`: `line_id`, `tenant_id`, `group_key`, `billing_method`, `pricing`, `continues`
   - `better_supabase.quotes`: `id`, `tenant_id`, `number`, `identifier`, `revision`, `title`, `owner_id`, `currency`, `status`, `valid_until`, `token_hash`, `sent_at`, `decided_at`, `decided_by`, `created_at`, `updated_at`, `subtotal`, `tax_total`, `total`; typed: `status`
   - `better_supabase.quote_lines`: `id`, `tenant_id`, `parent_id`, `description`, `quantity`, `unit_amount`, `position`; typed: `product_type`, `discount_kind`
   - `better_supabase.quote_versions`: `id`, `tenant_id`, `quote_id`, `revision`, `snapshot`, `total`, `currency`, `published_at`
@@ -874,6 +899,7 @@ may be your own enum or domain.
 - `signatures`
   - `better_supabase.signature_requests`: `id`, `tenant_id`, `subject_type`, `subject_id`, `version_id`, `content_hash`, `signers`, `sign_order`, `status`, `approval_request_id`, `message`, `requested_by`, `created_at`, `completed_at`
   - `better_supabase.signatures`: `id`, `request_id`, `tenant_id`, `signer`, `method`, `typed_name`, `image_attachment_id`, `signed_hash`, `ip`, `user_agent`, `signed_at`, `hash_alg`, `aal`, `amr`, `seal`, `timestamp_token`, `sealed_at`
+  - `better_supabase.signature_proofs`: `id`, `request_id`, `tenant_id`, `signer`, `kind`, `status`, `channel`, `destination_hash`, `code_hash`, `expires_at`, `attempts`, `max_attempts`, `result`, `path`, `ip`, `user_agent`, `verified_at`, `created_at`
 - `signing-keys`
   - `better_supabase.signing_keys`: `id`, `owner_type`, `owner_id`, `kid`, `alg`, `public_jwk`, `vault_secret_id`, `state`, `publish_expires_at`; typed: `alg`, `state`
 - `sla`
@@ -938,6 +964,7 @@ may be your own enum or domain.
   - `better_supabase.invoice_tax_lines`: `id`, `tenant_id`, `invoice_id`, `tax_rate_bps`, `net`, `tax`, `gross`, `discount`, `show_tax`
   - `better_supabase.tax_returns`: `id`, `tenant_id`, `period`, `period_start`, `period_end`, `status`, `boxes`, `prepared_at`, `created_at`, `updated_at`; typed: `status`
   - `better_supabase.eu_sales_list_lines`: `id`, `tenant_id`, `tax_return_id`, `customer_vat_number`, `country`, `kind`, `amount`, `currency`, `invoice_count`
+  - `better_supabase.tax_vat_filings`: `id`, `tenant_id`, `kind`, `period_start`, `period_end`, `sequence`, `label`, `currency`, `status`, `payload`, `filed_at`
 - `teams`
   - `better_supabase.teams`: `id`, `tenant_id`, `name`, `slug`, `description`, `status`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.team_members`: `team_id`, `user_id`, `tenant_id`, `created_at`
@@ -996,10 +1023,13 @@ may be your own enum or domain.
   - `better_supabase.count_plans`: `id`, `tenant_id`, `name`, `location_id`, `every_days`, `variant_ids`, `variance_limit_bps`, `next_run_on`, `last_run_at`, `last_count_id`, `active`, `created_at`
   - `better_supabase.putaway_rules`: `id`, `tenant_id`, `location_id`, `bin_id`, `variant_id`, `priority`, `max_quantity`, `active`, `created_at`
   - `better_supabase.bin_slots`: `id`, `tenant_id`, `bin_id`, `walk_rank`, `capacity`, `updated_at`
+  - `better_supabase.tyre_sets`: `id`, `tenant_id`, `asset_id`, `label`, `season`, `brand`, `size`, `tread_depth_tenths_mm`, `measured_on`, `stored`, `storage_label`, `stored_on`, `swap_due_on`, `note`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.variant_sizes`: `id`, `tenant_id`, `variant_id`, `size`, `updated_at`
 - `warranty`
   - `better_supabase.warranty_claims`: `id`, `tenant_id`, `title`, `supplier_id`, `manufacturer`, `asset_id`, `amount`, `currency`, `status`, `decision`, `decided_at`, `decided_by`, `reference`, `source_type`, `source_id`, `approved_amount`, `received_amount`, `created_by`, `created_at`, `updated_at`
-  - `better_supabase.warranty_claim_lines`: `id`, `tenant_id`, `claim_id`, `position`, `kind`, `description`, `quantity`, `amount`, `serial`
+  - `better_supabase.warranty_claim_lines`: `id`, `tenant_id`, `claim_id`, `position`, `kind`, `description`, `quantity`, `amount`, `serial`, `labour_code`, `labour_minutes`
+  - `better_supabase.warranty_claim_feedback`: `id`, `tenant_id`, `claim_id`, `status`, `message`, `reference`, `recorded_by`, `created_at`
+  - `better_supabase.warranty_claim_credits`: `id`, `tenant_id`, `claim_id`, `source_type`, `source_id`, `amount`, `currency`, `note`, `created_by`, `created_at`
 - `webhook-inbox`
   - `better_supabase.webhook_inbox`: `id`, `source`, `message_id`, `payload`, `status`, `attempts`, `available_at`, `locked_by`, `lock_expires_at`, `received_at`
 - `webhooks`

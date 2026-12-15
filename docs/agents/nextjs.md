@@ -63,8 +63,8 @@ flag.
   `"shell"` on the `(app)` layout and `"prefetch"` on the list pages.
 - `instant()` from `@next/playwright` is a no-op under `next dev` and in a
   build without `EXPOSE_TESTING_API=1`, so its tests pass without testing
-  anything there. `pnpm test:e2e` in the example builds with the flag and
-  runs `next start`; it needs the local stack and is not part of `verify`.
+  anything there. `pnpm --filter @better-supabase/example-nextjs test:e2e`
+  builds with the flag and runs `next start`; it needs the local stack and is not part of `verify`.
 
 ## Write refresh
 
@@ -388,8 +388,7 @@ Build: add `stage?: "prefetch" | "navigation"` to `CachedOptions` in
 
 Prove it: a `tests/next` case per stage that records the order of `navigation()`
 and the first query, and a case that `life: "max"` yields the `max` profile.
-Export snapshot and `api/exports.json` change (`vitest run tests/exports.test.ts
--u`); the docs page for `bsb.cached` gains both options.
+Export snapshot and `api/exports.json` change (`pnpm regen exports`); the docs page for `bsb.cached` gains both options.
 
 ### `better-supabase/next/proxy`
 

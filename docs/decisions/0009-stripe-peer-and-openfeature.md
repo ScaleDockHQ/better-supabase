@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-06
+- Summary: Stripe is a lazily loaded optional peer; OpenFeature is typed structurally
 
 ## Context
 

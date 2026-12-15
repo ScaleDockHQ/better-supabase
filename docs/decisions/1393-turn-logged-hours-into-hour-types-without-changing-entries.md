@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Time rules turn logged hours into hour types in reversible runs and never change the time entries
 
 ## Context
 

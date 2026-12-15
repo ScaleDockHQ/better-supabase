@@ -61,6 +61,14 @@ describe("permission bitset", () => {
     expect(expandPermissionBitset(catalog, value)).toEqual(held);
   });
 
+  it("sorts a key outside the Basic Multilingual Plane by code point", () => {
+    // fast-check's counterexample: `<` put U+10000 before U+FFFF.
+    expect(permissionCatalog(["\u{10000}", "\u{FFFF}"]).keys).toEqual([
+      "\u{FFFF}",
+      "\u{10000}",
+    ]);
+  });
+
   it("answers undefined for another catalog or a bad value", () => {
     const b = encode(catalog.keys, ["a.read"]);
 

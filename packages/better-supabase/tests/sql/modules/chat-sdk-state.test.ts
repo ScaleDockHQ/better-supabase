@@ -46,3 +46,52 @@ describe("chat-sdk-state module", () => {
     ).toBeUndefined();
   });
 });
+
+describe("chat-sdk-state storage", () => {
+  const statePg = () =>
+    moduleBody("chat-sdk-state", {
+      modules: {
+        "chat-sdk-state": {
+          options: { storage: "state-pg" },
+          columns: { lists: { id: "seq" }, queues: { id: "seq" } },
+        },
+      },
+    })!;
+
+  it("shapes the tables like @chat-adapter/state-pg", () => {
+    const sql = statePg();
+
+    expect(sql).toContain('"seq" bigserial not null');
+    expect(sql).toContain('primary key ("key_prefix", "list_key", "seq")');
+    expect(sql).toContain('primary key ("key_prefix", "thread_id", "seq")');
+    expect(sql).toContain('"value" text not null');
+    expect(sql).not.toContain('"value" jsonb not null');
+  });
+
+  it("stores JSON text and reads it back as jsonb", () => {
+    const sql = statePg();
+
+    expect(sql).toContain("(value)::text");
+    expect(sql).toContain("(entry)::text");
+    expect(sql).toContain(`jsonb_build_object('value', (c."value")::jsonb)`);
+    expect(sql).toContain(`returning (q."value")::jsonb into v_value`);
+  });
+
+  it("refuses an unknown shape", () => {
+    expect(() =>
+      moduleBody("chat-sdk-state", {
+        modules: { "chat-sdk-state": { options: { storage: "redis" } } },
+      }),
+    ).toThrow(/storage must be "block" or "state-pg"/u);
+  });
+
+  it("leaves out the installations when the table is null", () => {
+    const sql = moduleBody("chat-sdk-state", {
+      modules: { "chat-sdk-state": { tables: { installations: null } } },
+    })!;
+
+    expect(sql).not.toContain("chat_installations");
+    expect(sql).not.toContain("chat_install");
+    expect(sql).toContain("chat_state_subscriptions");
+  });
+});

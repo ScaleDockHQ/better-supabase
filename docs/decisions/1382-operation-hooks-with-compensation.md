@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Multi-step block operations expose named, typed hooks with compensation; a hook can only refuse, which rolls the operation back
 
 ## Context
 

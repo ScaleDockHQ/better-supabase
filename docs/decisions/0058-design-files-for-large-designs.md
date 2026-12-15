@@ -2,6 +2,7 @@
 
 - Status: accepted; the file format superseded by 0093
 - Date: 2026-10-20
+- Summary: A design too large for a URL reaches init and apply as a JSON design file; checkDesign shares one validation path
 
 ## Context
 

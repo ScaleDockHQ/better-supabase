@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: Moderation, incidents, consents, data-lifecycle and compliance gain DSA, NIS2, DORA, CRA, GPC, TCF, GDPR request and OSCAL workflows
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Group three: configuration and credentials
 - Amends: 1041
 
 ## Context

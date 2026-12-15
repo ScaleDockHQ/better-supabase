@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Summary: Partners are a block: tenant assignment, `partner_can`, and ending support sessions when a partner is disabled
 
 ## Context
 

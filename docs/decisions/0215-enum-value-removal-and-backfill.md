@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-03
+- Summary: Remove enum values by type swap, and rewrite JSONB arrays with `db backfill`
 
 ## Context
 

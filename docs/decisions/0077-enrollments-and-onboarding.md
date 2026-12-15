@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Enrollments of any subject in programs of steps; onboarding checklists run on them (breaking)
 
 ## Context
 

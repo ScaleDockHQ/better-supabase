@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-09
+- Summary: Session memo on globalThis and stale-while-revalidate JWKS
 - Amends: 0116, 0340
 - Amended by: 0633
 

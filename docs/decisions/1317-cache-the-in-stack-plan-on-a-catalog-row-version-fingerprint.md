@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: `db diff` reuses the in-stack plan while the files and a catalog row-version fingerprint of the stack are unchanged
 - Amended by: [1325](1325-db-diff-refuses-what-the-co-located-shadow-invents.md)
 
 ## Context

@@ -77,11 +77,11 @@ Hours and money budgets per project with lines per work item or person, actuals 
 - Entities: `project_budget`
 - Tables: `project_budgets`
 - Permission keys: `project_budgets.read`, `project_budgets.manage`
-- Events (`ProjectBudgetsEvents`): `project_budget.created`, `project_budget.deleted`, `project_budget.updated`
+- Events (`ProjectBudgetsEvents`): `change_order.approved`, `change_order.created`, `change_order.rejected`, `change_order.submitted`, `project_budget.created`, `project_budget.deleted`, `project_budget.updated`
 
 ## payments
 
-Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
+Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 
 - Title: Payments
 - Docs: https://bettersupabase.com/docs/blocks/payments
@@ -89,7 +89,7 @@ Provider payments over any payable record (an invoice, an order, a booking): eac
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
 - Works with: `outbox`, `audit`, `invoices`, `orders`
-- Entities: `payment`, `payment_refund`, `payment_dispute`, `payment_account`, `payment_method`
-- Tables: `payments`, `payment_refunds`, `payment_disputes`, `payment_accounts`, `payment_methods`
+- Entities: `payment`, `payment_refund`, `payment_dispute`, `payment_account`, `payment_method`, `payment_mandate`
+- Tables: `payments`, `payment_refunds`, `payment_disputes`, `payment_accounts`, `payment_methods`, `payment_mandates`
 - Permission keys: `payments.read`, `payments.write`, `payments.manage`
-- Events (`PaymentsEvents`): `payment.authorized`, `payment.cancelled`, `payment.created`, `payment.failed`, `payment.succeeded`, `payment_account.created`, `payment_account.updated`, `payment_dispute.closed`, `payment_dispute.created`, `payment_dispute.updated`, `payment_method.created`, `payment_method.deleted`, `payment_refund.created`, `payment_refund.failed`, `payment_refund.succeeded`
+- Events (`PaymentsEvents`): `payment.authorized`, `payment.cancelled`, `payment.created`, `payment.failed`, `payment.succeeded`, `payment_account.created`, `payment_account.updated`, `payment_dispute.closed`, `payment_dispute.created`, `payment_dispute.updated`, `payment_mandate.activated`, `payment_mandate.collected`, `payment_mandate.created`, `payment_mandate.reversed`, `payment_mandate.revoked`, `payment_method.created`, `payment_method.deleted`, `payment_refund.created`, `payment_refund.failed`, `payment_refund.succeeded`

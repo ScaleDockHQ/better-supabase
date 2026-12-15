@@ -8,7 +8,7 @@ import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** The states of a route proposal. */
-export const ROUTE_PROPOSAL_STATUSES = [
+const ROUTE_PROPOSAL_STATUSES = [
   "proposed",
   "approved",
   "rejected",

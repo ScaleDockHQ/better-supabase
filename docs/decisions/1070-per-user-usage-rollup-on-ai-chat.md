@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: A per-user usage rollup on ai-chat
 - Amends: 0999
 
 ## Context

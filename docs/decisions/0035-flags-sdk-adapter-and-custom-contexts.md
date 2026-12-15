@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-17
+- Summary: The Flags SDK adapter is typed structurally; brand-like targeting uses custom flag contexts
 
 ## Context
 

@@ -1,6 +1,7 @@
 import type { BlockOf } from "../define-block.ts";
 import type { InboxEvents } from "./events.ts";
 
+import { chatSdkStateSqlOptions } from "../chat-sdk-state/options.ts";
 import { blockLink } from "../composition.ts";
 import { defineBlock } from "../define-block.ts";
 import { INBOX_AUTOMATIONS } from "./automations.ts";
@@ -18,7 +19,10 @@ export const inboxBlock: BlockOf<"inbox", typeof createInbox, InboxEvents> =
   defineBlock({
     name: "inbox",
     sql: ["inbox", "chat-sdk-state"],
-    options: { inbox: inboxSqlOptions },
+    options: {
+      inbox: inboxSqlOptions,
+      "chat-sdk-state": chatSdkStateSqlOptions,
+    },
     events: inboxEvents,
     create: createInbox,
     client: "inbox",

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: Agent checkout runs ACP and UCP sessions with AP2 mandates over orders and signing-keys, agents serves an A2A card and task endpoint, and webmcp registers permitted actions as page tools
 
 ## Context
 

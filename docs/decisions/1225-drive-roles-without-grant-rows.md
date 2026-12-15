@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: Drive roles can live without grant rows, and providers name a role with roleOn
 - Supersedes: the drive `grants` mode part of [0586](0586-drive-grants-and-block-client-views-stay-deferred.md)
 
 ## Context

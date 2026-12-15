@@ -139,6 +139,26 @@ an email that have no result from the provider, or one older than
 early when the provider rate limits or refuses the key. Failed records stay
 due for the next run.
 
+## Registry updates and credit score monitoring
+
+Two ports keep a company's data current. They are interfaces with in-memory fakes and no adapter: you write the adapter for your register and credit agency. Both are versioned with `apiVersion: 1`, return `undefined` for an unknown business, and fail with a `DbError` such as `rate_limited` or `network`.
+
+A `BusinessRegistryPort` looks a business up by registration number and returns its name, address, SBI codes and status. `refreshBusinessRegistry` compares the answer with the record you stored and returns the new record, the list of changed fields and whether the business is closed. `newlyClosed` is true only on the refresh that first sees it closed, so you flag the company once. Nothing is written for you.
+
+```ts
+const refreshed = await refreshBusinessRegistry({
+  port: kvk,
+  registrationNumber: "12345678",
+  current: stored,
+}).orThrow();
+
+for (const change of refreshed.changes) {
+  console.log(change.field, change.before, change.after);
+}
+```
+
+A `CreditScorePort` returns a score where higher is better. `monitorCreditScore` fetches it and, when it fell by `threshold` points or more since `previous`, calls your `CreditScoreNotifier` with the previous score, the current one and the drop. A failed notification is an error, so store the new score only when the call succeeds and the next check raises the alert again. `createFakeBusinessRegistry`, `createFakeCreditScores` and `createFakeCreditScoreNotifier` serve tests.
+
 ## Events
 
 Every stored result writes `company.enriched` or `person.enriched` to the

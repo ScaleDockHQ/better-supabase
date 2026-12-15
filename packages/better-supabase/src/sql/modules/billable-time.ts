@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-lines -- hours cards, approvals and the approval gate add 96 lines past the limit. 1 finding. */
 import type { BillableTimeEvents } from "../../blocks/billable-time/events.ts";
 import type {
   BlockSqlContext,
@@ -36,6 +37,11 @@ import {
   projectCostsSql,
   wipValuationSql,
 } from "./billable-time-costing.ts";
+import {
+  hoursApprovalGate,
+  hoursFunctionsSql,
+  hoursTablesSql,
+} from "./billable-time-hours.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
@@ -58,10 +64,33 @@ const CHARGE = [
   "invoiceId",
 ] as const;
 
+const CARD = ["organizationId", "cardId", "entries"] as const;
+
+const APPROVAL = [
+  "organizationId",
+  "approvalId",
+  "subjectType",
+  "subjectId",
+] as const;
+
 const EVENTS: BlockSqlEvents<BillableTimeEvents> = {
   "time_entry.invoiced": {
     subject: "invoices",
     payload: ["organizationId", "invoiceId", "entryIds", "currency", "total"],
+  },
+  "hours_card.debited": { subject: "hours-cards", payload: [...CARD] },
+  "hours_card.credited": { subject: "hours-cards", payload: [...CARD] },
+  "hours_approval.requested": {
+    subject: "hours-approvals",
+    payload: [...APPROVAL],
+  },
+  "hours_approval.approved": {
+    subject: "hours-approvals",
+    payload: [...APPROVAL],
+  },
+  "hours_approval.rejected": {
+    subject: "hours-approvals",
+    payload: [...APPROVAL],
   },
   "billing_charge.approved": { subject: "charges", payload: [...CHARGE] },
   "billing_charge.invoiced": { subject: "charges", payload: [...CHARGE] },
@@ -122,6 +151,64 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
       optional: ["createdAt"],
+    },
+    hoursCards: {
+      name: "hours_cards",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "createdBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        subjectType: "subject_type",
+        subjectId: "subject_id",
+        name: "name",
+        hours: "hours",
+        expiresOn: "expires_on",
+        closedAt: "closed_at",
+        createdBy: "created_by",
+        createdAt: "created_at",
+      },
+    },
+    hoursDebits: {
+      name: "hours_card_debits",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        entry: "entry_id",
+        tenant: "tenant_id",
+        card: "card_id",
+        seconds: "seconds",
+        createdAt: "created_at",
+      },
+    },
+    hoursApprovals: {
+      name: "hours_approvals",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "requestedBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        subjectType: "subject_type",
+        subjectId: "subject_id",
+        status: "status",
+        note: "note",
+        requestedBy: "requested_by",
+        requestedAt: "requested_at",
+        decidedBy: "decided_by",
+        decidedAt: "decided_at",
+        decisionNote: "decision_note",
+      },
+    },
+    hoursApprovalEntries: {
+      name: "hours_approval_entries",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        entry: "entry_id",
+        tenant: "tenant_id",
+        approval: "approval_id",
+        seconds: "seconds",
+      },
     },
     chargeRules: {
       name: "billing_charge_rules",
@@ -385,6 +472,7 @@ function functions(ctx: BlockSqlContext): string {
     where x.${e("tenant")} = ${tenant}
       and x.${e("billable")} and ${ended("x")} is not null and ${entryLive(time, "x")}
       and not exists (select 1 from ${billed} d where d.${b("entry")} = x.${e("id")})
+      ${ctx.manages ? hoursApprovalGate(ctx, scope, `x.${e("id")}`) : ""}
       and (${scope} -> 'subject' is null or (${rowSubject("x").type} = ${scope} -> 'subject' ->> 'type' and ${rowSubject("x").id} = ${scope} -> 'subject' ->> 'id'))
       and (${scope} ->> 'userId' is null or x.${e("user")} = (${scope} ->> 'userId')::uuid)
       and (${scope} ->> 'starts' is null or x.${e("startedAt")} >= (${scope} ->> 'starts')::timestamptz)
@@ -879,7 +967,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Billable time: a rate card for time entries and invoices drafted from
 -- unbilled time, in bigint minor units.
-${tables(ctx)}${chargeTablesSql(ctx)}${functions(ctx)}${chargeFunctionsSql(ctx)}${rateMerges(ctx)}${projectCostsSql(ctx, weekZone(ctx))}${wipValuationSql(ctx, weekZone(ctx))}`;
+${tables(ctx)}${chargeTablesSql(ctx)}${hoursTablesSql(ctx)}${functions(ctx)}${chargeFunctionsSql(ctx)}${hoursFunctionsSql(ctx)}${rateMerges(ctx)}${projectCostsSql(ctx, weekZone(ctx))}${wipValuationSql(ctx, weekZone(ctx))}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -936,6 +1024,30 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     },
     { name: "list_invoiced_time", args: ["uuid", "integer"], returns: "jsonb" },
     { name: "wip_valuation", args: ["{id}", "date"], returns: "jsonb" },
+    { name: "create_hours_card", args: ["{id}", "jsonb"], returns: "jsonb" },
+    {
+      name: "list_hours_cards",
+      args: ["{id}", "text", "text", "boolean", "integer"],
+      returns: "jsonb",
+    },
+    { name: "close_hours_card", args: ["uuid"], returns: "jsonb" },
+    { name: "debit_hours_card", args: ["uuid", "jsonb"], returns: "jsonb" },
+    { name: "credit_hours_card", args: ["{id}", "jsonb"], returns: "jsonb" },
+    {
+      name: "request_hours_approval",
+      args: ["{id}", "jsonb"],
+      returns: "jsonb",
+    },
+    {
+      name: "decide_hours_approval",
+      args: ["uuid", "text", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "list_hours_approvals",
+      args: ["{id}", "text", "integer"],
+      returns: "jsonb",
+    },
     { name: "fire_charges", args: ["{id}", "jsonb"], returns: "jsonb" },
     {
       name: "save_charge_rule",

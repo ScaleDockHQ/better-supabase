@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
+- Summary: SDK adapters whose SDK needs Node (`workflow-sdk/world`, `eve`) are Node-only entries
 
 ## Context
 

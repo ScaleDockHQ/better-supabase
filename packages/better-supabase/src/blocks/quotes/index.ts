@@ -23,6 +23,19 @@ export {
 } from "./quotes.ts";
 
 export {
+  priceLine,
+  type ContinuingLine,
+  type PriceTier,
+  type QuoteAlternatives,
+  type QuoteBillingMethod,
+  type QuoteLineGroup,
+  type QuoteLinePricing,
+  type QuoteLineTerms,
+  type QuoteLineTermsInput,
+  type QuoteTerms,
+} from "./terms.ts";
+
+export {
   extendBlock,
   withBlockHooks,
   wrapTransport,

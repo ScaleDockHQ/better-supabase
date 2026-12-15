@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Campaigns send to a segment with consent and suppression checked when a recipient is claimed, not at launch
 
 ## Context
 

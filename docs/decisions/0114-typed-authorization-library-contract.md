@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-27
+- Summary: Authorization libraries get a typed, additive contract: claims and contract subpaths, request intent and source, typed versions, approval ids
 
 ## Context
 

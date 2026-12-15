@@ -1,4 +1,4 @@
-import { readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { pageSlug } from "../lib/page-slugs.ts";
@@ -30,5 +30,20 @@ export function formatPageSlugs(slugs: readonly string[]): string {
 }
 
 if (import.meta.main) {
-  writeFileSync(PAGE_SLUGS_FILE, formatPageSlugs(readPageSlugs()));
+  const contents = formatPageSlugs(readPageSlugs());
+
+  // `--check` compares instead of writing, for `pnpm check` and `pnpm regen`.
+  if (process.argv.includes("--check")) {
+    if (
+      !existsSync(PAGE_SLUGS_FILE) ||
+      readFileSync(PAGE_SLUGS_FILE, "utf-8") !== contents
+    ) {
+      console.error(
+        "lib/page-slugs.json is stale; run `pnpm regen page-slugs`.",
+      );
+      process.exitCode = 1;
+    }
+  } else {
+    writeFileSync(PAGE_SLUGS_FILE, contents);
+  }
 }

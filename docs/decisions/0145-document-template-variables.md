@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-30
+- Summary: Document templates read a typed variable contract, look up per entity and language, and use tenant-editable text blocks
 
 ## Context
 

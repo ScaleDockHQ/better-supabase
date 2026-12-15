@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-27
+- Summary: eve tools run as the user through `forContext`; the approvals block approves them and queue schedules start them
 
 ## Context
 

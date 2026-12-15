@@ -10,10 +10,13 @@ import type { Outbox } from "../blocks/outbox/outbox.ts";
 import type { Events } from "../core/event-map.ts";
 import type { EventHub } from "../core/events.ts";
 import type { Logger } from "../core/logger.ts";
+import type { WorkflowRunMirror } from "./mirror.ts";
 
 import { emitBlockEvent } from "../core/block-events.ts";
 import { defineEvents, event } from "../core/event-map.ts";
 import { consoleLogger } from "../core/logger.ts";
+import { nowInstant } from "../core/temporal.ts";
+import { mirrorRun, WORKFLOW_SDK_ENGINE } from "./mirror.ts";
 
 /** The data of `workflow_sdk.run_completed` and `workflow_sdk.run_failed`. */
 export interface WorkflowSdkRunEventData {
@@ -56,6 +59,13 @@ export interface WorkflowLifecycleOptions {
   readonly outbox?: Pick<Outbox, "emit">;
   /** Emits each transition as a block event too, for `traceBlockEvents`. */
   readonly events?: EventHub;
+  /**
+   * Records each end state in the `workflows` module's runs, for a World
+   * without the Supabase World's trigger (the Vercel World). Pass a
+   * service-role `createWorkflows(...).runs`; `startFor`'s `mirror` records the
+   * start with its tenant, actor and subject.
+   */
+  readonly runs?: WorkflowRunMirror;
   /** Only report workflows this returns `true` for. Defaults to all. */
   readonly workflows?: (workflowName: string) => boolean;
   /** CloudEvents `source` stored with the outbox row. */
@@ -124,9 +134,9 @@ function failure(params: RunFailedHookParams): {
 export function registerWorkflowLifecycle(
   options: WorkflowLifecycleOptions,
 ): () => void {
-  if (!options.outbox && !options.events) {
+  if (!options.outbox && !options.events && !options.runs) {
     throw new TypeError(
-      "better-supabase: registerWorkflowLifecycle needs an outbox, events or both",
+      "better-supabase: registerWorkflowLifecycle needs an outbox, events, runs or several",
     );
   }
 
@@ -144,6 +154,23 @@ export function registerWorkflowLifecycle(
 
     const type = `workflow_sdk.${transition}` as const;
     const subject = `workflow_runs/${data.runId}`;
+
+    if (options.runs) {
+      await mirrorRun(
+        options.runs,
+        {
+          engine: WORKFLOW_SDK_ENGINE,
+          externalId: data.runId,
+          definition: data.workflowName,
+          status: transition === "run_completed" ? "completed" : "failed",
+          completedAt: nowInstant(),
+          ...(transition === "run_failed"
+            ? { error: data.errorCode ?? data.errorMessage ?? "failed" }
+            : {}),
+        },
+        logger,
+      );
+    }
 
     if (options.events) {
       try {

@@ -6,6 +6,9 @@
 export {
   approvalWaiter,
   type ApprovalHandle,
+  type ApprovalWaitCheckedOptions,
+  type ApprovalWaitCheckedResult,
+  type ApprovalWaitInvalid,
   type ApprovalWaitOptions,
   type ApprovalWaitResult,
   type WorkflowApprovalWaiter,

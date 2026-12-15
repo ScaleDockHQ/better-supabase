@@ -53,6 +53,41 @@ in any release, so read state through the SDK rather than by key. Message
 deduplication keeps a key for `dedupeTtlMs`, 600000 ms (10 minutes) unless
 you set it on `Chat`.
 
+## Sharing tables with @chat-adapter/state-pg
+
+`@chat-adapter/state-pg` stores values as JSON text and keys list and queue
+entries by a `seq` column inside a composite primary key; the block stores
+`jsonb` and keys them by an `id` identity column. To move a bot from
+state-pg to `createSupabaseState`, or to run both over the same rows, set
+`storage: "state-pg"` and map the key columns to `seq`:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "chat-sdk-state",
+    options: { storage: "state-pg" },
+    columns: { lists: { id: "seq" }, queues: { id: "seq" } },
+    // Over the tables state-pg created in public:
+    tables: {
+      subscriptions: "public.chat_state_subscriptions",
+      locks: "public.chat_state_locks",
+      cache: "public.chat_state_cache",
+      lists: "public.chat_state_lists",
+      queues: "public.chat_state_queues",
+    },
+  },
+],
+```
+
+The functions then write values as JSON text and read them back as `jsonb`,
+so each adapter reads what the other wrote. Pick the format before the first
+install: switching it later does not convert the existing tables.
+
+A bot that serves one workspace needs no install registry: map
+`tables.installations` to `null` and the block leaves out
+`chat_installations` and its functions. `installations` from
+`better-supabase/chat-sdk` then has nothing to call.
+
 ## Testing another state adapter
 
 `testChatState` from `better-supabase/testing` runs the same contract

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-03
+- Summary: Replay chat webhooks with a receive and process pair, and keep WhatsApp windows and column broadcasts in the inbox
 
 ## Context
 

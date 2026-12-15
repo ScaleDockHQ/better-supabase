@@ -25,7 +25,7 @@ import { money, stripePayments } from "better-supabase/commerce";
 
 The module requires `tenant`, `access` and `subjects`. With `outbox` it
 records the `payment.*`, `payment_refund.*`, `payment_dispute.*`,
-`payment_account.*` and `payment_method.*` events, and with `audit` opening a
+`payment_account.*`, `payment_method.*` and `payment_mandate.*` events, and with `audit` opening a
 payment, opening a refund, saving or deleting a method and changing an account are
 audited. Amounts are bigint minor units with an ISO 4217 currency
 ([ADR 0037](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0037-money-on-the-wire.md)).
@@ -37,14 +37,15 @@ calls the network itself.
 
 ## Tables
 
-| Table                     | Holds                                                                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `payment_accounts`        | A tenant's provider accounts: the provider, its account id (`acct_...`), status, capabilities, the default, a credential ref |
-| `payments`                | The payable record, the account, the provider's payment id, the idempotency key, amount, captured, refunded and status       |
-| `payment_refunds`         | Each refund of a payment, with the provider's refund id and its status                                                       |
-| `payment_disputes`        | Each dispute (chargeback) of a payment: the provider's id, amount, status, reason and the evidence deadline                  |
-| `payment_methods`         | Saved methods per payer: the provider's id, type, brand, last four, expiry and the mandate reference and status              |
-| `payment_provider_events` | The provider event ids applied so far. Only the service role reads it                                                        |
+| Table                     | Holds                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `payment_accounts`        | A tenant's provider accounts: the provider, its account id (`acct_...`), status, capabilities, the default, a credential ref   |
+| `payments`                | The payable record, the account, the provider's payment id, the idempotency key, amount, captured, refunded and status         |
+| `payment_refunds`         | Each refund of a payment, with the provider's refund id and its status                                                         |
+| `payment_disputes`        | Each dispute (chargeback) of a payment: the provider's id, amount, status, reason and the evidence deadline                    |
+| `payment_methods`         | Saved methods per payer: the provider's id, type, brand, last four, expiry and the mandate reference and status                |
+| `payment_mandates`        | SEPA mandates per payer: the `MndtId`, signing day, debtor, sequence state, revocation, the first payment and the retry policy |
+| `payment_provider_events` | The provider event ids applied so far. Only the service role reads it                                                          |
 
 No table holds a secret or card data. The client secret a provider returns
 goes back to the caller and is never stored. A tenant that brings its own
@@ -56,11 +57,11 @@ default `member` role holds it. Writes go through the functions.
 
 ## Permissions
 
-| Key               | Lets the caller                                                         |
-| ----------------- | ----------------------------------------------------------------------- |
-| `payments.read`   | read payments, refunds, disputes, accounts and saved methods            |
-| `payments.write`  | open, capture and cancel payments, refund them, save and delete methods |
-| `payments.manage` | connect and update provider accounts                                    |
+| Key               | Lets the caller                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| `payments.read`   | read payments, refunds, disputes, accounts and saved methods                           |
+| `payments.write`  | open, capture and cancel payments, refund them, save and delete methods, keep mandates |
+| `payments.manage` | connect and update provider accounts                                                   |
 
 Applying provider events needs the service role.
 
@@ -201,6 +202,130 @@ last four characters, the expiry as `YYYY-MM` and, for a debit, the mandate
 reference and status. `last4` takes exactly four characters, so a card number
 is refused. `methods` lists them and `deleteMethod` forgets one; detaching it
 at the provider is your call.
+
+## SEPA mandates
+
+`payment_mandates` keeps the SEPA direct debit mandates the tenant collects
+under, per payer (a registered subject such as a customer). A mandate has its
+unique `reference` (the `MndtId`, at most 35 SEPA characters, unique per
+organization), the `signedOn` day, the debtor's name, IBAN and optional BIC,
+the `scheme` (`sepa_core` or `sepa_b2b`), `oneOff`, and a `status`:
+
+| Status      | Means                                                                |
+| ----------- | -------------------------------------------------------------------- |
+| `pending`   | saved, waiting for the first online payment that captures it         |
+| `active`    | the first payment succeeded (or it was saved with `activated: true`) |
+| `revoked`   | the debtor revoked it from `revokedOn`: no collection, no retry      |
+| `completed` | a one-off or final collection was made                               |
+
+The `sequence` of the next collection is `OOFF` for a one-off mandate, `FRST`
+while `collections` is 0 and `RCUR` after. A `FNAL` collection is chosen per
+batch.
+
+### Capture through a first payment
+
+The debtor signs by paying a small amount online through the provider you
+configured, so no provider is named here. `captureMandate` saves the mandate,
+opens the payment through the same path as `pay` and links the two:
+
+```ts
+const { mandate, payment } = await payments
+  .captureMandate({
+    payer: { type: "company", id: companyId },
+    payable: { type: "invoice", id: invoiceId },
+    debtorName: "Bakker",
+    debtorIban: "NL02ABNA0123456789",
+    reference: "MNDT-0001",
+    idempotencyKey: "mandate-MNDT-0001",
+  })
+  .orThrow();
+
+// Hand payment.clientSecret or payment.redirectUrl to the debtor.
+```
+
+The amount defaults to EUR 0.01; pass `amount` for the first invoice instead.
+When the payment succeeds, through `pay` or the provider's webhook, the mandate
+turns `active` and `payment_mandate.activated` is recorded. `firstPaymentId`
+names that payment. Pass a `reference` together with the `idempotencyKey`, so a
+retried request finds the same mandate. A mandate signed on paper or with an
+e-signature skips the payment: `saveMandate({ ..., activated: true })`.
+`saveMandate` and `captureMandate` check the IBAN format and the reference's
+characters before they call the database. They do not check the IBAN's check
+digits, so validate those with `isIban` from `better-supabase/blocks/banking`
+if you need to.
+
+### Collect, reverse, revoke
+
+A stored `PaymentMandate` has the fields of `DirectDebitMandate`, so it goes
+into `directDebitBatch` from [banking](/docs/blocks/banking#direct-debit-batches)
+as it is, and the batch writes the pain.008 file. Once the bank accepts the
+file, count the collections on:
+
+```ts
+const batch = directDebitBatch({ file, collections });
+
+for (const collection of collections) {
+  await payments
+    .recordMandateCollection({
+      mandateId: collection.mandate.id,
+      collectedOn: file.collectionOn,
+    })
+    .orThrow();
+}
+```
+
+`revokeMandate({ mandateId, on, reason })` revokes it and clears any retry.
+`mandates({ payer, status, retryDueOn, requestDue })` lists them.
+
+### Retry after a reversal
+
+When a collection comes back (a storno), `reverseMandateCollection` applies the
+mandate's retry policy: collect again `retryAfterDays` later (default 3), at
+most `retryMaxAttempts` times (default 3). Then, or at once for a reason a retry
+cannot fix, the mandate gets `requestDue: true` and, when you pass `request`,
+a payment is opened for the payer to pay online:
+
+```ts
+const { mandate, request } = await payments
+  .reverseMandateCollection({
+    mandateId,
+    reversedOn: "2026-12-01",
+    reason: "insufficient_funds",
+    request: {
+      payable: { type: "invoice", id: invoiceId },
+      amount: invoice.balance,
+    },
+  })
+  .orThrow();
+
+mandate.nextRetryOn; // 2026-12-04 while retries are left
+request?.payment.clientSecret; // set once the retries are spent
+```
+
+`reason` is a `PaymentReversalReason`. Only `insufficient_funds`, `other` and
+an unknown reason are retried (`reversalRetryable`); a closed account, a
+missing mandate or a refund the debtor asked for are not. The payment request
+uses the key `mandate-request:<mandate id>:<reversal day>`, so a repeated call
+opens one payment. List the mandates whose retry is due with
+`mandates({ retryDueOn: today })`, collect them in the next batch and count
+the collection: a collection made while a retry waits is that retry, and any
+other collection starts the count over.
+
+The numbers are set per mandate. Change the defaults for new mandates with
+the `mandateRetry` option, or per call with `retry`:
+
+```ts
+createPayments({
+  transport,
+  tenant,
+  provider,
+  mandateRetry: { afterDays: 5, maxAttempts: 2 },
+});
+```
+
+`maxAttempts` counts retries after the first reversal, so 3 means the fourth
+reversal asks for a payment request. A mandate keeps its numbers when the
+option changes.
 
 ## Disputes
 

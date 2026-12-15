@@ -11,6 +11,7 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { ProjectBudgetsChanges } from "./change-orders.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
 import { plainDateOf } from "../../core/block-helpers.ts";
@@ -28,6 +29,7 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import { changeMethods } from "./change-orders.ts";
 
 /** What reaching the stop share does: nothing, a warning, or a refusal. */
 export type ProjectBudgetMode = "ignore" | "warn" | "stop";
@@ -225,7 +227,9 @@ export interface ProjectBillingPreview {
 }
 
 /** The `project-budgets` SQL module as typed calls. `F` types the extra columns. */
-export interface ProjectBudgets<F extends object = Record<never, never>> {
+export interface ProjectBudgets<
+  F extends object = Record<never, never>,
+> extends ProjectBudgetsChanges {
   /**
    * Saves a project's budget, replacing the one it had. Needs
    * `project_budgets.manage`.
@@ -498,6 +502,7 @@ export function createProjectBudgets<
   );
 
   const client: ProjectBudgets<F> = {
+    ...changeMethods(call, tenant),
     upsert: (input) => {
       const currency = budgetCurrency(input);
 

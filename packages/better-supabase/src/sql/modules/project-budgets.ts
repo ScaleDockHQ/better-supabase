@@ -12,6 +12,10 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
+  billingFunctionsSql,
+  billingTablesSql,
+} from "./project-budgets-billing.ts";
+import {
   PROJECT_BUDGET_RESERVED,
   projectBudgetFunctions,
 } from "./project-budgets-functions.ts";
@@ -23,6 +27,8 @@ const BUDGET_PAYLOAD = [
   "currency",
   "mode",
 ] as const;
+
+const CHANGE_PAYLOAD = ["organizationId", "id", "budgetId", "kind"] as const;
 
 const EVENTS: BlockSqlEvents<ProjectBudgetsEvents> = {
   "project_budget.created": {
@@ -36,6 +42,19 @@ const EVENTS: BlockSqlEvents<ProjectBudgetsEvents> = {
   "project_budget.deleted": {
     subject: "project-budgets",
     payload: BUDGET_PAYLOAD,
+  },
+  "change_order.created": { subject: "change-orders", payload: CHANGE_PAYLOAD },
+  "change_order.submitted": {
+    subject: "change-orders",
+    payload: CHANGE_PAYLOAD,
+  },
+  "change_order.approved": {
+    subject: "change-orders",
+    payload: CHANGE_PAYLOAD,
+  },
+  "change_order.rejected": {
+    subject: "change-orders",
+    payload: CHANGE_PAYLOAD,
   },
 };
 
@@ -63,6 +82,61 @@ const NAMES: BlockSqlNames = {
         createdBy: "created_by",
         createdAt: "created_at",
         updatedAt: "updated_at",
+      },
+    },
+    billingMethods: {
+      name: "project_billing_methods",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        budget: "budget_id",
+        tenant: "tenant_id",
+        method: "method",
+        card: "hours_card_id",
+        fee: "fee",
+        interval: "interval",
+        startsOn: "starts_on",
+        endsOn: "ends_on",
+        lastBilledPeriod: "last_billed_period",
+        updatedAt: "updated_at",
+      },
+    },
+    phaseFees: {
+      name: "project_phase_fees",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        budget: "budget_id",
+        position: "position",
+        label: "label",
+        amount: "amount",
+        completedAt: "completed_at",
+        billedAt: "billed_at",
+      },
+    },
+    changeOrders: {
+      name: "project_change_orders",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "createdBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        budget: "budget_id",
+        number: "number",
+        title: "title",
+        kind: "kind",
+        hours: "hours",
+        amount: "amount",
+        reason: "reason",
+        status: "status",
+        submittedAt: "submitted_at",
+        decidedBy: "decided_by",
+        decidedAt: "decided_at",
+        decisionNote: "decision_note",
+        createdBy: "created_by",
+        createdAt: "created_at",
       },
     },
     budgetLines: {
@@ -174,7 +248,7 @@ function build(ctx: BlockSqlContext): string {
 -- person, actuals from time entries at the rate card's cost and from invoiced
 -- time, warn and stop thresholds, a margin view, unbilled work ageing and a
 -- billing preview. Nothing here posts on the ledger.
-${tables(ctx)}${projectBudgetFunctions(ctx)}`;
+${tables(ctx)}${billingTablesSql(ctx)}${projectBudgetFunctions(ctx)}${billingFunctionsSql(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -203,6 +277,24 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     { name: "project_billing_preview", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "save_project_billing_method",
+      args: ["{id}", "uuid", "jsonb", "jsonb"],
+      returns: "jsonb",
+    },
+    { name: "get_project_billing_method", args: ["uuid"], returns: "jsonb" },
+    { name: "update_project_phase", args: ["uuid", "jsonb"], returns: "jsonb" },
+    {
+      name: "create_change_order",
+      args: ["{id}", "uuid", "jsonb"],
+      returns: "jsonb",
+    },
+    {
+      name: "decide_change_order",
+      args: ["uuid", "text", "text"],
+      returns: "jsonb",
+    },
+    { name: "list_change_orders", args: ["uuid", "text"], returns: "jsonb" },
   ];
 }
 

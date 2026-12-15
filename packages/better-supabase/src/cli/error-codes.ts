@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { ERROR_CODES } from "./error-codes.data.ts";
+import { ERROR_CODES } from "./error-codes.generated.ts";
 
 /** One stable code a module raises or an import warning reports. */
 export interface ErrorCodeEntry {

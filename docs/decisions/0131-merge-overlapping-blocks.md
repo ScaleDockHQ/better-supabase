@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-29
+- Summary: Inbox contacts, sequence enrollments, AI file versions and postmortem actions move onto the blocks that own them
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Segments materialize rules filter trees; assignment queues pick owners by round robin, weight and territory
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Funding claims wait for an approval before they are sent, and accepted claim lines post to the ledger per award
 
 ## Context
 

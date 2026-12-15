@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
+- Summary: Kits are blocks; feature modules import from `better-supabase/blocks/<name>`
 
 ## Context
 

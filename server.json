@@ -1,5 +1,5 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.scaledockhq/better-supabase-docs",
   "description": "Search and fetch the better-supabase docs as Markdown. Read-only; needs no token or key.",
   "version": "0.111.0",

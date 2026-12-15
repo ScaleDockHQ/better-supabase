@@ -16,6 +16,7 @@ import {
 import { fail, userGrant } from "../shared.ts";
 import { linked } from "./banking-sql.ts";
 import { quoteParty, quotePartyType } from "./quotes-kit.ts";
+import { continuingLine } from "./quotes-line-terms.ts";
 import { quoteVariantGuard } from "./quotes-variants.ts";
 
 /** The sales line columns a quote's lines hand to the invoice. */
@@ -322,7 +323,7 @@ export function invoiceFromQuote(
       ? `select x.${taxLines("taxRateBps")} as rate, sum(x.${taxLines("gross")})::numeric as weight
           from ${quotes.table("taxLines")} x where x.${taxLines("parent")} = v_quote.${q("id")} group by 1`
       : `select ${lineColumn(quotes, "lines", "x", "taxRateBps")} as rate, sum((${lineAmount(quotes, "lines", "x")} - ${lineDiscount(quotes, "lines", "x", lineAmount(quotes, "lines", "x"), declared(quotes, "lines", "discountBps") ? lineColumn(quotes, "lines", "x", "discountBps") : null)}) * case when ${inclusive} then 1 else 10000.0 + ${lineColumn(quotes, "lines", "x", "taxRateBps")} end)::numeric as weight
-          from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} group by 1`;
+          from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")} group by 1`;
 
   // A deposit of `gross`, tax included, split over the quote's tax rates in
   // proportion by the largest remainder, so the parts add up to it exactly.
@@ -390,7 +391,7 @@ export function invoiceFromQuote(
         ${SALES_KEYS.map((key) => `${sqlString(key)}, ${lineColumn(quotes, "lines", "x", key)}`).join(", ")},
         'product', ${product}${lineFieldsSql}
       )${lineKeysSql} order by x.${ql("position")}), '[]'::jsonb) into v_lines
-    from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")};${discount}${
+    from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")};${discount}${
       deposits && fixed
         ? fixedDeductions
         : deposits

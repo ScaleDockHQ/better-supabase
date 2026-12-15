@@ -3,8 +3,8 @@
     "security-definer-functions": 41
   },
   "accounting": {
-    "security-definer-functions": 402,
-    "row-triggers": 90,
+    "security-definer-functions": 414,
+    "row-triggers": 96,
     "fractional-number-column": 8
   },
   "acknowledgements": {
@@ -99,16 +99,16 @@
     "row-triggers": 24
   },
   "billable-time": {
-    "security-definer-functions": 147,
+    "security-definer-functions": 195,
     "row-triggers": 20,
-    "fractional-number-column": 2,
+    "fractional-number-column": 4,
     "percent-column": 2
   },
   "billing": {
     "security-definer-functions": 120
   },
   "bookings": {
-    "security-definer-functions": 191,
+    "security-definer-functions": 239,
     "row-triggers": 24,
     "percent-column": 2
   },
@@ -156,8 +156,8 @@
     "security-definer-functions": 25
   },
   "commissions": {
-    "security-definer-functions": 108,
-    "row-triggers": 6
+    "security-definer-functions": 156,
+    "row-triggers": 12
   },
   "compliance": {
     "security-definer-functions": 96,
@@ -217,14 +217,14 @@
     "row-triggers": 6
   },
   "deals": {
-    "security-definer-functions": 78,
+    "security-definer-functions": 84,
     "row-triggers": 12,
     "fractional-number-column": 2
   },
   "dispatch": {
-    "security-definer-functions": 168,
+    "security-definer-functions": 192,
     "row-triggers": 18,
-    "fractional-number-column": 2
+    "fractional-number-column": 4
   },
   "document-lifecycle": {
     "security-definer-functions": 48,
@@ -505,8 +505,8 @@
     "email-column-not-lowercased": 2
   },
   "payments": {
-    "security-definer-functions": 60,
-    "row-triggers": 30
+    "security-definer-functions": 90,
+    "row-triggers": 36
   },
   "payroll-export": {
     "security-definer-functions": 48,
@@ -539,9 +539,9 @@
     "row-triggers": 6
   },
   "project-budgets": {
-    "security-definer-functions": 54,
-    "row-triggers": 6,
-    "fractional-number-column": 4
+    "security-definer-functions": 90,
+    "row-triggers": 12,
+    "fractional-number-column": 6
   },
   "projects": {
     "security-definer-functions": 36,
@@ -569,7 +569,7 @@
     "security-definer-functions": 110
   },
   "quotes": {
-    "security-definer-functions": 151,
+    "security-definer-functions": 205,
     "row-triggers": 18,
     "fractional-number-column": 2
   },
@@ -688,7 +688,7 @@
     "percent-column": 4
   },
   "signatures": {
-    "security-definer-functions": 54
+    "security-definer-functions": 108
   },
   "signing-keys": {
     "security-definer-functions": 45,
@@ -736,7 +736,7 @@
     "fractional-number-column": 10
   },
   "tax": {
-    "security-definer-functions": 67,
+    "security-definer-functions": 73,
     "row-triggers": 12
   },
   "teams": {

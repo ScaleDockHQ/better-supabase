@@ -1,0 +1,92 @@
+---
+title: Moneybird
+description: The Moneybird sync provider for the sync block, with contacts, sales invoices, general journal postings, ledger account mapping and payment status.
+---
+
+`@better-supabase/moneybird` implements the [sync](/docs/blocks/sync) provider
+port for Moneybird. It pushes contacts, sales invoices and journal postings and
+pulls the payment status of invoices. It uses plain `fetch`, which you can
+replace in tests, and needs no Moneybird SDK. The package is private until
+publishing is enabled for the `@better-supabase` npm scope
+([ADR 1394](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1394-provider-adapters-are-separate-packages.md)),
+so today it is used from this repository.
+
+This page follows the Moneybird REST API v2 at
+[developer.moneybird.com](https://developer.moneybird.com). The adapter was
+built from the public documentation and tested against hand-written fixtures.
+It has not been run against a live account, so try it on a test administration
+before you rely on it. Some request field names come from the author's memory of
+the API and could not be checked against the documentation pages: the create
+bodies of sales invoices and journal documents, the `RateLimit-Reset` header
+and the `customer_id` lookup. Check them first when a call is refused.
+
+```ts
+import { createSync } from "better-supabase/blocks/sync";
+import { moneybirdSync } from "@better-supabase/moneybird";
+
+const provider = moneybirdSync({
+  token: (connection) => readToken(connection.credentialRef),
+});
+
+await sync.connect({
+  provider: "moneybird",
+  name: "main",
+  credentialRef,
+  settings: {
+    administrationId: "123456789",
+    taxRates: { "21": "tax-rate-id-21", "9": "tax-rate-id-9" },
+    ledgerAccounts: { "8000": "ledger-id-revenue", "1100": "ledger-id-bank" },
+  },
+});
+```
+
+`token` returns an OAuth access token or a personal API token for the
+connection, from your credential provider. The block never stores it.
+
+## Settings
+
+| Key                  | What it sets                                                       |
+| -------------------- | ------------------------------------------------------------------ |
+| `administrationId`   | The Moneybird administration, the first part of every path         |
+| `taxRates`           | Tax rate in percent (`"21"`) to the Moneybird tax rate id          |
+| `ledgerAccounts`     | Your ledger account code to the Moneybird ledger account id        |
+| `paymentConditionId` | The payment condition on created invoices, which sets the due date |
+| `workflowId`         | The workflow for created invoices                                  |
+| `documentStyleId`    | The document style for created invoices                            |
+
+`listMoneybirdLedgerAccounts({ token, administrationId })` lists the ledger
+accounts with their ids and your bookkeeping codes, so you can fill
+`ledgerAccounts`. An invoice line or posting line whose tax rate or account is not
+mapped fails as `permanent`, so it does not retry.
+
+## Entities
+
+| Entity    | Moneybird call                                                                |
+| --------- | ----------------------------------------------------------------------------- |
+| `contact` | `POST /contacts`, or `PATCH /contacts/{id}`; a customer id is looked up first |
+| `invoice` | `POST /sales_invoices`, or `PATCH /sales_invoices/{id}`                       |
+| `posting` | `POST /documents/general_journal_documents`                                   |
+
+Moneybird takes no idempotency key. A retried invoice create looks the invoice
+up by its reference (`find_by_reference`, the invoice reference or number) and
+updates it when it exists, so one invoice is never created twice. The invoice is
+a draft unless you pass `send: "Manual"` or `"Email"`, which sends it after
+creating it and gives it its invoice number. Moneybird sets the due date from
+the payment condition, so `dueDate` is not sent.
+
+## Payment status
+
+The `payments` stream lists sales invoices page by page and returns one
+`payment_status` item for each. The state maps from Moneybird's: `paid` is
+`paid`, `uncollectible` is `void`, an invoice with a `total_paid` above zero is
+`partially_paid`, and anything else is `open`. The stream also returns invoices
+the id map does not know, so your `apply` hook should ignore those.
+
+## Errors and rate limits
+
+Failures become a `SyncProviderError`: 401 and 403 are `unauthorized`, which
+moves the connection to `needs_auth`; 409 is `conflict`; 408 and 5xx and network
+failures are `transient`; other 4xx are `permanent`. Moneybird limits requests
+per token, so a 429 is `rate_limited` with `scope: "connection"` and holds back
+the whole connection until `Retry-After`, or `RateLimit-Reset`, passes. The
+provider asks for batches of 20 with one push at a time.

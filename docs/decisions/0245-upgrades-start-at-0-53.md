@@ -2,6 +2,7 @@
 
 - Status: superseded by 1280
 - Date: 2026-11-06
+- Summary: Upgrades start at 0.53 (superseded by 1280)
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Summary: Local resets swap in a template database, and pgTAP files run on template copies in parallel
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: `db diff` leaves `sql.assumed` schemas and pgmq queues out of the in-stack plan, keys the cache on the scope and keeps the fingerprint database-wide
 - Amended by: [1321](1321-assumed-schemas-in-doctor-strict-coverage-and-the-proof.md),
   [1325](1325-db-diff-refuses-what-the-co-located-shadow-invents.md)
 

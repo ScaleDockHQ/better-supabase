@@ -2,6 +2,7 @@ import type { Money } from "../../commerce/money.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { BlockOptions } from "../shared.ts";
+import type { TaxVatFiling } from "./vat-filing.ts";
 
 import { optionalPlainDateOf, plainDateOf } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -22,6 +23,7 @@ import {
   stringsOf,
   textOf,
 } from "../shared.ts";
+import { taxVatFiling } from "./vat-filing.ts";
 
 /** What a tax code does: a rate, or a reason that none applies. */
 export type TaxCodeType = (typeof TAX_CODE_TYPES)[number];
@@ -185,7 +187,7 @@ export interface PrepareTaxReturnInput {
   readonly currency?: string;
 }
 
-export interface Tax {
+export interface Tax extends TaxVatFiling {
   saveCode(input: {
     input: TaxCodeInput;
     codeId?: string | undefined;
@@ -387,6 +389,7 @@ export function createTax(options: TaxOptions): Tax {
   const tenant = (): AsyncResult<string> => requireTenant(options.tenant);
 
   const client: Tax = {
+    ...taxVatFiling(call, tenant),
     saveCode: ({ input, codeId }) =>
       tenant().andThen((organizationId) =>
         call(

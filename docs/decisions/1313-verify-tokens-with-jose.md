@@ -2,6 +2,7 @@
 
 - Status: superseded by 1314
 - Date: 2026-12-08
+- Summary: (superseded by 1314) Verify user access tokens with jose and keep the imported keys per fetched key set
 - Supersedes: the "key import stays with `@supabase/server`" part of 1247
 
 ## Context

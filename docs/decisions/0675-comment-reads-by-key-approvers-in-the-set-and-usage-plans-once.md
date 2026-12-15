@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-11
+- Summary: Read comment conversations by key, ask isApprover in the approval set, read usage plans once
 - Amends: 0644
 
 ## Context

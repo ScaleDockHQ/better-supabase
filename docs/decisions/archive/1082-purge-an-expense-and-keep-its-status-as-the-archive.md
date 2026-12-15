@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Purge an expense and keep its status as the archive
 - Amends: 1041
 
 ## Context

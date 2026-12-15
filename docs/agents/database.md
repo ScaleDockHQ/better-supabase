@@ -29,7 +29,7 @@ types in `<schema>/types/`, and the `storage.objects` policies in
    keep running: the sync diffs the files against the migration history in a
    shadow database, not against the live one.
 3. Run `pnpm supabase:reset`, `pnpm supabase:test` and `pnpm test:integration`,
-   then `pnpm db:gen`.
+   then `pnpm regen`.
 
 `database.yml` runs the same sync and fails when it writes a migration, so a
 schema edit without its migration never reaches `main`.
@@ -86,7 +86,7 @@ A generated schema file never holds a `do` block a diff could replace. A repair
 for an older install is written only when `ctx.rerunnable` is set, and a
 statement that changes rows goes to the module's `data`.
 `tests/sql/static-ddl.test.ts` counts what is left (ADR 0400). A count may not
-grow. A lower count does not need a new baseline. `UPDATE_PRACTICES=1`
+grow. A lower count does not need a new baseline. `pnpm regen practices`
 tightens the ceiling when you want the drop recorded.
 
 pg-delta also loads `supabase/schemas/_custom/` into its shadow database and
@@ -102,16 +102,14 @@ The `900_better_supabase_*` files in `supabase/schemas/_better_supabase` and
 writes from `apps/examples/nextjs` (its `sql.dir` points at
 `supabase/schemas/_better_supabase`). Never
 edit them by hand. When a change touches one of those modules, run
-`pnpm --filter @better-supabase/example-nextjs exec better-supabase upgrade`,
-then `pnpm supabase:diff <name>`, and `add --adopt` from the same folder when the
-data files changed. The example's `gen:check` fails while they are stale.
+`pnpm regen fixture-sql`, then `pnpm supabase:diff <name>`, and `add --adopt`
+from `apps/examples/nextjs` when the data files changed. The example's `gen:check` fails while they are stale.
 
 `supabase/snapshot.json` is the only snapshot: the CLI and generator tests
 and `scripts/gen-fixtures.ts` read it. Refresh it from a freshly reset stack
-(`pnpm supabase:reset`, then
-`node packages/better-supabase/src/cli/bin.ts gen --save-snapshot --cwd .`), never after
-the integration tests, which install every SQL module into the same database.
-Then run `pnpm --filter better-supabase gen:fixtures`. The database workflow
+(`pnpm supabase:reset`, then `pnpm regen snapshot fixtures clients`), never
+after the integration tests, which install every SQL module into the same
+database. The database workflow
 runs `gen --save-snapshot --check` on its fresh stack, and the library's `gen:check`
 fails while the fixtures are stale.
 
@@ -198,9 +196,8 @@ created, and a plain `supabase start` picks Docker when it is running.
   segments. `pnpm supabase:prune` lists the stacks of branches merged into
   `main` in this checkout and its worktrees, and `--apply` stops them; it
   keeps their data. Stop other idle stacks with `supabase stack stop --stack <id>`.
-- A new worktree has no `supabase/signing_keys.json` (it is gitignored).
-  Run `node packages/better-supabase/src/cli/bin.ts dev keys --cwd .` before
-  `pnpm supabase:start`.
+- A new worktree has no `supabase/signing_keys.json` (it is gitignored);
+  `pnpm supabase:start` and `pnpm supabase:reset` create it.
 
 ## Integration tests leave objects behind
 

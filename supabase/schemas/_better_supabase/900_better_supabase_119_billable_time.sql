@@ -1,6 +1,6 @@
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:9bbf8384ca67f664b29a4726e11cd5da0ab77318131ae9a237841dd267608cee
+-- @bsb-hash sha256:bd673504a93bba979227f9188d79a77dc0a349b128d3093caf1aded9ce8bc841
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -130,6 +130,88 @@ revoke all on "better_supabase"."billing_charges" from public, anon, authenticat
 grant select on "better_supabase"."billing_charges" to authenticated;
 grant all on "better_supabase"."billing_charges" to service_role;
 create policy bsb_billing_charges_read on "better_supabase"."billing_charges"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
+
+-- A prepaid hours card (strippenkaart): hours a customer bought, debited per
+-- time entry. The balance is the hours bought less the debits.
+create table "better_supabase"."hours_cards" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "subject_type" text,
+  "subject_id" text,
+  "name" text not null default 'Hours card' constraint bsb_hours_cards_name_check check (length("name") >= 1 and length("name") <= 200),
+  "hours" numeric(12, 2) not null constraint bsb_hours_cards_hours_check check ("hours" > 0),
+  "expires_on" date,
+  "closed_at" timestamptz,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_hours_cards_check check (("subject_type" is null) = ("subject_id" is null))
+);
+create index "hours_cards_tenant_idx" on "better_supabase"."hours_cards" ("tenant_id", "subject_type", "subject_id");
+alter table "better_supabase"."hours_cards" enable row level security;
+revoke all on "better_supabase"."hours_cards" from public, anon, authenticated;
+grant select on "better_supabase"."hours_cards" to authenticated;
+grant all on "better_supabase"."hours_cards" to service_role;
+create policy bsb_hours_cards_read on "better_supabase"."hours_cards"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
+
+-- One debit per time entry: the seconds the entry took off the card.
+create table "better_supabase"."hours_card_debits" (
+  "entry_id" uuid primary key references "better_supabase"."time_entries" ("id") on delete restrict,
+  "tenant_id" uuid not null,
+  "card_id" uuid not null references "better_supabase"."hours_cards" ("id") on delete restrict,
+  "seconds" bigint not null constraint bsb_hours_card_debits_seconds_check check ("seconds" >= 0),
+  "created_at" timestamptz not null default now()
+);
+create index "hours_card_debits_card_idx" on "better_supabase"."hours_card_debits" ("card_id");
+alter table "better_supabase"."hours_card_debits" enable row level security;
+revoke all on "better_supabase"."hours_card_debits" from public, anon, authenticated;
+grant select on "better_supabase"."hours_card_debits" to authenticated;
+grant all on "better_supabase"."hours_card_debits" to service_role;
+create policy bsb_hours_card_debits_read on "better_supabase"."hours_card_debits"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
+
+-- A request for a customer to approve hours before they are invoiced.
+create table "better_supabase"."hours_approvals" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "subject_type" text,
+  "subject_id" text,
+  "status" text not null default 'pending' constraint bsb_hours_approvals_status_check check ("status" in ('pending', 'approved', 'rejected')),
+  "note" text,
+  "requested_by" uuid,
+  "requested_at" timestamptz not null default now(),
+  "decided_by" uuid,
+  "decided_at" timestamptz,
+  "decision_note" text,
+  constraint bsb_hours_approvals_check check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_hours_approvals_check1 check (("status" = 'pending') = ("decided_at" is null))
+);
+create index "hours_approvals_tenant_idx" on "better_supabase"."hours_approvals" ("tenant_id", "status", "requested_at" desc);
+alter table "better_supabase"."hours_approvals" enable row level security;
+revoke all on "better_supabase"."hours_approvals" from public, anon, authenticated;
+grant select on "better_supabase"."hours_approvals" to authenticated;
+grant all on "better_supabase"."hours_approvals" to service_role;
+create policy bsb_hours_approvals_read on "better_supabase"."hours_approvals"
+  for select to authenticated
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read')))) or (("tenant_id")::text, ("subject_type")::text, ("subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g));
+
+-- The entries an approval covers. An entry sits in one approval at a time.
+create table "better_supabase"."hours_approval_entries" (
+  "entry_id" uuid primary key references "better_supabase"."time_entries" ("id") on delete restrict,
+  "tenant_id" uuid not null,
+  "approval_id" uuid not null references "better_supabase"."hours_approvals" ("id") on delete cascade,
+  "seconds" bigint not null constraint bsb_hours_approval_entries_seconds_check check ("seconds" >= 0)
+);
+create index "hours_approval_entries_approval_idx" on "better_supabase"."hours_approval_entries" ("approval_id");
+alter table "better_supabase"."hours_approval_entries" enable row level security;
+revoke all on "better_supabase"."hours_approval_entries" from public, anon, authenticated;
+grant select on "better_supabase"."hours_approval_entries" to authenticated;
+grant all on "better_supabase"."hours_approval_entries" to service_role;
+create policy bsb_hours_approval_entries_read on "better_supabase"."hours_approval_entries"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
@@ -698,6 +780,8 @@ begin
     where x."tenant_id" = unbilled_time.tenant
       and x."billable" and x."ended_at" is not null and x."archived_at" is null
       and not exists (select 1 from "better_supabase"."time_invoice_entries" d where d."entry_id" = x."id")
+      and (select coalesce(bool_and(h."status" = 'approved'), not coalesce((v_scope ->> 'requireApproval')::boolean, false))
+        from "better_supabase"."hours_approval_entries" k join "better_supabase"."hours_approvals" h on h."id" = k."approval_id" where k."entry_id" = x."id")
       and (v_scope -> 'subject' is null or (x."subject_type" = v_scope -> 'subject' ->> 'type' and x."subject_id" = v_scope -> 'subject' ->> 'id'))
       and (v_scope ->> 'userId' is null or x."user_id" = (v_scope ->> 'userId')::uuid)
       and (v_scope ->> 'starts' is null or x."started_at" >= (v_scope ->> 'starts')::timestamptz)
@@ -740,6 +824,8 @@ begin
     where x."tenant_id" = unbilled_time.tenant
       and x."billable" and x."ended_at" is not null and x."archived_at" is null
       and not exists (select 1 from "better_supabase"."time_invoice_entries" d where d."entry_id" = x."id")
+      and (select coalesce(bool_and(h."status" = 'approved'), not coalesce((v_scope ->> 'requireApproval')::boolean, false))
+        from "better_supabase"."hours_approval_entries" k join "better_supabase"."hours_approvals" h on h."id" = k."approval_id" where k."entry_id" = x."id")
       and (v_scope -> 'subject' is null or (x."subject_type" = v_scope -> 'subject' ->> 'type' and x."subject_id" = v_scope -> 'subject' ->> 'id'))
       and (v_scope ->> 'userId' is null or x."user_id" = (v_scope ->> 'userId')::uuid)
       and (v_scope ->> 'starts' is null or x."started_at" >= (v_scope ->> 'starts')::timestamptz)
@@ -769,6 +855,8 @@ begin
     where x."tenant_id" = unbilled_time.tenant
       and x."billable" and x."ended_at" is not null and x."archived_at" is null
       and not exists (select 1 from "better_supabase"."time_invoice_entries" d where d."entry_id" = x."id")
+      and (select coalesce(bool_and(h."status" = 'approved'), not coalesce((v_scope ->> 'requireApproval')::boolean, false))
+        from "better_supabase"."hours_approval_entries" k join "better_supabase"."hours_approvals" h on h."id" = k."approval_id" where k."entry_id" = x."id")
       and (v_scope -> 'subject' is null or (x."subject_type" = v_scope -> 'subject' ->> 'type' and x."subject_id" = v_scope -> 'subject' ->> 'id'))
       and (v_scope ->> 'userId' is null or x."user_id" = (v_scope ->> 'userId')::uuid)
       and (v_scope ->> 'starts' is null or x."started_at" >= (v_scope ->> 'starts')::timestamptz)
@@ -830,6 +918,8 @@ begin
     where x."tenant_id" = invoice_from_time.tenant
       and x."billable" and x."ended_at" is not null and x."archived_at" is null
       and not exists (select 1 from "better_supabase"."time_invoice_entries" d where d."entry_id" = x."id")
+      and (select coalesce(bool_and(h."status" = 'approved'), not coalesce((v_scope ->> 'requireApproval')::boolean, false))
+        from "better_supabase"."hours_approval_entries" k join "better_supabase"."hours_approvals" h on h."id" = k."approval_id" where k."entry_id" = x."id")
       and (v_scope -> 'subject' is null or (x."subject_type" = v_scope -> 'subject' ->> 'type' and x."subject_id" = v_scope -> 'subject' ->> 'id'))
       and (v_scope ->> 'userId' is null or x."user_id" = (v_scope ->> 'userId')::uuid)
       and (v_scope ->> 'starts' is null or x."started_at" >= (v_scope ->> 'starts')::timestamptz)
@@ -878,6 +968,8 @@ begin
     where x."tenant_id" = invoice_from_time.tenant
       and x."billable" and x."ended_at" is not null and x."archived_at" is null
       and not exists (select 1 from "better_supabase"."time_invoice_entries" d where d."entry_id" = x."id")
+      and (select coalesce(bool_and(h."status" = 'approved'), not coalesce((v_scope ->> 'requireApproval')::boolean, false))
+        from "better_supabase"."hours_approval_entries" k join "better_supabase"."hours_approvals" h on h."id" = k."approval_id" where k."entry_id" = x."id")
       and (v_scope -> 'subject' is null or (x."subject_type" = v_scope -> 'subject' ->> 'type' and x."subject_id" = v_scope -> 'subject' ->> 'id'))
       and (v_scope ->> 'userId' is null or x."user_id" = (v_scope ->> 'userId')::uuid)
       and (v_scope ->> 'starts' is null or x."started_at" >= (v_scope ->> 'starts')::timestamptz)
@@ -917,6 +1009,8 @@ begin
     where x."tenant_id" = invoice_from_time.tenant
       and x."billable" and x."ended_at" is not null and x."archived_at" is null
       and not exists (select 1 from "better_supabase"."time_invoice_entries" d where d."entry_id" = x."id")
+      and (select coalesce(bool_and(h."status" = 'approved'), not coalesce((v_scope ->> 'requireApproval')::boolean, false))
+        from "better_supabase"."hours_approval_entries" k join "better_supabase"."hours_approvals" h on h."id" = k."approval_id" where k."entry_id" = x."id")
       and (v_scope -> 'subject' is null or (x."subject_type" = v_scope -> 'subject' ->> 'type' and x."subject_id" = v_scope -> 'subject' ->> 'id'))
       and (v_scope ->> 'userId' is null or x."user_id" = (v_scope ->> 'userId')::uuid)
       and (v_scope ->> 'starts' is null or x."started_at" >= (v_scope ->> 'starts')::timestamptz)
@@ -988,6 +1082,8 @@ begin
     where x."tenant_id" = time_lines_for_invoice.tenant
       and x."billable" and x."ended_at" is not null and x."archived_at" is null
       and not exists (select 1 from "better_supabase"."time_invoice_entries" d where d."entry_id" = x."id")
+      and (select coalesce(bool_and(h."status" = 'approved'), not coalesce((v_scope ->> 'requireApproval')::boolean, false))
+        from "better_supabase"."hours_approval_entries" k join "better_supabase"."hours_approvals" h on h."id" = k."approval_id" where k."entry_id" = x."id")
       and (v_scope -> 'subject' is null or (x."subject_type" = v_scope -> 'subject' ->> 'type' and x."subject_id" = v_scope -> 'subject' ->> 'id'))
       and (v_scope ->> 'userId' is null or x."user_id" = (v_scope ->> 'userId')::uuid)
       and (v_scope ->> 'starts' is null or x."started_at" >= (v_scope ->> 'starts')::timestamptz)
@@ -1037,6 +1133,8 @@ begin
     where x."tenant_id" = claim_time_for_invoice.tenant
       and x."billable" and x."ended_at" is not null and x."archived_at" is null
       and not exists (select 1 from "better_supabase"."time_invoice_entries" d where d."entry_id" = x."id")
+      and (select coalesce(bool_and(h."status" = 'approved'), not coalesce((jsonb_build_object('entryIds', claim_time_for_invoice.entry_ids) ->> 'requireApproval')::boolean, false))
+        from "better_supabase"."hours_approval_entries" k join "better_supabase"."hours_approvals" h on h."id" = k."approval_id" where k."entry_id" = x."id")
       and (jsonb_build_object('entryIds', claim_time_for_invoice.entry_ids) -> 'subject' is null or (x."subject_type" = jsonb_build_object('entryIds', claim_time_for_invoice.entry_ids) -> 'subject' ->> 'type' and x."subject_id" = jsonb_build_object('entryIds', claim_time_for_invoice.entry_ids) -> 'subject' ->> 'id'))
       and (jsonb_build_object('entryIds', claim_time_for_invoice.entry_ids) ->> 'userId' is null or x."user_id" = (jsonb_build_object('entryIds', claim_time_for_invoice.entry_ids) ->> 'userId')::uuid)
       and (jsonb_build_object('entryIds', claim_time_for_invoice.entry_ids) ->> 'starts' is null or x."started_at" >= (jsonb_build_object('entryIds', claim_time_for_invoice.entry_ids) ->> 'starts')::timestamptz)
@@ -1732,6 +1830,493 @@ create trigger "bsb_billing_charge_release"
   for each row when (new."status" = 'void' and old."status" <> 'void')
   execute function "better_supabase"."billing_charge_release"();
 
+-- Sells a prepaid hours card: attrs is { hours, name, subjectType, subjectId,
+-- expiresOn }. Needs billable_time.manage.
+create or replace function "better_supabase"."create_hours_card"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(create_hours_card.attrs, '{}'::jsonb);
+  v_type text := v_a ->> 'subjectType';
+  v_id text := v_a ->> 'subjectId';
+  v_row "better_supabase"."hours_cards"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', create_hours_card.tenant, 'billable_time.manage'), false)) then
+    raise exception 'not allowed to sell hours cards' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  if v_type is not null and not coalesce((case v_type
+      when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = (v_id)::uuid)
+      when 'conversation' then (select s."tenant_id"::text from "better_supabase"."conversations" s where s."id" = (v_id)::uuid)
+      when 'channel' then (select s."tenant_id"::text from "better_supabase"."channels" s where s."id" = (v_id)::uuid)
+      when 'company' then (select s."tenant_id"::text from "better_supabase"."companies" s where s."id" = (v_id)::uuid)
+      when 'person' then (select s."tenant_id"::text from "better_supabase"."people" s where s."id" = (v_id)::uuid)
+      when 'deal' then (select s."tenant_id"::text from "better_supabase"."deals" s where s."id" = (v_id)::uuid)
+      when 'course' then (select s."tenant_id"::text from "better_supabase"."courses" s where s."id" = (v_id)::uuid)
+      when 'post' then (select s."tenant_id"::text from "better_supabase"."posts" s where s."id" = (v_id)::uuid)
+      when 'activity' then (select s."tenant_id"::text from "better_supabase"."activities" s where s."id" = (v_id)::uuid)
+      when 'quote' then (select s."tenant_id"::text from "better_supabase"."quotes" s where s."id" = (v_id)::uuid)
+      when 'work_item' then (select s."tenant_id"::text from "better_supabase"."work_items" s where s."id" = (v_id)::uuid)
+      when 'work_project' then (select s."tenant_id"::text from "better_supabase"."work_projects" s where s."id" = (v_id)::uuid)
+      when 'employee' then (select s."tenant_id"::text from "better_supabase"."employees" s where s."id" = (v_id)::uuid)
+      when 'ledger_account' then (select s."tenant_id"::text from "better_supabase"."ledger_accounts" s where s."id" = (v_id)::uuid)
+      when 'invoice' then (select s."tenant_id"::text from "better_supabase"."invoices" s where s."id" = (v_id)::uuid)
+      when 'product' then (select s."tenant_id"::text from "better_supabase"."products" s where s."id" = (v_id)::uuid)
+      when 'product_variant' then (select s."tenant_id"::text from "better_supabase"."product_variants" s where s."id" = (v_id)::uuid)
+      when 'rfq' then (select s."tenant_id"::text from "better_supabase"."rfqs" s where s."id" = (v_id)::uuid)
+      when 'till' then (select s."tenant_id"::text from "better_supabase"."tills" s where s."id" = (v_id)::uuid)
+      when 'order' then (select s."tenant_id"::text from "better_supabase"."orders" s where s."id" = (v_id)::uuid)
+      when 'calendar_event' then (select s."tenant_id"::text from "better_supabase"."calendar_events" s where s."id" = (v_id)::uuid)
+      when 'booking' then (select s."tenant_id"::text from "better_supabase"."bookings" s where s."id" = (v_id)::uuid)
+      when 'asset' then (select s."tenant_id"::text from "better_supabase"."assets" s where s."id" = (v_id)::uuid)
+      when 'asset_location' then (select s."tenant_id"::text from "better_supabase"."asset_locations" s where s."id" = (v_id)::uuid)
+      when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (v_id)::uuid)
+      when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = (v_id)::uuid)
+      when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (v_id)::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (v_id)::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (v_id)::uuid)
+      when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (v_id)::uuid)
+      when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (v_id)::uuid)
+      when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (v_id)::uuid)
+      when 'warranty_claim' then (select s."tenant_id"::text from "better_supabase"."warranty_claims" s where s."id" = (v_id)::uuid)
+      when 'work_order' then (select s."tenant_id"::text from "better_supabase"."work_orders" s where s."id" = (v_id)::uuid)
+      when 'shipment' then (select s."tenant_id"::text from "better_supabase"."shipments" s where s."id" = (v_id)::uuid)
+      when 'contract' then (select s."tenant_id"::text from "better_supabase"."contracts" s where s."id" = (v_id)::uuid)
+      when 'control' then (select s."tenant_id"::text from "better_supabase"."controls" s where s."id" = (v_id)::uuid)
+      when 'compliance_policy' then (select s."tenant_id"::text from "better_supabase"."compliance_policies" s where s."id" = (v_id)::uuid)
+      when 'qualification_type' then (select s."tenant_id"::text from "better_supabase"."qualification_types" s where s."id" = (v_id)::uuid)
+      when 'risk' then (select s."tenant_id"::text from "better_supabase"."risks" s where s."id" = (v_id)::uuid)
+      when 'case' then (select s."tenant_id"::text from "better_supabase"."cases" s where s."id" = (v_id)::uuid)
+      when 'inspection' then (select s."tenant_id"::text from "better_supabase"."inspections" s where s."id" = (v_id)::uuid)
+      when 'inspection_program' then (select s."tenant_id"::text from "better_supabase"."inspection_programs" s where s."id" = (v_id)::uuid)
+      when 'inspection_finding' then (select s."tenant_id"::text from "better_supabase"."inspection_findings" s where s."id" = (v_id)::uuid)
+      when 'form' then (select s."tenant_id"::text from "better_supabase"."forms" s where s."id" = (v_id)::uuid)
+      when 'meeting' then (select s."tenant_id"::text from "better_supabase"."meetings" s where s."id" = (v_id)::uuid)
+      when 'meeting_decision' then (select s."tenant_id"::text from "better_supabase"."meeting_decisions" s where s."id" = (v_id)::uuid)
+      when 'maintenance_plan' then (select s."tenant_id"::text from "better_supabase"."maintenance_plans" s where s."id" = (v_id)::uuid)
+      when 'dam_usage_right' then (select s."tenant_id"::text from "better_supabase"."dam_usage_rights" s where s."id" = (v_id)::uuid)
+      when 'lims_sample' then (select s."tenant_id"::text from "better_supabase"."lims_samples" s where s."id" = (v_id)::uuid)
+      when 'tax_code' then (select s."tenant_id"::text from "better_supabase"."tax_codes" s where s."id" = (v_id)::uuid)
+      when 'production_order' then (select s."tenant_id"::text from "better_supabase"."production_orders" s where s."id" = (v_id)::uuid)
+      when 'work_center' then (select s."tenant_id"::text from "better_supabase"."work_centers" s where s."id" = (v_id)::uuid)
+      when 'bank_account' then (select s."tenant_id"::text from "better_supabase"."bank_accounts" s where s."id" = (v_id)::uuid)
+      when 'care_plan' then (select s."tenant_id"::text from "better_supabase"."care_plans" s where s."id" = (v_id)::uuid)
+      when 'incident' then (select s."tenant_id"::text from "better_supabase"."incidents" s where s."id" = (v_id)::uuid)
+      when 'advisory' then (select s."tenant_id"::text from "better_supabase"."advisories" s where s."id" = (v_id)::uuid)
+      when 'advisory_product' then (select s."tenant_id"::text from "better_supabase"."advisory_products" s where s."id" = (v_id)::uuid)
+      when 'vulnerability' then (select s."tenant_id"::text from "better_supabase"."vulnerabilities" s where s."id" = (v_id)::uuid)
+      when 'content_entry' then (select s."tenant_id"::text from "better_supabase"."content_entries" s where s."id" = (v_id)::uuid)
+      when 'document' then (select s."tenant_id"::text from "better_supabase"."documents" s where s."id" = (v_id)::uuid)
+      when 'customer' then (select s."organization_id"::text from "public"."customers" s where s."id" = (v_id)::uuid)
+      when 'drive_node' then (select s."tenant_id"::text from "better_supabase"."drive_nodes" s where s."id" = (v_id)::uuid)
+      when 'organization' then (select s."id"::text from "public"."organizations" s where s."id" = (v_id)::uuid)
+      when 'application' then (select s."tenant_id"::text from "better_supabase"."applications" s where s."id" = (v_id)::uuid)
+      when 'change_request' then (select s."organization_id"::text from "public"."change_requests" s where s."id" = (v_id)::uuid)
+      when 'project' then (select s."organization_id"::text from "public"."projects" s where s."id" = (v_id)::uuid)
+      when 'task' then (select s."organization_id"::text from "public"."tasks" s where s."id" = (v_id)::uuid)
+      else null::text
+    end) = (create_hours_card.tenant)::text and "better_supabase"."can_subject"(v_type, v_id, 'read'), false) then
+    raise exception 'the record is unknown or not in this organization' using errcode = '22023', hint = 'TIME_HOURS_CARD_SUBJECT_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."hours_cards" ("tenant_id", "subject_type", "subject_id", "name", "hours", "expires_on", "created_by")
+    values (create_hours_card.tenant, v_type, v_id, coalesce(v_a ->> 'name', 'Hours card'), (v_a ->> 'hours')::numeric, (v_a ->> 'expiresOn')::date, auth.uid())
+    returning * into v_row;
+  exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format then
+    raise exception 'an hours card needs hours above zero, a name up to 200 characters and a record with both its type and id' using errcode = '22023', hint = 'TIME_HOURS_CARD_INVALID';
+  end;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'name', v_row."name", 'hours', v_row."hours"::text, 'usedSeconds', coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0)::text, 'balanceSeconds', (round(v_row."hours" * 3600) - coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0))::bigint::text, 'expiresOn', v_row."expires_on", 'closedAt', v_row."closed_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."create_hours_card"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."create_hours_card"(uuid, jsonb) to authenticated, service_role;
+
+-- The hours cards of an organization, newest first, with their balances. A
+-- record narrows them; open_only leaves out closed and expired cards. Needs
+-- billable_time.read.
+create or replace function "better_supabase"."list_hours_cards"(tenant uuid, subject_type text default null, subject_id text default null, open_only boolean default false, page_size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_hours_cards.tenant, 'billable_time.read'), false)) then
+    raise exception 'not allowed to read hours cards' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'name', q."name", 'hours', q."hours"::text, 'usedSeconds', coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = q."id"), 0)::text, 'balanceSeconds', (round(q."hours" * 3600) - coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = q."id"), 0))::bigint::text, 'expiresOn', q."expires_on", 'closedAt', q."closed_at", 'createdBy', q."created_by", 'createdAt', q."created_at") order by q."created_at" desc, q."id"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."hours_cards" x
+      where x."tenant_id" = list_hours_cards.tenant
+        and (list_hours_cards.subject_type is null or (x."subject_type" = list_hours_cards.subject_type and x."subject_id" = list_hours_cards.subject_id))
+        and (not coalesce(list_hours_cards.open_only, false) or (x."closed_at" is null and (x."expires_on" is null or x."expires_on" >= current_date)))
+      order by x."created_at" desc, x."id"
+      limit least(greatest(coalesce(list_hours_cards.page_size, 200), 1), 1000)
+    ) q
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_hours_cards"(uuid, text, text, boolean, integer) from public, anon;
+grant execute on function "better_supabase"."list_hours_cards"(uuid, text, text, boolean, integer) to authenticated, service_role;
+
+-- Closes a card: it takes no more debits. Needs billable_time.manage.
+create or replace function "better_supabase"."close_hours_card"(card_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."hours_cards"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."hours_cards" x where x."id" = close_hours_card.card_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'billable_time.manage'), false)) then
+    raise exception 'no such hours card you can change' using errcode = 'P0002', hint = 'TIME_HOURS_CARD_NOT_FOUND';
+  end if;
+  update "better_supabase"."hours_cards" x set "closed_at" = coalesce(x."closed_at", now()) where x."id" = v_row."id" returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'name', v_row."name", 'hours', v_row."hours"::text, 'usedSeconds', coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0)::text, 'balanceSeconds', (round(v_row."hours" * 3600) - coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0))::bigint::text, 'expiresOn', v_row."expires_on", 'closedAt', v_row."closed_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."close_hours_card"(uuid) from public, anon;
+grant execute on function "better_supabase"."close_hours_card"(uuid) to authenticated, service_role;
+
+-- Debits the time entries from a card, once each. The entries must be finished,
+-- billable and unbilled, and for a card of one record they must be on it. The
+-- card must be open, unexpired and hold the hours. Needs billable_time.manage.
+create or replace function "better_supabase"."debit_hours_card"(card_id uuid, entry_ids jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."hours_cards"%rowtype;
+  v_ids uuid[] := (select coalesce(array_agg(x::uuid), '{}'::uuid[]) from jsonb_array_elements_text(debit_hours_card.entry_ids) x);
+  v_found integer;
+  v_seconds bigint;
+  v_balance bigint;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."hours_cards" x where x."id" = debit_hours_card.card_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'billable_time.manage'), false)) then
+    raise exception 'no such hours card you can change' using errcode = 'P0002', hint = 'TIME_HOURS_CARD_NOT_FOUND';
+  end if;
+  if coalesce(array_length(v_ids, 1), 0) = 0 then
+    raise exception 'name the time entries to debit' using errcode = '22023', hint = 'TIME_HOURS_CARD_INVALID';
+  end if;
+  if v_row."closed_at" is not null or (v_row."expires_on" is not null and v_row."expires_on" < current_date) then
+    raise exception 'the hours card is closed or expired' using errcode = 'PT409', hint = 'TIME_HOURS_CARD_CLOSED';
+  end if;
+  select count(*), coalesce(sum(round(extract(epoch from x."ended_at" - x."started_at"))::bigint), 0) into v_found, v_seconds
+  from "better_supabase"."time_entries" x
+  where x."id" = any(v_ids) and x."tenant_id" = v_row."tenant_id"
+    and x."billable" and x."ended_at" is not null and x."archived_at" is null
+    and (v_row."subject_type" is null or (x."subject_type" = v_row."subject_type" and x."subject_id" = v_row."subject_id"))
+    and not exists (select 1 from "better_supabase"."hours_card_debits" y where y."entry_id" = x."id")
+    and not exists (select 1 from "better_supabase"."time_invoice_entries" y where y."entry_id" = x."id");
+  if v_found <> cardinality(v_ids) then
+    raise exception 'some entries are unknown, not billable, on another record, already debited or already billed' using errcode = 'PT409', hint = 'TIME_HOURS_CARD_ENTRY_STATE';
+  end if;
+  v_balance := round(v_row."hours" * 3600)::bigint - coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0);
+  if v_seconds > v_balance then
+    raise exception 'the hours card does not hold that many hours' using errcode = 'PT409', hint = 'TIME_HOURS_CARD_EXHAUSTED';
+  end if;
+  insert into "better_supabase"."hours_card_debits" ("entry_id", "tenant_id", "card_id", "seconds")
+  select x."id", v_row."tenant_id", v_row."id", round(extract(epoch from x."ended_at" - x."started_at"))::bigint from "better_supabase"."time_entries" x where x."id" = any(v_ids);
+  perform "better_supabase".emit_event('hours_card.debited', jsonb_build_object('organizationId', v_row."tenant_id", 'cardId', v_row."id", 'entries', cardinality(v_ids)), 'hours-cards/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+  perform better_supabase.audit_event(
+    event_type => 'hours_card.debited',
+    category => 'billing',
+    target_type => 'hours_card',
+    record_id => v_row."id"::text,
+    summary => 'debited an hours card',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'cardId', v_row."id", 'entries', cardinality(v_ids))
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'name', v_row."name", 'hours', v_row."hours"::text, 'usedSeconds', coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0)::text, 'balanceSeconds', (round(v_row."hours" * 3600) - coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0))::bigint::text, 'expiresOn', v_row."expires_on", 'closedAt', v_row."closed_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."debit_hours_card"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."debit_hours_card"(uuid, jsonb) to authenticated, service_role;
+
+-- Gives the hours of debited entries back to their cards, for a correction.
+-- Returns the cards. Needs billable_time.manage.
+create or replace function "better_supabase"."credit_hours_card"(tenant uuid, entry_ids jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_ids uuid[] := (select coalesce(array_agg(x::uuid), '{}'::uuid[]) from jsonb_array_elements_text(credit_hours_card.entry_ids) x);
+  v_card uuid;
+  v_row "better_supabase"."hours_cards"%rowtype;
+  v_out jsonb := '[]'::jsonb;
+  v_count integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', credit_hours_card.tenant, 'billable_time.manage'), false)) then
+    raise exception 'not allowed to change hours cards' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  for v_card in
+    select distinct y."card_id" from "better_supabase"."hours_card_debits" y where y."entry_id" = any(v_ids) and y."tenant_id" = credit_hours_card.tenant
+  loop
+    with gone as (
+      delete from "better_supabase"."hours_card_debits" y where y."card_id" = v_card and y."entry_id" = any(v_ids) returning y."entry_id")
+    select count(*) into v_count from gone;
+    select * into v_row from "better_supabase"."hours_cards" x where x."id" = v_card;
+    perform "better_supabase".emit_event('hours_card.credited', jsonb_build_object('organizationId', v_row."tenant_id", 'cardId', v_row."id", 'entries', v_count), 'hours-cards/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+  perform better_supabase.audit_event(
+    event_type => 'hours_card.credited',
+    category => 'billing',
+    target_type => 'hours_card',
+    record_id => v_row."id"::text,
+    summary => 'credited an hours card',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'cardId', v_row."id", 'entries', v_count)
+  );
+    v_out := v_out || jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'name', v_row."name", 'hours', v_row."hours"::text, 'usedSeconds', coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0)::text, 'balanceSeconds', (round(v_row."hours" * 3600) - coalesce((select sum(y."seconds") from "better_supabase"."hours_card_debits" y where y."card_id" = v_row."id"), 0))::bigint::text, 'expiresOn', v_row."expires_on", 'closedAt', v_row."closed_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."credit_hours_card"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."credit_hours_card"(uuid, jsonb) to authenticated, service_role;
+
+-- Asks a customer to approve hours: attrs is { entryIds, subjectType, subjectId,
+-- note }. The entries stay out of invoice_from_time until the customer approves.
+-- Entries of a rejected approval move to the new one. Needs billable_time.invoice.
+create or replace function "better_supabase"."request_hours_approval"(tenant uuid, attrs jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_a jsonb := coalesce(request_hours_approval.attrs, '{}'::jsonb);
+  v_ids uuid[] := (select coalesce(array_agg(x::uuid), '{}'::uuid[]) from jsonb_array_elements_text((v_a -> 'entryIds')) x);
+  v_type text := v_a ->> 'subjectType';
+  v_id text := v_a ->> 'subjectId';
+  v_row "better_supabase"."hours_approvals"%rowtype;
+  v_found integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', request_hours_approval.tenant, 'billable_time.invoice'), false)) then
+    raise exception 'not allowed to ask for approval of hours' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
+  end if;
+  if coalesce(array_length(v_ids, 1), 0) = 0 then
+    raise exception 'name the time entries to send' using errcode = '22023', hint = 'TIME_HOURS_APPROVAL_INVALID';
+  end if;
+  if v_type is not null and not coalesce((case v_type
+      when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = (v_id)::uuid)
+      when 'conversation' then (select s."tenant_id"::text from "better_supabase"."conversations" s where s."id" = (v_id)::uuid)
+      when 'channel' then (select s."tenant_id"::text from "better_supabase"."channels" s where s."id" = (v_id)::uuid)
+      when 'company' then (select s."tenant_id"::text from "better_supabase"."companies" s where s."id" = (v_id)::uuid)
+      when 'person' then (select s."tenant_id"::text from "better_supabase"."people" s where s."id" = (v_id)::uuid)
+      when 'deal' then (select s."tenant_id"::text from "better_supabase"."deals" s where s."id" = (v_id)::uuid)
+      when 'course' then (select s."tenant_id"::text from "better_supabase"."courses" s where s."id" = (v_id)::uuid)
+      when 'post' then (select s."tenant_id"::text from "better_supabase"."posts" s where s."id" = (v_id)::uuid)
+      when 'activity' then (select s."tenant_id"::text from "better_supabase"."activities" s where s."id" = (v_id)::uuid)
+      when 'quote' then (select s."tenant_id"::text from "better_supabase"."quotes" s where s."id" = (v_id)::uuid)
+      when 'work_item' then (select s."tenant_id"::text from "better_supabase"."work_items" s where s."id" = (v_id)::uuid)
+      when 'work_project' then (select s."tenant_id"::text from "better_supabase"."work_projects" s where s."id" = (v_id)::uuid)
+      when 'employee' then (select s."tenant_id"::text from "better_supabase"."employees" s where s."id" = (v_id)::uuid)
+      when 'ledger_account' then (select s."tenant_id"::text from "better_supabase"."ledger_accounts" s where s."id" = (v_id)::uuid)
+      when 'invoice' then (select s."tenant_id"::text from "better_supabase"."invoices" s where s."id" = (v_id)::uuid)
+      when 'product' then (select s."tenant_id"::text from "better_supabase"."products" s where s."id" = (v_id)::uuid)
+      when 'product_variant' then (select s."tenant_id"::text from "better_supabase"."product_variants" s where s."id" = (v_id)::uuid)
+      when 'rfq' then (select s."tenant_id"::text from "better_supabase"."rfqs" s where s."id" = (v_id)::uuid)
+      when 'till' then (select s."tenant_id"::text from "better_supabase"."tills" s where s."id" = (v_id)::uuid)
+      when 'order' then (select s."tenant_id"::text from "better_supabase"."orders" s where s."id" = (v_id)::uuid)
+      when 'calendar_event' then (select s."tenant_id"::text from "better_supabase"."calendar_events" s where s."id" = (v_id)::uuid)
+      when 'booking' then (select s."tenant_id"::text from "better_supabase"."bookings" s where s."id" = (v_id)::uuid)
+      when 'asset' then (select s."tenant_id"::text from "better_supabase"."assets" s where s."id" = (v_id)::uuid)
+      when 'asset_location' then (select s."tenant_id"::text from "better_supabase"."asset_locations" s where s."id" = (v_id)::uuid)
+      when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (v_id)::uuid)
+      when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = (v_id)::uuid)
+      when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (v_id)::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (v_id)::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (v_id)::uuid)
+      when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (v_id)::uuid)
+      when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (v_id)::uuid)
+      when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (v_id)::uuid)
+      when 'warranty_claim' then (select s."tenant_id"::text from "better_supabase"."warranty_claims" s where s."id" = (v_id)::uuid)
+      when 'work_order' then (select s."tenant_id"::text from "better_supabase"."work_orders" s where s."id" = (v_id)::uuid)
+      when 'shipment' then (select s."tenant_id"::text from "better_supabase"."shipments" s where s."id" = (v_id)::uuid)
+      when 'contract' then (select s."tenant_id"::text from "better_supabase"."contracts" s where s."id" = (v_id)::uuid)
+      when 'control' then (select s."tenant_id"::text from "better_supabase"."controls" s where s."id" = (v_id)::uuid)
+      when 'compliance_policy' then (select s."tenant_id"::text from "better_supabase"."compliance_policies" s where s."id" = (v_id)::uuid)
+      when 'qualification_type' then (select s."tenant_id"::text from "better_supabase"."qualification_types" s where s."id" = (v_id)::uuid)
+      when 'risk' then (select s."tenant_id"::text from "better_supabase"."risks" s where s."id" = (v_id)::uuid)
+      when 'case' then (select s."tenant_id"::text from "better_supabase"."cases" s where s."id" = (v_id)::uuid)
+      when 'inspection' then (select s."tenant_id"::text from "better_supabase"."inspections" s where s."id" = (v_id)::uuid)
+      when 'inspection_program' then (select s."tenant_id"::text from "better_supabase"."inspection_programs" s where s."id" = (v_id)::uuid)
+      when 'inspection_finding' then (select s."tenant_id"::text from "better_supabase"."inspection_findings" s where s."id" = (v_id)::uuid)
+      when 'form' then (select s."tenant_id"::text from "better_supabase"."forms" s where s."id" = (v_id)::uuid)
+      when 'meeting' then (select s."tenant_id"::text from "better_supabase"."meetings" s where s."id" = (v_id)::uuid)
+      when 'meeting_decision' then (select s."tenant_id"::text from "better_supabase"."meeting_decisions" s where s."id" = (v_id)::uuid)
+      when 'maintenance_plan' then (select s."tenant_id"::text from "better_supabase"."maintenance_plans" s where s."id" = (v_id)::uuid)
+      when 'dam_usage_right' then (select s."tenant_id"::text from "better_supabase"."dam_usage_rights" s where s."id" = (v_id)::uuid)
+      when 'lims_sample' then (select s."tenant_id"::text from "better_supabase"."lims_samples" s where s."id" = (v_id)::uuid)
+      when 'tax_code' then (select s."tenant_id"::text from "better_supabase"."tax_codes" s where s."id" = (v_id)::uuid)
+      when 'production_order' then (select s."tenant_id"::text from "better_supabase"."production_orders" s where s."id" = (v_id)::uuid)
+      when 'work_center' then (select s."tenant_id"::text from "better_supabase"."work_centers" s where s."id" = (v_id)::uuid)
+      when 'bank_account' then (select s."tenant_id"::text from "better_supabase"."bank_accounts" s where s."id" = (v_id)::uuid)
+      when 'care_plan' then (select s."tenant_id"::text from "better_supabase"."care_plans" s where s."id" = (v_id)::uuid)
+      when 'incident' then (select s."tenant_id"::text from "better_supabase"."incidents" s where s."id" = (v_id)::uuid)
+      when 'advisory' then (select s."tenant_id"::text from "better_supabase"."advisories" s where s."id" = (v_id)::uuid)
+      when 'advisory_product' then (select s."tenant_id"::text from "better_supabase"."advisory_products" s where s."id" = (v_id)::uuid)
+      when 'vulnerability' then (select s."tenant_id"::text from "better_supabase"."vulnerabilities" s where s."id" = (v_id)::uuid)
+      when 'content_entry' then (select s."tenant_id"::text from "better_supabase"."content_entries" s where s."id" = (v_id)::uuid)
+      when 'document' then (select s."tenant_id"::text from "better_supabase"."documents" s where s."id" = (v_id)::uuid)
+      when 'customer' then (select s."organization_id"::text from "public"."customers" s where s."id" = (v_id)::uuid)
+      when 'drive_node' then (select s."tenant_id"::text from "better_supabase"."drive_nodes" s where s."id" = (v_id)::uuid)
+      when 'organization' then (select s."id"::text from "public"."organizations" s where s."id" = (v_id)::uuid)
+      when 'application' then (select s."tenant_id"::text from "better_supabase"."applications" s where s."id" = (v_id)::uuid)
+      when 'change_request' then (select s."organization_id"::text from "public"."change_requests" s where s."id" = (v_id)::uuid)
+      when 'project' then (select s."organization_id"::text from "public"."projects" s where s."id" = (v_id)::uuid)
+      when 'task' then (select s."organization_id"::text from "public"."tasks" s where s."id" = (v_id)::uuid)
+      else null::text
+    end) = (request_hours_approval.tenant)::text and "better_supabase"."can_subject"(v_type, v_id, 'read'), false) then
+    raise exception 'the record is unknown or not in this organization' using errcode = '22023', hint = 'TIME_HOURS_APPROVAL_SUBJECT_INVALID';
+  end if;
+  select count(*) into v_found
+  from "better_supabase"."time_entries" x
+  where x."id" = any(v_ids) and x."tenant_id" = request_hours_approval.tenant
+    and x."billable" and x."ended_at" is not null and x."archived_at" is null
+    and not exists (select 1 from "better_supabase"."time_invoice_entries" y where y."entry_id" = x."id")
+    and not exists (
+      select 1 from "better_supabase"."hours_approval_entries" z join "better_supabase"."hours_approvals" h on h."id" = z."approval_id"
+      where z."entry_id" = x."id" and h."status" <> 'rejected');
+  if v_found <> cardinality(v_ids) then
+    raise exception 'some entries are unknown, not billable, already billed or already sent for approval' using errcode = 'PT409', hint = 'TIME_HOURS_APPROVAL_ENTRY_STATE';
+  end if;
+  delete from "better_supabase"."hours_approval_entries" z where z."entry_id" = any(v_ids);
+  insert into "better_supabase"."hours_approvals" ("tenant_id", "subject_type", "subject_id", "note", "requested_by")
+  values (request_hours_approval.tenant, v_type, v_id, v_a ->> 'note', auth.uid())
+  returning * into v_row;
+  insert into "better_supabase"."hours_approval_entries" ("entry_id", "tenant_id", "approval_id", "seconds")
+  select x."id", v_row."tenant_id", v_row."id", round(extract(epoch from x."ended_at" - x."started_at"))::bigint from "better_supabase"."time_entries" x where x."id" = any(v_ids);
+  perform "better_supabase".emit_event('hours_approval.requested', jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'hours-approvals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+  perform better_supabase.audit_event(
+    event_type => 'hours_approval.requested',
+    category => 'billing',
+    target_type => 'hours_approval',
+    record_id => v_row."id"::text,
+    summary => 'asked a customer to approve hours',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id")
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'note', v_row."note", 'requestedBy', v_row."requested_by", 'requestedAt', v_row."requested_at", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note", 'entryIds', coalesce((select jsonb_agg(z."entry_id" order by z."entry_id") from "better_supabase"."hours_approval_entries" z where z."approval_id" = v_row."id"), '[]'::jsonb), 'seconds', coalesce((select sum(z."seconds") from "better_supabase"."hours_approval_entries" z where z."approval_id" = v_row."id"), 0)::text);
+end;
+$$;
+revoke execute on function "better_supabase"."request_hours_approval"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."request_hours_approval"(uuid, jsonb) to authenticated, service_role;
+
+-- The customer's answer to an approval: decision is approved or rejected. A
+-- member needs billable_time.approve; a guest who represents the approval's
+-- record can answer for it. Answers once.
+create or replace function "better_supabase"."decide_hours_approval"(approval_id uuid, decision text, note text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."hours_approvals"%rowtype;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if decide_hours_approval.decision is null or decide_hours_approval.decision not in ('approved', 'rejected') then
+    raise exception 'decision is approved or rejected' using errcode = '22023', hint = 'TIME_HOURS_APPROVAL_INVALID';
+  end if;
+  select * into v_row from "better_supabase"."hours_approvals" x where x."id" = decide_hours_approval.approval_id for update;
+  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'billable_time.approve'), false)) or ((v_row."tenant_id")::text, (v_row."subject_type")::text, (v_row."subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)) then
+    raise exception 'no such approval you can answer' using errcode = 'P0002', hint = 'TIME_HOURS_APPROVAL_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'pending' then
+    raise exception 'the approval was already answered' using errcode = 'PT409', hint = 'TIME_HOURS_APPROVAL_DECIDED';
+  end if;
+  update "better_supabase"."hours_approvals" x set "status" = decide_hours_approval.decision, "decided_by" = auth.uid(), "decided_at" = now(), "decision_note" = decide_hours_approval.note
+  where x."id" = v_row."id" returning * into v_row;
+  if v_row."status" = 'approved' then
+    perform "better_supabase".emit_event('hours_approval.approved', jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'hours-approvals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+  perform better_supabase.audit_event(
+    event_type => 'hours_approval.approved',
+    category => 'billing',
+    target_type => 'hours_approval',
+    record_id => v_row."id"::text,
+    summary => 'approved hours',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id")
+  );
+  else
+    perform "better_supabase".emit_event('hours_approval.rejected', jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'hours-approvals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+  perform better_supabase.audit_event(
+    event_type => 'hours_approval.rejected',
+    category => 'billing',
+    target_type => 'hours_approval',
+    record_id => v_row."id"::text,
+    summary => 'rejected hours',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id")
+  );
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'note', v_row."note", 'requestedBy', v_row."requested_by", 'requestedAt', v_row."requested_at", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note", 'entryIds', coalesce((select jsonb_agg(z."entry_id" order by z."entry_id") from "better_supabase"."hours_approval_entries" z where z."approval_id" = v_row."id"), '[]'::jsonb), 'seconds', coalesce((select sum(z."seconds") from "better_supabase"."hours_approval_entries" z where z."approval_id" = v_row."id"), 0)::text);
+end;
+$$;
+revoke execute on function "better_supabase"."decide_hours_approval"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."decide_hours_approval"(uuid, text, text) to authenticated, service_role;
+
+-- The approvals of an organization, newest first. A member with
+-- billable_time.read sees all; a guest sees those of the records they
+-- represent. status narrows the list.
+create or replace function "better_supabase"."list_hours_approvals"(tenant uuid, status text default null, page_size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'status', q."status", 'note', q."note", 'requestedBy', q."requested_by", 'requestedAt', q."requested_at", 'decidedBy', q."decided_by", 'decidedAt', q."decided_at", 'decisionNote', q."decision_note", 'entryIds', coalesce((select jsonb_agg(z."entry_id" order by z."entry_id") from "better_supabase"."hours_approval_entries" z where z."approval_id" = q."id"), '[]'::jsonb), 'seconds', coalesce((select sum(z."seconds") from "better_supabase"."hours_approval_entries" z where z."approval_id" = q."id"), 0)::text) order by q."requested_at" desc, q."id"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."hours_approvals" x
+      where x."tenant_id" = list_hours_approvals.tenant
+        and (list_hours_approvals.status is null or x."status" = list_hours_approvals.status)
+        and ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_hours_approvals.tenant, 'billable_time.read'), false)) or ((x."tenant_id")::text, (x."subject_type")::text, (x."subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g))
+      order by x."requested_at" desc, x."id"
+      limit least(greatest(coalesce(list_hours_approvals.page_size, 200), 1), 1000)
+    ) q
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_hours_approvals"(uuid, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_hours_approvals"(uuid, text, integer) to authenticated, service_role;
+
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
 create or replace function "better_supabase"."billable_time_subject_merge"(subject_table text, keep text, drop text)
@@ -1953,6 +2538,70 @@ create policy bsb_tenant_scope_update on "better_supabase"."time_invoice_entries
 create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."hours_cards" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."hours_cards" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."hours_cards" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."hours_cards" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."hours_card_debits" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."hours_card_debits" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."hours_card_debits" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."hours_card_debits" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."hours_approvals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read')))) or (("tenant_id")::text, ("subject_type")::text, ("subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."hours_approvals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."hours_approvals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."hours_approvals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."hours_approval_entries" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."hours_approval_entries" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."hours_approval_entries" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."hours_approval_entries" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."billing_charge_rules" as restrictive
   for select to public
   using (
@@ -1985,6 +2634,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."billing_charges" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."billing_charges" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_debits" ("tenant_id");
+create index "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rate","event_prefix":"time_rate"}');
@@ -2174,6 +2828,80 @@ set search_path = ''
 as $$ select "better_supabase"."invoice_charges"($1, $2, $3) $$;
 revoke execute on function "api"."invoice_charges"(uuid, jsonb, jsonb) from public, anon;
 grant execute on function "api"."invoice_charges"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+create or replace function "api"."create_hours_card"(tenant uuid, attrs jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."create_hours_card"($1, $2) $$;
+revoke execute on function "api"."create_hours_card"(uuid, jsonb) from public, anon;
+grant execute on function "api"."create_hours_card"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."list_hours_cards"(tenant uuid, subject_type text default null, subject_id text default null, open_only boolean default false, page_size integer default 200)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_hours_cards"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."list_hours_cards"(uuid, text, text, boolean, integer) from public, anon;
+grant execute on function "api"."list_hours_cards"(uuid, text, text, boolean, integer) to authenticated, service_role;
+
+create or replace function "api"."close_hours_card"(card_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."close_hours_card"($1) $$;
+revoke execute on function "api"."close_hours_card"(uuid) from public, anon;
+grant execute on function "api"."close_hours_card"(uuid) to authenticated, service_role;
+
+create or replace function "api"."debit_hours_card"(card_id uuid, entry_ids jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."debit_hours_card"($1, $2) $$;
+revoke execute on function "api"."debit_hours_card"(uuid, jsonb) from public, anon;
+grant execute on function "api"."debit_hours_card"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."credit_hours_card"(tenant uuid, entry_ids jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."credit_hours_card"($1, $2) $$;
+revoke execute on function "api"."credit_hours_card"(uuid, jsonb) from public, anon;
+grant execute on function "api"."credit_hours_card"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."request_hours_approval"(tenant uuid, attrs jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."request_hours_approval"($1, $2) $$;
+revoke execute on function "api"."request_hours_approval"(uuid, jsonb) from public, anon;
+grant execute on function "api"."request_hours_approval"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."decide_hours_approval"(approval_id uuid, decision text, note text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."decide_hours_approval"($1, $2, $3) $$;
+revoke execute on function "api"."decide_hours_approval"(uuid, text, text) from public, anon;
+grant execute on function "api"."decide_hours_approval"(uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."list_hours_approvals"(tenant uuid, status text default null, page_size integer default 200)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_hours_approvals"($1, $2, $3) $$;
+revoke execute on function "api"."list_hours_approvals"(uuid, text, integer) from public, anon;
+grant execute on function "api"."list_hours_approvals"(uuid, text, integer) to authenticated, service_role;
 
 create or replace function "api"."project_costs"(project_id uuid)
 returns jsonb

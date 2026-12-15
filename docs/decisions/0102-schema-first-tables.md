@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-25
+- Summary: Tables are user-owned SQL; per-table features are `@bsb` tags; block SQL defaults to `supabase/schemas`
 
 ## Context
 

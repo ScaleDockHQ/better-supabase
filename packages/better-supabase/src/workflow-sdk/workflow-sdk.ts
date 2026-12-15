@@ -13,11 +13,13 @@ import type {
   WorkflowSubject,
 } from "../blocks/workflows/workflows.ts";
 import type { Actor, RequestContext } from "../core/plugin.ts";
+import type { WorkflowRunMirror } from "./mirror.ts";
 
 import { PERMISSION_CAP_CLAIM } from "../auth/delegation.ts";
 import { unwrap, withContext } from "../blocks/queue/envelope.ts";
 import { PENDING_RUN_PREFIX } from "../blocks/workflows/pending.ts";
 import { subjectAttribute, WORKFLOW_ATTRIBUTES } from "./attributes.ts";
+import { mirrorRun, startedRunRecord } from "./mirror.ts";
 import { runKeysOf } from "./run-keys.ts";
 
 /** A workflow function (a `"use workflow"` export), typed structurally. */
@@ -109,6 +111,14 @@ export interface StartForOptions {
    * `resumeHook(token)` reach the run at once.
    */
   readonly hook?: StartForHook;
+  /**
+   * Copies the started run into the `workflows` module's runs, for a World
+   * without the Supabase World's trigger (the Vercel World). Pass a
+   * service-role `createWorkflows(...).runs`, and `runs` to
+   * `registerWorkflowLifecycle` for the end states. Best effort: a failed write
+   * is logged and the start still resolves.
+   */
+  readonly mirror?: WorkflowRunMirror;
 }
 
 /** The hook `StartForOptions.hook` creates with the run. */
@@ -327,19 +337,33 @@ async function startRun<TArgs extends unknown[], TResult>(
   const launch = (): Promise<Run<TResult>> =>
     launchRun(workflow, args, { attributes, options });
 
-  if (key !== undefined && leased !== undefined) {
-    return startRegistered({
-      ...leased,
-      world: options.world,
-      key,
-      definition: workflowName(workflow),
-      context,
-      attributes,
-      launch,
-    });
+  const run =
+    key !== undefined && leased !== undefined
+      ? await startRegistered({
+          ...leased,
+          world: options.world,
+          key,
+          definition: workflowName(workflow),
+          context,
+          attributes,
+          launch,
+        })
+      : await (key === undefined
+          ? launch()
+          : startKeyed(key, options.world, launch));
+
+  if (options.mirror !== undefined) {
+    await mirrorRun(
+      options.mirror,
+      startedRunRecord({
+        runId: run.runId,
+        definition: workflowName(workflow),
+        attributes,
+      }),
+    );
   }
 
-  return key === undefined ? launch() : startKeyed(key, options.world, launch);
+  return run;
 }
 
 interface Launch {

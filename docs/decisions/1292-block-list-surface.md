@@ -2,6 +2,7 @@
 
 - Status: accepted (living record)
 - Date: 2026-12-06
+- Summary: The block list surface: page, facets, count, keyset paging, sorts and exports (living record)
 - Absorbs: 0642, 0660, 0662, 0672, 0749, 0759, 0769, 0779, 0789, 0896, 0923,
   0924, 0939, 0951, 1071, 1077
 

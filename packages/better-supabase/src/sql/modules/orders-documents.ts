@@ -33,6 +33,7 @@ import {
   orderFields,
   orderPayload,
 } from "./orders-shared.ts";
+import { continuingLine } from "./quotes-line-terms.ts";
 import { quoteVariantGuard } from "./quotes-variants.ts";
 
 /** The document type an order's stock allocations carry. */
@@ -511,7 +512,7 @@ begin
   if v_attrs ? 'orderDiscount' then
     ${fail("ORDERS_FIELD_UNSUPPORTED", "an order from a quote takes the quote's discounts, not attrs.orderDiscount", "22023")}
   end if;${quoteVariantGuard(quotes, "v_quote", quotes.table("quotes"))}
-  if exists (select 1 from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")}
+  if exists (select 1 from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")}
     and x.${ql("quantity")} <> round(x.${ql("quantity")}, ${String(quantityScale(ctx))})) then
     ${fail("ORDERS_QUANTITY_INVALID", `an order line has at most ${String(quantityScale(ctx))} decimals (options.quantityScale); the quote has a line with more`, "22023")}
   end if;
@@ -530,7 +531,7 @@ begin
     ${line("taxRateBps")} as rate) s
   left join ${catalog.table("variants")} cv on ${isVariant} and cv.${v("id")} = ${line("productId")}::uuid and cv.${v("tenant")} = v_quote.${q("tenant")}
   left join ${catalog.table("products")} cp on cp.${p("id")} = cv.${v("product")}
-  where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and x.${ql("quantity")} > 0;
+  where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")} and x.${ql("quantity")} > 0;
   if jsonb_array_length(v_lines) = 0 then
     ${fail("ORDERS_LINES_INVALID", "the quote has no lines to order", "55000")}
   end if;${

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-30
+- Summary: Shifts in their own block: templates, draft and published shifts, assignments checked against overlap, leave, qualifications and rest
 
 ## Context
 

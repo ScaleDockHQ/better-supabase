@@ -439,6 +439,8 @@ const TOPIC_PAGES: ReadonlyMap<string, string> = new Map([
   ["drive-documents", "drive"],
   // Provider adapter packages (ADR 1394) are documented next to the block that takes them.
   ["mollie", "payments"],
+  ["moneybird", "sync"],
+  ["exact-online", "sync"],
 ]);
 
 /**
@@ -527,7 +529,7 @@ function adoptableTables(): string[] {
   return adoptableTablesCurrent(readFileSync(OWN_SCHEMAS_PAGE, "utf-8"))
     ? []
     : [
-        "the adoptable tables on blocks/own-schemas are stale; run `pnpm catalog`",
+        "the adoptable tables on blocks/own-schemas are stale; run `pnpm regen catalog`",
       ];
 }
 

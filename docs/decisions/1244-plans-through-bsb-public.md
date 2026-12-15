@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-25
+- Summary: Read the plan catalog through `bsb.public()` under the anon role
 
 ## Context
 

@@ -229,6 +229,7 @@ export function ruleOf(value: unknown, fn: string): BankRule {
 
 export function suggestionOf(value: unknown, fn: string): BankMatchSuggestion {
   const row = recordOf(value, fn);
+  const dueOn = optionalPlainDateOf(row["dueOn"]);
 
   return {
     targetType: enumOrThrow(
@@ -243,6 +244,7 @@ export function suggestionOf(value: unknown, fn: string): BankMatchSuggestion {
     reasons: stringsOf(row["reasons"]).map((reason) =>
       enumOrThrow(reason, REASONS, "bank match reason"),
     ),
+    ...(dueOn === undefined ? {} : { dueOn }),
   };
 }
 

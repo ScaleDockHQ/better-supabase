@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-26
+- Summary: Hooks run an affected gate, CI shards the tests, Next.js builds prerender a few pages outside Vercel production
 
 ## Context
 

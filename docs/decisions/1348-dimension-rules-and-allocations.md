@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Dimension hierarchies, defaults, rules and allocations live in `accounting`, applied when an entry posts
 
 ## Context
 

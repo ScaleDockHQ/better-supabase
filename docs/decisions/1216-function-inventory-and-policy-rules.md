@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: Doctor counts policies per command, flags enum-led indexes under RLS and lists functions by caller
 
 ## Context
 

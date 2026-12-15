@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Reports compile declared entities to SQL that runs as the caller, with dashboards and exports that run as the requester
 
 ## Context
 

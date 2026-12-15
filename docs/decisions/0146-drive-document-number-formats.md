@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-30
+- Summary: Controlled document types can set a `numberFormat` and count from their own numbering entity
 
 ## Context
 

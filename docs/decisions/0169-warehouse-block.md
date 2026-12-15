@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Warehouse picks from allocations and schedules cycle counts, holding large variances for review
 
 ## Context
 

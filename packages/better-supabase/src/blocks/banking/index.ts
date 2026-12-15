@@ -31,7 +31,27 @@ export {
   type PaymentBatchStatus,
   type SepaExportOptions,
   type BankReviewItem,
+  type BankAutoMatch,
 } from "./banking.ts";
+
+export {
+  planVatSavings,
+  vatSavingsAmount,
+  type VatSavingsEntry,
+  type VatSavingsPlan,
+  type VatSavingsPolicy,
+  type VatSavingsReceipt,
+  type VatSavingsTarget,
+} from "./vat-savings.ts";
+
+export {
+  MATCH_CONFIDENCE,
+  planBankMatch,
+  type BankMatchPlan,
+  type BankMatchPolicy,
+  type BankMatchReviewReason,
+  type BankMatchSubject,
+} from "./matching.ts";
 
 export type {
   BankBoardLine,

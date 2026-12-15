@@ -46,7 +46,7 @@ export const ACCOUNT_TYPES: readonly AccountType[] = [
   "expense",
 ];
 
-const ACCOUNT_ROLES: readonly AccountRole[] = [
+export const ACCOUNT_ROLES: readonly AccountRole[] = [
   "receivable",
   "payable",
   "bank",

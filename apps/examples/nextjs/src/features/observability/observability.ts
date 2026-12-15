@@ -37,12 +37,25 @@ export function requestErrorHandler(): ReturnType<typeof createOnRequestError> {
 
 /**
  * Writes every workflow run that completes or fails on this server to the
- * outbox as `workflow_sdk.run_completed` and `workflow_sdk.run_failed`. Returns
- * the function that unregisters the hooks.
+ * outbox as `workflow_sdk.run_completed` and `workflow_sdk.run_failed`. Without
+ * `WORKFLOW_TARGET_WORLD` the app runs on the Vercel World, which has no
+ * trigger that copies runs into `workflow_runs`, so the hooks record the end
+ * states there too. Returns the function that unregisters the hooks.
  */
 export function registerWorkflowReports(): () => void {
-  return registerWorkflowLifecycle({
-    outbox: bsb.admin().outbox,
+  const admin = bsb.admin();
+
+  const options: Parameters<typeof registerWorkflowLifecycle>[0] = {
+    outbox: admin.outbox,
     events: betterSupabase.events,
-  });
+  };
+
+  if (process.env["WORKFLOW_TARGET_WORLD"] === undefined) {
+    return registerWorkflowLifecycle({
+      ...options,
+      runs: admin.workflows.runs,
+    });
+  }
+
+  return registerWorkflowLifecycle(options);
 }

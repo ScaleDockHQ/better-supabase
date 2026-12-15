@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: Generated SQL sends HTTP only through `better_supabase.http_post`, which checks headers, the URL, the timeout and the backlog
 
 ## Context
 

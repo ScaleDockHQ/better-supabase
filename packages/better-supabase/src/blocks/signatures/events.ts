@@ -10,6 +10,9 @@ export type SignaturesEvents = {
   readonly "signature_request.completed": SignatureEventData;
   readonly "signature_request.declined": SignatureEventData;
   readonly "signature_request.cancelled": SignatureEventData;
+  readonly "signature_request.verification_started": SignatureEventData;
+  readonly "signature_request.verified": SignatureEventData;
+  readonly "signature_request.expired": SignatureEventData;
 };
 
 /** The `signatures` block's event types, for its manifest and `onBlockEvent`. */
@@ -19,4 +22,7 @@ export const signaturesEvents: Events<SignaturesEvents> = defineEvents({
   "signature_request.completed": event<SignatureEventData>(),
   "signature_request.declined": event<SignatureEventData>(),
   "signature_request.cancelled": event<SignatureEventData>(),
+  "signature_request.verification_started": event<SignatureEventData>(),
+  "signature_request.verified": event<SignatureEventData>(),
+  "signature_request.expired": event<SignatureEventData>(),
 });

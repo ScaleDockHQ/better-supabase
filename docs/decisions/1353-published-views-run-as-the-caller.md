@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: A saved view publishes as a versioned, read-only list that runs as the caller and logs each read
 
 ## Context
 

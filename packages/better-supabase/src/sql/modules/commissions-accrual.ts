@@ -2,6 +2,7 @@ import type { CommissionSql } from "./commissions-sql.ts";
 
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { commissionJson } from "./commissions-tables.ts";
+import { statementTotal, termsOn } from "./commissions-terms.ts";
 
 /** The `ctx.record` statements for the events the commission functions write. */
 function commissionRecords(k: CommissionSql): {
@@ -73,11 +74,13 @@ export function commissionAccount(
 /** Plans, assignments and the accrual of a commission onto the ledger. */
 export function commissionAccrual(k: CommissionSql): string {
   const { idType, fn, plans, assignments, entries, statements } = k;
-  const { p, a, c, s, ledger } = k;
+  const { p, a, c, s, ledger, ctx } = k;
   const json = commissionJson(k);
   const records = commissionRecords(k);
   const le = (column: string): string => ledger.col("entries", column);
   const ledgerEntries = ledger.table("entries");
+
+  const terms = termsOn(k.ctx);
 
   const forbidden = (message: string): string =>
     fail("COMMISSION_FORBIDDEN", message);
@@ -196,7 +199,12 @@ begin
     insert into ${plans} (${p("tenant")}, ${p("name")}, ${p("kind")}, ${p("rateBps")}, ${p("tiers")}, ${p("archivedAt")})
     values (upsert_commission_plan.tenant, trim(upsert_commission_plan.name), upsert_commission_plan.kind, upsert_commission_plan.rate_bps, upsert_commission_plan.tiers,
       case when upsert_commission_plan.archived then now() end)
-    returning * into v_plan;
+    returning * into v_plan;${
+      terms
+        ? `
+    perform ${fn("commission_plan_version")}(v_plan.${p("id")}, false);`
+        : ""
+    }
     ${records.plan("commission_plan.created")}
   else
     update ${plans} x set ${p("name")} = trim(upsert_commission_plan.name), ${p("kind")} = upsert_commission_plan.kind,
@@ -207,7 +215,13 @@ begin
     returning * into v_plan;
     if not found then
       ${fail("COMMISSION_PLAN_NOT_FOUND", "no such commission plan", "P0002")}
-    end if;
+    end if;${
+      terms
+        ? `
+    perform ${fn("commission_plan_version")}(v_plan.${p("id")}, true);
+    select * into v_plan from ${plans} x where x.${p("id")} = v_plan.${p("id")};`
+        : ""
+    }
     ${records.plan("commission_plan.updated")}
   end if;
   return ${json.plan("v_plan")};
@@ -314,7 +328,15 @@ declare
   v_currency text := upper(commission_accrue.currency);
   v_prior bigint;
   v_amount bigint;
-  v_tx uuid;
+  v_tx uuid;${
+    terms
+      ? `
+  v_kind text;
+  v_rate integer;
+  v_tiers jsonb;
+  v_version integer;`
+      : ""
+  }
 begin
   if commission_accrue.seller_id is null or nullif(trim(commission_accrue.source_type), '') is null
     or nullif(trim(commission_accrue.source_id), '') is null or coalesce(commission_accrue.basis, 0) <= 0
@@ -337,7 +359,31 @@ begin
   where x.${c("tenant")} = commission_accrue.tenant and x.${c("seller")} = commission_accrue.seller_id
     and x.${c("plan")} = v_plan.${p("id")} and x.${c("currency")} = v_currency and x.${c("status")} = 'accrued'
     and date_trunc('month', x.${c("occurredOn")}::timestamp) = date_trunc('month', v_on::timestamp);
-  v_amount := ${fn("commission_amount")}(v_plan.${p("kind")}, v_plan.${p("rateBps")}, v_plan.${p("tiers")}, v_prior, commission_accrue.basis);
+${
+  terms
+    ? `  -- The plan version in force on the sale's date prices it; a sale dated
+  -- before the first version takes the first.
+  select y.${ctx.col("planVersions", "version")}, y.${ctx.col("planVersions", "kind")}, y.${ctx.col("planVersions", "rateBps")}, y.${ctx.col("planVersions", "tiers")}
+    into v_version, v_kind, v_rate, v_tiers
+    from ${ctx.table("planVersions")} y
+    where y.${ctx.col("planVersions", "plan")} = v_plan.${p("id")} and y.${ctx.col("planVersions", "createdAt")}::date <= v_on
+    order by y.${ctx.col("planVersions", "version")} desc limit 1;
+  if v_version is null then
+    select y.${ctx.col("planVersions", "version")}, y.${ctx.col("planVersions", "kind")}, y.${ctx.col("planVersions", "rateBps")}, y.${ctx.col("planVersions", "tiers")}
+      into v_version, v_kind, v_rate, v_tiers
+      from ${ctx.table("planVersions")} y
+      where y.${ctx.col("planVersions", "plan")} = v_plan.${p("id")}
+      order by y.${ctx.col("planVersions", "version")} limit 1;
+  end if;
+  if v_version is null then
+    v_version := v_plan.${p("version")};
+    v_kind := v_plan.${p("kind")};
+    v_rate := v_plan.${p("rateBps")};
+    v_tiers := v_plan.${p("tiers")};
+  end if;
+  v_amount := ${fn("commission_amount")}(v_kind, v_rate, v_tiers, v_prior, commission_accrue.basis);`
+    : `  v_amount := ${fn("commission_amount")}(v_plan.${p("kind")}, v_plan.${p("rateBps")}, v_plan.${p("tiers")}, v_prior, commission_accrue.basis);`
+}
   if v_amount <= 0 then
     return null;
   end if;
@@ -349,9 +395,9 @@ begin
     'commission:' || commission_accrue.source_type || ':' || commission_accrue.source_id || ':' || commission_accrue.seller_id::text,
     v_on::timestamptz,
     jsonb_build_object('sellerId', commission_accrue.seller_id, 'planId', v_plan.${p("id")}));
-  insert into ${entries} (${c("tenant")}, ${c("plan")}, ${c("seller")}, ${c("sourceType")}, ${c("sourceId")}, ${c("basis")}, ${c("amount")}, ${c("currency")}, ${c("occurredOn")}, ${c("ledgerTransaction")})
+  insert into ${entries} (${c("tenant")}, ${c("plan")}, ${c("seller")}, ${c("sourceType")}, ${c("sourceId")}, ${c("basis")}, ${c("amount")}, ${c("currency")}, ${c("occurredOn")}, ${c("ledgerTransaction")}${terms ? `, ${c("planVersion")}, ${c("payableOn")}` : ""})
   values (commission_accrue.tenant, v_plan.${p("id")}, commission_accrue.seller_id, commission_accrue.source_type, commission_accrue.source_id,
-    commission_accrue.basis, v_amount, v_currency, v_on, v_tx)
+    commission_accrue.basis, v_amount, v_currency, v_on, v_tx${terms ? `, v_version, v_on + ${fn("commission_payout_hold")}(commission_accrue.tenant, commission_accrue.seller_id, v_on)` : ""})
   returning * into v_entry;
   ${records.entry("commission.accrued")}
   return ${json.entry("v_entry")};
@@ -419,7 +465,7 @@ begin
   update ${entries} x set ${c("status")} = 'reversed', ${c("reversedAt")} = now()
   where x.${c("id")} = v_entry.${c("id")} returning * into v_entry;
   if v_entry.${c("statement")} is not null then
-    update ${statements} y set ${s("total")} = coalesce((select sum(x.${c("amount")}) from ${entries} x where x.${c("statement")} = y.${s("id")} and x.${c("status")} = 'accrued'), 0)
+    update ${statements} y set ${s("total")} = ${statementTotal(k, "y")}
     where y.${s("id")} = v_entry.${c("statement")};
   end if;
   ${records.entry("commission.reversed")}

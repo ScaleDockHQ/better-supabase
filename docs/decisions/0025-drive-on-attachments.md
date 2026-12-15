@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
+- Summary: The drive is two modules on attachments; `before` renders a module ahead of the subject checks
 
 ## Context
 

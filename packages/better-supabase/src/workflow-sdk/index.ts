@@ -7,14 +7,19 @@ export type {
 
 export {
   APPROVAL_OUTCOME_EVENTS,
+  ApprovalDecisionInvalidError,
   approvalWaiter,
   wakeOnApproval,
   type ApprovalHandle,
   type ApprovalOutcome,
   type ApprovalOutcomeEvent,
+  type ApprovalWaitCheckedOptions,
+  type ApprovalWaitCheckedResult,
   type ApprovalWaiter,
+  type ApprovalWaitInvalid,
   type ApprovalWaitOptions,
   type ApprovalWaitResult,
+  type ApprovalWakeOptions,
   type WakeOnApprovalOptions,
   type WorkflowApprovalWaiter,
 } from "./approval-waiter.ts";
@@ -28,6 +33,8 @@ export {
   type WorkflowSdkEvents,
   type WorkflowSdkRunEventData,
 } from "./lifecycle.ts";
+
+export { WORKFLOW_SDK_ENGINE, type WorkflowRunMirror } from "./mirror.ts";
 
 export type {
   OpenHooksOptions,

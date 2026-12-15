@@ -14,6 +14,7 @@ import type {
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult as AsyncResultType } from "../../core/result.ts";
 import type { BlockOptions } from "../shared.ts";
+import type { CommissionTerms } from "./terms.ts";
 
 import { money } from "../../commerce/money.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -41,6 +42,7 @@ import {
   commissionPlanListSurface,
   commissionStatementListSurface,
 } from "./lists.ts";
+import { commissionTerms } from "./terms.ts";
 
 /** How a plan turns a sale into a commission. */
 export type CommissionPlanKind = (typeof COMMISSION_PLAN_KINDS)[number];
@@ -192,7 +194,7 @@ export interface CommissionsOptions extends BlockOptions {
   readonly logger?: Logger;
 }
 
-export interface Commissions {
+export interface Commissions extends CommissionTerms {
   /** Creates a commission plan, or changes the one named by `planId`. */
   savePlan(input: SaveCommissionPlanInput): AsyncResultType<CommissionPlan>;
   /** Puts a seller on a plan. A subject plan wins over the seller's own. */
@@ -462,6 +464,7 @@ export function createCommissions(options: CommissionsOptions): Commissions {
     statementPage: statements.page,
     statementFacets: statements.facets,
     statementCount: statements.count,
+    ...commissionTerms(call, tenant),
     savePlan: (input) =>
       tenant().andThen((organizationId) =>
         call(

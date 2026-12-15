@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Bank statements import idempotently and reconcile in SQL against invoices and the books; bank feeds are a versioned port
 
 ## Context
 

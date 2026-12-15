@@ -135,6 +135,9 @@ export default mergeConfig(
             // The doctor suite runs the whole rule set against the stack and took 5.2 s on a CI
             // runner (main, #1130 merge), just past the 5 second default.
             testTimeout: 20_000,
+            // A beforeAll that renders and installs blocks takes about 11.5 s locally (about
+            // 5 s of it is the render), past the 10 second hook default on a loaded runner.
+            hookTimeout: 60_000,
           },
         },
       ],

@@ -26,6 +26,15 @@ export const RETURN_STATUSES = ["draft", "filed"] as const;
 /** What an EU sales list line reports. */
 export const EU_SALES_KINDS = ["goods", "services"] as const;
 
+/** What a filing reports: the VAT return or the intra-community sales list. */
+export const VAT_FILING_KINDS = ["vat-return", "icp"] as const;
+
+/**
+ * Where a filing stands at the tax authority. A rejected filing does not count
+ * as the period's figures.
+ */
+export const VAT_FILING_STATUSES = ["pending", "accepted", "rejected"] as const;
+
 /** The day a rate without a start applies from. */
 export const EPOCH = "1970-01-01";
 
@@ -49,6 +58,7 @@ export interface TaxSql {
   readonly lines: string;
   readonly returns: string;
   readonly euLines: string;
+  readonly vatFilings: string;
   readonly read: string;
   readonly manage: string;
   /** The service role, or a member of `tenant` with `permission`. */
@@ -107,6 +117,7 @@ export function taxSql(ctx: BlockSqlContext): TaxSql {
     lines: ctx.table("invoiceTaxLines"),
     returns: ctx.table("returns"),
     euLines,
+    vatFilings: ctx.table("vatFilings"),
     read: ctx.permission("read", OPERATIONS["tax.read"]),
     manage: ctx.permission("manage", OPERATIONS["tax.manage"]),
     allowed: (tenant, permission) =>

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
+- Summary: Partners read a fixed tenant metadata set through `partner_tenants`, never a branch on a tenant table
 
 ## Context
 

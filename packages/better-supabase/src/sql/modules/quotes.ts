@@ -30,6 +30,11 @@ import { shippedAutomation } from "./automation-defaults.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
+  alternativeFunctions,
+  alternativesOn,
+  alternativeTables,
+} from "./quotes-alternatives.ts";
+import {
   quoteFunctions,
   quoteGuest,
   quoteOrigin,
@@ -37,7 +42,12 @@ import {
 } from "./quotes-functions.ts";
 import { quoteHolds } from "./quotes-holds.ts";
 import { quoteImportFunctions, quoteImportTargets } from "./quotes-import.ts";
-import { quoteTemplatesOn, versionLinesOn } from "./quotes-kit.ts";
+import { quoteKit, quoteTemplatesOn, versionLinesOn } from "./quotes-kit.ts";
+import {
+  lineTermFunctions,
+  lineTermsOn,
+  lineTermTables,
+} from "./quotes-line-terms.ts";
 import { hasVariants, quoteVariantFunctions } from "./quotes-variants.ts";
 
 const QUOTE = [
@@ -117,6 +127,60 @@ const NAMES: BlockSqlNames = {
     "decisionFields",
   ],
   tables: {
+    alternativeSets: {
+      name: "quote_alternative_sets",
+      app: {},
+      optionalTable: true,
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        deal: "deal_id",
+        acceptedQuote: "accepted_quote_id",
+        createdAt: "created_at",
+      },
+    },
+    alternatives: {
+      name: "quote_alternatives",
+      app: {},
+      optionalTable: true,
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        quote: "quote_id",
+        tenant: "tenant_id",
+        set: "set_id",
+        label: "label",
+      },
+    },
+    lineGroups: {
+      name: "quote_line_groups",
+      app: {},
+      optionalTable: true,
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        quote: "quote_id",
+        key: "key",
+        title: "title",
+        hideDetail: "hide_detail",
+        position: "position",
+      },
+    },
+    lineTerms: {
+      name: "quote_line_terms",
+      app: {},
+      optionalTable: true,
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        line: "line_id",
+        tenant: "tenant_id",
+        groupKey: "group_key",
+        billingMethod: "billing_method",
+        pricing: "pricing",
+        continues: "continues",
+      },
+    },
     quotes: {
       name: "quotes",
       app: {},
@@ -677,7 +741,7 @@ function build(ctx: BlockSqlContext): string {
 -- Quotes: line items, sections, optional lines, discounts and tax per rate,
 -- published versions, sending with a public link or to the signed-in portal
 -- the customer accepts, rejects or asks changes through, and expiry.
-${tables(ctx, n)}${clientGuard(ctx, n)}${quoteFunctions(ctx, n)}${quoteVariantFunctions(ctx, n)}${quoteImportFunctions(ctx, n)}${billingPartyReportSql(ctx, { name: n.fn("quote_totals_by_billing_party"), argument: "quote", lines: "lines" })}`;
+${tables(ctx, n)}${clientGuard(ctx, n)}${quoteFunctions(ctx, n)}${lineTermTables(ctx, n)}${lineTermFunctions(ctx, n, quoteKit(ctx, n))}${alternativeTables(ctx, n)}${alternativeFunctions(ctx, n, quoteKit(ctx, n))}${quoteVariantFunctions(ctx, n)}${quoteImportFunctions(ctx, n)}${billingPartyReportSql(ctx, { name: n.fn("quote_totals_by_billing_party"), argument: "quote", lines: "lines" })}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -690,6 +754,41 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "clone_quote", args: ["uuid", "jsonb"], returns: "jsonb" },
     { name: "update_quote", args: ["uuid", "jsonb"], returns: "jsonb" },
     { name: "set_quote_lines", args: ["uuid", "jsonb"], returns: "jsonb" },
+    ...(alternativesOn(ctx)
+      ? [
+          {
+            name: "create_quote_alternatives",
+            args: ["{id}", "uuid", "jsonb"],
+            returns: "jsonb",
+          },
+          {
+            name: "get_quote_alternatives",
+            args: ["{id}", "uuid"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
+    ...(lineTermsOn(ctx)
+      ? [
+          {
+            name: "set_quote_line_groups",
+            args: ["uuid", "jsonb"],
+            returns: "jsonb",
+          },
+          {
+            name: "set_quote_line_terms",
+            args: ["uuid", "jsonb"],
+            returns: "jsonb",
+          },
+          { name: "get_quote_line_terms", args: ["uuid"], returns: "jsonb" },
+          {
+            name: "choose_quote_continuation",
+            args: ["uuid", "jsonb"],
+            returns: "jsonb",
+          },
+          { name: "quote_continuing_lines", args: ["uuid"], returns: "jsonb" },
+        ]
+      : []),
     { name: "send_quote", args: ["uuid", "jsonb"], returns: "jsonb" },
     {
       name: "decide_quote",

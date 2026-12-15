@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: A done import chunk drops its items, finish refuses open chunks, and maintenance clears the rest
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: The tills example creates each till with a cash account, mapped from or added to the accounting chart
 
 ## Context
 

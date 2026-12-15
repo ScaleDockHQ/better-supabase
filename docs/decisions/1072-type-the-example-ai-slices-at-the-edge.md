@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Summary: Type the example's AI slices at the edge
 
 ## Context
 

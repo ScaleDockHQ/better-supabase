@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Route stops can be ranked by the time left on their SLA through a wrapper around any route optimizer
 
 ## Context
 

@@ -1,12 +1,12 @@
 # Entity matrix
 
-The declared entity surface of every block. `pnpm catalog` generates the
+The declared entity surface of every block. `pnpm regen catalog` generates the
 section between the markers from the `entities` of every block manifest
 (ADR 0689), and `pnpm catalog:check` and `scripts/entity-matrix.test.ts` fail
 when it is stale. Do not edit it by hand; change the manifest and run
-`pnpm catalog`.
+`pnpm regen catalog`.
 
-<!-- entity-matrix:start, written by `pnpm catalog`; do not edit by hand -->
+<!-- entity-matrix:start, written by `pnpm regen catalog`; do not edit by hand -->
 
 Generated from the `entities` of every block manifest. `Emits` lists the methods that record an event and `No event` the mutating methods that record none (EX-1216). A `-` means the manifest does not declare the field yet. `Expected version` is `y` when an editable entity's update takes `expectedVersion` and `gap` when it does not yet, and `Idempotent` lists the methods that take an `idempotencyKey` (ADR 1340).
 
@@ -16,7 +16,7 @@ Generated from the `entities` of every block manifest. `Emits` lists the methods
 | ai            | 12     | 18       | 7        | 5           | 1             | 5         |
 | automation    | 12     | 12       | 4        | 2           | 1             | 5         |
 | collaboration | 13     | 21       | 7        | 5           | 8             | 1         |
-| commerce      | 39     | 113      | 34       | 11          | 39            | 29        |
+| commerce      | 39     | 114      | 34       | 11          | 40            | 29        |
 | content       | 10     | 18       | 7        | 2           | 7             | 2         |
 | crm           | 16     | 22       | 13       | 5           | 3             | 1         |
 | database      | 14     | 15       | 0        | 2           | 6             | 7         |
@@ -175,6 +175,7 @@ Generated from the `entities` of every block manifest. `Emits` lists the methods
 | payments                  | commerce      | payment_dispute            | read-only     | -                                        | -                      | -                                                | -                                                     | -                                       | -        | -       | -         | -                | -          |
 | payments                  | commerce      | payment_account            | state-machine | create, update                           | -                      | -                                                | -                                                     | -                                       | -        | -       | -         | -                | create     |
 | payments                  | commerce      | payment_method             | state-machine | create, delete                           | -                      | -                                                | -                                                     | -                                       | -        | -       | -         | -                | create     |
+| payments                  | commerce      | payment_mandate            | state-machine | create, update                           | -                      | -                                                | -                                                     | -                                       | -        | -       | -         | -                | create     |
 | periods                   | commerce      | period                     | state-machine | create                                   | -                      | startsOn, endsOn                                 | kind, status                                          | -                                       | -        | -       | -         | -                | -          |
 | print-formats             | commerce      | letterhead                 | editable      | create, update                           | -                      | -                                                | -                                                     | -                                       | -        | -       | -         | y                | create     |
 | print-formats             | commerce      | print_format               | editable      | create, update                           | -                      | -                                                | -                                                     | -                                       | -        | -       | -         | y                | create     |

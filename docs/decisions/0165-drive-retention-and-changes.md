@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Drive retention sweeps bin files by label, and a changes feed serves sync clients.
 
 ## Context
 

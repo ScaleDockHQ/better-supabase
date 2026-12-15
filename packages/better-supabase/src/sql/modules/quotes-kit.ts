@@ -14,6 +14,7 @@ import { int8Text } from "../money-sql.ts";
 import { columnsObject, fail } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { documentDiscountsField } from "./promotions-documents.ts";
+import { lineTermsOn } from "./quotes-line-terms.ts";
 import { quoteOpenStatuses, workingCopyOn } from "./quotes-status.ts";
 
 /**
@@ -401,10 +402,15 @@ export function quoteKit(ctx: BlockSqlContext, n: QuoteNames): QuoteKit {
     "billingAccountId",
   ].filter(lineHas);
 
-  const customerLines = (list: string): string =>
+  const hideGroups = (alias: string, list: string): string =>
+    lineTermsOn(ctx)
+      ? `${n.fn("quote_hide_group_detail")}(${alias}.${q("id")}, ${list})`
+      : list;
+
+  const customerLines = (list: string, alias: string): string =>
     internal.length === 0
-      ? list
-      : `(select coalesce(jsonb_agg(e.value - array[${internal.map(sqlString).join(", ")}] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(${list}) with ordinality e)`;
+      ? hideGroups(alias, list)
+      : `(select coalesce(jsonb_agg(e.value - array[${internal.map(sqlString).join(", ")}] order by e.ordinality), '[]'::jsonb) from jsonb_array_elements(${hideGroups(alias, list)}) with ordinality e)`;
 
   const publicJson = (
     alias: string,
@@ -418,7 +424,7 @@ export function quoteKit(ctx: BlockSqlContext, n: QuoteNames): QuoteKit {
     'depositDue', ${text(alias, "depositDue", "'0'")},
     'listTotal', ${text(alias, "listTotal", `${alias}.${q("subtotal")}::text`)}, 'subtotal', ${alias}.${q("subtotal")}::text, 'discountTotal', ${text(alias, "discountTotal", "'0'")},
     'taxTotal', ${alias}.${q("taxTotal")}::text, 'total', ${alias}.${q("total")}::text,
-    'lines', ${customerLines(version === undefined ? withVersionLineIds(lines(alias), latestVersion(alias)) : withVersionLineIds(`coalesce(${version} -> 'lines', '[]'::jsonb)`, latestVersion(alias)))},
+    'lines', ${customerLines(version === undefined ? withVersionLineIds(lines(alias), latestVersion(alias)) : withVersionLineIds(`coalesce(${version} -> 'lines', '[]'::jsonb)`, latestVersion(alias)), alias)},
     'taxLines', ${version === undefined ? taxLines(alias) : `coalesce(${version} -> 'taxLines', '[]'::jsonb)`})`;
 
   const checkParty = (

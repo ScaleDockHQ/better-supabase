@@ -375,4 +375,104 @@ end;
 $$;`),
     ).resolves.toBeUndefined();
   });
+
+  it("keeps SEPA mandates: capture by a first payment, sequence, retries after a reversal and revocation", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_invoice uuid;
+  v_payment jsonb;
+  v_mandate jsonb;
+  v_failed boolean;
+begin
+  ${SERVICE}
+  v_invoice := ${invoice(TENANT, "Repair")};
+
+  ${as(ALICE)}
+  v_payment := better_supabase.open_payment('${TENANT}', 'invoice', v_invoice::text, 100, 'EUR', 'first-1', 'stripe');
+  v_mandate := better_supabase.create_payment_mandate('${TENANT}', 'invoice', v_invoice::text,
+    '{"reference": "MND-1", "debtorName": "A. Jansen", "debtorIban": "nl91 abna 0417 1643 00"}'::jsonb);
+  if v_mandate ->> 'status' <> 'pending' or v_mandate ->> 'sequence' <> 'FRST' or v_mandate ->> 'debtorIban' <> 'NL91ABNA0417164300'
+    or (v_mandate ->> 'retryAfterDays')::int <> 3 or (v_mandate ->> 'retryMaxAttempts')::int <> 3 then
+    raise exception 'created: %', v_mandate;
+  end if;
+  v_failed := false;
+  begin
+    perform better_supabase.create_payment_mandate('${TENANT}', 'invoice', v_invoice::text,
+      '{"reference": "MND-1", "debtorName": "B", "debtorIban": "DE89370400440532013000"}'::jsonb);
+  exception when sqlstate 'PT409' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'a reference was taken twice';
+  end if;
+  if better_supabase.create_payment_mandate('${TENANT}', 'invoice', v_invoice::text,
+    '{"reference": "MND-1", "debtorName": "A. Jansen", "debtorIban": "NL91ABNA0417164300"}'::jsonb) ->> 'id' <> v_mandate ->> 'id'
+    or ${events("payment_mandate.created")} <> 1 then
+    raise exception 'saving the reference again made a second mandate';
+  end if;
+  v_failed := false;
+  begin
+    perform better_supabase.record_payment_mandate_collection((v_mandate ->> 'id')::uuid, current_date);
+  exception when sqlstate 'PT409' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'a pending mandate was collected';
+  end if;
+  perform better_supabase.link_payment_mandate((v_mandate ->> 'id')::uuid, (v_payment ->> 'id')::uuid);
+  ${SERVICE}
+  perform better_supabase.apply_payment_event('stripe', ('{"id": "evt_m1", "type": "payment.succeeded", "paymentId": "pi_m1", "reference": "' || (v_payment ->> 'id') || '", "amount": "100"}')::jsonb);
+  ${as(ALICE)}
+  v_mandate := better_supabase.get_payment_mandate((v_mandate ->> 'id')::uuid);
+  if v_mandate ->> 'status' <> 'active' or v_mandate ->> 'firstPaymentId' <> v_payment ->> 'id' or ${events("payment_mandate.activated")} <> 1 then
+    raise exception 'the first payment did not activate it: %', v_mandate;
+  end if;
+  v_mandate := better_supabase.record_payment_mandate_collection((v_mandate ->> 'id')::uuid, current_date);
+  if v_mandate ->> 'sequence' <> 'RCUR' or (v_mandate ->> 'collections')::int <> 1 then
+    raise exception 'collected: %', v_mandate;
+  end if;
+  -- Three retries, each 3 days after the reversal, then a payment request.
+  for i in 1..3 loop
+    v_mandate := better_supabase.reverse_payment_mandate_collection((v_mandate ->> 'id')::uuid, date '2026-12-01');
+    if v_mandate ->> 'nextRetryOn' <> '2026-12-04' or (v_mandate ->> 'requestDue')::boolean or (v_mandate ->> 'retryAttempts')::int <> i then
+      raise exception 'retry %: %', i, v_mandate;
+    end if;
+    v_mandate := better_supabase.record_payment_mandate_collection((v_mandate ->> 'id')::uuid, date '2026-12-04');
+  end loop;
+  v_mandate := better_supabase.reverse_payment_mandate_collection((v_mandate ->> 'id')::uuid, date '2026-12-01');
+  if v_mandate ->> 'nextRetryOn' is not null or not (v_mandate ->> 'requestDue')::boolean then
+    raise exception 'no payment request after the last retry: %', v_mandate;
+  end if;
+  if jsonb_array_length(better_supabase.list_payment_mandates('${TENANT}', '{"requestDue": true}'::jsonb)) <> 1 then
+    raise exception 'the request is not listed';
+  end if;
+  -- Collecting after the request clears it; the retry count stays.
+  v_mandate := better_supabase.record_payment_mandate_collection((v_mandate ->> 'id')::uuid, current_date);
+  if (v_mandate ->> 'retryAttempts')::int <> 3 or (v_mandate ->> 'requestDue')::boolean then
+    raise exception 'collecting a request: %', v_mandate;
+  end if;
+  v_mandate := better_supabase.revoke_payment_mandate((v_mandate ->> 'id')::uuid, current_date, 'asked by the payer');
+  if v_mandate ->> 'status' <> 'revoked' then
+    raise exception 'revoked: %', v_mandate;
+  end if;
+  v_failed := false;
+  begin
+    perform better_supabase.record_payment_mandate_collection((v_mandate ->> 'id')::uuid, current_date + 1);
+  exception when sqlstate 'PT409' then
+    v_failed := true;
+  end;
+  if not v_failed then
+    raise exception 'a revoked mandate was collected';
+  end if;
+
+  ${as(BOB)}
+  execute 'set local role authenticated';
+  if (select count(*) from better_supabase.payment_mandates) <> 0 then
+    raise exception 'RLS showed another organization''s mandates';
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
 });

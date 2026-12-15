@@ -34,6 +34,24 @@ describe("policy", () => {
     expect(readPolicy(sql)).toEqual(built);
   });
 
+  it("quotes keyword names and roles and keeps a quoted table's case", () => {
+    const built = policy({
+      table: 'app."Notes"',
+      name: '"select"',
+      roles: ["user", "Admin", "current_user"],
+      using: "true",
+    });
+
+    const sql = renderPolicy(built);
+
+    expect(sql.split("\n")).toEqual([
+      'create policy "select" on app."Notes"',
+      '  for all to "user", "Admin", current_user',
+      "  using (true);",
+    ]);
+    expect(readPolicy(sql)).toEqual(built);
+  });
+
   it("renders restrictive policies with a check clause", () => {
     const sql = renderPolicy(
       policy({

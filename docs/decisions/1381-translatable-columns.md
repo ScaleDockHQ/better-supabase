@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: Translatable columns store one text per locale in jsonb, read through a locale fallback chain, with a localized view column and search over every locale
 
 ## Context
 

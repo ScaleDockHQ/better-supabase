@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: The remaining block overlaps are decided pair by pair, and seven blocks move to the docs group that matches their job
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: Warehouse suggests putaway and slotting, orders pick routes through the RouteOptimizer port and closes the picking task
 
 ## Context
 

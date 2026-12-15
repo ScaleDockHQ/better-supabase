@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-25
+- Summary: The catalog is verified offline and by a generated role by command by table access matrix
 
 ## Context
 

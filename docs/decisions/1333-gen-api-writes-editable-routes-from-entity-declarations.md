@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-09
+- Summary: `gen api` writes REST routes, an OpenAPI document and MCP tools from the `api` declaration of block entities, as code the app can edit
 
 ## Context
 

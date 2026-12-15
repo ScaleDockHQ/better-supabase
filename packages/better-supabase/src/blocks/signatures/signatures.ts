@@ -17,9 +17,19 @@ import type {
   TenantOption,
 } from "../../core/entity-list.ts";
 import type { Logger } from "../../core/logger.ts";
+import type { Result } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockOptions } from "../shared.ts";
 import type { SignatureHashAlg } from "./evidence.ts";
+import type {
+  IdinPort,
+  IdinResult,
+  SignatureCodeChannel,
+  SignatureCodeCheck,
+  SignatureCodeSender,
+  SignatureProof,
+  SignatureProofKind,
+} from "./proof.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -44,6 +54,7 @@ import {
 } from "../shared.ts";
 import { signatureEvidence, signatureEvidenceHash } from "./evidence.ts";
 import { signatureRequestListSurface } from "./lists.ts";
+import { signatureCodeHash, generateSignatureCode } from "./proof.ts";
 
 export interface SignaturesOptions<
   S extends StandardSchemaV1 | undefined = undefined,
@@ -66,6 +77,16 @@ export interface SignaturesOptions<
    * electronic signature (eIDAS Article 25).
    */
   readonly sealer?: SignatureSealer;
+  /**
+   * Sends one-time codes by email or SMS for `issueCode`. Default: none, and
+   * `issueCode` returns the `SIGNATURE_CODE_SENDER_MISSING` error.
+   */
+  readonly codeSender?: SignatureCodeSender;
+  /**
+   * Runs an iDIN authentication for `recordIdin` when no result is passed. The
+   * bank's SDK lives behind this port, never in the block.
+   */
+  readonly idin?: IdinPort;
 }
 
 /** What a `SignatureSealer` seals. */
@@ -101,9 +122,11 @@ export type SignatureOrder = "parallel" | "sequential";
 
 export type SignatureRequestStatus =
   | "pending"
+  | "awaiting_verification"
   | "completed"
   | "declined"
-  | "cancelled";
+  | "cancelled"
+  | "expired";
 
 /** A request. `F` types the extra columns the `fields` schema describes. */
 export interface SignatureRequest<F extends object = Record<never, never>> {
@@ -122,6 +145,10 @@ export interface SignatureRequest<F extends object = Record<never, never>> {
   readonly message?: string;
   /** What signing means, such as `approved` (`options.meanings`). */
   readonly meaning?: string;
+  /** The proofs every signer must give next to the signature. */
+  readonly requiredProofs?: readonly SignatureProofKind[];
+  /** While `awaiting_verification`: when the wait for proofs ends. */
+  readonly verifyBy?: Temporal.Instant;
   readonly requestedBy?: string;
   readonly createdAt: Temporal.Instant;
   readonly completedAt?: Temporal.Instant;
@@ -269,13 +296,75 @@ export interface Signatures<F extends object = Record<never, never>> {
   ): AsyncResult<readonly FacetResult[]>;
   /** How many requests match the page's filters. */
   requestCount(options?: CountOptions & TenantOption): AsyncResult<Count>;
+  /**
+   * Asks every signer of a pending request nobody signed yet for proofs of
+   * consent: a one-time `code`, an `idin` result, a `voicelog`. After the last
+   * signature the request is `awaiting_verification` for `ttlSeconds` (default
+   * one day), then `expireWaiting` closes it.
+   */
+  requireProofs(input: {
+    requestId: string;
+    kinds: readonly SignatureProofKind[];
+    ttlSeconds?: number | undefined;
+  }): AsyncResult<SignatureRequest<F>>;
+  /**
+   * Makes a code, stores only its hash, and sends it through
+   * `options.codeSender`. Service role only.
+   */
+  issueCode(input: {
+    requestId: string;
+    signer: string;
+    channel: SignatureCodeChannel;
+    destination: string;
+    ttlSeconds?: number | undefined;
+    maxAttempts?: number | undefined;
+  }): AsyncResult<SignatureProof>;
+  /** The signer enters the code; a wrong one is `verified: false`. */
+  verifyCode(input: {
+    requestId: string;
+    code: string;
+  }): AsyncResult<SignatureCodeCheck>;
+  /**
+   * Stores the iDIN outcome (from `result`, or `options.idin`). Service role
+   * only.
+   */
+  recordIdin(input: {
+    requestId: string;
+    signer: string;
+    result?: IdinResult | undefined;
+  }): AsyncResult<SignatureProof & { readonly requestStatus: string }>;
+  /** Attaches a voicelog by its storage path, never a URL. */
+  attachVoicelog(input: {
+    requestId: string;
+    path: string;
+    signer?: string | undefined;
+  }): AsyncResult<SignatureProof & { readonly requestStatus: string }>;
+  /** The proofs of a request, oldest first. */
+  proofs(requestId: string): AsyncResult<readonly SignatureProof[]>;
+  /**
+   * Closes the requests whose wait for proofs ended; returns how many. Service
+   * role only.
+   */
+  expireWaiting(): AsyncResult<number>;
 }
 
 const STATUSES: readonly SignatureRequestStatus[] = [
   "pending",
+  "awaiting_verification",
   "completed",
   "declined",
   "cancelled",
+  "expired",
+];
+
+const PROOF_KINDS: readonly SignatureProofKind[] = ["code", "idin", "voicelog"];
+
+const PROOF_STATUSES: readonly SignatureProof["status"][] = [
+  "pending",
+  "verified",
+  "failed",
+  "expired",
+  "superseded",
 ];
 
 const ORDERS: readonly SignatureOrder[] = ["parallel", "sequential"];
@@ -316,6 +405,15 @@ function requestOf(value: unknown, fn: string): SignatureRequest {
     ...optional("approvalRequestId", optionalText(row["approvalRequestId"])),
     ...optional("message", optionalText(row["message"])),
     ...optional("meaning", optionalText(row["meaning"])),
+    ...optional(
+      "requiredProofs",
+      Array.isArray(row["requiredProofs"])
+        ? row["requiredProofs"].map((item) =>
+            enumOrThrow(item, PROOF_KINDS, "signature proof kind"),
+          )
+        : undefined,
+    ),
+    ...optional("verifyBy", optionalInstant(row["verifyBy"])),
     ...optional("requestedBy", optionalText(row["requestedBy"])),
     ...optional("completedAt", optionalInstant(row["completedAt"])),
     fields: isRecord(row["fields"]) ? row["fields"] : {},
@@ -349,6 +447,37 @@ function signatureOf(value: unknown, fn: string): Signature {
     ...optional("userAgent", optionalText(row["userAgent"])),
   };
 }
+
+function channelOf(value: unknown): SignatureCodeChannel | undefined {
+  return value === "email" || value === "sms" ? value : undefined;
+}
+
+function proofOf(value: unknown, fn: string): SignatureProof {
+  const row = recordOf(value, fn);
+
+  return {
+    id: textOf(row["id"]),
+    requestId: textOf(row["requestId"]),
+    signer: textOf(row["signer"]),
+    kind: enumOrThrow(row["kind"], PROOF_KINDS, "signature proof kind"),
+    status: enumOrThrow(
+      row["status"],
+      PROOF_STATUSES,
+      "signature proof status",
+    ),
+    attempts: Number(row["attempts"] ?? 0),
+    maxAttempts: Number(row["maxAttempts"] ?? 0),
+    createdAt: requiredInstant(row["createdAt"], "createdAt"),
+    ...optional("channel", channelOf(row["channel"])),
+    ...optional("expiresAt", optionalInstant(row["expiresAt"])),
+    ...optional("result", isRecord(row["result"]) ? row["result"] : undefined),
+    ...optional("path", optionalText(row["path"])),
+    ...optional("ip", optionalText(row["ip"])),
+    ...optional("verifiedAt", optionalInstant(row["verifiedAt"])),
+  };
+}
+
+const REASONS = ["mismatch", "locked", "expired", "no_code"] as const;
 
 function verificationOf(value: unknown, fn: string): SignatureVerification {
   const row = recordOf(value, fn);
@@ -544,6 +673,148 @@ export function createSignatures<
         ),
     requestFacets: requests.facets,
     requestCount: requests.count,
+    requireProofs: ({ requestId, kinds, ttlSeconds }) =>
+      call(
+        "require_signature_verification",
+        {
+          request_id: requestId,
+          kinds: [...kinds],
+          ttl_seconds: ttlSeconds ?? 86_400,
+        },
+        (value) => requestOf(value, "require_signature_verification"),
+      ).andThen(fields.row),
+    issueCode: ({
+      requestId,
+      signer,
+      channel,
+      destination,
+      ttlSeconds,
+      maxAttempts,
+    }) => {
+      const sender = injectableOf("signature code sender", options.codeSender);
+
+      if (sender === undefined) {
+        return AsyncResult.err(
+          dbError("raised", "Pass options.codeSender to send codes.", {
+            hint: "SIGNATURE_CODE_SENDER_MISSING",
+          }),
+        );
+      }
+
+      const code = generateSignatureCode();
+
+      return AsyncResult.from(async () =>
+        ok(await signatureCodeHash({ requestId, code })),
+      )
+        .andThen((codeHash) =>
+          call(
+            "issue_signature_code",
+            {
+              request_id: requestId,
+              signer,
+              channel,
+              destination,
+              code_hash: codeHash,
+              ttl_seconds: ttlSeconds ?? 600,
+              max_attempts: maxAttempts ?? 5,
+            },
+            (value) => proofOf(value, "issue_signature_code"),
+          ),
+        )
+        .andThen((proof) =>
+          AsyncResult.from(async () => {
+            try {
+              await sender.send({ channel, destination, code, requestId });
+            } catch (cause) {
+              return err(
+                dbError(
+                  "raised",
+                  `The code sender failed: ${errorText(cause)}`,
+                  { hint: "SIGNATURE_CODE_SEND_FAILED" },
+                ),
+              );
+            }
+
+            return ok(proof);
+          }),
+        );
+    },
+    verifyCode: ({ requestId, code }) =>
+      call(
+        "verify_signature_code",
+        { request_id: requestId, code },
+        (value) => {
+          const row = recordOf(value, "verify_signature_code");
+          const reason = REASONS.find((item) => item === row["reason"]);
+
+          return {
+            verified: row["verified"] === true,
+            requestStatus: textOf(row["requestStatus"]),
+            ...optional("reason", reason),
+            ...optional(
+              "attemptsLeft",
+              typeof row["attemptsLeft"] === "number"
+                ? row["attemptsLeft"]
+                : undefined,
+            ),
+          };
+        },
+      ),
+    recordIdin: ({ requestId, signer, result }) =>
+      AsyncResult.from(async (): Promise<Result<IdinResult>> => {
+        if (result !== undefined) {
+          return ok(result);
+        }
+
+        const port = injectableOf("iDIN port", options.idin);
+
+        if (port === undefined) {
+          return err(
+            dbError("raised", "Pass a result or options.idin.", {
+              hint: "SIGNATURE_IDIN_MISSING",
+            }),
+          );
+        }
+
+        try {
+          return ok(await port.authenticate({ requestId, signer }));
+        } catch (cause) {
+          return err(
+            dbError("raised", `The iDIN port failed: ${errorText(cause)}`, {
+              hint: "SIGNATURE_IDIN_FAILED",
+            }),
+          );
+        }
+      }).andThen((answer) =>
+        call(
+          "record_signature_idin",
+          { request_id: requestId, signer, result: answer },
+          (value) => ({
+            ...proofOf(value, "record_signature_idin"),
+            requestStatus: textOf(
+              recordOf(value, "record_signature_idin")["requestStatus"],
+            ),
+          }),
+        ),
+      ),
+    attachVoicelog: ({ requestId, path, signer }) =>
+      call(
+        "attach_signature_voicelog",
+        { request_id: requestId, path, signer: signer ?? null },
+        (value) => ({
+          ...proofOf(value, "attach_signature_voicelog"),
+          requestStatus: textOf(
+            recordOf(value, "attach_signature_voicelog")["requestStatus"],
+          ),
+        }),
+      ),
+    proofs: (requestId) =>
+      call("list_signature_proofs", { request_id: requestId }, (value) =>
+        recordsOf(value, "list_signature_proofs").map((row) =>
+          proofOf(row, "list_signature_proofs"),
+        ),
+      ),
+    expireWaiting: () => call("expire_signature_requests", {}, Number),
   };
 
   return withBlockHooks(client, options.hooks, {

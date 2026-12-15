@@ -2,6 +2,7 @@
 
 - Status: accepted; the native stack part is superseded by [0032](0032-fixture-on-the-stack-engine.md)
 - Date: 2026-10-02
+- Summary: The fixture schema diffs with pg-delta; the native stack part is superseded by 0032
 
 ## Context
 

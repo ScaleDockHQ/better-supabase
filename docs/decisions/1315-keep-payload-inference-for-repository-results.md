@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Summary: Repositories keep `Payload` inference; generated result types save too little to build
 
 ## Context
 

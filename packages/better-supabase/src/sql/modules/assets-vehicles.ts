@@ -4,10 +4,10 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, lockTable, SERVICE_CALLER, userGrant } from "../shared.ts";
 
 /** What a vehicle report is for: an APK inspection or an OKR registration. */
-export const VEHICLE_REPORT_KINDS = ["apk", "okr"] as const;
+const VEHICLE_REPORT_KINDS = ["apk", "okr"] as const;
 
 /** Whether a vehicle report reached the registry. */
-export const VEHICLE_REPORT_STATUSES = [
+const VEHICLE_REPORT_STATUSES = [
   "pending",
   "reported",
   "rejected",

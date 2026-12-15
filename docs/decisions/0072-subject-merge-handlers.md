@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: A record merge moves every module's rows through handlers marked `better-supabase:subject-merge`
 
 ## Context
 

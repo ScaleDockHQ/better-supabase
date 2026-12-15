@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: A page reads its user data in one `bsb.bootstrap` call, in a private or remote cache scope
 
 ## Context
 

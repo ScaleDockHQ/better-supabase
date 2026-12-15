@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-08
+- Summary: Separate the block key from the entity plural, and remove the legacy noun machinery
 - Amends: 0349, 0130, 0152
 
 ## Context

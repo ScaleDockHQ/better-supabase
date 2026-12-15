@@ -26,8 +26,7 @@ pnpm run verify
 pnpm install
 vercel link                # maintainers: link the scaledock team's project
 pnpm env:pull              # maintainers: hosted keys in .env.local
-pnpm supabase:signing-key  # the stack's ES256 key in supabase/signing_keys.json
-pnpm supabase:start        # native stack; its URLs and Portless URLs in .env.development.local
+pnpm supabase:start        # creates the signing key if missing, then the native stack; its URLs and Portless URLs in .env.development.local
 pnpm dev:portless          # docs, marketing and the examples over HTTPS
 ```
 
@@ -65,7 +64,7 @@ The seed creates two users in the Acme organization, both with the password `pas
 
 The local stack runs on the Supabase CLI's stack engine without Docker. The CLI picks its ports for each checkout and branch, so worktrees run their own stacks side by side; `pnpm supabase:start` writes the URLs and keys to `.env.development.local`, which `pnpm test:integration` and `pnpm db:gen` load. Run it again after switching branches. After you edit `supabase/schemas`, create the migration with `pnpm supabase:diff <name>` (see `docs/agents/database.md`).
 
-Before the first `supabase start`, create the stack's ES256 signing key with `pnpm supabase:signing-key`. It writes `supabase/signing_keys.json` (gitignored), which `supabase/config.jsonc` loads, and the integration tests sign their tokens with it.
+`pnpm supabase:start` and `pnpm supabase:reset` create the stack's ES256 signing key in `supabase/signing_keys.json` (gitignored) when it is missing; `supabase/config.jsonc` loads it, and the integration tests sign their tokens with it.
 
 ## Layout
 
@@ -73,6 +72,8 @@ Before the first `supabase start`, create the stack's ES256 signing key with `pn
 packages/better-supabase   the published library, the better-supabase CLI and its consumer skills
 packages/next-config       shared Next.js config for docs and marketing
 packages/mollie            @better-supabase/mollie, a private provider adapter (ADR 1394)
+packages/moneybird         @better-supabase/moneybird, a private sync adapter for Moneybird
+packages/exact-online      @better-supabase/exact-online, a private sync adapter for Exact Online
 packages/typescript-config tsconfig presets
 apps/docs                  bettersupabase.com/docs (Fumadocs)
 apps/marketing             bettersupabase.com

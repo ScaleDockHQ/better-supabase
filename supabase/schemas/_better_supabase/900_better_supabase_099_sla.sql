@@ -1,6 +1,6 @@
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:be9c054ede79cb1f72806907fd7d619eaf486455f2c60c086c7db188abc38dec
+-- @bsb-hash sha256:5e6d0d396a1ea41deae9f577912caed6019e136eb2eb453a97bfc80a7cc01ac5
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -43,6 +43,7 @@ create table "better_supabase"."sla_policies" (
   "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
   "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
   "targets" jsonb constraint bsb_sla_policies_targets_check check ("targets" is null or jsonb_typeof("targets") = 'object'),
+  "priority_matrix" jsonb constraint bsb_sla_policies_priority_matrix_check check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object'),
   "calendar_id" uuid references "better_supabase"."sla_calendars" ("id") on delete set null,
   "archived_at" timestamptz,
   "created_at" timestamptz not null default now(),
@@ -275,6 +276,19 @@ begin
   ) then
     raise exception 'targets are minutes per priority: firstResponseMinutes, nextResponseMinutes and resolutionMinutes' using errcode = '22023', hint = 'SLA_TARGETS_INVALID';
   end if;
+  if upsert_sla_policy.attrs ? 'priorityMatrix' and upsert_sla_policy.attrs -> 'priorityMatrix' <> 'null'::jsonb and (
+    jsonb_typeof(upsert_sla_policy.attrs -> 'priorityMatrix') <> 'object'
+    or exists (
+      select 1 from jsonb_each(upsert_sla_policy.attrs -> 'priorityMatrix') i
+      where jsonb_typeof(i.value) <> 'object'
+        or exists (
+          select 1 from jsonb_each(i.value) u
+          where jsonb_typeof(u.value) <> 'string' or length(u.value #>> '{}') not between 1 and 64
+        )
+    )
+  ) then
+    raise exception 'priorityMatrix maps each impact to an object that maps each urgency to a priority name' using errcode = '22023', hint = 'SLA_MATRIX_INVALID';
+  end if;
   if nullif(upsert_sla_policy.attrs ->> 'calendarId', '') is not null and not exists (
     select 1 from "better_supabase"."sla_calendars" c where c."id" = (upsert_sla_policy.attrs ->> 'calendarId')::uuid and c."tenant_id" = upsert_sla_policy.tenant
   ) then
@@ -294,8 +308,8 @@ begin
   end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_percent", "business_hours", "escalations", "criteria", "targets", "calendar_id")
-      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, 80), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
+      insert into "better_supabase"."sla_policies" ("tenant_id", "subject_type", "name", "priority", "first_response_minutes", "next_response_minutes", "resolution_minutes", "warn_at_percent", "business_hours", "escalations", "criteria", "targets", "priority_matrix", "calendar_id")
+      values (upsert_sla_policy.tenant, upsert_sla_policy.attrs ->> 'subjectType', upsert_sla_policy.attrs ->> 'name', upsert_sla_policy.attrs ->> 'priority', (upsert_sla_policy.attrs ->> 'firstResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'nextResponseMinutes')::integer, (upsert_sla_policy.attrs ->> 'resolutionMinutes')::integer, coalesce((upsert_sla_policy.attrs ->> 'warnAtPercent')::smallint, 80), coalesce((upsert_sla_policy.attrs ->> 'businessHours')::boolean, false), coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb), nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb), nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb), nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid)
       returning "id" into v_id;
     else
       update "better_supabase"."sla_policies" x set
@@ -309,6 +323,7 @@ begin
         "escalations" = case when upsert_sla_policy.attrs ? 'escalations' then coalesce(nullif(upsert_sla_policy.attrs -> 'escalations', 'null'::jsonb), '[]'::jsonb) else x."escalations" end,
         "criteria" = case when upsert_sla_policy.attrs ? 'criteria' then nullif(upsert_sla_policy.attrs -> 'criteria', 'null'::jsonb) else x."criteria" end,
         "targets" = case when upsert_sla_policy.attrs ? 'targets' then nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb) else x."targets" end,
+        "priority_matrix" = case when upsert_sla_policy.attrs ? 'priorityMatrix' then nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb) else x."priority_matrix" end,
         "calendar_id" = case when upsert_sla_policy.attrs ? 'calendarId' then nullif(upsert_sla_policy.attrs ->> 'calendarId', '')::uuid else x."calendar_id" end,
         "archived_at" = case when coalesce((upsert_sla_policy.attrs ->> 'archived')::boolean, false) then coalesce(x."archived_at", now()) else x."archived_at" end,
         "updated_at" = now()
@@ -535,7 +550,8 @@ grant execute on function "better_supabase"."sla_subject_row"(text, text) to ser
 -- policies with criteria first, in name order, the first whose criteria the
 -- record meets). Starting again, as when the priority changes, recomputes
 -- the due times of the open clocks from when they started.
-create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false)
+
+create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -617,6 +633,7 @@ declare
   v_candidate "better_supabase"."sla_policies";
   v_metric text;
   v_minutes integer;
+  v_matches integer := 0;
   v_fields jsonb;
   v_row jsonb;
 begin
@@ -699,6 +716,14 @@ begin
     end and "better_supabase"."can_subject"(start_sla_clocks.subject_type, start_sla_clocks.subject_id, 'read'))) then
     raise exception 'not allowed to start clocks on this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
   end if;
+  if start_sla_clocks.policy is not null then
+    select * into v_policy from "better_supabase"."sla_policies" x
+    where x."id" = start_sla_clocks.policy
+      and x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null;
+    if v_policy."id" is null then
+      raise exception 'policy not found for this record type' using errcode = 'P0002', hint = 'SLA_POLICY_NOT_FOUND';
+    end if;
+  else
   for v_candidate in
     select * from "better_supabase"."sla_policies" x
     where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null
@@ -714,9 +739,13 @@ begin
         continue;
       end if;
     end if;
-    v_policy := v_candidate;
+    v_matches := v_matches + 1;
+    if v_matches = 1 then
+      v_policy := v_candidate;
+    end if;
     exit;
   end loop;
+  end if;
   if v_policy."id" is null then
     return '[]'::jsonb;
   end if;
@@ -741,8 +770,8 @@ begin
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
 
 -- Moves a record's clocks: responded meets the response clock and starts
 -- the next-response clock; resolved meets every open clock; reopened starts
@@ -995,6 +1024,10 @@ as $$
       when x."due_at" < now() then 'breached'
       else 'running' end,
     'failed', x."failed_at" is not null or x."breached_at" is not null or (x."met_at" is null and x."paused_at" is null and x."due_at" < now()),
+    'atRisk', x."met_at" is null and x."paused_at" is null and x."due_at" >= now() and (
+      x."warned_at" is not null
+      or now() >= x."started_at" + (x."due_at" - x."started_at") * coalesce((select y."warn_at_percent" from "better_supabase"."sla_policies" y where y."id" = x."policy_id"), 80) / 100.0
+    ),
     'secondsLeft', case when x."met_at" is null then extract(epoch from x."due_at" - coalesce(x."paused_at", now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x."met_at", now()) - x."started_at")::integer,
     'pausedSeconds', x."paused_seconds" + case when x."met_at" is null and x."paused_at" is not null then extract(epoch from now() - x."paused_at")::integer else 0 end
@@ -1004,6 +1037,211 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_clocks_of"(text, text) from public, anon;
 grant execute on function "better_supabase"."sla_clocks_of"(text, text) to authenticated, service_role;
+
+-- The priority an impact and an urgency give in the priority matrix of the
+-- record type's policy. The matrix counts only when exactly one active policy
+-- of the type has one; otherwise, or for a pair the matrix doesn't list, null.
+create or replace function "better_supabase"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case when count(*) = 1 then (array_agg(x."priority_matrix" -> sla_priority_of.impact ->> sla_priority_of.urgency))[1] end
+  from "better_supabase"."sla_policies" x
+  where x."tenant_id" = sla_priority_of.tenant and x."subject_type" = sla_priority_of.subject_type and x."archived_at" is null
+    and x."priority_matrix" is not null
+$$;
+revoke execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+
+-- The active policies that fit a record at a priority, best first: the exact
+-- priority before the one without, policies with criteria first, by name.
+-- With options.autoLink "unique", start_sla_clocks links nothing while more
+-- than one is listed; pass the chosen one as its policy argument.
+create or replace function "better_supabase"."sla_matching_policies"(subject_type text, subject_id text, priority text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant text := (case sla_matching_policies.subject_type
+      when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'conversation' then (select s."tenant_id"::text from "better_supabase"."conversations" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'channel' then (select s."tenant_id"::text from "better_supabase"."channels" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'company' then (select s."tenant_id"::text from "better_supabase"."companies" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'person' then (select s."tenant_id"::text from "better_supabase"."people" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'deal' then (select s."tenant_id"::text from "better_supabase"."deals" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'course' then (select s."tenant_id"::text from "better_supabase"."courses" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'post' then (select s."tenant_id"::text from "better_supabase"."posts" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'activity' then (select s."tenant_id"::text from "better_supabase"."activities" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'quote' then (select s."tenant_id"::text from "better_supabase"."quotes" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'work_item' then (select s."tenant_id"::text from "better_supabase"."work_items" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'work_project' then (select s."tenant_id"::text from "better_supabase"."work_projects" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'employee' then (select s."tenant_id"::text from "better_supabase"."employees" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'ledger_account' then (select s."tenant_id"::text from "better_supabase"."ledger_accounts" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'invoice' then (select s."tenant_id"::text from "better_supabase"."invoices" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'product' then (select s."tenant_id"::text from "better_supabase"."products" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'product_variant' then (select s."tenant_id"::text from "better_supabase"."product_variants" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'rfq' then (select s."tenant_id"::text from "better_supabase"."rfqs" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'till' then (select s."tenant_id"::text from "better_supabase"."tills" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'order' then (select s."tenant_id"::text from "better_supabase"."orders" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'calendar_event' then (select s."tenant_id"::text from "better_supabase"."calendar_events" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'booking' then (select s."tenant_id"::text from "better_supabase"."bookings" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'asset' then (select s."tenant_id"::text from "better_supabase"."assets" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'asset_location' then (select s."tenant_id"::text from "better_supabase"."asset_locations" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'lease' then (select s."tenant_id"::text from "better_supabase"."leases" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'rental' then (select s."tenant_id"::text from "better_supabase"."rentals" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'warranty_claim' then (select s."tenant_id"::text from "better_supabase"."warranty_claims" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'work_order' then (select s."tenant_id"::text from "better_supabase"."work_orders" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'shipment' then (select s."tenant_id"::text from "better_supabase"."shipments" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'contract' then (select s."tenant_id"::text from "better_supabase"."contracts" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'control' then (select s."tenant_id"::text from "better_supabase"."controls" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'compliance_policy' then (select s."tenant_id"::text from "better_supabase"."compliance_policies" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'qualification_type' then (select s."tenant_id"::text from "better_supabase"."qualification_types" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'risk' then (select s."tenant_id"::text from "better_supabase"."risks" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'case' then (select s."tenant_id"::text from "better_supabase"."cases" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'inspection' then (select s."tenant_id"::text from "better_supabase"."inspections" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'inspection_program' then (select s."tenant_id"::text from "better_supabase"."inspection_programs" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'inspection_finding' then (select s."tenant_id"::text from "better_supabase"."inspection_findings" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'form' then (select s."tenant_id"::text from "better_supabase"."forms" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'meeting' then (select s."tenant_id"::text from "better_supabase"."meetings" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'meeting_decision' then (select s."tenant_id"::text from "better_supabase"."meeting_decisions" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'maintenance_plan' then (select s."tenant_id"::text from "better_supabase"."maintenance_plans" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'dam_usage_right' then (select s."tenant_id"::text from "better_supabase"."dam_usage_rights" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'lims_sample' then (select s."tenant_id"::text from "better_supabase"."lims_samples" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'tax_code' then (select s."tenant_id"::text from "better_supabase"."tax_codes" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'production_order' then (select s."tenant_id"::text from "better_supabase"."production_orders" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'work_center' then (select s."tenant_id"::text from "better_supabase"."work_centers" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'bank_account' then (select s."tenant_id"::text from "better_supabase"."bank_accounts" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'care_plan' then (select s."tenant_id"::text from "better_supabase"."care_plans" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'incident' then (select s."tenant_id"::text from "better_supabase"."incidents" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'advisory' then (select s."tenant_id"::text from "better_supabase"."advisories" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'advisory_product' then (select s."tenant_id"::text from "better_supabase"."advisory_products" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'vulnerability' then (select s."tenant_id"::text from "better_supabase"."vulnerabilities" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'content_entry' then (select s."tenant_id"::text from "better_supabase"."content_entries" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'document' then (select s."tenant_id"::text from "better_supabase"."documents" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'customer' then (select s."organization_id"::text from "public"."customers" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'drive_node' then (select s."tenant_id"::text from "better_supabase"."drive_nodes" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'organization' then (select s."id"::text from "public"."organizations" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'application' then (select s."tenant_id"::text from "better_supabase"."applications" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'change_request' then (select s."organization_id"::text from "public"."change_requests" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'project' then (select s."organization_id"::text from "public"."projects" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      when 'task' then (select s."organization_id"::text from "public"."tasks" s where s."id" = (sla_matching_policies.subject_id)::uuid)
+      else null::text
+    end);
+  v_candidate "better_supabase"."sla_policies";
+  v_found jsonb := '[]'::jsonb;
+  v_fields jsonb;
+  v_row jsonb;
+begin
+  if v_tenant is null then
+    raise exception 'unknown record' using errcode = 'P0002', hint = 'SLA_SUBJECT_INVALID';
+  end if;
+  if not ((auth.role() = 'service_role') or (case sla_matching_policies.subject_type
+      when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."messages")."tenant_id"))
+      when 'conversation' then exists (select 1 from "better_supabase"."conversations" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."conversations")."tenant_id"))
+      when 'channel' then exists (select 1 from "better_supabase"."channels" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."channels")."tenant_id"))
+      when 'company' then exists (select 1 from "better_supabase"."companies" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."companies")."tenant_id"))
+      when 'person' then exists (select 1 from "better_supabase"."people" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."people")."tenant_id"))
+      when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."deals")."tenant_id"))
+      when 'course' then exists (select 1 from "better_supabase"."courses" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."courses")."tenant_id"))
+      when 'post' then exists (select 1 from "better_supabase"."posts" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."posts")."tenant_id"))
+      when 'activity' then exists (select 1 from "better_supabase"."activities" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."activities")."tenant_id"))
+      when 'quote' then exists (select 1 from "better_supabase"."quotes" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."quotes")."tenant_id"))
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_items")."tenant_id"))
+      when 'work_project' then exists (select 1 from "better_supabase"."work_projects" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_projects")."tenant_id"))
+      when 'employee' then exists (select 1 from "better_supabase"."employees" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."employees")."tenant_id"))
+      when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."ledger_accounts")."tenant_id"))
+      when 'invoice' then exists (select 1 from "better_supabase"."invoices" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."invoices")."tenant_id"))
+      when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."products")."tenant_id"))
+      when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."product_variants")."tenant_id"))
+      when 'rfq' then exists (select 1 from "better_supabase"."rfqs" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."rfqs")."tenant_id"))
+      when 'till' then exists (select 1 from "better_supabase"."tills" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."tills")."tenant_id"))
+      when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."orders")."tenant_id"))
+      when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."calendar_events")."tenant_id"))
+      when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."bookings")."tenant_id"))
+      when 'asset' then exists (select 1 from "better_supabase"."assets" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."assets")."tenant_id"))
+      when 'asset_location' then exists (select 1 from "better_supabase"."asset_locations" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."asset_locations")."tenant_id"))
+      when 'lease' then exists (select 1 from "better_supabase"."leases" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."leases")."tenant_id"))
+      when 'rental' then exists (select 1 from "better_supabase"."rentals" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."rentals")."tenant_id"))
+      when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
+      when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
+      when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
+      when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
+      when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))
+      when 'warranty_claim' then exists (select 1 from "better_supabase"."warranty_claims" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."warranty_claims")."tenant_id"))
+      when 'work_order' then exists (select 1 from "better_supabase"."work_orders" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_orders")."tenant_id"))
+      when 'shipment' then exists (select 1 from "better_supabase"."shipments" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."shipments")."tenant_id"))
+      when 'contract' then exists (select 1 from "better_supabase"."contracts" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."contracts")."tenant_id"))
+      when 'control' then exists (select 1 from "better_supabase"."controls" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."controls")."tenant_id"))
+      when 'compliance_policy' then exists (select 1 from "better_supabase"."compliance_policies" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."compliance_policies")."tenant_id"))
+      when 'qualification_type' then exists (select 1 from "better_supabase"."qualification_types" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."qualification_types")."tenant_id"))
+      when 'risk' then exists (select 1 from "better_supabase"."risks" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."risks")."tenant_id"))
+      when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."cases")."tenant_id"))
+      when 'inspection' then exists (select 1 from "better_supabase"."inspections" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."inspections")."tenant_id"))
+      when 'inspection_program' then exists (select 1 from "better_supabase"."inspection_programs" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."inspection_programs")."tenant_id"))
+      when 'inspection_finding' then exists (select 1 from "better_supabase"."inspection_findings" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."inspection_findings")."tenant_id"))
+      when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."forms")."tenant_id"))
+      when 'meeting' then exists (select 1 from "better_supabase"."meetings" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."meetings")."tenant_id"))
+      when 'meeting_decision' then exists (select 1 from "better_supabase"."meeting_decisions" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."meeting_decisions")."tenant_id"))
+      when 'maintenance_plan' then exists (select 1 from "better_supabase"."maintenance_plans" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."maintenance_plans")."tenant_id"))
+      when 'dam_usage_right' then exists (select 1 from "better_supabase"."dam_usage_rights" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."dam_usage_rights")."tenant_id"))
+      when 'lims_sample' then exists (select 1 from "better_supabase"."lims_samples" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."lims_samples")."tenant_id"))
+      when 'tax_code' then exists (select 1 from "better_supabase"."tax_codes" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."tax_codes")."tenant_id"))
+      when 'production_order' then exists (select 1 from "better_supabase"."production_orders" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."production_orders")."tenant_id"))
+      when 'work_center' then exists (select 1 from "better_supabase"."work_centers" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_centers")."tenant_id"))
+      when 'bank_account' then exists (select 1 from "better_supabase"."bank_accounts" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."bank_accounts")."tenant_id"))
+      when 'care_plan' then exists (select 1 from "better_supabase"."care_plans" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."care_plans")."tenant_id"))
+      when 'incident' then exists (select 1 from "better_supabase"."incidents" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."incidents")."tenant_id"))
+      when 'advisory' then exists (select 1 from "better_supabase"."advisories" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."advisories")."tenant_id"))
+      when 'advisory_product' then exists (select 1 from "better_supabase"."advisory_products" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."advisory_products")."tenant_id"))
+      when 'vulnerability' then exists (select 1 from "better_supabase"."vulnerabilities" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."vulnerabilities")."tenant_id"))
+      when 'content_entry' then exists (select 1 from "better_supabase"."content_entries" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."content_entries")."tenant_id"))
+      when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."documents")."tenant_id"))
+      when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."customers")."organization_id"))
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."drive_nodes")."tenant_id"))
+      when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."organizations")."id"))
+      when 'application' then exists (select 1 from "better_supabase"."applications" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."applications")."tenant_id"))
+      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."change_requests")."organization_id"))
+      when 'project' then exists (select 1 from "public"."projects" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."projects")."organization_id"))
+      when 'task' then exists (select 1 from "public"."tasks" s where s."id" = (sla_matching_policies.subject_id)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."tasks")."organization_id"))
+      else false
+    end and "better_supabase"."can_subject"(sla_matching_policies.subject_type, sla_matching_policies.subject_id, 'read'))) then
+    raise exception 'not allowed to read the policies of this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
+  end if;
+  for v_candidate in
+    select * from "better_supabase"."sla_policies" x
+    where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = sla_matching_policies.subject_type and x."archived_at" is null
+      and (x."priority" = sla_matching_policies.priority or x."priority" is null)
+    order by x."priority" nulls last, (x."criteria" is null), x."name", x."id"
+  loop
+    if v_candidate."criteria" is not null then
+      if v_row is null then
+        v_row := "better_supabase"."sla_subject_row"(sla_matching_policies.subject_type, sla_matching_policies.subject_id);
+        v_fields := "better_supabase"."rule_field_map"(sla_matching_policies.subject_type);
+      end if;
+      if not "better_supabase"."rule_matches"(v_candidate."criteria", coalesce(v_row, '{}'::jsonb), v_fields, 'UTC', now()) then
+        continue;
+      end if;
+    end if;
+    v_found := v_found || jsonb_build_array(jsonb_build_object('id', v_candidate."id", 'name', v_candidate."name", 'priority', v_candidate."priority"));
+  end loop;
+  return v_found;
+end;
+$$;
+revoke execute on function "better_supabase"."sla_matching_policies"(text, text, text) from public, anon;
+grant execute on function "better_supabase"."sla_matching_policies"(text, text, text) to authenticated, service_role;
 
 -- Records warnings and breaches of running clocks and notifies the record's
 -- watchers. Run it every minute or so from a job. Returns how many changed.
@@ -1262,14 +1500,14 @@ as $$ select "better_supabase"."delete_sla_calendar"($1) $$;
 revoke execute on function "api"."delete_sla_calendar"(uuid) from public, anon;
 grant execute on function "api"."delete_sla_calendar"(uuid) to authenticated, service_role;
 
-create or replace function "api"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false)
+create or replace function "api"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."start_sla_clocks"($1, $2, $3, $4) $$;
-revoke execute on function "api"."start_sla_clocks"(text, text, text, boolean) from public, anon;
-grant execute on function "api"."start_sla_clocks"(text, text, text, boolean) to authenticated, service_role;
+as $$ select "better_supabase"."start_sla_clocks"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
+grant execute on function "api"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
 
 create or replace function "api"."record_sla_event"(subject_type text, subject_id text, event text)
 returns jsonb
@@ -1289,6 +1527,26 @@ set search_path = ''
 as $$ select "better_supabase"."sla_clocks_of"($1, $2) $$;
 revoke execute on function "api"."sla_clocks_of"(text, text) from public, anon;
 grant execute on function "api"."sla_clocks_of"(text, text) to authenticated, service_role;
+
+create or replace function "api"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."sla_priority_of"($1, $2, $3, $4) $$;
+revoke execute on function "api"."sla_priority_of"(uuid, text, text, text) from public, anon;
+grant execute on function "api"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+
+create or replace function "api"."sla_matching_policies"(subject_type text, subject_id text, priority text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."sla_matching_policies"($1, $2, $3) $$;
+revoke execute on function "api"."sla_matching_policies"(text, text, text) from public, anon;
+grant execute on function "api"."sla_matching_policies"(text, text, text) to authenticated, service_role;
 
 create or replace function "api"."check_sla_clocks"()
 returns integer

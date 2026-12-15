@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Summary: The PDF print engine renders behind a port, prints a document again from its issued letterhead and records every PDF
 
 ## Context
 

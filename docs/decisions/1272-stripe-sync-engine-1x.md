@@ -2,6 +2,7 @@
 
 - Status: superseded by 1282
 - Date: 2026-12-01
+- Summary: Read Stripe Sync Engine 1.x tables, and keep reading 0.48 (superseded by 1282)
 
 ## Context
 

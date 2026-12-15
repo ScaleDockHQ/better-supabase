@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-28
+- Summary: Stock is numeric with a unit scale; lots, bins, average cost, document allocations, orders from lines or a quote, and shipment lines
 - Amends: 0065, 0080, 0082, 0120
 
 ## Context

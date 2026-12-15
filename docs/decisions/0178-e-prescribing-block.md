@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: E-prescribing keeps prescriptions in SQL that only their prescriber signs, and delivers them through a versioned port
 
 ## Context
 

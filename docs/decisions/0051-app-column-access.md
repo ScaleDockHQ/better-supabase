@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
+- Summary: App table columns restrict access to `read` or `server` with Postgres column grants
 
 ## Context
 

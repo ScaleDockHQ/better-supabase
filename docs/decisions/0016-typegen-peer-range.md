@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-11
+- Summary: `@supabase/postgrest-typegen` is a peer range; the default catalog stays exact
 
 ## Context
 

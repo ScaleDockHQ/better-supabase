@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-31
+- Summary: Requests for quotation go to suppliers, their quotes are compared, and an award creates a draft purchase order
 
 ## Context
 

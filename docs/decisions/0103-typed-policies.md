@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-25
+- Summary: Block modules emit typed `Policy` values; the tenant scope and actor guard compose on them
 
 ## Context
 

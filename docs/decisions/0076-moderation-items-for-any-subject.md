@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: One moderation item per subject with reports, decisions and bans; reviews and comments moderate through it
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-10
+- Summary: Charge rules queue pending charges for approval before invoicing; approval is its own permission and time stays on the rate card
 
 ## Context
 

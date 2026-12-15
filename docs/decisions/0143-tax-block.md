@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-30
+- Summary: A `tax` block with rate history, one document tax computation, margin and credit restriction, returns and the EU sales list
 - Amended: 2026-10-31 (implementation, PR 7 of the ERP import readiness plan)
 
 ## Context

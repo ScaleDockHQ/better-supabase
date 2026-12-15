@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Balances live only on the ledger; rent and pledge installments post once per period, keyed by owner and period start
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-15
+- Summary: One `defineBlock` manifest per block, wired by provides and consumes; `blocks` replaces `sql.modules`
 
 ## Context
 

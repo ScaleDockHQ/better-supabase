@@ -14,6 +14,10 @@ import { lockTable, schemaPreamble } from "../shared.ts";
 import { maintenanceFunctions } from "./maintenance-functions.ts";
 import { maintenanceSql } from "./maintenance-sql.ts";
 import {
+  maintenanceTaskFunctions,
+  maintenanceTasks,
+} from "./maintenance-tasks.ts";
+import {
   MAINTENANCE_CALIBRATION_RESULTS,
   MAINTENANCE_PLAN_KINDS,
   MAINTENANCE_PLAN_STATUSES,
@@ -37,6 +41,14 @@ const EVENTS: BlockSqlEvents<MaintenanceEvents> = {
   "maintenance_plan.completed": {
     subject: "maintenance-plans",
     payload: [...PLAN, "workOrderId"],
+  },
+  "maintenance_plan.task_opened": {
+    subject: "maintenance-plans",
+    payload: [...PLAN, "taskId"],
+  },
+  "maintenance_plan.task_completed": {
+    subject: "maintenance-plans",
+    payload: [...PLAN, "taskId"],
   },
   "maintenance_meter_reading.recorded": {
     subject: "maintenance-meters",
@@ -76,7 +88,7 @@ const NAMES: BlockSqlNames = {
   },
   events: EVENTS,
   hooks: ["before_maintenance_plan_create", "after_maintenance_plan_create"],
-  options: [],
+  options: ["workItems"],
   tables: {
     plans: {
       name: "maintenance_plans",
@@ -98,6 +110,7 @@ const NAMES: BlockSqlNames = {
         lastDoneValue: "last_done_value",
         nextDueAt: "next_due_at",
         workOrder: "work_order_id",
+        task: "task_id",
         rrule: "rrule",
         dtstart: "dtstart",
         tz: "tz",
@@ -175,6 +188,7 @@ const list = (values: readonly string[]): string =>
 
 function tables(ctx: BlockSqlContext): string {
   const q = maintenanceSql(ctx);
+  const tasks = maintenanceTasks(ctx);
   const { p, s, m, r, c, plans, parts, meters, readings, calibrations } = q;
 
   const name = (logical: string, suffix: string): string =>
@@ -272,7 +286,14 @@ create index if not exists ${name("plans", "tenant_idx")} on ${plans} (${p("tena
 create index if not exists ${name("plans", "list_idx")} on ${plans} (${p("tenant")}, (coalesce(${p("nextDueAt")}, 'infinity'::timestamptz)), ${p("id")});
 create index if not exists ${name("plans", "asset_idx")} on ${plans} (${p("tenant")}, ${p("asset")});
 create index if not exists ${name("plans", "meter_idx")} on ${plans} (${p("tenant")}, ${p("meter")});
-create index if not exists ${name("plans", "work_order_idx")} on ${plans} (${p("workOrder")}) where ${p("workOrder")} is not null;
+create index if not exists ${name("plans", "work_order_idx")} on ${plans} (${p("workOrder")}) where ${p("workOrder")} is not null;${
+    tasks === undefined
+      ? ""
+      : `
+-- The open task, when the plans open tasks (options.workItems).
+alter table ${plans} add column if not exists ${p("task")} uuid references ${tasks.table("items")} (${tasks.col("items", "id")}) on delete set null;
+create index if not exists ${name("plans", "task_idx")} on ${plans} (${p("task")}) where ${p("task")} is not null;`
+  }
 ${ctx.has("plans", "leadDays") ? `alter table ${plans} add column if not exists ${p("leadDays")} integer not null default 0 check (${p("leadDays")} between 0 and 365);\n` : ""}${lockTable(plans, { read: true })}
 ${readPolicy("plans", p("tenant"))}
 
@@ -329,7 +350,15 @@ function build(ctx: BlockSqlContext): string {
 -- meter, meter readings, calibration records, and the dispatch work orders the
 -- plans open.
 ${tables(ctx)}
-${maintenanceFunctions(ctx)}`;
+${maintenanceFunctions(ctx)}${taskFunctions(ctx)}`;
+}
+
+function taskFunctions(ctx: BlockSqlContext): string {
+  const tasks = maintenanceTasks(ctx);
+
+  return tasks === undefined
+    ? ""
+    : maintenanceTaskFunctions(ctx, maintenanceSql(ctx), tasks);
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -379,6 +408,15 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["{id}"],
       returns: "jsonb",
     },
+    ...(maintenanceTasks(ctx) === undefined
+      ? []
+      : [
+          {
+            name: "generate_maintenance_tasks",
+            args: ["{id}"],
+            returns: "jsonb",
+          },
+        ]),
   ];
 }
 
@@ -396,6 +434,7 @@ export const MAINTENANCE: BlockSqlDefinition = {
     "outbox",
     "audit",
     "qualifications",
+    "tasks",
   ],
   target: "schema",
   modes: ["managed", "custom"],

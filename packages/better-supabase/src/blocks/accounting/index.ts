@@ -122,6 +122,50 @@ export type {
   InterentityLink,
 } from "./consolidation.ts";
 
+export {
+  AUTO_POSTING_SKIP_REASONS,
+  planAutoPosting,
+  summarizeImportReports,
+  type AccountingAutoPosting,
+  type AutoPostingMatch,
+  type AutoPostingPlan,
+  type AutoPostingPlanInput,
+  type AutoPostingRule,
+  type AutoPostingRun,
+  type AutoPostingSkipReason,
+  type DailyImportReport,
+  type ImportReport,
+  type ImportedTransaction,
+  type PlannedPosting,
+  type SkippedTransaction,
+} from "./auto-posting.ts";
+
+export {
+  runControls,
+  type AccountingControls,
+  type ControlAccount,
+  type ControlCode,
+  type ControlFinding,
+  type ControlFix,
+  type ControlScope,
+  type ControlSeverity,
+  type ControlSnapshot,
+  type ControlsInput,
+  type ControlsResult,
+} from "./controls.ts";
+
+export {
+  RGS_REFERENCE,
+  isRgsCode,
+  rgsReferenceOf,
+  rgsSide,
+  suggestRgsCode,
+  type AccountingRgs,
+  type RgsMapping,
+  type RgsMappingInput,
+  type RgsReference,
+} from "./rgs.ts";
+
 export type {
   AccountingPostingSetup,
   PostingAccountKind,

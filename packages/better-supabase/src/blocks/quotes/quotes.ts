@@ -31,6 +31,7 @@ import type {
 import type { RecordRef } from "../sales-shared.ts";
 import type { QuoteVariants } from "../sales-variants.ts";
 import type { BlockTemporalOptions, TransitionActor } from "../shared.ts";
+import type { QuoteTerms } from "./terms.ts";
 
 import {
   blockFields,
@@ -66,6 +67,7 @@ import {
   bigintOf,
 } from "../shared.ts";
 import { quoteListSurface } from "./lists.ts";
+import { quoteTerms } from "./terms.ts";
 
 export type {
   CatalogLineInput,
@@ -301,9 +303,8 @@ export interface QuoteActorOptions {
   readonly actor?: TransitionActor;
 }
 
-export interface Quotes<
-  F extends object = Record<never, never>,
-> extends QuoteVariants {
+export interface Quotes<F extends object = Record<never, never>>
+  extends QuoteVariants, QuoteTerms {
   create(input: {
     organizationId: string;
     input: QuoteInput<F> & { readonly title: string };
@@ -901,6 +902,7 @@ export function createQuotes<
         quoteOf,
       ),
     ...quoteVariants(call),
+    ...quoteTerms(call),
     page: (page = {}) =>
       quoteList
         .page(page)

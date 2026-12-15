@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-01
+- Summary: Verifiable credentials are a pure TypeScript subpath over a store port, with passkeys in mfa and vCard in contacts
 
 ## Context
 

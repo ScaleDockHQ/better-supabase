@@ -234,13 +234,22 @@
     "//#check:agent-docs": {
       "inputs": [
         "scripts/check-agent-docs.ts",
+        "scripts/artifact-registry.ts",
         "AGENTS.md",
-        "docs/agents/commands.md",
+        "CONTRIBUTING.md",
+        ".agents/rules/*.mdc",
+        "docs/agents/*.md",
         "package.json"
       ]
     },
     "//#check:adrs": {
-      "inputs": ["scripts/check-adrs.ts", "AGENTS.md", "docs/decisions/**"]
+      "inputs": [
+        "scripts/check-adrs.ts",
+        "scripts/adr-index.ts",
+        "scripts/build-adr-index.ts",
+        "AGENTS.md",
+        "docs/decisions/**"
+      ]
     },
     "//#check:app-architecture": {
       "inputs": [
@@ -353,6 +362,19 @@
         "packages/better-supabase/src/**",
         "apps/docs/content/docs/blocks/**",
         "packages/registry/registry.json"
+      ]
+    },
+    "//#client-functions:check": {
+      "inputs": [
+        "scripts/build-client-functions.ts",
+        "packages/better-supabase/src/**"
+      ]
+    },
+    "//#error-codes:check": {
+      "inputs": [
+        "scripts/build-error-codes.ts",
+        "packages/better-supabase/src/cli/error-codes.ts",
+        "packages/better-supabase/src/sql/**"
       ]
     },
     "//#recipes": {

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-29
+- Summary: Move to eve 1.6 and relay channel subscriptions from the outbox
 
 ## Context
 

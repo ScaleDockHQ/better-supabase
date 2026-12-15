@@ -2,6 +2,7 @@
 
 - Status: accepted; the package split is superseded by 0007
 - Date: 2026-10-02
+- Summary: The CLI runs on citty; MCP keeps its own protocol layer (package split superseded)
 
 ## Context
 

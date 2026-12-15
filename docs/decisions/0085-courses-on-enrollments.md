@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Courses enroll learners through enrollments; quizzes are graded by forms in SQL
 
 ## Context
 

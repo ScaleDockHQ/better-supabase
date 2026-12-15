@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-22
+- Summary: Drive labels are tags; file approvals target one attachment and follow the drive grants
 
 ## Context
 

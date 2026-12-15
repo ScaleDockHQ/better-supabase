@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-06
+- Summary: The server and the adapters run on `@supabase/middleware` entries and bridges
 
 ## Context
 

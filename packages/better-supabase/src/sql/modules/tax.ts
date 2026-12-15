@@ -13,6 +13,7 @@ import { taxFunctions, taxImportTargets } from "./tax-functions.ts";
 import { taxReturns } from "./tax-returns.ts";
 import { taxSeeds } from "./tax-seeds.ts";
 import { taxTables } from "./tax-tables.ts";
+import { taxVatFilings } from "./tax-vat-filings.ts";
 
 const CODE = ["organizationId", "id", "code", "type", "legalEntityId"] as const;
 
@@ -154,6 +155,28 @@ const NAMES: BlockSqlNames = {
         invoiceCount: "invoice_count",
       },
     },
+    vatFilings: {
+      name: "tax_vat_filings",
+      app: {},
+      lifecycle: tenantTable,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        legalEntity: "legal_entity_id",
+        kind: "kind",
+        periodStart: "period_start",
+        periodEnd: "period_end",
+        sequence: "sequence",
+        label: "label",
+        currency: "currency",
+        status: "status",
+        reference: "reference",
+        payload: "payload",
+        filedBy: "filed_by",
+        filedAt: "filed_at",
+      },
+      optional: ["legalEntity", "reference", "filedBy"],
+    },
   },
 };
 
@@ -166,11 +189,13 @@ function build(ctx: BlockSqlContext): string {
 -- Tax per organization and optional legal entity: tax codes with a rate
 -- history, the tax of a document computed per code (the margin scheme and a
 -- credit restriction included), the tax lines of issued invoices, and the
--- returns and EU sales lists prepared from them.
+-- returns and EU sales lists prepared from them, and the VAT returns and ICP
+-- listings filed with the tax authority.
 ${taxTables(ctx)}
 ${taxFunctions(ctx)}
 ${taxCompute(ctx)}
-${taxReturns(ctx)}`;
+${taxReturns(ctx)}
+${taxVatFilings(ctx)}`;
 }
 
 function contract(): readonly BlockSqlContractFunction[] {
@@ -203,6 +228,27 @@ function contract(): readonly BlockSqlContractFunction[] {
     },
     { name: "file_tax_return", args: ["uuid"], returns: "jsonb" },
     { name: "list_tax_returns", args: ["{id}"], returns: "jsonb" },
+    {
+      name: "record_vat_filing",
+      args: [
+        "{id}",
+        "text",
+        "date",
+        "date",
+        "uuid",
+        "text",
+        "text",
+        "jsonb",
+        "text",
+        "text",
+      ],
+      returns: "jsonb",
+    },
+    {
+      name: "list_vat_filings",
+      args: ["{id}", "text", "uuid"],
+      returns: "jsonb",
+    },
   ];
 }
 

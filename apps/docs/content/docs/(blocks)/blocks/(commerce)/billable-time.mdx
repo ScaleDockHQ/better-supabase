@@ -38,7 +38,12 @@ running timer is never billed.
 | `time_rates`           | The rate card: an hourly `rate`, an optional hourly `cost_amount` and `currency`, an optional member (`user_id`) and record (`subject_type`, `subject_id`), and the day it takes effect |
 | `time_invoice_entries` | One row per billed time entry: the invoice, the rate and currency it was billed at, and the seconds billed                                                                              |
 
-Both tables are read through the functions only. Members with
+| `hours_cards` | Prepaid hours cards (strippenkaart): the hours bought, an optional customer record, an expiry day and when it was closed |
+| `hours_card_debits` | One debit per time entry: the card and the seconds taken off it |
+| `hours_approvals` | A customer's approval of hours before they are invoiced: `pending`, `approved` or `rejected`, with who answered and when |
+| `hours_approval_entries` | The entries an approval covers; an entry sits in one approval at a time |
+
+All tables are read through the functions only. Members with
 `billable_time.read` read the rate card and the billed entries.
 
 ## Set rates
@@ -270,10 +275,76 @@ needs `billable_time.manage`. A rule that has made charges can't be deleted;
 turn it off with `saveChargeRule({ ruleId, input: { active: false } })`. Time still bills
 through `invoice`; the rate card covers it.
 
+## Prepaid hours cards
+
+An hours card is hours a customer bought in advance. `createHoursCard` sells
+one, `debitHoursCard` takes whole time entries off it, once each, and
+`creditHoursCard` gives them back for a correction. The balance is tracked in
+seconds: `balanceSeconds` is the hours bought less the debits, and a debit that
+would overdraw the card fails with `TIME_HOURS_CARD_EXHAUSTED` and changes nothing.
+A closed or expired card takes no debits (`TIME_HOURS_CARD_CLOSED`). A card for one
+customer record only takes entries on that record. All of these need
+`billable_time.manage`, and `hoursCards` reads them with `billable_time.read`.
+
+```ts
+const card = await db.billableTime
+  .createHoursCard({ hours: 10, subject: { type: "customer", id: customerId } })
+  .orThrow();
+
+await db.billableTime.debitHoursCard({ cardId: card.id, entryIds }).orThrow();
+```
+
+A debited entry is not billed on an invoice: the card was the payment. The
+`planBilling` function in the project budgets block decides which entries a
+card covers and which are left over.
+
+## Customer approval of hours
+
+`requestHoursApproval` sends entries to a customer for approval and needs
+`billable_time.invoice`. Entries in a pending or rejected approval stay out of
+`unbilled` and `invoice`. Pass `requireApproval: true` in the scope of
+`unbilled` or `invoice` to bill only entries a customer approved.
+
+`decideHoursApproval` answers an approval with `approved` or `rejected` and a
+note, once. A member needs `billable_time.approve`. A guest of the portal
+answers when they represent the approval's customer record (`guestParty`, see
+[Guests](/docs/blocks/guests)); without the guests block only members answer.
+Entries of a rejected approval can be sent again in a new request.
+
+```ts
+const approval = await db.billableTime
+  .requestHoursApproval({
+    entryIds,
+    subject: { type: "customer", id: customerId },
+  })
+  .orThrow();
+
+await db.billableTime
+  .decideHoursApproval({ approvalId: approval.id, decision: "approved" })
+  .orThrow();
+```
+
+The portal surface itself is yours: it lists `hoursApprovals({ status: "pending" })`
+for the signed-in guest and calls `decideHoursApproval`.
+
+| Code                              | Meaning                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------- |
+| `TIME_HOURS_CARD_NOT_FOUND`       | no such card you can change                                             |
+| `TIME_HOURS_CARD_INVALID`         | hours above zero, a name, a record with both type and id                |
+| `TIME_HOURS_CARD_CLOSED`          | the card is closed or expired                                           |
+| `TIME_HOURS_CARD_EXHAUSTED`       | the card does not hold that many hours                                  |
+| `TIME_HOURS_CARD_ENTRY_STATE`     | an entry is unknown, not billable, on another record, debited or billed |
+| `TIME_HOURS_APPROVAL_INVALID`     | no entries named, or a decision other than approved or rejected         |
+| `TIME_HOURS_APPROVAL_ENTRY_STATE` | an entry is unknown, not billable, billed or already sent               |
+| `TIME_HOURS_APPROVAL_NOT_FOUND`   | no such approval you can answer                                         |
+| `TIME_HOURS_APPROVAL_DECIDED`     | the approval was already answered                                       |
+
 ## Events
 
-`time_entry.invoiced` when time is billed, and `billing_charge.approved` and
-`billing_charge.invoiced` as a charge moves on. The
+`time_entry.invoiced` when time is billed, `hours_card.debited` and
+`hours_card.credited` as entries move on a card, `hours_approval.requested`,
+`hours_approval.approved` and `hours_approval.rejected` for approvals, and
+`billing_charge.approved` and `billing_charge.invoiced` as a charge moves on. The
 [events page](/docs/extending/events) lists their payloads.
 
 ## Without the client

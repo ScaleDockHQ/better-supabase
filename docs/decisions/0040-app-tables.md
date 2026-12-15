@@ -2,6 +2,7 @@
 
 - Status: accepted; hosting superseded by 0057, the separate preset code by 0093
 - Date: 2026-10-18
+- Summary: `appTables` renders the app's own tables with scope, RLS and pgTAP; a Create design rides on the URL as `&design=`
 
 ## Context
 

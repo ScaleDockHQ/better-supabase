@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-23
+- Summary: Staff orders carry back-office fields, decimal quantities and a keyset list
 - Extends: [0665](0665-staff-orders-take-draft-and-on-hold-states.md)
 
 ## Context

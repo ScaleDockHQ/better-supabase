@@ -1,6 +1,6 @@
 // The "How modules work together" matrix on the blocks overview page and the
 // default automations table on the automations page, built from the preset
-// catalog. `pnpm catalog` writes both between their markers, and
+// catalog. `pnpm regen catalog` writes both between their markers, and
 // `pnpm catalog:check` and the drift test fail when either is stale.
 import { join } from "node:path";
 
@@ -20,12 +20,13 @@ export const AUTOMATIONS_PAGE: string = join(
   "(automation)/automations.mdx",
 );
 
-const MATRIX_START = "{/* module-matrix:start, written by `pnpm catalog` */}";
+const MATRIX_START =
+  "{/* module-matrix:start, written by `pnpm regen catalog` */}";
 
 const MATRIX_END = "{/* module-matrix:end */}";
 
 const AUTOMATIONS_START =
-  "{/* default-automations:start, written by `pnpm catalog` */}";
+  "{/* default-automations:start, written by `pnpm regen catalog` */}";
 
 const AUTOMATIONS_END = "{/* default-automations:end */}";
 
