@@ -13,6 +13,7 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { RecordRef } from "../../schema/types.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { AssetVehicles } from "./vehicles.ts";
 
 import { optionalPlainDateOf, plainDateOf } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -40,6 +41,8 @@ import {
   textOf,
 } from "../shared.ts";
 import { assetListSurface } from "./lists.ts";
+import { ownerAt } from "./vehicle-registry.ts";
+import { vehicleClient } from "./vehicles.ts";
 
 export interface AssetsOptions
   extends BlockTemporalOptions, BlockTenantOptions {
@@ -375,7 +378,7 @@ export interface AssetLinkTarget {
   readonly id: string;
 }
 
-export interface Assets {
+export interface Assets extends AssetVehicles {
   /** Needs `assets.manage`. */
   createLocation(input: AssetLocationInput): AsyncResult<AssetLocation>;
   updateLocation(input: {
@@ -446,6 +449,15 @@ export interface Assets {
   ownershipHistory(
     input: { assetId: string } & { readonly pageSize?: number },
   ): AsyncResult<readonly AssetOwnershipPeriod[]>;
+  /**
+   * Who owned the asset at `at`: the owner of the ownership period that was
+   * running then, or `undefined` for stock and for a date before the first
+   * period. Reads the whole history, up to 500 periods.
+   */
+  ownerAt(input: {
+    assetId: string;
+    at: Temporal.Instant;
+  }): AsyncResult<AssetAssignee | undefined>;
   /**
    * The assets an owner owned at `at` (default now), each with its ownership
    * period. Without the typed owner, `owner.type` is required.
@@ -1050,6 +1062,11 @@ export function createAssets(options: AssetsOptions): Assets {
             periodOf(row, "asset_ownership_history"),
           ),
       ),
+    ownerAt: ({ assetId, at }) =>
+      client
+        .ownershipHistory({ assetId, pageSize: 500 })
+        .andThen((periods) => AsyncResult.ok(ownerAt(periods, at))),
+    ...vehicleClient(call, tenant),
     ownedBy: ({ owner, at, pageSize }) =>
       call(
         "assets_owned_by",

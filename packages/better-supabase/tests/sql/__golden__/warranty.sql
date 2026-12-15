@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:0152493695b326ceeccc3dee3f0b2f80479f86beb6e8b3f0115223e7d9806590
+-- @bsb-hash sha256:93762318bf6c1cacfafdbb7aabf92241864dce179372343e2de716742ca1b9db
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -62,6 +62,10 @@ create table "better_supabase"."warranty_claim_lines" (
   "quantity" numeric not null default 1 constraint bsb_warranty_claim_lines_quantity_check check ("quantity" > 0),
   "amount" bigint not null constraint bsb_warranty_claim_lines_amount_check check ("amount" >= 0),
   "serial" text constraint bsb_warranty_claim_lines_serial_check check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120),
+  -- A labour line names the manufacturer's labour-time code and the minutes it allows.
+  "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check check ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40),
+  "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check check ("labour_minutes" is null or "labour_minutes" >= 0),
+  constraint bsb_warranty_claim_lines_check check ("kind" = 'labour' or ("labour_code" is null and "labour_minutes" is null)),
   foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
 );
 create index "bsb_warranty_claims_lines_claim_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position");
@@ -71,6 +75,52 @@ revoke all on "better_supabase"."warranty_claim_lines" from public, anon, authen
 grant select on "better_supabase"."warranty_claim_lines" to authenticated;
 grant all on "better_supabase"."warranty_claim_lines" to service_role;
 create policy bsb_warranty_claims_lines_read on "better_supabase"."warranty_claim_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- What the manufacturer reported back on a submitted claim.
+create table "better_supabase"."warranty_claim_feedback" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "claim_id" uuid not null,
+  "status" text not null constraint bsb_warranty_claim_feedback_status_check check ("status" in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid')),
+  "message" text constraint bsb_warranty_claim_feedback_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 2000),
+  "reference" text constraint bsb_warranty_claim_feedback_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "recorded_by" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
+);
+create index "bsb_warranty_claims_feedback_claim_idx" on "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "created_at");
+alter table "better_supabase"."warranty_claim_feedback" enable row level security;
+revoke all on "better_supabase"."warranty_claim_feedback" from public, anon, authenticated;
+grant select on "better_supabase"."warranty_claim_feedback" to authenticated;
+grant all on "better_supabase"."warranty_claim_feedback" to service_role;
+create policy bsb_warranty_claims_feedback_read on "better_supabase"."warranty_claim_feedback"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- An amount the manufacturer paid, credited back onto the record the claim
+-- came from, such as the work order that carried the repair.
+create table "better_supabase"."warranty_claim_credits" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "claim_id" uuid not null,
+  "source_type" text not null constraint bsb_warranty_claim_credits_source_type_check check ("source_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "source_id" text not null,
+  "amount" bigint not null constraint bsb_warranty_claim_credits_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_warranty_claim_credits_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "note" text constraint bsb_warranty_claim_credits_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 500),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
+);
+create index "bsb_warranty_claims_credits_claim_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id");
+create index "bsb_warranty_claims_credits_source_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "source_type", "source_id");
+alter table "better_supabase"."warranty_claim_credits" enable row level security;
+revoke all on "better_supabase"."warranty_claim_credits" from public, anon, authenticated;
+grant select on "better_supabase"."warranty_claim_credits" to authenticated;
+grant all on "better_supabase"."warranty_claim_credits" to service_role;
+create policy bsb_warranty_claims_credits_read on "better_supabase"."warranty_claim_credits"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
@@ -155,12 +205,13 @@ begin
   end if;
   delete from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."tenant_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(v_lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
     update "better_supabase"."warranty_claims" x set "amount" = coalesce((select sum(l."amount") from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0)
     where x."id" = v_row."id"
@@ -185,8 +236,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -240,8 +296,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -327,8 +388,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -366,12 +432,13 @@ begin
   end if;
   delete from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."tenant_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(set_warranty_claim_lines.lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
   update "better_supabase"."warranty_claims" x set
     "amount" = coalesce((select sum(l."amount") from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0),
@@ -396,8 +463,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -458,14 +530,187 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
 $$;
 revoke execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) from public, anon;
 grant execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) to authenticated, service_role;
+
+
+-- Files what the manufacturer reported back on a submitted claim: status is
+-- one of received, in_review, more_information, accepted, rejected, paid. A reference, such as
+-- the manufacturer's claim number, replaces the claim's. Needs warranty.decide.
+create or replace function "better_supabase"."record_warranty_feedback"(claim_id uuid, status text, message text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."warranty_claims";
+  v_message text := nullif(btrim(record_warranty_feedback.message), '');
+  v_reference text := nullif(btrim(record_warranty_feedback.reference), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."warranty_claims" x where x."id" = record_warranty_feedback.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."status" = 'draft' then
+    raise exception 'that status change is not allowed' using errcode = '42501', hint = 'WARRANTY_TRANSITION';
+  end if;
+  if record_warranty_feedback.status is null or record_warranty_feedback.status not in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid') then
+    raise exception 'feedback status is one of received, in_review, more_information, accepted, rejected, paid' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "status", "message", "reference", "recorded_by", "created_at")
+    values (v_row."tenant_id", v_row."id", record_warranty_feedback.status, v_message, v_reference, auth.uid(), clock_timestamp());
+    update "better_supabase"."warranty_claims" x set "reference" = coalesce(v_reference, x."reference"), "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a message is 1 to 2000 characters and a reference 1 to 120' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."tenant_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) to authenticated, service_role;
+
+-- Books an amount back onto the record the claim came from, such as its work
+-- order. The claim needs a source, and the credits can't pass what the
+-- manufacturer paid. Needs warranty.decide.
+create or replace function "better_supabase"."credit_warranty_claim"(claim_id uuid, amount bigint, note text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."warranty_claims";
+  v_note text := nullif(btrim(credit_warranty_claim.note), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."warranty_claims" x where x."id" = credit_warranty_claim.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."source_id" is null then
+    raise exception 'a credit goes back onto the record the claim came from; the claim has no source' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  if credit_warranty_claim.amount is null or credit_warranty_claim.amount <= 0
+      or coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0) + credit_warranty_claim.amount > v_row."received_amount" then
+    raise exception 'a credit is above 0 and the credits stay within what the manufacturer paid' using errcode = '22023', hint = 'WARRANTY_CREDIT_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id", "source_type", "source_id", "amount", "currency", "note", "created_by")
+    values (v_row."tenant_id", v_row."id", v_row."source_type", v_row."source_id", credit_warranty_claim.amount, v_row."currency", v_note, auth.uid());
+  exception when check_violation then
+    raise exception 'a note is 1 to 500 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."tenant_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) from public, anon;
+grant execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) to authenticated, service_role;
+
+-- The credits booked back onto one record, such as a work order, oldest
+-- first. Needs warranty.read.
+create or replace function "better_supabase"."list_warranty_credits"(tenant uuid, source_type text, source_id text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_warranty_credits.tenant is not null and coalesce(better_supabase.can('tenant', list_warranty_credits.tenant, 'warranty.read'), false))) then
+    raise exception 'not allowed to read warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', k."id", 'claimId', k."claim_id", 'sourceType', k."source_type", 'sourceId', k."source_id", 'amount', k."amount"::text, 'currency', k."currency", 'note', k."note", 'createdAt', k."created_at") order by k."created_at", k."id")
+    from "better_supabase"."warranty_claim_credits" k
+    where k."tenant_id" = list_warranty_credits.tenant and k."source_type" = list_warranty_credits.source_type and k."source_id" = list_warranty_credits.source_id
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) to authenticated, service_role;
 
 
 -- A claim by id. Needs warranty.read.
@@ -502,8 +747,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -626,8 +876,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -669,8 +924,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -712,8 +972,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -755,8 +1020,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -798,8 +1068,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -841,8 +1116,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -919,6 +1199,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_lines
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_feedback" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_feedback" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_feedback" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_feedback" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_credits" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_credits" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_credits" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_credits" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."warranty_claims"
   for each row
@@ -941,7 +1253,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:1c6419e23d10b7bc0572d5c5466f8f8193713f15433f85cdc2e1b72476ba1c50
+-- @bsb-hash sha256:b7af4dabce1f7fd3ff39760046043aefbe68a20770fe20245de08aa73feee19c
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1002,6 +1314,10 @@ create table "better_supabase"."warranty_claim_lines" (
   "quantity" numeric not null default 1 constraint bsb_warranty_claim_lines_quantity_check check ("quantity" > 0),
   "amount" bigint not null constraint bsb_warranty_claim_lines_amount_check check ("amount" >= 0),
   "serial" text constraint bsb_warranty_claim_lines_serial_check check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120),
+  -- A labour line names the manufacturer's labour-time code and the minutes it allows.
+  "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check check ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40),
+  "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check check ("labour_minutes" is null or "labour_minutes" >= 0),
+  constraint bsb_warranty_claim_lines_check check ("kind" = 'labour' or ("labour_code" is null and "labour_minutes" is null)),
   foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
 );
 create index "bsb_warranty_claims_lines_claim_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position");
@@ -1011,6 +1327,52 @@ revoke all on "better_supabase"."warranty_claim_lines" from public, anon, authen
 grant select on "better_supabase"."warranty_claim_lines" to authenticated;
 grant all on "better_supabase"."warranty_claim_lines" to service_role;
 create policy bsb_warranty_claims_lines_read on "better_supabase"."warranty_claim_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- What the manufacturer reported back on a submitted claim.
+create table "better_supabase"."warranty_claim_feedback" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "claim_id" uuid not null,
+  "status" text not null constraint bsb_warranty_claim_feedback_status_check check ("status" in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid')),
+  "message" text constraint bsb_warranty_claim_feedback_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 2000),
+  "reference" text constraint bsb_warranty_claim_feedback_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "recorded_by" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
+);
+create index "bsb_warranty_claims_feedback_claim_idx" on "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "created_at");
+alter table "better_supabase"."warranty_claim_feedback" enable row level security;
+revoke all on "better_supabase"."warranty_claim_feedback" from public, anon, authenticated;
+grant select on "better_supabase"."warranty_claim_feedback" to authenticated;
+grant all on "better_supabase"."warranty_claim_feedback" to service_role;
+create policy bsb_warranty_claims_feedback_read on "better_supabase"."warranty_claim_feedback"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- An amount the manufacturer paid, credited back onto the record the claim
+-- came from, such as the work order that carried the repair.
+create table "better_supabase"."warranty_claim_credits" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "claim_id" uuid not null,
+  "source_type" text not null constraint bsb_warranty_claim_credits_source_type_check check ("source_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "source_id" text not null,
+  "amount" bigint not null constraint bsb_warranty_claim_credits_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_warranty_claim_credits_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "note" text constraint bsb_warranty_claim_credits_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 500),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
+);
+create index "bsb_warranty_claims_credits_claim_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id");
+create index "bsb_warranty_claims_credits_source_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "source_type", "source_id");
+alter table "better_supabase"."warranty_claim_credits" enable row level security;
+revoke all on "better_supabase"."warranty_claim_credits" from public, anon, authenticated;
+grant select on "better_supabase"."warranty_claim_credits" to authenticated;
+grant all on "better_supabase"."warranty_claim_credits" to service_role;
+create policy bsb_warranty_claims_credits_read on "better_supabase"."warranty_claim_credits"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
@@ -1095,12 +1457,13 @@ begin
   end if;
   delete from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."tenant_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(v_lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
     update "better_supabase"."warranty_claims" x set "amount" = coalesce((select sum(l."amount") from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0)
     where x."id" = v_row."id"
@@ -1125,8 +1488,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -1180,8 +1548,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -1267,8 +1640,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -1306,12 +1684,13 @@ begin
   end if;
   delete from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."tenant_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(set_warranty_claim_lines.lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
   update "better_supabase"."warranty_claims" x set
     "amount" = coalesce((select sum(l."amount") from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0),
@@ -1336,8 +1715,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -1398,14 +1782,187 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
 $$;
 revoke execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) from public, anon;
 grant execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) to authenticated, service_role;
+
+
+-- Files what the manufacturer reported back on a submitted claim: status is
+-- one of received, in_review, more_information, accepted, rejected, paid. A reference, such as
+-- the manufacturer's claim number, replaces the claim's. Needs warranty.decide.
+create or replace function "better_supabase"."record_warranty_feedback"(claim_id uuid, status text, message text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."warranty_claims";
+  v_message text := nullif(btrim(record_warranty_feedback.message), '');
+  v_reference text := nullif(btrim(record_warranty_feedback.reference), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."warranty_claims" x where x."id" = record_warranty_feedback.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."status" = 'draft' then
+    raise exception 'that status change is not allowed' using errcode = '42501', hint = 'WARRANTY_TRANSITION';
+  end if;
+  if record_warranty_feedback.status is null or record_warranty_feedback.status not in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid') then
+    raise exception 'feedback status is one of received, in_review, more_information, accepted, rejected, paid' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "status", "message", "reference", "recorded_by", "created_at")
+    values (v_row."tenant_id", v_row."id", record_warranty_feedback.status, v_message, v_reference, auth.uid(), clock_timestamp());
+    update "better_supabase"."warranty_claims" x set "reference" = coalesce(v_reference, x."reference"), "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a message is 1 to 2000 characters and a reference 1 to 120' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  perform "better_supabase".emit_event('warranty_claim.feedback_added', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status", 'feedbackStatus', record_warranty_feedback.status), 'warranty-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/warranty');
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."tenant_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) to authenticated, service_role;
+
+-- Books an amount back onto the record the claim came from, such as its work
+-- order. The claim needs a source, and the credits can't pass what the
+-- manufacturer paid. Needs warranty.decide.
+create or replace function "better_supabase"."credit_warranty_claim"(claim_id uuid, amount bigint, note text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."warranty_claims";
+  v_note text := nullif(btrim(credit_warranty_claim.note), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."warranty_claims" x where x."id" = credit_warranty_claim.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."source_id" is null then
+    raise exception 'a credit goes back onto the record the claim came from; the claim has no source' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  if credit_warranty_claim.amount is null or credit_warranty_claim.amount <= 0
+      or coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0) + credit_warranty_claim.amount > v_row."received_amount" then
+    raise exception 'a credit is above 0 and the credits stay within what the manufacturer paid' using errcode = '22023', hint = 'WARRANTY_CREDIT_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id", "source_type", "source_id", "amount", "currency", "note", "created_by")
+    values (v_row."tenant_id", v_row."id", v_row."source_type", v_row."source_id", credit_warranty_claim.amount, v_row."currency", v_note, auth.uid());
+  exception when check_violation then
+    raise exception 'a note is 1 to 500 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  perform "better_supabase".emit_event('warranty_claim.credited', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status", 'amount', credit_warranty_claim.amount::text, 'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text, 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"), 'warranty-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/warranty');
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."tenant_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) from public, anon;
+grant execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) to authenticated, service_role;
+
+-- The credits booked back onto one record, such as a work order, oldest
+-- first. Needs warranty.read.
+create or replace function "better_supabase"."list_warranty_credits"(tenant uuid, source_type text, source_id text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_warranty_credits.tenant is not null and coalesce(better_supabase.can('tenant', list_warranty_credits.tenant, 'warranty.read'), false))) then
+    raise exception 'not allowed to read warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', k."id", 'claimId', k."claim_id", 'sourceType', k."source_type", 'sourceId', k."source_id", 'amount', k."amount"::text, 'currency', k."currency", 'note', k."note", 'createdAt', k."created_at") order by k."created_at", k."id")
+    from "better_supabase"."warranty_claim_credits" k
+    where k."tenant_id" = list_warranty_credits.tenant and k."source_type" = list_warranty_credits.source_type and k."source_id" = list_warranty_credits.source_id
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) to authenticated, service_role;
 
 
 -- A claim by id. Needs warranty.read.
@@ -1442,8 +1999,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -1566,8 +2128,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -1609,8 +2176,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -1652,8 +2224,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -1695,8 +2272,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -1738,8 +2320,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -1781,8 +2368,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -1859,6 +2451,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_lines
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_feedback" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_feedback" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_feedback" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_feedback" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_credits" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_credits" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_credits" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_credits" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."warranty_claims"
   for each row
@@ -1884,7 +2508,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:d2c88d572f50b177a11c2854a95a66e1e6d972e33c9959077fbd238e8ff082cd
+-- @bsb-hash sha256:f4f15cb821e1941986e71750587021e9cc85dd7163dd43eb17fa8a56febcdb67
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1950,6 +2574,10 @@ create table "app_private"."warranty_claim_lines" (
   "quantity" numeric not null default 1 constraint bsb_warranty_claim_lines_quantity_check check ("quantity" > 0),
   "amount" bigint not null constraint bsb_warranty_claim_lines_amount_check check ("amount" >= 0),
   "serial" text constraint bsb_warranty_claim_lines_serial_check check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120),
+  -- A labour line names the manufacturer's labour-time code and the minutes it allows.
+  "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check check ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40),
+  "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check check ("labour_minutes" is null or "labour_minutes" >= 0),
+  constraint bsb_warranty_claim_lines_check check ("kind" = 'labour' or ("labour_code" is null and "labour_minutes" is null)),
   foreign key ("tenant_id", "claim_id") references "app_private"."warranty_claims" ("tenant_id", "id") on delete cascade
 );
 create index "bsb_warranty_claims_lines_claim_idx" on "app_private"."warranty_claim_lines" ("tenant_id", "claim_id", "position");
@@ -1959,6 +2587,52 @@ revoke all on "app_private"."warranty_claim_lines" from public, anon, authentica
 grant select on "app_private"."warranty_claim_lines" to authenticated;
 grant all on "app_private"."warranty_claim_lines" to service_role;
 create policy bsb_warranty_claims_lines_read on "app_private"."warranty_claim_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- What the manufacturer reported back on a submitted claim.
+create table "app_private"."warranty_claim_feedback" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "claim_id" uuid not null,
+  "status" text not null constraint bsb_warranty_claim_feedback_status_check check ("status" in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid')),
+  "message" text constraint bsb_warranty_claim_feedback_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 2000),
+  "reference" text constraint bsb_warranty_claim_feedback_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "recorded_by" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("tenant_id", "claim_id") references "app_private"."warranty_claims" ("tenant_id", "id") on delete cascade
+);
+create index "bsb_warranty_claims_feedback_claim_idx" on "app_private"."warranty_claim_feedback" ("tenant_id", "claim_id", "created_at");
+alter table "app_private"."warranty_claim_feedback" enable row level security;
+revoke all on "app_private"."warranty_claim_feedback" from public, anon, authenticated;
+grant select on "app_private"."warranty_claim_feedback" to authenticated;
+grant all on "app_private"."warranty_claim_feedback" to service_role;
+create policy bsb_warranty_claims_feedback_read on "app_private"."warranty_claim_feedback"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- An amount the manufacturer paid, credited back onto the record the claim
+-- came from, such as the work order that carried the repair.
+create table "app_private"."warranty_claim_credits" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "claim_id" uuid not null,
+  "source_type" text not null constraint bsb_warranty_claim_credits_source_type_check check ("source_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "source_id" text not null,
+  "amount" bigint not null constraint bsb_warranty_claim_credits_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_warranty_claim_credits_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "note" text constraint bsb_warranty_claim_credits_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 500),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("tenant_id", "claim_id") references "app_private"."warranty_claims" ("tenant_id", "id") on delete cascade
+);
+create index "bsb_warranty_claims_credits_claim_idx" on "app_private"."warranty_claim_credits" ("tenant_id", "claim_id");
+create index "bsb_warranty_claims_credits_source_idx" on "app_private"."warranty_claim_credits" ("tenant_id", "source_type", "source_id");
+alter table "app_private"."warranty_claim_credits" enable row level security;
+revoke all on "app_private"."warranty_claim_credits" from public, anon, authenticated;
+grant select on "app_private"."warranty_claim_credits" to authenticated;
+grant all on "app_private"."warranty_claim_credits" to service_role;
+create policy bsb_warranty_claims_credits_read on "app_private"."warranty_claim_credits"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
@@ -2043,12 +2717,13 @@ begin
   end if;
   delete from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "app_private"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "app_private"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."tenant_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(v_lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
     update "app_private"."warranty_claims" x set "amount" = coalesce((select sum(l."amount") from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0)
     where x."id" = v_row."id"
@@ -2073,8 +2748,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -2128,8 +2808,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -2215,8 +2900,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -2254,12 +2944,13 @@ begin
   end if;
   delete from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "app_private"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "app_private"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."tenant_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(set_warranty_claim_lines.lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
   update "app_private"."warranty_claims" x set
     "amount" = coalesce((select sum(l."amount") from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0),
@@ -2284,8 +2975,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -2346,14 +3042,187 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
 $$;
 revoke execute on function "app_private"."record_warranty_claim_receipt"(uuid, bigint) from public, anon;
 grant execute on function "app_private"."record_warranty_claim_receipt"(uuid, bigint) to authenticated, service_role;
+
+
+-- Files what the manufacturer reported back on a submitted claim: status is
+-- one of received, in_review, more_information, accepted, rejected, paid. A reference, such as
+-- the manufacturer's claim number, replaces the claim's. Needs warranty.decide.
+create or replace function "app_private"."record_warranty_feedback"(claim_id uuid, status text, message text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private"."warranty_claims";
+  v_message text := nullif(btrim(record_warranty_feedback.message), '');
+  v_reference text := nullif(btrim(record_warranty_feedback.reference), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."warranty_claims" x where x."id" = record_warranty_feedback.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."status" = 'draft' then
+    raise exception 'that status change is not allowed' using errcode = '42501', hint = 'WARRANTY_TRANSITION';
+  end if;
+  if record_warranty_feedback.status is null or record_warranty_feedback.status not in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid') then
+    raise exception 'feedback status is one of received, in_review, more_information, accepted, rejected, paid' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  begin
+    insert into "app_private"."warranty_claim_feedback" ("tenant_id", "claim_id", "status", "message", "reference", "recorded_by", "created_at")
+    values (v_row."tenant_id", v_row."id", record_warranty_feedback.status, v_message, v_reference, auth.uid(), clock_timestamp());
+    update "app_private"."warranty_claims" x set "reference" = coalesce(v_reference, x."reference"), "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a message is 1 to 2000 characters and a reference 1 to 120' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."tenant_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "app_private"."record_warranty_feedback"(uuid, text, text, text) from public, anon;
+grant execute on function "app_private"."record_warranty_feedback"(uuid, text, text, text) to authenticated, service_role;
+
+-- Books an amount back onto the record the claim came from, such as its work
+-- order. The claim needs a source, and the credits can't pass what the
+-- manufacturer paid. Needs warranty.decide.
+create or replace function "app_private"."credit_warranty_claim"(claim_id uuid, amount bigint, note text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private"."warranty_claims";
+  v_note text := nullif(btrim(credit_warranty_claim.note), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."warranty_claims" x where x."id" = credit_warranty_claim.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."source_id" is null then
+    raise exception 'a credit goes back onto the record the claim came from; the claim has no source' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  if credit_warranty_claim.amount is null or credit_warranty_claim.amount <= 0
+      or coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0) + credit_warranty_claim.amount > v_row."received_amount" then
+    raise exception 'a credit is above 0 and the credits stay within what the manufacturer paid' using errcode = '22023', hint = 'WARRANTY_CREDIT_INVALID';
+  end if;
+  begin
+    insert into "app_private"."warranty_claim_credits" ("tenant_id", "claim_id", "source_type", "source_id", "amount", "currency", "note", "created_by")
+    values (v_row."tenant_id", v_row."id", v_row."source_type", v_row."source_id", credit_warranty_claim.amount, v_row."currency", v_note, auth.uid());
+  exception when check_violation then
+    raise exception 'a note is 1 to 500 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."tenant_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "app_private"."credit_warranty_claim"(uuid, bigint, text) from public, anon;
+grant execute on function "app_private"."credit_warranty_claim"(uuid, bigint, text) to authenticated, service_role;
+
+-- The credits booked back onto one record, such as a work order, oldest
+-- first. Needs warranty.read.
+create or replace function "app_private"."list_warranty_credits"(tenant uuid, source_type text, source_id text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_warranty_credits.tenant is not null and coalesce(better_supabase.can('tenant', list_warranty_credits.tenant, 'warranty.read'), false))) then
+    raise exception 'not allowed to read warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', k."id", 'claimId', k."claim_id", 'sourceType', k."source_type", 'sourceId', k."source_id", 'amount', k."amount"::text, 'currency', k."currency", 'note', k."note", 'createdAt', k."created_at") order by k."created_at", k."id")
+    from "app_private"."warranty_claim_credits" k
+    where k."tenant_id" = list_warranty_credits.tenant and k."source_type" = list_warranty_credits.source_type and k."source_id" = list_warranty_credits.source_id
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."list_warranty_credits"(uuid, text, text) from public, anon;
+grant execute on function "app_private"."list_warranty_credits"(uuid, text, text) to authenticated, service_role;
 
 
 -- A claim by id. Needs warranty.read.
@@ -2390,8 +3259,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -2514,8 +3388,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -2557,8 +3436,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -2600,8 +3484,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -2643,8 +3532,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -2686,8 +3580,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -2729,8 +3628,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "app_private"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "app_private"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "app_private"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -2807,6 +3711,38 @@ create policy bsb_tenant_scope_update on "app_private"."warranty_claim_lines" as
 create policy bsb_tenant_scope_delete on "app_private"."warranty_claim_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."warranty_claim_feedback" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."warranty_claim_feedback" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."warranty_claim_feedback" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."warranty_claim_feedback" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."warranty_claim_credits" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."warranty_claim_credits" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."warranty_claim_credits" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."warranty_claim_credits" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "app_private"."warranty_claims"
   for each row
@@ -2829,7 +3765,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:73d834250efa66ae317aed5b212cdf33f37ae5ddd2a76891b66b1767f5398863
+-- @bsb-hash sha256:ca48addf581c3c9ebf4270b813429e7c9495a485d1c38365193966f2f43ca7da
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2890,6 +3826,10 @@ create table "better_supabase"."warranty_claim_lines" (
   "quantity" numeric not null default 1 constraint bsb_warranty_claim_lines_quantity_check check ("quantity" > 0),
   "amount" bigint not null constraint bsb_warranty_claim_lines_amount_check check ("amount" >= 0),
   "serial" text constraint bsb_warranty_claim_lines_serial_check check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120),
+  -- A labour line names the manufacturer's labour-time code and the minutes it allows.
+  "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check check ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40),
+  "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check check ("labour_minutes" is null or "labour_minutes" >= 0),
+  constraint bsb_warranty_claim_lines_check check ("kind" = 'labour' or ("labour_code" is null and "labour_minutes" is null)),
   foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
 );
 create index "bsb_warranty_claims_lines_claim_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position");
@@ -2899,6 +3839,52 @@ revoke all on "better_supabase"."warranty_claim_lines" from public, anon, authen
 grant select on "better_supabase"."warranty_claim_lines" to authenticated;
 grant all on "better_supabase"."warranty_claim_lines" to service_role;
 create policy bsb_warranty_claims_lines_read on "better_supabase"."warranty_claim_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- What the manufacturer reported back on a submitted claim.
+create table "better_supabase"."warranty_claim_feedback" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "claim_id" uuid not null,
+  "status" text not null constraint bsb_warranty_claim_feedback_status_check check ("status" in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid')),
+  "message" text constraint bsb_warranty_claim_feedback_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 2000),
+  "reference" text constraint bsb_warranty_claim_feedback_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "recorded_by" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
+);
+create index "bsb_warranty_claims_feedback_claim_idx" on "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "created_at");
+alter table "better_supabase"."warranty_claim_feedback" enable row level security;
+revoke all on "better_supabase"."warranty_claim_feedback" from public, anon, authenticated;
+grant select on "better_supabase"."warranty_claim_feedback" to authenticated;
+grant all on "better_supabase"."warranty_claim_feedback" to service_role;
+create policy bsb_warranty_claims_feedback_read on "better_supabase"."warranty_claim_feedback"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- An amount the manufacturer paid, credited back onto the record the claim
+-- came from, such as the work order that carried the repair.
+create table "better_supabase"."warranty_claim_credits" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "claim_id" uuid not null,
+  "source_type" text not null constraint bsb_warranty_claim_credits_source_type_check check ("source_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "source_id" text not null,
+  "amount" bigint not null constraint bsb_warranty_claim_credits_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_warranty_claim_credits_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "note" text constraint bsb_warranty_claim_credits_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 500),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
+);
+create index "bsb_warranty_claims_credits_claim_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id");
+create index "bsb_warranty_claims_credits_source_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "source_type", "source_id");
+alter table "better_supabase"."warranty_claim_credits" enable row level security;
+revoke all on "better_supabase"."warranty_claim_credits" from public, anon, authenticated;
+grant select on "better_supabase"."warranty_claim_credits" to authenticated;
+grant all on "better_supabase"."warranty_claim_credits" to service_role;
+create policy bsb_warranty_claims_credits_read on "better_supabase"."warranty_claim_credits"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
@@ -2983,12 +3969,13 @@ begin
   end if;
   delete from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."tenant_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(v_lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
     update "better_supabase"."warranty_claims" x set "amount" = coalesce((select sum(l."amount") from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0)
     where x."id" = v_row."id"
@@ -3013,8 +4000,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -3068,8 +4060,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -3155,8 +4152,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -3194,12 +4196,13 @@ begin
   end if;
   delete from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."tenant_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(set_warranty_claim_lines.lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
   update "better_supabase"."warranty_claims" x set
     "amount" = coalesce((select sum(l."amount") from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0),
@@ -3224,8 +4227,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -3286,14 +4294,187 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
 $$;
 revoke execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) from public, anon;
 grant execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) to authenticated, service_role;
+
+
+-- Files what the manufacturer reported back on a submitted claim: status is
+-- one of received, in_review, more_information, accepted, rejected, paid. A reference, such as
+-- the manufacturer's claim number, replaces the claim's. Needs warranty.decide.
+create or replace function "better_supabase"."record_warranty_feedback"(claim_id uuid, status text, message text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."warranty_claims";
+  v_message text := nullif(btrim(record_warranty_feedback.message), '');
+  v_reference text := nullif(btrim(record_warranty_feedback.reference), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."warranty_claims" x where x."id" = record_warranty_feedback.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."status" = 'draft' then
+    raise exception 'that status change is not allowed' using errcode = '42501', hint = 'WARRANTY_TRANSITION';
+  end if;
+  if record_warranty_feedback.status is null or record_warranty_feedback.status not in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid') then
+    raise exception 'feedback status is one of received, in_review, more_information, accepted, rejected, paid' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "status", "message", "reference", "recorded_by", "created_at")
+    values (v_row."tenant_id", v_row."id", record_warranty_feedback.status, v_message, v_reference, auth.uid(), clock_timestamp());
+    update "better_supabase"."warranty_claims" x set "reference" = coalesce(v_reference, x."reference"), "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a message is 1 to 2000 characters and a reference 1 to 120' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."tenant_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) to authenticated, service_role;
+
+-- Books an amount back onto the record the claim came from, such as its work
+-- order. The claim needs a source, and the credits can't pass what the
+-- manufacturer paid. Needs warranty.decide.
+create or replace function "better_supabase"."credit_warranty_claim"(claim_id uuid, amount bigint, note text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."warranty_claims";
+  v_note text := nullif(btrim(credit_warranty_claim.note), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."warranty_claims" x where x."id" = credit_warranty_claim.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."source_id" is null then
+    raise exception 'a credit goes back onto the record the claim came from; the claim has no source' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  if credit_warranty_claim.amount is null or credit_warranty_claim.amount <= 0
+      or coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0) + credit_warranty_claim.amount > v_row."received_amount" then
+    raise exception 'a credit is above 0 and the credits stay within what the manufacturer paid' using errcode = '22023', hint = 'WARRANTY_CREDIT_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id", "source_type", "source_id", "amount", "currency", "note", "created_by")
+    values (v_row."tenant_id", v_row."id", v_row."source_type", v_row."source_id", credit_warranty_claim.amount, v_row."currency", v_note, auth.uid());
+  exception when check_violation then
+    raise exception 'a note is 1 to 500 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."tenant_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) from public, anon;
+grant execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) to authenticated, service_role;
+
+-- The credits booked back onto one record, such as a work order, oldest
+-- first. Needs warranty.read.
+create or replace function "better_supabase"."list_warranty_credits"(tenant uuid, source_type text, source_id text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_warranty_credits.tenant is not null and coalesce(better_supabase.can('tenant', list_warranty_credits.tenant, 'warranty.read'), false))) then
+    raise exception 'not allowed to read warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', k."id", 'claimId', k."claim_id", 'sourceType', k."source_type", 'sourceId', k."source_id", 'amount', k."amount"::text, 'currency', k."currency", 'note', k."note", 'createdAt', k."created_at") order by k."created_at", k."id")
+    from "better_supabase"."warranty_claim_credits" k
+    where k."tenant_id" = list_warranty_credits.tenant and k."source_type" = list_warranty_credits.source_type and k."source_id" = list_warranty_credits.source_id
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) to authenticated, service_role;
 
 
 -- A claim by id. Needs warranty.read.
@@ -3330,8 +4511,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -3454,8 +4640,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -3497,8 +4688,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -3540,8 +4736,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -3583,8 +4784,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -3626,8 +4832,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -3669,8 +4880,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -3745,6 +4961,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_lines
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_feedback" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_feedback" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_feedback" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_feedback" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_credits" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_credits" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_credits" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_credits" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
@@ -3801,6 +5049,34 @@ as $$ select "better_supabase"."record_warranty_claim_receipt"($1, $2) $$;
 revoke execute on function "api"."record_warranty_claim_receipt"(uuid, bigint) from public, anon;
 grant execute on function "api"."record_warranty_claim_receipt"(uuid, bigint) to authenticated, service_role;
 
+create or replace function "api"."record_warranty_feedback"(claim_id uuid, status text, message text default null, reference text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_warranty_feedback"($1, $2, $3, $4) $$;
+revoke execute on function "api"."record_warranty_feedback"(uuid, text, text, text) from public, anon;
+grant execute on function "api"."record_warranty_feedback"(uuid, text, text, text) to authenticated, service_role;
+
+create or replace function "api"."credit_warranty_claim"(claim_id uuid, amount bigint, note text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."credit_warranty_claim"($1, $2, $3) $$;
+revoke execute on function "api"."credit_warranty_claim"(uuid, bigint, text) from public, anon;
+grant execute on function "api"."credit_warranty_claim"(uuid, bigint, text) to authenticated, service_role;
+
+create or replace function "api"."list_warranty_credits"(tenant uuid, source_type text, source_id text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_warranty_credits"($1, $2, $3) $$;
+revoke execute on function "api"."list_warranty_credits"(uuid, text, text) from public, anon;
+grant execute on function "api"."list_warranty_credits"(uuid, text, text) to authenticated, service_role;
+
 create or replace function "api"."get_warranty_claim"(claim_id uuid)
 returns jsonb
 language sql
@@ -3838,7 +5114,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:cee23a02b953b1fd5f3c5e652062fa5eca36d377af8c35493e13bccd1769169d
+-- @bsb-hash sha256:0b4f7a01d85c5655f12ef15bb9e8bae6fd76078a916fd5c4ecb254e59025e1f5
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3889,12 +5165,56 @@ alter table "better_supabase"."warranty_claim_lines" add column if not exists "d
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "quantity" numeric not null default 1 constraint bsb_warranty_claim_lines_quantity_check check ("quantity" > 0);
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "amount" bigint constraint bsb_warranty_claim_lines_amount_check check ("amount" >= 0);
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "serial" text constraint bsb_warranty_claim_lines_serial_check check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120);
+alter table "better_supabase"."warranty_claim_lines" add column if not exists "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check check ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40);
+alter table "better_supabase"."warranty_claim_lines" add column if not exists "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check check ("labour_minutes" is null or "labour_minutes" >= 0);
+alter table "better_supabase"."warranty_claim_lines" add column if not exists "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check1 check ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40);
+alter table "better_supabase"."warranty_claim_lines" add column if not exists "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check1 check ("labour_minutes" is null or "labour_minutes" >= 0);
 create index if not exists "bsb_warranty_claims_lines_claim_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position");
 create index if not exists "bsb_warranty_claims_lines_serial_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "serial") where "serial" is not null;
 alter table "better_supabase"."warranty_claim_lines" enable row level security;
 grant select on "better_supabase"."warranty_claim_lines" to authenticated;
 grant all on "better_supabase"."warranty_claim_lines" to service_role;
 create policy bsb_warranty_claims_lines_read on "better_supabase"."warranty_claim_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- What the manufacturer reported back on a submitted claim.
+-- better_supabase.warranty_claim_feedback is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."warranty_claim_feedback" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."warranty_claim_feedback" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."warranty_claim_feedback" add column if not exists "claim_id" uuid;
+alter table "better_supabase"."warranty_claim_feedback" add column if not exists "status" text constraint bsb_warranty_claim_feedback_status_check check ("status" in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid'));
+alter table "better_supabase"."warranty_claim_feedback" add column if not exists "message" text constraint bsb_warranty_claim_feedback_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 2000);
+alter table "better_supabase"."warranty_claim_feedback" add column if not exists "reference" text constraint bsb_warranty_claim_feedback_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120);
+alter table "better_supabase"."warranty_claim_feedback" add column if not exists "recorded_by" uuid;
+alter table "better_supabase"."warranty_claim_feedback" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "bsb_warranty_claims_feedback_claim_idx" on "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "created_at");
+alter table "better_supabase"."warranty_claim_feedback" enable row level security;
+grant select on "better_supabase"."warranty_claim_feedback" to authenticated;
+grant all on "better_supabase"."warranty_claim_feedback" to service_role;
+create policy bsb_warranty_claims_feedback_read on "better_supabase"."warranty_claim_feedback"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- An amount the manufacturer paid, credited back onto the record the claim
+-- came from, such as the work order that carried the repair.
+-- better_supabase.warranty_claim_credits is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."warranty_claim_credits" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."warranty_claim_credits" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."warranty_claim_credits" add column if not exists "claim_id" uuid;
+alter table "better_supabase"."warranty_claim_credits" add column if not exists "source_type" text constraint bsb_warranty_claim_credits_source_type_check check ("source_type" ~ '^[a-z][a-z0-9_]{0,62}$');
+alter table "better_supabase"."warranty_claim_credits" add column if not exists "source_id" text;
+alter table "better_supabase"."warranty_claim_credits" add column if not exists "amount" bigint constraint bsb_warranty_claim_credits_amount_check check ("amount" > 0);
+alter table "better_supabase"."warranty_claim_credits" add column if not exists "currency" text constraint bsb_warranty_claim_credits_currency_check check ("currency" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."warranty_claim_credits" add column if not exists "note" text constraint bsb_warranty_claim_credits_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 500);
+alter table "better_supabase"."warranty_claim_credits" add column if not exists "created_by" uuid;
+alter table "better_supabase"."warranty_claim_credits" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "bsb_warranty_claims_credits_claim_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id");
+create index if not exists "bsb_warranty_claims_credits_source_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "source_type", "source_id");
+alter table "better_supabase"."warranty_claim_credits" enable row level security;
+grant select on "better_supabase"."warranty_claim_credits" to authenticated;
+grant all on "better_supabase"."warranty_claim_credits" to service_role;
+create policy bsb_warranty_claims_credits_read on "better_supabase"."warranty_claim_credits"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
@@ -3979,12 +5299,13 @@ begin
   end if;
   delete from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."tenant_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(v_lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
     update "better_supabase"."warranty_claims" x set "amount" = coalesce((select sum(l."amount") from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0)
     where x."id" = v_row."id"
@@ -4009,8 +5330,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -4064,8 +5390,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -4151,8 +5482,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -4190,12 +5526,13 @@ begin
   end if;
   delete from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."tenant_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(set_warranty_claim_lines.lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
   update "better_supabase"."warranty_claims" x set
     "amount" = coalesce((select sum(l."amount") from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0),
@@ -4220,8 +5557,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -4282,14 +5624,187 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
 $$;
 revoke execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) from public, anon;
 grant execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) to authenticated, service_role;
+
+
+-- Files what the manufacturer reported back on a submitted claim: status is
+-- one of received, in_review, more_information, accepted, rejected, paid. A reference, such as
+-- the manufacturer's claim number, replaces the claim's. Needs warranty.decide.
+create or replace function "better_supabase"."record_warranty_feedback"(claim_id uuid, status text, message text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."warranty_claims";
+  v_message text := nullif(btrim(record_warranty_feedback.message), '');
+  v_reference text := nullif(btrim(record_warranty_feedback.reference), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."warranty_claims" x where x."id" = record_warranty_feedback.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."status" = 'draft' then
+    raise exception 'that status change is not allowed' using errcode = '42501', hint = 'WARRANTY_TRANSITION';
+  end if;
+  if record_warranty_feedback.status is null or record_warranty_feedback.status not in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid') then
+    raise exception 'feedback status is one of received, in_review, more_information, accepted, rejected, paid' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "status", "message", "reference", "recorded_by", "created_at")
+    values (v_row."tenant_id", v_row."id", record_warranty_feedback.status, v_message, v_reference, auth.uid(), clock_timestamp());
+    update "better_supabase"."warranty_claims" x set "reference" = coalesce(v_reference, x."reference"), "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a message is 1 to 2000 characters and a reference 1 to 120' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."tenant_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) to authenticated, service_role;
+
+-- Books an amount back onto the record the claim came from, such as its work
+-- order. The claim needs a source, and the credits can't pass what the
+-- manufacturer paid. Needs warranty.decide.
+create or replace function "better_supabase"."credit_warranty_claim"(claim_id uuid, amount bigint, note text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."warranty_claims";
+  v_note text := nullif(btrim(credit_warranty_claim.note), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."warranty_claims" x where x."id" = credit_warranty_claim.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."source_id" is null then
+    raise exception 'a credit goes back onto the record the claim came from; the claim has no source' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  if credit_warranty_claim.amount is null or credit_warranty_claim.amount <= 0
+      or coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0) + credit_warranty_claim.amount > v_row."received_amount" then
+    raise exception 'a credit is above 0 and the credits stay within what the manufacturer paid' using errcode = '22023', hint = 'WARRANTY_CREDIT_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id", "source_type", "source_id", "amount", "currency", "note", "created_by")
+    values (v_row."tenant_id", v_row."id", v_row."source_type", v_row."source_id", credit_warranty_claim.amount, v_row."currency", v_note, auth.uid());
+  exception when check_violation then
+    raise exception 'a note is 1 to 500 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."tenant_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) from public, anon;
+grant execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) to authenticated, service_role;
+
+-- The credits booked back onto one record, such as a work order, oldest
+-- first. Needs warranty.read.
+create or replace function "better_supabase"."list_warranty_credits"(tenant uuid, source_type text, source_id text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_warranty_credits.tenant is not null and coalesce(better_supabase.can('tenant', list_warranty_credits.tenant, 'warranty.read'), false))) then
+    raise exception 'not allowed to read warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', k."id", 'claimId', k."claim_id", 'sourceType', k."source_type", 'sourceId', k."source_id", 'amount', k."amount"::text, 'currency', k."currency", 'note', k."note", 'createdAt', k."created_at") order by k."created_at", k."id")
+    from "better_supabase"."warranty_claim_credits" k
+    where k."tenant_id" = list_warranty_credits.tenant and k."source_type" = list_warranty_credits.source_type and k."source_id" = list_warranty_credits.source_id
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) to authenticated, service_role;
 
 
 -- A claim by id. Needs warranty.read.
@@ -4326,8 +5841,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -4450,8 +5970,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -4493,8 +6018,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -4536,8 +6066,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -4579,8 +6114,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -4622,8 +6162,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -4665,8 +6210,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -4743,6 +6293,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_lines
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_feedback" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_feedback" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_feedback" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_feedback" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_credits" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_credits" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_credits" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_credits" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."warranty_claims"
   for each row
@@ -4765,7 +6347,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:eb5955bdebd77370f08290aebe3aee50a4e075cefc917b05d815df6227bcde25
+-- @bsb-hash sha256:5f846a405c83b329f2e46e2976c445073b3438ab09687461abfb16fb76b64fe3
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4826,6 +6408,10 @@ create table "better_supabase"."warranty_claim_lines" (
   "quantity" numeric not null default 1 constraint bsb_warranty_claim_lines_quantity_check check ("quantity" > 0),
   "amount" bigint not null constraint bsb_warranty_claim_lines_amount_check check ("amount" >= 0),
   "serial" text constraint bsb_warranty_claim_lines_serial_check check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120),
+  -- A labour line names the manufacturer's labour-time code and the minutes it allows.
+  "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check check ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40),
+  "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check check ("labour_minutes" is null or "labour_minutes" >= 0),
+  constraint bsb_warranty_claim_lines_check check ("kind" = 'labour' or ("labour_code" is null and "labour_minutes" is null)),
   foreign key ("org_id", "claim_id") references "better_supabase"."warranty_claims" ("org_id", "id") on delete cascade
 );
 create index "bsb_warranty_claims_lines_claim_idx" on "better_supabase"."warranty_claim_lines" ("org_id", "claim_id", "position");
@@ -4835,6 +6421,52 @@ revoke all on "better_supabase"."warranty_claim_lines" from public, anon, authen
 grant select on "better_supabase"."warranty_claim_lines" to authenticated;
 grant all on "better_supabase"."warranty_claim_lines" to service_role;
 create policy bsb_warranty_claims_lines_read on "better_supabase"."warranty_claim_lines"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- What the manufacturer reported back on a submitted claim.
+create table "better_supabase"."warranty_claim_feedback" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "claim_id" uuid not null,
+  "status" text not null constraint bsb_warranty_claim_feedback_status_check check ("status" in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid')),
+  "message" text constraint bsb_warranty_claim_feedback_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 2000),
+  "reference" text constraint bsb_warranty_claim_feedback_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "recorded_by" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("org_id", "claim_id") references "better_supabase"."warranty_claims" ("org_id", "id") on delete cascade
+);
+create index "bsb_warranty_claims_feedback_claim_idx" on "better_supabase"."warranty_claim_feedback" ("org_id", "claim_id", "created_at");
+alter table "better_supabase"."warranty_claim_feedback" enable row level security;
+revoke all on "better_supabase"."warranty_claim_feedback" from public, anon, authenticated;
+grant select on "better_supabase"."warranty_claim_feedback" to authenticated;
+grant all on "better_supabase"."warranty_claim_feedback" to service_role;
+create policy bsb_warranty_claims_feedback_read on "better_supabase"."warranty_claim_feedback"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
+
+-- An amount the manufacturer paid, credited back onto the record the claim
+-- came from, such as the work order that carried the repair.
+create table "better_supabase"."warranty_claim_credits" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "claim_id" uuid not null,
+  "source_type" text not null constraint bsb_warranty_claim_credits_source_type_check check ("source_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "source_id" text not null,
+  "amount" bigint not null constraint bsb_warranty_claim_credits_amount_check check ("amount" > 0),
+  "currency" text not null constraint bsb_warranty_claim_credits_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "note" text constraint bsb_warranty_claim_credits_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 500),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  foreign key ("org_id", "claim_id") references "better_supabase"."warranty_claims" ("org_id", "id") on delete cascade
+);
+create index "bsb_warranty_claims_credits_claim_idx" on "better_supabase"."warranty_claim_credits" ("org_id", "claim_id");
+create index "bsb_warranty_claims_credits_source_idx" on "better_supabase"."warranty_claim_credits" ("org_id", "source_type", "source_id");
+alter table "better_supabase"."warranty_claim_credits" enable row level security;
+revoke all on "better_supabase"."warranty_claim_credits" from public, anon, authenticated;
+grant select on "better_supabase"."warranty_claim_credits" to authenticated;
+grant all on "better_supabase"."warranty_claim_credits" to service_role;
+create policy bsb_warranty_claims_credits_read on "better_supabase"."warranty_claim_credits"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
@@ -4919,12 +6551,13 @@ begin
   end if;
   delete from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "better_supabase"."warranty_claim_lines" ("org_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "better_supabase"."warranty_claim_lines" ("org_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."org_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(v_lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
     update "better_supabase"."warranty_claims" x set "amount" = coalesce((select sum(l."amount") from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0)
     where x."id" = v_row."id"
@@ -4949,8 +6582,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -5004,8 +6642,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -5091,8 +6734,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -5130,12 +6778,13 @@ begin
   end if;
   delete from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id";
   begin
-    insert into "better_supabase"."warranty_claim_lines" ("org_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial")
+    insert into "better_supabase"."warranty_claim_lines" ("org_id", "claim_id", "position", "kind", "description", "quantity", "amount", "serial", "labour_code", "labour_minutes")
     select v_row."org_id", v_row."id", e.ordinality::integer, e.value ->> 'kind', btrim(e.value ->> 'description'),
-      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), '')
+      coalesce((e.value ->> 'quantity')::numeric, 1), (e.value ->> 'amount')::bigint, nullif(btrim(e.value ->> 'serial'), ''),
+      nullif(btrim(e.value ->> 'labourCode'), ''), (e.value ->> 'labourMinutes')::integer
     from jsonb_array_elements(set_warranty_claim_lines.lines) with ordinality e;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units' using errcode = '22023', hint = 'WARRANTY_INVALID';
+    raise exception 'a line has a kind (part, labour, other), a description of 1 to 500 characters, a quantity above 0 and an amount in minor units; only a labour line has a labourCode and labourMinutes' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
   update "better_supabase"."warranty_claims" x set
     "amount" = coalesce((select sum(l."amount") from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"), 0),
@@ -5160,8 +6809,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -5222,14 +6876,187 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
 $$;
 revoke execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) from public, anon;
 grant execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) to authenticated, service_role;
+
+
+-- Files what the manufacturer reported back on a submitted claim: status is
+-- one of received, in_review, more_information, accepted, rejected, paid. A reference, such as
+-- the manufacturer's claim number, replaces the claim's. Needs warranty.decide.
+create or replace function "better_supabase"."record_warranty_feedback"(claim_id uuid, status text, message text default null, reference text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."warranty_claims";
+  v_message text := nullif(btrim(record_warranty_feedback.message), '');
+  v_reference text := nullif(btrim(record_warranty_feedback.reference), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."warranty_claims" x where x."id" = record_warranty_feedback.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."status" = 'draft' then
+    raise exception 'that status change is not allowed' using errcode = '42501', hint = 'WARRANTY_TRANSITION';
+  end if;
+  if record_warranty_feedback.status is null or record_warranty_feedback.status not in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid') then
+    raise exception 'feedback status is one of received, in_review, more_information, accepted, rejected, paid' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."warranty_claim_feedback" ("org_id", "claim_id", "status", "message", "reference", "recorded_by", "created_at")
+    values (v_row."org_id", v_row."id", record_warranty_feedback.status, v_message, v_reference, auth.uid(), clock_timestamp());
+    update "better_supabase"."warranty_claims" x set "reference" = coalesce(v_reference, x."reference"), "updated_at" = now()
+    where x."id" = v_row."id"
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'a message is 1 to 2000 characters and a reference 1 to 120' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."org_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) to authenticated, service_role;
+
+-- Books an amount back onto the record the claim came from, such as its work
+-- order. The claim needs a source, and the credits can't pass what the
+-- manufacturer paid. Needs warranty.decide.
+create or replace function "better_supabase"."credit_warranty_claim"(claim_id uuid, amount bigint, note text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."warranty_claims";
+  v_note text := nullif(btrim(credit_warranty_claim.note), '');
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."warranty_claims" x where x."id" = credit_warranty_claim.claim_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'warranty.read'), false))) then
+    raise exception 'no such warranty claim' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'warranty.decide'), false))) then
+    raise exception 'not allowed to decide warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  if v_row."source_id" is null then
+    raise exception 'a credit goes back onto the record the claim came from; the claim has no source' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end if;
+  if credit_warranty_claim.amount is null or credit_warranty_claim.amount <= 0
+      or coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0) + credit_warranty_claim.amount > v_row."received_amount" then
+    raise exception 'a credit is above 0 and the credits stay within what the manufacturer paid' using errcode = '22023', hint = 'WARRANTY_CREDIT_INVALID';
+  end if;
+  begin
+    insert into "better_supabase"."warranty_claim_credits" ("org_id", "claim_id", "source_type", "source_id", "amount", "currency", "note", "created_by")
+    values (v_row."org_id", v_row."id", v_row."source_type", v_row."source_id", credit_warranty_claim.amount, v_row."currency", v_note, auth.uid());
+  exception when check_violation then
+    raise exception 'a note is 1 to 500 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  end;
+  null;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organizationId', v_row."org_id",
+    'title', v_row."title",
+    'assetId', v_row."asset_id",
+    'supplierId', v_row."supplier_id",
+    'manufacturer', v_row."manufacturer",
+    'amount', v_row."amount"::text,
+    'currency', v_row."currency",
+    'status', v_row."status",
+    'decision', v_row."decision",
+    'decidedAt', v_row."decided_at",
+    'decidedBy', v_row."decided_by",
+    'reference', v_row."reference",
+    'sourceType', v_row."source_type",
+    'sourceId', v_row."source_id",
+    'approvedAmount', v_row."approved_amount"::text,
+    'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
+    'lines', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
+    from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
+  ), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) from public, anon;
+grant execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) to authenticated, service_role;
+
+-- The credits booked back onto one record, such as a work order, oldest
+-- first. Needs warranty.read.
+create or replace function "better_supabase"."list_warranty_credits"(tenant uuid, source_type text, source_id text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_warranty_credits.tenant is not null and coalesce(better_supabase.can('tenant', list_warranty_credits.tenant, 'warranty.read'), false))) then
+    raise exception 'not allowed to read warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', k."id", 'claimId', k."claim_id", 'sourceType', k."source_type", 'sourceId', k."source_id", 'amount', k."amount"::text, 'currency', k."currency", 'note', k."note", 'createdAt', k."created_at") order by k."created_at", k."id")
+    from "better_supabase"."warranty_claim_credits" k
+    where k."org_id" = list_warranty_credits.tenant and k."source_type" = list_warranty_credits.source_type and k."source_id" = list_warranty_credits.source_id
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) to authenticated, service_role;
 
 
 -- A claim by id. Needs warranty.read.
@@ -5266,8 +7093,13 @@ begin
     'sourceId', v_row."source_id",
     'approvedAmount', v_row."approved_amount"::text,
     'receivedAmount', v_row."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = v_row."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = v_row."id"
   ), '[]'::jsonb));
 end;
@@ -5390,8 +7222,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -5433,8 +7270,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -5476,8 +7318,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -5519,8 +7366,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
@@ -5562,8 +7414,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -5605,8 +7462,13 @@ begin
     'sourceId', x."source_id",
     'approvedAmount', x."approved_amount"::text,
     'receivedAmount', x."received_amount"::text,
+    'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = x."id"), 0)::text,
+    'feedback', coalesce((
+    select jsonb_agg(jsonb_build_object('id', b."id", 'status', b."status", 'message', b."message", 'reference', b."reference", 'recordedBy', b."recorded_by", 'createdAt', b."created_at") order by b."created_at", b."id")
+    from "better_supabase"."warranty_claim_feedback" b where b."claim_id" = x."id"
+  ), '[]'::jsonb),
     'lines', coalesce((
-    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial") order by l."position", l."id")
+    select jsonb_agg(jsonb_build_object('id', l."id", 'kind', l."kind", 'description', l."description", 'quantity', l."quantity"::text, 'amount', l."amount"::text, 'serial', l."serial", 'labourCode', l."labour_code", 'labourMinutes', l."labour_minutes") order by l."position", l."id")
     from "better_supabase"."warranty_claim_lines" l where l."claim_id" = x."id"
   ), '[]'::jsonb)) as j, jsonb_build_array((x."amount")::text, (x."id")::text) as k
     from (
@@ -5681,6 +7543,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_lines
   using ("org_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_feedback" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_feedback" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_feedback" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_feedback" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_credits" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_credits" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_credits" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_credits" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 

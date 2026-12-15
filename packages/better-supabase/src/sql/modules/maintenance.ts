@@ -94,7 +94,7 @@ const NAMES: BlockSqlNames = {
       name: "maintenance_plans",
       app: {},
       lifecycle: { tenant: "tenant", export: true },
-      optional: ["archivedAt"],
+      optional: ["archivedAt", "leadDays"],
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -115,6 +115,7 @@ const NAMES: BlockSqlNames = {
         dtstart: "dtstart",
         tz: "tz",
         requiredQualifications: "required_qualifications",
+        leadDays: "lead_days",
         archivedAt: "archived_at",
         createdBy: "created_by",
         createdAt: "created_at",
@@ -268,7 +269,7 @@ create table if not exists ${plans} (
   ${p("dtstart")} timestamptz,
   ${p("tz")} text not null default 'UTC',
   -- Qualification type keys the technician of the work order must hold.
-  ${p("requiredQualifications")} text[] not null default '{}',${ctx.has("plans", "archivedAt") ? `\n  ${p("archivedAt")} timestamptz,` : ""}
+  ${p("requiredQualifications")} text[] not null default '{}',${ctx.has("plans", "leadDays") ? `\n  -- The work order opens this many days before the plan falls due.\n  ${p("leadDays")} integer not null default 0 check (${p("leadDays")} between 0 and 365),` : ""}${ctx.has("plans", "archivedAt") ? `\n  ${p("archivedAt")} timestamptz,` : ""}
   ${p("createdBy")} uuid,
   ${p("createdAt")} timestamptz not null default now(),
   ${p("updatedAt")} timestamptz not null default now(),
@@ -293,7 +294,7 @@ create index if not exists ${name("plans", "work_order_idx")} on ${plans} (${p("
 alter table ${plans} add column if not exists ${p("task")} uuid references ${tasks.table("items")} (${tasks.col("items", "id")}) on delete set null;
 create index if not exists ${name("plans", "task_idx")} on ${plans} (${p("task")}) where ${p("task")} is not null;`
   }
-${lockTable(plans, { read: true })}
+${ctx.has("plans", "leadDays") ? `alter table ${plans} add column if not exists ${p("leadDays")} integer not null default 0 check (${p("leadDays")} between 0 and 365);\n` : ""}${lockTable(plans, { read: true })}
 ${readPolicy("plans", p("tenant"))}
 
 -- The spare parts a plan's work order carries, copied to it when it opens.
