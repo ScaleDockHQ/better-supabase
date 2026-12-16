@@ -1262,6 +1262,9 @@ Aging has no separate read to add: `aging` already returns the buckets for sales
 
 ## Events
 
+`invoice.status_changed` names each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 | Event                                                                                                                              | Data                                                                                                                                          |
 | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `invoice.created`, `invoice.updated`, `invoice.deleted`, `invoice.issued`, `invoice.paid`, `invoice.voided`, `invoice.uncollected` | `organizationId`, `invoiceId`, `subjectType`, `subjectId`, `identifier`, and `total`, `currency`, `dueOn`, `reason` or `balance`              |

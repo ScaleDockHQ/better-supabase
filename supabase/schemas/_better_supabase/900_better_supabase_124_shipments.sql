@@ -1,6 +1,6 @@
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:a710a1f0d69ec2b013c7cfd81f0e4402d1ee5aa3dd22b3ee79ab5cb393bc9373
+-- @bsb-hash sha256:28616d4da23b486f5ff341b92e79d30c8a4562fd11facf38de2e2170559d3a8a
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -735,7 +735,7 @@ begin
       "updated_at" = now()
     where x."id" = v_ship."id"
     returning * into v_ship;
-    perform "better_supabase".emit_event('shipment.status_changed', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+    perform "better_supabase".emit_event('shipment.status_changed', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'transition', (case v_from || '>' || v_ship."status"::text when 'draft>label_created' then 'label' when 'in_transit>label_created' then 'label' when 'out_for_delivery>label_created' then 'label' when 'delivered>label_created' then 'label' when 'exception>label_created' then 'label' when 'returned>label_created' then 'label' when 'draft>in_transit' then 'move' when 'label_created>in_transit' then 'move' when 'out_for_delivery>in_transit' then 'move' when 'delivered>in_transit' then 'move' when 'exception>in_transit' then 'move' when 'returned>in_transit' then 'move' when 'draft>out_for_delivery' then 'take_out' when 'label_created>out_for_delivery' then 'take_out' when 'in_transit>out_for_delivery' then 'take_out' when 'delivered>out_for_delivery' then 'take_out' when 'exception>out_for_delivery' then 'take_out' when 'returned>out_for_delivery' then 'take_out' when 'draft>delivered' then 'deliver' when 'label_created>delivered' then 'deliver' when 'in_transit>delivered' then 'deliver' when 'out_for_delivery>delivered' then 'deliver' when 'exception>delivered' then 'deliver' when 'returned>delivered' then 'deliver' when 'draft>exception' then 'hold_up' when 'label_created>exception' then 'hold_up' when 'in_transit>exception' then 'hold_up' when 'out_for_delivery>exception' then 'hold_up' when 'delivered>exception' then 'hold_up' when 'returned>exception' then 'hold_up' when 'draft>returned' then 'return' when 'label_created>returned' then 'return' when 'in_transit>returned' then 'return' when 'out_for_delivery>returned' then 'return' when 'delivered>returned' then 'return' when 'exception>returned' then 'return' when 'draft>cancelled' then 'cancel' when 'label_created>cancelled' then 'cancel' end), 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
   end if;
   return jsonb_build_object('id', v_ship."id", 'organizationId', v_ship."tenant_id"::text, 'reference', v_ship."reference", 'status', v_ship."status", 'from', v_ship."from_address", 'to', v_ship."to_address", 'direction', v_ship."direction", 'fromLocationId', v_ship."from_location_id", 'subjectType', v_ship."subject_type", 'subjectId', v_ship."subject_id", 'carrier', v_ship."carrier", 'service', v_ship."service", 'trackingNumber', v_ship."tracking_number", 'trackingUrl', v_ship."tracking_url", 'labelId', v_ship."label_id", 'labelUrl', v_ship."label_url", 'labelFormat', v_ship."label_format", 'labelCost', v_ship."label_cost"::text, 'currency', v_ship."currency", 'labeledAt', v_ship."labeled_at", 'deliveredAt', v_ship."delivered_at", 'deliveredTo', v_ship."delivered_to", 'proofReference', v_ship."proof_reference", 'proofAttachmentId', v_ship."proof_attachment_id", 'proofRecordedAt', v_ship."proof_recorded_at", 'cancelledAt', v_ship."cancelled_at", 'archivedAt', v_ship."archived_at", 'createdBy', v_ship."created_by", 'createdAt', v_ship."created_at", 'updatedAt', v_ship."updated_at", 'packages', (select coalesce(jsonb_agg(jsonb_build_object('id', pk."id", 'position', pk."position", 'weightGrams', pk."weight_grams", 'lengthMm', pk."length_mm", 'widthMm', pk."width_mm", 'heightMm', pk."height_mm", 'reference', pk."reference") order by pk."position"), '[]'::jsonb) from "better_supabase"."shipment_packages" pk where pk."shipment_id" = v_ship."id"), 'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', sl."id", 'position', sl."position", 'direction', sl."direction",
     'variantId', sl."variant_id", 'locationId', sl."location_id", 'quantity', sl."quantity"::text, 'allocationId', sl."allocation_id",
@@ -804,7 +804,7 @@ begin
       "updated_at" = now()
     where x."id" = v_ship."id"
     returning * into v_ship;
-    perform "better_supabase".emit_event('shipment.status_changed', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+    perform "better_supabase".emit_event('shipment.status_changed', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'transition', (case v_from || '>' || v_ship."status"::text when 'draft>label_created' then 'label' when 'in_transit>label_created' then 'label' when 'out_for_delivery>label_created' then 'label' when 'delivered>label_created' then 'label' when 'exception>label_created' then 'label' when 'returned>label_created' then 'label' when 'draft>in_transit' then 'move' when 'label_created>in_transit' then 'move' when 'out_for_delivery>in_transit' then 'move' when 'delivered>in_transit' then 'move' when 'exception>in_transit' then 'move' when 'returned>in_transit' then 'move' when 'draft>out_for_delivery' then 'take_out' when 'label_created>out_for_delivery' then 'take_out' when 'in_transit>out_for_delivery' then 'take_out' when 'delivered>out_for_delivery' then 'take_out' when 'exception>out_for_delivery' then 'take_out' when 'returned>out_for_delivery' then 'take_out' when 'draft>delivered' then 'deliver' when 'label_created>delivered' then 'deliver' when 'in_transit>delivered' then 'deliver' when 'out_for_delivery>delivered' then 'deliver' when 'exception>delivered' then 'deliver' when 'returned>delivered' then 'deliver' when 'draft>exception' then 'hold_up' when 'label_created>exception' then 'hold_up' when 'in_transit>exception' then 'hold_up' when 'out_for_delivery>exception' then 'hold_up' when 'delivered>exception' then 'hold_up' when 'returned>exception' then 'hold_up' when 'draft>returned' then 'return' when 'label_created>returned' then 'return' when 'in_transit>returned' then 'return' when 'out_for_delivery>returned' then 'return' when 'delivered>returned' then 'return' when 'exception>returned' then 'return' when 'draft>cancelled' then 'cancel' when 'label_created>cancelled' then 'cancel' end), 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
   end if;
   return jsonb_build_object('recorded', v_count, 'shipment', jsonb_build_object('id', v_ship."id", 'organizationId', v_ship."tenant_id"::text, 'reference', v_ship."reference", 'status', v_ship."status", 'from', v_ship."from_address", 'to', v_ship."to_address", 'direction', v_ship."direction", 'fromLocationId', v_ship."from_location_id", 'subjectType', v_ship."subject_type", 'subjectId', v_ship."subject_id", 'carrier', v_ship."carrier", 'service', v_ship."service", 'trackingNumber', v_ship."tracking_number", 'trackingUrl', v_ship."tracking_url", 'labelId', v_ship."label_id", 'labelUrl', v_ship."label_url", 'labelFormat', v_ship."label_format", 'labelCost', v_ship."label_cost"::text, 'currency', v_ship."currency", 'labeledAt', v_ship."labeled_at", 'deliveredAt', v_ship."delivered_at", 'deliveredTo', v_ship."delivered_to", 'proofReference', v_ship."proof_reference", 'proofAttachmentId', v_ship."proof_attachment_id", 'proofRecordedAt', v_ship."proof_recorded_at", 'cancelledAt', v_ship."cancelled_at", 'archivedAt', v_ship."archived_at", 'createdBy', v_ship."created_by", 'createdAt', v_ship."created_at", 'updatedAt', v_ship."updated_at", 'packages', (select coalesce(jsonb_agg(jsonb_build_object('id', pk."id", 'position', pk."position", 'weightGrams', pk."weight_grams", 'lengthMm', pk."length_mm", 'widthMm', pk."width_mm", 'heightMm', pk."height_mm", 'reference', pk."reference") order by pk."position"), '[]'::jsonb) from "better_supabase"."shipment_packages" pk where pk."shipment_id" = v_ship."id"), 'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', sl."id", 'position', sl."position", 'direction', sl."direction",
     'variantId', sl."variant_id", 'locationId', sl."location_id", 'quantity', sl."quantity"::text, 'allocationId', sl."allocation_id",
@@ -867,7 +867,7 @@ begin
       "updated_at" = now()
     where x."id" = v_ship."id"
     returning * into v_ship;
-    perform "better_supabase".emit_event('shipment.status_changed', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+    perform "better_supabase".emit_event('shipment.status_changed', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'transition', (case v_from || '>' || v_ship."status"::text when 'draft>label_created' then 'label' when 'in_transit>label_created' then 'label' when 'out_for_delivery>label_created' then 'label' when 'delivered>label_created' then 'label' when 'exception>label_created' then 'label' when 'returned>label_created' then 'label' when 'draft>in_transit' then 'move' when 'label_created>in_transit' then 'move' when 'out_for_delivery>in_transit' then 'move' when 'delivered>in_transit' then 'move' when 'exception>in_transit' then 'move' when 'returned>in_transit' then 'move' when 'draft>out_for_delivery' then 'take_out' when 'label_created>out_for_delivery' then 'take_out' when 'in_transit>out_for_delivery' then 'take_out' when 'delivered>out_for_delivery' then 'take_out' when 'exception>out_for_delivery' then 'take_out' when 'returned>out_for_delivery' then 'take_out' when 'draft>delivered' then 'deliver' when 'label_created>delivered' then 'deliver' when 'in_transit>delivered' then 'deliver' when 'out_for_delivery>delivered' then 'deliver' when 'exception>delivered' then 'deliver' when 'returned>delivered' then 'deliver' when 'draft>exception' then 'hold_up' when 'label_created>exception' then 'hold_up' when 'in_transit>exception' then 'hold_up' when 'out_for_delivery>exception' then 'hold_up' when 'delivered>exception' then 'hold_up' when 'returned>exception' then 'hold_up' when 'draft>returned' then 'return' when 'label_created>returned' then 'return' when 'in_transit>returned' then 'return' when 'out_for_delivery>returned' then 'return' when 'delivered>returned' then 'return' when 'exception>returned' then 'return' when 'draft>cancelled' then 'cancel' when 'label_created>cancelled' then 'cancel' end), 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
   end if;
   return jsonb_build_object('id', v_ship."id", 'organizationId', v_ship."tenant_id"::text, 'status', v_ship."status", 'recorded', v_count);
 end;
@@ -1539,6 +1539,63 @@ end;
 $$;
 revoke execute on function "better_supabase"."shipments_subject_merge"(text, text, text) from public, anon, authenticated;
 comment on function "better_supabase"."shipments_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+-- The shipment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shipment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>label_created' then 'label' when 'in_transit>label_created' then 'label' when 'out_for_delivery>label_created' then 'label' when 'delivered>label_created' then 'label' when 'exception>label_created' then 'label' when 'returned>label_created' then 'label' when 'draft>in_transit' then 'move' when 'label_created>in_transit' then 'move' when 'out_for_delivery>in_transit' then 'move' when 'delivered>in_transit' then 'move' when 'exception>in_transit' then 'move' when 'returned>in_transit' then 'move' when 'draft>out_for_delivery' then 'take_out' when 'label_created>out_for_delivery' then 'take_out' when 'in_transit>out_for_delivery' then 'take_out' when 'delivered>out_for_delivery' then 'take_out' when 'exception>out_for_delivery' then 'take_out' when 'returned>out_for_delivery' then 'take_out' when 'draft>delivered' then 'deliver' when 'label_created>delivered' then 'deliver' when 'in_transit>delivered' then 'deliver' when 'out_for_delivery>delivered' then 'deliver' when 'exception>delivered' then 'deliver' when 'returned>delivered' then 'deliver' when 'draft>exception' then 'hold_up' when 'label_created>exception' then 'hold_up' when 'in_transit>exception' then 'hold_up' when 'out_for_delivery>exception' then 'hold_up' when 'delivered>exception' then 'hold_up' when 'returned>exception' then 'hold_up' when 'draft>returned' then 'return' when 'label_created>returned' then 'return' when 'in_transit>returned' then 'return' when 'out_for_delivery>returned' then 'return' when 'delivered>returned' then 'return' when 'exception>returned' then 'return' when 'draft>cancelled' then 'cancel' when 'label_created>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shipment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('label', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shipments.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shipment_status"() from public, anon, authenticated;
+create trigger "bsb_shipment_status_guard" after update on "better_supabase"."shipments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shipment_status"();
+-- Records each shipment status change. An import records none.
+create or replace function "better_supabase"."record_shipment_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'shipment', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_shipment_status"() from public, anon, authenticated;
+create trigger "bsb_shipment_status_record" after update on "better_supabase"."shipments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_shipment_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

@@ -327,7 +327,7 @@ describe.skipIf(!live)("orders kitchen", () => {
 
       await s.service();
       await s.client.query(
-        "update better_supabase.orders set status = 'cancelled' where id = $1",
+        "update better_supabase.orders set status = 'refunded' where id = $1",
         [orderId],
       );
       expect(hint(await kitchen.send({ orderId }))).toBe(

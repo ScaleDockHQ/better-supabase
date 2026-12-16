@@ -49,6 +49,9 @@
     "accounting_entry.reversed.v1": {
       "$ref": "#/$defs/AccountingEntryReversedEventData"
     },
+    "accounting_entry.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "accounting_interentity.posted.v1": {
       "$ref": "#/$defs/AccountingInterentityPostedEventData"
     },
@@ -232,6 +235,9 @@
     "application.retracted.v1": {
       "$ref": "#/$defs/ApplicationEventData"
     },
+    "application.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "appraisal.calibrated.v1": {
       "$ref": "#/$defs/AppraisalRatedEventData"
     },
@@ -376,6 +382,9 @@
     "bank_transaction.matched.v1": {
       "$ref": "#/$defs/BankTransactionMatchedEventData"
     },
+    "bank_transaction.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "bank_transaction.unmatched.v1": {
       "$ref": "#/$defs/BankTransactionEventData"
     },
@@ -405,6 +414,9 @@
     },
     "billing_charge.invoiced.v1": {
       "$ref": "#/$defs/BillingChargeEventData"
+    },
+    "billing_charge.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "bom.activated.v1": {
       "$ref": "#/$defs/BomActivatedEventData"
@@ -600,6 +612,9 @@
     },
     "care_rule.updated.v1": {
       "$ref": "#/$defs/CareRuleEventData"
+    },
+    "cart.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "case.cancelled.v1": {
       "$ref": "#/$defs/CaseReasonEventData"
@@ -842,7 +857,7 @@
       "$ref": "#/$defs/ObligationEventData"
     },
     "contract_obligation.status_changed.v1": {
-      "$ref": "#/$defs/ObligationEventData"
+      "$ref": "#/$defs/ObligationStatusChangedEventData"
     },
     "contract_obligation.updated.v1": {
       "$ref": "#/$defs/ObligationEventData"
@@ -1162,6 +1177,9 @@
     "employee.purged.v1": {
       "$ref": "#/$defs/EmployeeEventData"
     },
+    "employee.status_changed.v1": {
+      "$ref": "#/$defs/EmployeeStatusChangedEventData"
+    },
     "employee.updated.v1": {
       "$ref": "#/$defs/EmployeeEventData"
     },
@@ -1348,6 +1366,9 @@
     "fulfillment.shipped.v1": {
       "$ref": "#/$defs/CommerceSubjectEventData"
     },
+    "fulfillment.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "funding_award.created.v1": {
       "$ref": "#/$defs/FundingAwardEventBase"
     },
@@ -1425,6 +1446,9 @@
     },
     "hours_approval.requested.v1": {
       "$ref": "#/$defs/HoursApprovalEventData"
+    },
+    "hours_approval.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "hours_card.credited.v1": {
       "$ref": "#/$defs/HoursCardEventData"
@@ -1681,6 +1705,9 @@
     "invoice.restored.v1": {
       "$ref": "#/$defs/InvoiceEventData"
     },
+    "invoice.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "invoice.totals_corrected.v1": {
       "$ref": "#/$defs/InvoiceEventData"
     },
@@ -1716,6 +1743,9 @@
     },
     "job_opening.opened.v1": {
       "$ref": "#/$defs/JobEventData"
+    },
+    "job_opening.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "lease.activated.v1": {
       "$ref": "#/$defs/LeaseEventData"
@@ -2113,6 +2143,15 @@
     "order.served.v1": {
       "$ref": "#/$defs/CommerceSubjectEventData"
     },
+    "order.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
+    "order_payment.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
+    "order_refund.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "organization.created.v1": {
       "$ref": "#/$defs/OrganizationEventData"
     },
@@ -2218,6 +2257,9 @@
     "payment.failed.v1": {
       "$ref": "#/$defs/PaymentEventData"
     },
+    "payment.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "payment.succeeded.v1": {
       "$ref": "#/$defs/PaymentEventData"
     },
@@ -2236,11 +2278,20 @@
     "payment_batch.posted.v1": {
       "$ref": "#/$defs/PaymentBatchEventData"
     },
+    "payment_batch.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
+    "payment_batch_item.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "payment_dispute.closed.v1": {
       "$ref": "#/$defs/PaymentDisputeEventData"
     },
     "payment_dispute.created.v1": {
       "$ref": "#/$defs/PaymentDisputeEventData"
+    },
+    "payment_dispute.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "payment_dispute.updated.v1": {
       "$ref": "#/$defs/PaymentDisputeEventData"
@@ -2260,6 +2311,9 @@
     "payment_mandate.revoked.v1": {
       "$ref": "#/$defs/PaymentMandateEventData"
     },
+    "payment_mandate.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "payment_method.created.v1": {
       "$ref": "#/$defs/PaymentMethodEventData"
     },
@@ -2272,6 +2326,9 @@
     "payment_refund.failed.v1": {
       "$ref": "#/$defs/PaymentRefundEventData"
     },
+    "payment_refund.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "payment_refund.succeeded.v1": {
       "$ref": "#/$defs/PaymentRefundEventData"
     },
@@ -2280,6 +2337,9 @@
     },
     "payroll_run.exported.v1": {
       "$ref": "#/$defs/PayrollRunExportedEventData"
+    },
+    "payroll_run.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "period.close_started.v1": {
       "$ref": "#/$defs/PeriodEventData"
@@ -2539,6 +2599,9 @@
     "purchase_order.received.v1": {
       "$ref": "#/$defs/CommerceEventData"
     },
+    "purchase_order.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "purchase_order.updated.v1": {
       "$ref": "#/$defs/CommerceEventData"
     },
@@ -2547,6 +2610,9 @@
     },
     "purchase_requisition.created.v1": {
       "$ref": "#/$defs/CommerceEventData"
+    },
+    "purchase_requisition.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "push.device_registered.v1": {
       "$ref": "#/$defs/PushDeviceEventData"
@@ -2598,6 +2664,9 @@
     },
     "quote.sent.v1": {
       "$ref": "#/$defs/QuoteEventData"
+    },
+    "quote.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "quote.updated.v1": {
       "$ref": "#/$defs/QuoteEventData"
@@ -2713,6 +2782,9 @@
     "return.requested.v1": {
       "$ref": "#/$defs/CommerceSubjectEventData"
     },
+    "return.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "review.deleted.v1": {
       "$ref": "#/$defs/ReviewEventData"
     },
@@ -2743,14 +2815,23 @@
     "rfq.opened.v1": {
       "$ref": "#/$defs/RfqEventData"
     },
+    "rfq.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "rfq.updated.v1": {
       "$ref": "#/$defs/RfqEventData"
+    },
+    "rfq_quote.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "rfq_quote.submitted.v1": {
       "$ref": "#/$defs/RfqQuoteEventData"
     },
     "rfq_quote.withdrawn.v1": {
       "$ref": "#/$defs/RfqQuoteEventData"
+    },
+    "rfq_supplier.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "risk.archived.v1": {
       "$ref": "#/$defs/RiskEventData"
@@ -2905,6 +2986,9 @@
     "shift.published.v1": {
       "$ref": "#/$defs/ShiftEventBase"
     },
+    "shift.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "shift.updated.v1": {
       "$ref": "#/$defs/ShiftCreatedEventData"
     },
@@ -2914,11 +2998,17 @@
     "shift_assignment.released.v1": {
       "$ref": "#/$defs/ShiftAssignmentReleasedEventData"
     },
+    "shift_assignment.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "shift_swap.decided.v1": {
       "$ref": "#/$defs/ShiftSwapDecidedEventData"
     },
     "shift_swap.requested.v1": {
       "$ref": "#/$defs/ShiftSwapRequestedEventData"
+    },
+    "shift_swap.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "shift_template.archived.v1": {
       "$ref": "#/$defs/ShiftTemplateEventData"
@@ -3042,6 +3132,9 @@
     },
     "stock.reorder_point_reached.v1": {
       "$ref": "#/$defs/CommerceSubjectEventData"
+    },
+    "stock_count.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "storefront.published.v1": {
       "$ref": "#/$defs/CommerceEventData"
@@ -3310,6 +3403,9 @@
     "time_rule_run.reversed.v1": {
       "$ref": "#/$defs/TimeRuleRunEventData"
     },
+    "time_rule_run.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "timesheet.approved.v1": {
       "$ref": "#/$defs/TimesheetEventData"
     },
@@ -3333,6 +3429,9 @@
     },
     "transfer.shipped.v1": {
       "$ref": "#/$defs/CommerceEventData"
+    },
+    "transfer.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "value_movement.consumed.v1": {
       "$ref": "#/$defs/ValueMovementEventData"
@@ -8233,6 +8332,27 @@
         },
         "previousStatus": {
           "type": "string"
+        },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The same as `previousStatus`."
+        },
+        "to": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The same as `status`."
+        },
+        "transition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name of the move, such as `activate`."
         }
       },
       "required": [
@@ -8972,6 +9092,13 @@
         },
         "to": {
           "type": "string"
+        },
+        "transition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name of the move, such as `arrive`."
         },
         "completesWorkOrder": {
           "type": "boolean",
@@ -9885,6 +10012,68 @@
         "userId",
         "subjectType",
         "subjectId"
+      ]
+    },
+    "EmployeeStatusChangedEventData": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The employee's user, or `null` without an account."
+        },
+        "organizationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subjectType": {
+          "type": "string"
+        },
+        "subjectId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "description": "The record, the same as `subjectId`."
+        },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`null` when the record had no status yet."
+        },
+        "to": {
+          "type": "string"
+        },
+        "transition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name of the move, such as `issue`, when the block that owns the record declares its moves. An automation on `invoice.status_changed:issue` runs for that move only."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The reason `transition()` was called with."
+        }
+      },
+      "required": [
+        "userId",
+        "organizationId",
+        "subjectType",
+        "subjectId",
+        "id",
+        "from",
+        "to",
+        "reason"
       ]
     },
     "EnrichmentEventData": {
@@ -13949,6 +14138,48 @@
     "ObligationEventData": {
       "type": "object",
       "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "obligationId": {
+          "type": "string"
+        },
+        "contractId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "obligationId",
+        "contractId",
+        "status"
+      ]
+    },
+    "ObligationStatusChangedEventData": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "transition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name of the move, such as `complete`; `null` when it stayed."
+        },
         "organizationId": {
           "type": "string"
         },
@@ -18469,6 +18700,13 @@
         "to": {
           "type": "string"
         },
+        "transition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name of the move, such as `deliver`."
+        },
         "trackingNumber": {
           "type": [
             "string",
@@ -18863,6 +19101,10 @@
     "StatusChangedEventData": {
       "type": "object",
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "The record, the same as `subjectId`."
+        },
         "from": {
           "type": [
             "string",
@@ -18872,6 +19114,13 @@
         },
         "to": {
           "type": "string"
+        },
+        "transition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name of the move, such as `issue`, when the block that owns the record declares its moves. An automation on `invoice.status_changed:issue` runs for that move only."
         },
         "reason": {
           "type": [
@@ -18891,20 +19140,16 @@
         },
         "subjectId": {
           "type": "string"
-        },
-        "id": {
-          "type": "string",
-          "description": "The record, the same as `subjectId`."
         }
       },
       "required": [
+        "id",
         "from",
         "to",
         "reason",
         "organizationId",
         "subjectType",
-        "subjectId",
-        "id"
+        "subjectId"
       ]
     },
     "StatusComponentChangedEventData": {
@@ -21171,6 +21416,13 @@
         },
         "to": {
           "type": "string"
+        },
+        "transition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name of the move, such as `arrive`."
         },
         "technicianId": {
           "type": [

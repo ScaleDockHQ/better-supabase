@@ -6,7 +6,9 @@ import type {
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { tryColumnType } from "../column-type.ts";
+import { statesCheck } from "../machines.ts";
 import { extraFieldsArg, fail } from "../shared.ts";
+import { INVENTORY_MACHINES } from "./inventory-machines.ts";
 import { columns } from "./inventory-stock.ts";
 
 /** A line's unit cost: minor units as digits (ADR 0037). */
@@ -299,11 +301,6 @@ export function receivedCheck(ctx: BlockSqlContext): string {
     : `${pl("received")} >= 0`;
 }
 
-/** The statuses the block's own purchase orders table accepts. */
-export function purchaseOrderStatuses(ctx: BlockSqlContext): string {
-  return `'draft', 'ordered', 'partially_received', 'received', ${closedStatus(ctx) ? "'closed', " : ""}'cancelled'`;
-}
-
 /**
  * The data step that widens the status and received checks of the block's own
  * purchase order tables, and lets their location be null, when `options
@@ -328,13 +325,11 @@ export function purchaseOrderCheckRepairs(ctx: BlockSqlContext): string {
   }[] = [];
 
   if (closedStatus(ctx) && ctx.owns("purchaseOrders")) {
-    const po = columns(ctx, "purchaseOrders");
-
     repairs.push({
       table: "purchaseOrders",
       column: ctx.colName("purchaseOrders", "status"),
       stale: "not like '%''closed''%'",
-      expression: `${po("status")} in (${purchaseOrderStatuses(ctx)})`,
+      expression: statesCheck(ctx, INVENTORY_MACHINES, "purchaseOrders"),
     });
   }
 

@@ -64,11 +64,11 @@ Stock per catalog variant and location in a unit with decimals: movements posted
 - Client: `inventoryBlock` from `better-supabase/blocks/inventory`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `catalog`, `ledger`
-- Works with: `document-links`, `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `imports`
+- Works with: `document-links`, `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `state-machine`, `imports`
 - Entities: `inventory_location`, `purchase_order`, `purchase_requisition`, `inventory_receipt`
 - Tables: `inventory_locations`, `purchase_orders`, `purchase_requisitions`, `inventory_receipts`
 - Permission keys: `inventory.manage`, `inventory.read`, `inventory.reserve`, `inventory.purchase`
-- Events (`InventoryEvents`): `allocation.created`, `allocation.filled`, `allocation.released`, `allocation.transferred`, `inventory_receipt.created`, `purchase_order.cancelled`, `purchase_order.created`, `purchase_order.line_cancelled`, `purchase_order.placed`, `purchase_order.received`, `purchase_order.updated`, `purchase_requisition.approved`, `purchase_requisition.created`, `reservation.committed`, `reservation.created`, `reservation.released`, `stock.adjusted`, `stock.reorder_point_reached`, `transfer.cancelled`, `transfer.received`, `transfer.shipped`
+- Events (`InventoryEvents`): `allocation.created`, `allocation.filled`, `allocation.released`, `allocation.transferred`, `inventory_receipt.created`, `purchase_order.cancelled`, `purchase_order.created`, `purchase_order.line_cancelled`, `purchase_order.placed`, `purchase_order.received`, `purchase_order.status_changed`, `purchase_order.updated`, `purchase_requisition.approved`, `purchase_requisition.created`, `purchase_requisition.status_changed`, `reservation.committed`, `reservation.created`, `reservation.released`, `stock.adjusted`, `stock.reorder_point_reached`, `stock_count.status_changed`, `transfer.cancelled`, `transfer.received`, `transfer.shipped`, `transfer.status_changed`
 
 ## orders
 
@@ -83,7 +83,7 @@ Carts on anonymous or signed-in users, checkout priced from the catalog, confirm
 - Entities: `order`, `cart`
 - Tables: `orders`, `carts`
 - Permission keys: `orders.manage`, `orders.read`, `orders.prepare`, `orders.override_credit`
-- Events (`OrdersEvents`): `fulfillment.delivered`, `fulfillment.shipped`, `order.cancelled`, `order.completed`, `order.drafted`, `order.fulfilled`, `order.hold_placed`, `order.hold_released`, `order.paid`, `order.placed`, `order.refunded`, `return.received`, `return.requested`
+- Events (`OrdersEvents`): `cart.status_changed`, `fulfillment.delivered`, `fulfillment.shipped`, `fulfillment.status_changed`, `order.cancelled`, `order.completed`, `order.drafted`, `order.fulfilled`, `order.hold_placed`, `order.hold_released`, `order.paid`, `order.placed`, `order.refunded`, `order.status_changed`, `order_payment.status_changed`, `order_refund.status_changed`, `return.received`, `return.requested`, `return.status_changed`
 - Actions: `orders.from_quote`
 - Providers: `payments: PaymentProvider`, `tax: TaxProvider`
 
@@ -111,11 +111,11 @@ Invoices an organization sends its own customers and bills from its suppliers: d
 - Client: `invoicesBlock` from `better-supabase/blocks/invoices`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `ledger`
-- Works with: `automations`, `document-links`, `outbox`, `promotions`, `audit`, `catalog`, `notifications`, `numbering`, `legal-entities`, `quotes`, `contracts`, `relations`, `accounting`, `tax`, `inventory`, `contacts`, `orders`, `shipments`, `billable-time`, `time-entries`, `templates`, `tasks`, `imports`
+- Works with: `automations`, `document-links`, `outbox`, `promotions`, `audit`, `catalog`, `notifications`, `numbering`, `legal-entities`, `quotes`, `contracts`, `relations`, `accounting`, `tax`, `inventory`, `contacts`, `orders`, `shipments`, `billable-time`, `time-entries`, `templates`, `tasks`, `state-machine`, `imports`
 - Entities: `invoice`
 - Tables: `invoices`
 - Permission keys: `invoices.read`, `invoices.write`, `invoices.manage`, `invoices.purchase`, `invoices.override_match`, `invoices.collect`, `invoices.approve`, `invoices.send`
-- Events (`InvoicesEvents`): `invoice.allocated`, `invoice.approved`, `invoice.charge_removed`, `invoice.charged`, `invoice.collection_started`, `invoice.created`, `invoice.credit_applied`, `invoice.credited`, `invoice.deleted`, `invoice.discount_applied`, `invoice.dunning_escalated`, `invoice.dunning_paused`, `invoice.e_invoice_approved`, `invoice.e_invoice_delivered`, `invoice.e_invoice_received`, `invoice.e_invoice_rejected`, `invoice.e_invoice_responded`, `invoice.e_invoice_sent`, `invoice.issued`, `invoice.match_checked`, `invoice.paid`, `invoice.payment_recorded`, `invoice.payment_reversed`, `invoice.unallocated`, `invoice.uncollected`, `invoice.updated`, `invoice.voided`
+- Events (`InvoicesEvents`): `invoice.allocated`, `invoice.approved`, `invoice.charge_removed`, `invoice.charged`, `invoice.collection_started`, `invoice.created`, `invoice.credit_applied`, `invoice.credited`, `invoice.deleted`, `invoice.discount_applied`, `invoice.dunning_escalated`, `invoice.dunning_paused`, `invoice.e_invoice_approved`, `invoice.e_invoice_delivered`, `invoice.e_invoice_received`, `invoice.e_invoice_rejected`, `invoice.e_invoice_responded`, `invoice.e_invoice_sent`, `invoice.issued`, `invoice.match_checked`, `invoice.paid`, `invoice.payment_recorded`, `invoice.payment_reversed`, `invoice.status_changed`, `invoice.unallocated`, `invoice.uncollected`, `invoice.updated`, `invoice.voided`
 - Actions: `invoices.from_order`
 
 ## reviews
@@ -157,11 +157,11 @@ A rate card for time entries, by member, record or organization with effective d
 - Client: `billableTimeBlock` from `better-supabase/blocks/billable-time`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `time-entries`, `invoices`
-- Works with: `document-links`, `dispatch`, `outbox`, `audit`, `tasks`, `accounting`
+- Works with: `document-links`, `dispatch`, `outbox`, `audit`, `tasks`, `accounting`, `state-machine`
 - Entities: `time_rate`, `billing_charge_rule`, `billing_charge`
 - Tables: `time_rates`, `billing_charge_rules`, `billing_charges`
 - Permission keys: `billable_time.read`, `billable_time.manage`, `billable_time.invoice`, `billable_time.approve`
-- Events (`BillableTimeEvents`): `billing_charge.approved`, `billing_charge.invoiced`, `hours_approval.approved`, `hours_approval.rejected`, `hours_approval.requested`, `hours_card.credited`, `hours_card.debited`, `time_entry.invoiced`
+- Events (`BillableTimeEvents`): `billing_charge.approved`, `billing_charge.invoiced`, `billing_charge.status_changed`, `hours_approval.approved`, `hours_approval.rejected`, `hours_approval.requested`, `hours_approval.status_changed`, `hours_card.credited`, `hours_card.debited`, `time_entry.invoiced`
 
 ## leases
 
@@ -218,7 +218,7 @@ Shipments with packages and addresses, labels bought through a versioned carrier
 - Client: `shipmentsBlock` from `better-supabase/blocks/shipments`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `audit`, `assets`, `inventory`, `data-lifecycle`, `document-links`
+- Works with: `outbox`, `audit`, `assets`, `inventory`, `data-lifecycle`, `state-machine`, `document-links`
 - Entities: `shipment`, `shipment_package`, `shipment_tracking_event`, `shipment_line`
 - Tables: `shipments`, `shipment_packages`, `shipment_tracking_events`, `shipment_lines`
 - Permission keys: `shipments.read`, `shipments.manage`
@@ -234,11 +234,11 @@ Double-entry books: a chart of accounts with account roles, journals, fiscal yea
 - Client: `accountingBlock` from `better-supabase/blocks/accounting`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `tax`
-- Works with: `outbox`, `audit`, `data-lifecycle`, `banking`, `periods`, `imports`, `accounting`
+- Works with: `outbox`, `audit`, `data-lifecycle`, `banking`, `periods`, `state-machine`, `imports`, `accounting`
 - Entities: `accounting_account`, `accounting_journal`, `accounting_period`, `accounting_entry`, `accounting_dimension`, `accounting_budget`, `accounting_entity`, `accounting_interentity`
 - Tables: `accounting_accounts`, `accounting_journals`, `accounting_periods`, `accounting_entries`, `accounting_dimensions`, `accounting_budgets`, `accounting_entities`, `accounting_interentity_links`
 - Permission keys: `accounting.read`, `accounting.write`, `accounting.post`, `accounting.close`, `accounting.manage`, `accounting.consolidate`
-- Events (`AccountingEvents`): `accounting_account.archived`, `accounting_account.restored`, `accounting_budget.created`, `accounting_budget.updated`, `accounting_entry.posted`, `accounting_entry.reversed`, `accounting_interentity.posted`, `accounting_period.closed`, `accounting_period.locked`, `accounting_period.reopened`, `accounting_period.unlocked`, `fiscal_year.closed`
+- Events (`AccountingEvents`): `accounting_account.archived`, `accounting_account.restored`, `accounting_budget.created`, `accounting_budget.updated`, `accounting_entry.posted`, `accounting_entry.reversed`, `accounting_entry.status_changed`, `accounting_interentity.posted`, `accounting_period.closed`, `accounting_period.locked`, `accounting_period.reopened`, `accounting_period.unlocked`, `fiscal_year.closed`
 
 ## manufacturing
 
@@ -264,11 +264,11 @@ Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each
 - Client: `bankingBlock` from `better-supabase/blocks/banking`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `accounting`, `contacts`, `invoices`, `expenses`, `attachments`, `outbox`, `audit`
+- Works with: `accounting`, `contacts`, `invoices`, `expenses`, `attachments`, `outbox`, `audit`, `state-machine`
 - Entities: `bank_transaction`, `bank_account`, `bank_statement`, `bank_match`, `bank_rule`, `bank_connection`
 - Tables: `bank_transactions`, `bank_accounts`, `bank_statements`, `bank_matches`, `bank_rules`, `bank_connections`
 - Permission keys: `banking.read`, `banking.import`, `banking.reconcile`, `banking.manage`
-- Events (`BankingEvents`): `bank_connection.renewal_requested`, `bank_statement.imported`, `bank_transaction.matched`, `bank_transaction.unmatched`
+- Events (`BankingEvents`): `bank_connection.renewal_requested`, `bank_statement.imported`, `bank_transaction.matched`, `bank_transaction.status_changed`, `bank_transaction.unmatched`
 
 ## funding
 
@@ -324,11 +324,11 @@ Requests for quotation to invited suppliers, their quotes per line, a side by si
 - Client: `rfqsBlock` from `better-supabase/blocks/rfqs`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `document-links`, `contacts`, `inventory`, `numbering`, `outbox`, `audit`
+- Works with: `document-links`, `contacts`, `inventory`, `numbering`, `outbox`, `audit`, `state-machine`
 - Entities: `rfq`, `rfq_line`, `rfq_supplier`, `rfq_quote`, `rfq_quote_line`
 - Tables: `rfqs`, `rfq_lines`, `rfq_suppliers`, `rfq_quotes`, `rfq_quote_lines`
 - Permission keys: `rfqs.read`, `rfqs.write`, `rfqs.manage`
-- Events (`RfqsEvents`): `rfq.awarded`, `rfq.cancelled`, `rfq.closed`, `rfq.created`, `rfq.opened`, `rfq.updated`, `rfq_quote.submitted`, `rfq_quote.withdrawn`
+- Events (`RfqsEvents`): `rfq.awarded`, `rfq.cancelled`, `rfq.closed`, `rfq.created`, `rfq.opened`, `rfq.status_changed`, `rfq.updated`, `rfq_quote.status_changed`, `rfq_quote.submitted`, `rfq_quote.withdrawn`, `rfq_supplier.status_changed`
 
 ## tills
 

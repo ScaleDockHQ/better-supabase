@@ -13,6 +13,7 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { columnCheck, lowerCheck, lowercaseStep } from "../codes.ts";
 import { BILLING_PARTIES, COST_SOURCES } from "../line-items-sql.ts";
 import { link } from "../links.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, schemaPreamble } from "../shared.ts";
 import {
@@ -40,10 +41,12 @@ import {
   kitchenOn,
   kitchenSql,
 } from "./orders-kitchen.ts";
+import { ORDER_MACHINES } from "./orders-machines.ts";
 import { dropShipContract, dropShipFunctions } from "./orders-procurement.ts";
 import { ORDER_READS, orderReads } from "./orders-reads.ts";
 import { columns, orderTemplatesOn, paymentWindow } from "./orders-shared.ts";
 import { staffOrderFunctions } from "./orders-staff.ts";
+import { PAYMENT_STATUS_UPGRADE } from "./orders-upgrades.ts";
 import {
   orderVariantContract,
   orderVariantFunctions,
@@ -111,6 +114,12 @@ const EVENTS: BlockSqlEvents<OrdersEvents> = {
   "return.received": orderEvent(["orderId", "number", "quantity"]),
   "order.prepared": orderEvent(["number", "customerId"]),
   "order.served": orderEvent(["number", "customerId"]),
+  "order.status_changed": statusEvent("orders"),
+  "fulfillment.status_changed": statusEvent("fulfillments"),
+  "order_payment.status_changed": statusEvent("order-payments"),
+  "order_refund.status_changed": statusEvent("order-refunds"),
+  "return.status_changed": statusEvent("returns"),
+  "cart.status_changed": statusEvent("carts"),
 };
 
 const tenantExport = { tenant: "tenant", export: true } as const;
@@ -551,7 +560,7 @@ create table if not exists ${t("carts")} (
   ${c("user")} uuid not null references auth.users (id) on delete cascade,
   ${currency(c("currency"))},
   ${c("priceList")} uuid${priceList},
-  ${c("status")} text not null default 'open' check (${c("status")} in ('open', 'converted', 'abandoned')),${optionalColumn("carts", "email", (name) => `${name} text check (length(${name}) <= 320)`)}
+  ${c("status")} text not null default 'open' check (${statesCheck(ctx, ORDER_MACHINES, "carts")}),${optionalColumn("carts", "email", (name) => `${name} text check (length(${name}) <= 320)`)}
   ${c("shippingAddress")} jsonb check (jsonb_typeof(${c("shippingAddress")}) = 'object'),${optionalColumn("carts", "billingAddress", (name) => `${name} jsonb check (jsonb_typeof(${name}) = 'object')`)}
   ${c("shippingRate")} uuid references ${t("shippingRates")} (${sr("id")}) on delete set null,
   ${c("createdAt")} timestamptz not null default now(),
@@ -661,7 +670,7 @@ create table if not exists ${t("payments")} (
   ${p("order")} uuid not null references ${order},
   ${p("provider")} text not null,
   ${p("reference")} text not null,
-  ${p("status")} text not null check (${p("status")} in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled')),
+  ${p("status")} text not null check (${statesCheck(ctx, ORDER_MACHINES, "payments")}),
   ${currency(p("currency"))},
   ${amount(p("amount"))},
   ${amount(p("captured"))},
@@ -679,7 +688,7 @@ create table if not exists ${t("fulfillments")} (
   ${f("tenant")} ${ctx.idType} not null,
   ${f("order")} uuid not null references ${order},
   ${f("location")} uuid,
-  ${f("status")} text not null default 'pending' check (${f("status")} in ('pending', 'shipped', 'delivered', 'cancelled')),
+  ${f("status")} text not null default 'pending' check (${statesCheck(ctx, ORDER_MACHINES, "fulfillments")}),
   ${f("carrier")} text,
   ${f("trackingNumber")} text,${optionalColumn("fulfillments", "trackingUrl", (name) => `${name} text check (${name} ~ '^https://')`)}
   ${f("createdAt")} timestamptz not null default now(),
@@ -705,7 +714,7 @@ create table if not exists ${t("returns")} (
   ${r("id")} uuid primary key default gen_random_uuid(),
   ${r("tenant")} ${ctx.idType} not null,
   ${r("order")} uuid not null references ${order},
-  ${r("status")} text not null default 'requested' check (${r("status")} in ('requested', 'received', 'rejected')),${optionalColumn("returns", "reason", (name) => `${name} text check (length(${name}) <= 2000)`)}${optionalColumn("returns", "requestedBy", (name) => `${name} uuid default auth.uid()`)}
+  ${r("status")} text not null default 'requested' check (${statesCheck(ctx, ORDER_MACHINES, "returns")}),${optionalColumn("returns", "reason", (name) => `${name} text check (length(${name}) <= 2000)`)}${optionalColumn("returns", "requestedBy", (name) => `${name} uuid default auth.uid()`)}
   ${r("createdAt")} timestamptz not null default now(),
   ${r("receivedAt")} timestamptz
 );
@@ -732,7 +741,7 @@ create table if not exists ${t("refunds")} (
   ${rf("return")} uuid references ${t("returns")} (${r("id")}) on delete set null,
   ${rf("amount")} bigint not null check (${rf("amount")} > 0),
   ${currency(rf("currency"))},
-  ${rf("status")} text not null default 'pending' check (${rf("status")} in ('pending', 'succeeded', 'failed')),${optionalColumn("refunds", "reason", (name) => `${name} text check (length(${name}) <= 2000)`)}
+  ${rf("status")} text not null default 'pending' check (${statesCheck(ctx, ORDER_MACHINES, "refunds")}),${optionalColumn("refunds", "reason", (name) => `${name} text check (length(${name}) <= 2000)`)}
   ${rf("providerReference")} text,
   ${rf("createdAt")} timestamptz not null default now(),
   ${rf("completedAt")} timestamptz
@@ -931,7 +940,7 @@ export const ORDERS: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 6,
+  version: 7,
   upgrades: [
     {
       from: 5,
@@ -944,9 +953,11 @@ export const ORDERS: BlockSqlDefinition = {
           .filter((sql) => sql !== "")
           .join("\n"),
     },
+    PAYMENT_STATUS_UPGRADE,
   ],
   names: NAMES,
   contract,
+  machines: ORDER_MACHINES,
   build,
   contributes: {
     "document-links": orderDocuments,

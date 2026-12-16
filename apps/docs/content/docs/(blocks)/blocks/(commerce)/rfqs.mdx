@@ -113,6 +113,9 @@ awarded.
 
 ## Events
 
+`rfq.status_changed`, `rfq_quote.status_changed` and `rfq_supplier.status_changed` name each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 | Event                                                                                    | Data                                                                                   |
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `rfq.created`, `rfq.updated`, `rfq.opened`, `rfq.closed`, `rfq.awarded`, `rfq.cancelled` | `organizationId`, `id`, `number`, `status`; `quoteId` and `purchaseOrderId` on awarded |

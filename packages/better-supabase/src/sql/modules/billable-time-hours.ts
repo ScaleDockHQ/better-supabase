@@ -2,19 +2,15 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { guestOr } from "../guest-sql.ts";
+import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { conflict, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { subjectTenant } from "../subject-check-sql.ts";
 import { subjectsOption } from "../subjects.ts";
+import { BILLABLE_TIME_MACHINES } from "./billable-time-machines.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { entryEnded, entryLive, entrySubjects } from "./time-entries-owner.ts";
-
-/** Where a customer's approval of hours is. */
-const APPROVAL_STATUSES = ["pending", "approved", "rejected"] as const;
-
-const list = (values: readonly string[]): string =>
-  values.map((value) => `'${value}'`).join(", ");
 
 /**
  * The SQL that keeps entries out of the unbilled list while their approval is
@@ -101,7 +97,7 @@ create table if not exists ${approvals} (
   ${a("tenant")} ${ctx.idType} not null,
   ${a("subjectType")} text,
   ${a("subjectId")} text,
-  ${a("status")} text not null default 'pending' check (${a("status")} in (${list(APPROVAL_STATUSES)})),
+  ${a("status")} text not null default 'pending' check (${statesCheck(ctx, BILLABLE_TIME_MACHINES, "hoursApprovals")}),
   ${a("note")} text,
   ${a("requestedBy")} uuid,
   ${a("requestedAt")} timestamptz not null default now(),

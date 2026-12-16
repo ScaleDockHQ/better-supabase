@@ -356,6 +356,29 @@ export const POST = async () =>
 
 `load` returning `undefined`, or no `load`, falls back to `eventTarget(event)`: the organization from the outbox tenant or `payload.organizationId`, the id from the CloudEvents subject or `payload.id`, and the payload as the subject. An event without an organization is skipped. A failed evaluation throws, so the outbox retries the batch; a failed action goes to `onOutcomes` instead, because a retry would run the other actions again.
 
+## A rule on one move of a status
+
+A record whose [block declares its moves](/docs/blocks/state-machine#machines-a-block-declares) names the move in its `<record>.status_changed` event. Add the name to the trigger to run a rule for that move only:
+
+```ts
+await db.automations
+  .upsert(organizationId, {
+    subjectType: "invoice",
+    trigger: "invoice.status_changed:write_off",
+    name: "Tell the controller about a write-off",
+    conditions: { id: "root", type: "group", combinator: "and", rules: [] },
+    actions: [
+      {
+        kind: "notify",
+        config: { type: "invoice.written_off", recipientField: "ownerId" },
+      },
+    ],
+  })
+  .orThrow();
+```
+
+A rule on `invoice.status_changed` still runs for every move. `automationSink` sends the named trigger itself; code that calls `run` or `matching` passes it as `trigger`.
+
 ## Timed rules
 
 A rule with `timing` fires when a date field plus an offset comes due, not when an event happens: "14 days before the contract ends, email the owner". It is a rule like any other, with conditions and actions, and a trigger that defaults to `<subjectType>.due`. Event runs never match it.

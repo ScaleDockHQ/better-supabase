@@ -814,6 +814,9 @@ describe("bankingBlock", () => {
       "payment_batch.created",
       "payment_batch.posted",
       "payment_batch.cancelled",
+      "payment_batch.status_changed",
+      "payment_batch_item.status_changed",
+      "bank_transaction.status_changed",
     ]);
     expect(
       validate(bankAccountInputSchema, { name: "Operating", currency: "EUR" })

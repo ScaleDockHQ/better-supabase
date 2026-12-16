@@ -1,4 +1,3 @@
-import type { ReadType } from "../../core/read-type.ts";
 import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlRead } from "../reads.ts";
 import type { OrdersNames } from "./orders-shared.ts";
@@ -6,59 +5,7 @@ import type { OrdersNames } from "./orders-shared.ts";
 import { declareRead } from "../reads.ts";
 import { userGrant } from "../shared.ts";
 import { columns } from "./orders-shared.ts";
-
-/** What `order_status_board` returns. */
-export const ORDER_STATUS_BOARD_RESULT: ReadType = {
-  columns: [
-    {
-      status: "text",
-      count: "number",
-      totals: [{ currency: "text", total: "text", paid: "text" }],
-      orders: [
-        {
-          id: "text",
-          number: "text",
-          customerId: "text?",
-          currency: "text",
-          total: "text",
-          paidTotal: "text",
-          placedAt: "text",
-        },
-      ],
-    },
-  ],
-};
-
-export interface OrderStatusTotal {
-  readonly currency: string;
-  readonly total: string;
-  readonly paid: string;
-}
-
-export interface OrderStatusCard {
-  readonly id: string;
-  readonly number: string;
-  readonly customerId: string | null;
-  readonly currency: string;
-  readonly total: string;
-  readonly paidTotal: string;
-  readonly placedAt: string;
-}
-
-export interface OrderStatusColumn {
-  readonly status: string;
-  readonly count: number;
-  readonly totals: readonly OrderStatusTotal[];
-  readonly orders: readonly OrderStatusCard[];
-}
-
-/**
- * What `orders.board` returns. Keep it in step with
- * `ORDER_STATUS_BOARD_RESULT`.
- */
-export interface OrderStatusBoard {
-  readonly columns: readonly OrderStatusColumn[];
-}
+import { ORDER_STATUS_BOARD_RESULT } from "./orders-values.ts";
 
 export const ORDER_READS: readonly BlockSqlRead[] = [
   declareRead(

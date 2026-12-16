@@ -279,6 +279,7 @@ export const blockEvents: Events<BlockEvents> = {
     "quote.rejected",
     "quote.revised",
     "quote.sent",
+    "quote.status_changed",
     "quote.updated",
     "quote.viewed",
     "quote.withdrawn",

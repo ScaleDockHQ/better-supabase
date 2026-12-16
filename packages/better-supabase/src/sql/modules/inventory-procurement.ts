@@ -9,9 +9,11 @@ import type { InventoryNames } from "./inventory-stock.ts";
 import { sqlString } from "../../core/template.ts";
 import { documentType } from "../document-type.ts";
 import { flowLink, flowStore } from "../links.ts";
+import { statesCheck } from "../machines.ts";
 import { fail, userGrant } from "../shared.ts";
 import { policyOf, policySnapshot } from "./approvals-policies.ts";
 import { DEFAULT_INSPECTION_KINDS } from "./inspections-values.ts";
+import { INVENTORY_MACHINES } from "./inventory-machines.ts";
 import {
   linesCheck,
   linesVariantCheck,
@@ -188,7 +190,7 @@ create table if not exists ${t("requisitions")} (
   ${rq("supplierType")} text,
   ${rq("supplierId")} text,
   ${rq("currency")} char(3) check (${rq("currency")} ~ '^[A-Z]{3}$'),
-  ${rq("status")} text not null default 'pending' check (${rq("status")} in ('pending', 'approved', 'rejected', 'ordered', 'cancelled')),
+  ${rq("status")} text not null default 'pending' check (${statesCheck(ctx, INVENTORY_MACHINES, "requisitions")}),
   ${rq("reason")} text check (length(${rq("reason")}) <= 2000),
   ${rq("requestedBy")} uuid default auth.uid(),
   ${rq("decidedBy")} uuid,
