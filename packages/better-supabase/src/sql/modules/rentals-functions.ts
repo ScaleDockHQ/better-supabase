@@ -47,8 +47,23 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
   const lt = (column: string): string => ledger.col("transactions", column);
   const fn = (name: string): string => ctx.fn(name);
   const assetTable = assets.table("assets");
-  const meters = assets.table("meterReadings");
-  const mr = (column: string): string => assets.col("meterReadings", column);
+  // A handover's meter goes to the assets block's meter readings, unless the
+  // app maps that table to null.
+  const metered = assets.hasTable("meterReadings");
+
+  const meterReading = (value: string, reason: string): string => {
+    if (!metered) {
+      return "";
+    }
+
+    const mr = (column: string): string => assets.col("meterReadings", column);
+
+    return `
+  if ${value} is not null and v_row.${r("usageUnit")} is not null then
+    insert into ${assets.table("meterReadings")} (${mr("tenant")}, ${mr("asset")}, ${mr("unit")}, ${mr("value")}, ${mr("readAt")}, ${mr("reason")})
+    values (v_row.${r("tenant")}, v_row.${r("asset")}, v_row.${r("usageUnit")}, ${value}, v_at, '${reason}');
+  end if;`;
+  };
 
   const idType = ctx.idType;
   const zone = sqlString(rentalTimeZone(ctx));
@@ -733,11 +748,7 @@ begin${getRental("check_out_rental.rental_id", manage, true)}${onlyRental}
   exception
     when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow or check_violation then
       ${invalid("RENTAL_HANDOVER_INVALID", "a handover has a valid time, a numeric meter and a fuel level from 0 to 100")}
-  end;
-  if v_row.${r("outMeter")} is not null and v_row.${r("usageUnit")} is not null then
-    insert into ${meters} (${mr("tenant")}, ${mr("asset")}, ${mr("unit")}, ${mr("value")}, ${mr("readAt")}, ${mr("reason")})
-    values (v_row.${r("tenant")}, v_row.${r("asset")}, v_row.${r("usageUnit")}, v_row.${r("outMeter")}, v_at, 'rental check-out');
-  end if;
+  end;${meterReading(`v_row.${r("outMeter")}`, "rental check-out")}
   if v_row.${r("deposit")} > 0 then
     perform ${post("v_row", "rental.deposit", sharedAccount("v_row", "cash", "Rental cash"), depositAccount("v_row"), `v_row.${r("deposit")}`, "Deposit received", depositCode(`v_row.${r("id")}`))};
   end if;
@@ -787,11 +798,7 @@ begin${getRental("check_in_rental.rental_id", manage, true)}${onlyRental}
   end;
   if v_row.${r("inMeter")} is not null and v_row.${r("outMeter")} is not null and v_row.${r("inMeter")} < v_row.${r("outMeter")} then
     ${invalid("RENTAL_HANDOVER_INVALID", "the meter reads less than at check-out")}
-  end if;
-  if v_row.${r("inMeter")} is not null and v_row.${r("usageUnit")} is not null then
-    insert into ${meters} (${mr("tenant")}, ${mr("asset")}, ${mr("unit")}, ${mr("value")}, ${mr("readAt")}, ${mr("reason")})
-    values (v_row.${r("tenant")}, v_row.${r("asset")}, v_row.${r("usageUnit")}, v_row.${r("inMeter")}, v_at, 'rental check-in');
-  end if;
+  end if;${meterReading(`v_row.${r("inMeter")}`, "rental check-in")}
   if v_row.${r("latePrice")} > 0 and v_at > v_row.${r("endsAt")} + make_interval(mins => v_row.${r("graceMinutes")}) then
     v_hours := ceil(extract(epoch from (v_at - v_row.${r("endsAt")})) / 3600.0)::integer;
     ${addLine("v_row", "'late'", "'Late return: ' || v_hours || ' h'", "v_hours", `v_row.${r("latePrice")}`, `v_hours * v_row.${r("latePrice")}`)}

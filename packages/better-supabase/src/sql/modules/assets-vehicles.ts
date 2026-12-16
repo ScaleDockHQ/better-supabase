@@ -13,11 +13,28 @@ const list = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
 
 /**
+ * Whether the module keeps vehicles: `tables.vehicles` and
+ * `tables.vehicleReports` are not mapped to `null`. Reports go with vehicles,
+ * so mapping only the reports to `null` is refused.
+ */
+export function hasVehicles(ctx: BlockSqlContext): boolean {
+  const vehicles = ctx.hasTable("vehicles");
+
+  if (vehicles && !ctx.hasTable("vehicleReports")) {
+    throw new TypeError(
+      "blocks.assets.tables.vehicleReports can be null only with tables.vehicles null",
+    );
+  }
+
+  return vehicles;
+}
+
+/**
  * Vehicles: the registration data of an asset that is a vehicle, found by its
  * plate, and the APK and OKR reports that go to the vehicle registry.
  */
 export function vehiclesSql(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
+  if (ctx.mode === "custom" || !hasVehicles(ctx)) {
     return "";
   }
 

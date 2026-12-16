@@ -1087,7 +1087,7 @@
   "/[locale]/(app)/settings/profile/page": {
     "raw": 1327359,
     "gzip": 424639,
-    "brotli": 368746
+    "brotli": 369686
   },
   "/[locale]/(app)/settings/roles/[roleId]/page": {
     "raw": 1330769,
@@ -1377,7 +1377,7 @@
   "/[locale]/(auth)/invite/[token]/page": {
     "raw": 836840,
     "gzip": 278861,
-    "brotli": 243859
+    "brotli": 244471
   },
   "/[locale]/(auth)/login/page": {
     "raw": 674960,
@@ -1407,7 +1407,7 @@
   "/[locale]/(auth)/send/[token]/page": {
     "raw": 838311,
     "gzip": 276626,
-    "brotli": 241800
+    "brotli": 242407
   },
   "/[locale]/(auth)/share/[token]/page": {
     "raw": 650299,

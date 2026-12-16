@@ -22,6 +22,8 @@ export interface AssetOwnerAccess {
   /** The quoted function that returns the caller's owner ids. */
   readonly owners: string;
   readonly update: boolean;
+  /** `own`: owners read only their own ownership periods; `all`: every period. */
+  readonly history: "own" | "all";
 }
 
 const TYPE = /^[a-z][a-z0-9_-]{0,62}$/;
@@ -120,11 +122,13 @@ export function assetOwnerAccess(
   }
 
   if (!isRecord(value) || typeof value["owners"] !== "string") {
-    throw new TypeError(`${at} must be { owners: "schema.function", update? }`);
+    throw new TypeError(
+      `${at} must be { owners: "schema.function", update?, history? }`,
+    );
   }
 
   for (const key of Object.keys(value)) {
-    if (!["owners", "update"].includes(key)) {
+    if (!["owners", "update", "history"].includes(key)) {
       throw new TypeError(`${at}: unknown key "${key}"`);
     }
   }
@@ -139,6 +143,12 @@ export function assetOwnerAccess(
     throw new TypeError(`${at}.update must be a boolean`);
   }
 
+  const history = value["history"] ?? "own";
+
+  if (history !== "own" && history !== "all") {
+    throw new TypeError(`${at}.history must be "own" or "all"`);
+  }
+
   if (assetOwner(ctx) === undefined) {
     throw new TypeError(`${at} needs blocks.assets.options.owner`);
   }
@@ -148,7 +158,30 @@ export function assetOwnerAccess(
   return {
     owners: `${sqlIdent(schema!)}.${sqlIdent(fn!)}`,
     update: value["update"] === true,
+    history,
   };
+}
+
+/**
+ * Whether owners read only their own ownership periods: `ownerAccess` is set
+ * and its `history` is `own` (the default).
+ */
+export function ownerReadsOwnPeriods(ctx: BlockSqlContext): boolean {
+  return assetOwnerAccess(ctx)?.history === "own";
+}
+
+/**
+ * Whether the period owner `owner` (a column or expression of any type, such as
+ * the text `owner_id` of a period row) is one the caller acts for through
+ * `ownerAccess.owners`; `false` without the option. Both sides compare as
+ * text.
+ */
+export function ownsPeriod(ctx: BlockSqlContext, owner: string): string {
+  const access = assetOwnerAccess(ctx);
+
+  return access === undefined
+    ? "false"
+    : `(${owner} is not null and ${owner}::text = any(array(select o::text from ${access.owners}() o)))`;
 }
 
 /**
