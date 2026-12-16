@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { BlockSqlLayout } from "../../../src/sql/module-types.ts";
+import type { LiteStack } from "../../../src/testing/lite.ts";
 
 import { moduleContext } from "../../../src/sql/module-context.ts";
 import { SQL_MODULES, resolveBlocks } from "../../../src/sql/registry.ts";
@@ -73,20 +74,17 @@ const BOOT = { timeout: 180_000 };
 interface Run {
   readonly modules?: readonly string[];
   readonly layout?: BlockSqlLayout;
-  /** SQL that runs after the modules it lists, before the rest. */
-  readonly before?: string;
-  readonly after?: readonly string[];
 }
 
-/** Runs `check` as the service role on a fresh database. */
-async function run(
-  check: string,
+/** Boots a database with `modules`, then runs the `seed` statements on it. */
+function boot(
+  seed: readonly string[],
   { modules = [...SALES, "document-links"], layout = LAYOUT }: Run = {},
-): Promise<void> {
+): Promise<LiteStack> {
   const names = resolveBlocks(modules, layout).map((module) => module.name);
   const files = renderBlocks(names, layout);
 
-  await using stack = await liteStack({
+  return liteStack({
     driver: "pglite",
     migrations: [
       ROLES,
@@ -99,12 +97,33 @@ async function run(
         .filter((file) => file.kind === "data")
         .map((file) => file.contents.replaceAll(GIST, "")),
       ALLOW,
-      check,
+      ...seed,
     ],
   });
+}
+
+/** Runs `check` as the service role on a fresh database. */
+async function run(check: string, options?: Run): Promise<void> {
+  await using stack = await boot([check], options);
 
   expect(stack.url).not.toBe("");
 }
+
+/**
+ * Runs a check as the owner and undoes its rows, so the sales tests share one
+ * database.
+ */
+const UNDONE = `
+create function public.run_undone(body text) returns void language plpgsql security definer as $$
+begin
+  begin
+    execute body;
+    raise exception using errcode = 'UNDON';
+  exception when sqlstate 'UNDON' then
+    null;
+  end;
+end;
+$$;`;
 
 /** PL/pgSQL that runs `call` and fails unless it raises with hint `hint`. */
 const refuses = (call: string, hint: string): string => `
@@ -159,9 +178,22 @@ const traced = (type: string, id: string, direction: string): string =>
   `(select string_agg(e ->> 'type', '>') from jsonb_array_elements(better_supabase.trace_document('${TENANT}', '${type}', ${id}, '${direction}') -> 'documents') e)`;
 
 describe("document flow in Postgres", BOOT, () => {
+  let sales: LiteStack;
+
+  beforeAll(async () => {
+    sales = await boot([UNDONE]);
+  }, BOOT.timeout);
+
+  afterAll(() => sales.close());
+
+  const onSales = async (body: string): Promise<void> => {
+    const { error } = await sales.admin.rpc("run_undone", { body });
+
+    expect(error).toBeNull();
+  };
+
   it("traces a payment back to the deal", async () => {
-    await expect(
-      run(`do $$
+    await onSales(`do $$
 declare${DECLARE}
 begin${SETUP}
   v_order := better_supabase.order_from_quote((v_quote ->> 'id')::uuid, null);
@@ -182,13 +214,11 @@ begin${SETUP}
   ${refuses(`better_supabase.trace_document('${TENANT}', 'order', gen_random_uuid()::text)`, "DOCUMENT_LINKS_NOT_FOUND")}
   ${refuses(`better_supabase.trace_document('${TENANT}', 'nonsense', '1')`, "DOCUMENT_LINKS_NOT_FOUND")}
 end;
-$$;`),
-    ).resolves.toBeUndefined();
+$$;`);
   });
 
   it("invoices an order once and hands the quantity back on void", async () => {
-    await expect(
-      run(`do $$
+    await onSales(`do $$
 declare${DECLARE}
 begin${SETUP}
   v_order := better_supabase.order_from_quote((v_quote ->> 'id')::uuid, null);
@@ -218,13 +248,11 @@ begin${SETUP}
     raise exception 'not handed back: %', v_made;
   end if;
 end;
-$$;`),
-    ).resolves.toBeUndefined();
+$$;`);
   });
 
   it("makes a contract from a quote and bills it up to its value", async () => {
-    await expect(
-      run(`do $$
+    await onSales(`do $$
 declare${DECLARE}
 begin${SETUP}
   v_contract := better_supabase.contract_from_quote((v_quote ->> 'id')::uuid, null);
@@ -241,13 +269,11 @@ begin${SETUP}
   v_list := ${traced("invoice", "v_made ->> 'id'", "sources")};
   if v_list is distinct from 'contract>quote>deal' then raise exception 'sources: %', v_list; end if;
 end;
-$$;`),
-    ).resolves.toBeUndefined();
+$$;`);
   });
 
   it("refuses to bill an order whose quote was billed", async () => {
-    await expect(
-      run(`do $$
+    await onSales(`do $$
 declare${DECLARE}
 begin${SETUP}
   v_order := better_supabase.order_from_quote((v_quote ->> 'id')::uuid, null);
@@ -259,8 +285,7 @@ begin${SETUP}
   v_made := better_supabase.invoice_from_order((v_order ->> 'id')::uuid);
   if jsonb_array_length(v_made -> 'invoices') <> 1 then raise exception 'not freed: %', v_made; end if;
 end;
-$$;`),
-    ).resolves.toBeUndefined();
+$$;`);
   });
 
   it("bills a purchase order for what came in and is not billed", async () => {
