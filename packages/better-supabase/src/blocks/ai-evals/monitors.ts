@@ -172,7 +172,8 @@ export interface EvalMonitors {
   }): AsyncResult<readonly EvalMonitorSample[]>;
   /**
    * Stores a run's scores; a repeat replaces them. Reasons are left out,
-   * because a judge's reason can quote the answer.
+   * because a judge's reason can quote the answer. `error` is stored as it is,
+   * so pass a code and not a message.
    */
   record(input: {
     readonly monitorId: string;

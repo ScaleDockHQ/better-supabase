@@ -961,7 +961,9 @@ function notices(ctx: BlockSqlContext, names: AiChatNames): string {
   ]);
 
   return `-- Records that the caller was shown a version of the AI notice in a chat they
--- can read. The first time stands: a second call returns the same receipt.
+-- can read. The first time stands: a second call returns the same receipt. Only
+-- a person sees a notice, so an agent acting for them leaves no receipt.
+-- @bsb-human-only
 create or replace function ${fn("record_ai_notice")}(chat uuid, version text, locale text default null)
 returns jsonb
 language plpgsql

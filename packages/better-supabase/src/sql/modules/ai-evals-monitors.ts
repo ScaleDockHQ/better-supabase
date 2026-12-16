@@ -463,7 +463,8 @@ ${grant}`;
 -- The completed ai-chat runs an enabled monitor still has to score, oldest
 -- first, with the question and the answer. Which runs are in the sample depends
 -- on the monitor and the run alone, so a retry picks the same ones. Runs from
--- before the monitor, or that ended over 7 days ago, are left out.
+-- before the monitor, or that ended over 7 days ago, are left out, and so are
+-- those of temporary chats, which are not kept.
 create or replace function ${signature}
 returns jsonb
 language plpgsql
@@ -490,6 +491,7 @@ begin
       select x.${r("id")} as id, x.${r("model")} as model, ${chat.has("runs", "generation") ? `x.${r("generation")}` : "null::text"} as response_id, x.${r("endedAt")} as ended_at,
         ${textOf(`q.${g("parts")}`)} as input, ${textOf(`a.${g("parts")}`)} as output
       from ${chat.table("runs")} x
+      join ${chat.table("chats")} c on c.${chat.col("chats", "id")} = x.${r("chat")} and not c.${chat.col("chats", "temporary")}
       join ${chat.table("messages")} a on a.${g("chat")} = x.${r("chat")} and a.${g("id")} = x.${r("message")}
       join ${chat.table("messages")} q on q.${g("chat")} = a.${g("chat")} and q.${g("id")} = a.${g("parent")}
       where x.${r("status")} = 'completed'

@@ -131,6 +131,10 @@ second call returns it unchanged. Record a new version when you change the text.
 A receipt says that your code reported the notice as shown. It is deleted with
 its chat and with the person's account.
 
+`record` needs the person's own session. An agent, an OAuth client or a support
+session that acts for them gets `ACTOR_APPROVAL_FORBIDDEN`, because nobody saw
+the notice then.
+
 `aiOriginOfMessage(message)` returns the model and the time of an answer, or
 `undefined` for a message a person wrote. Pass it as `aiOrigin` when you copy an
 answer into a [content entry](/docs/blocks/content#text-a-model-wrote) or a
