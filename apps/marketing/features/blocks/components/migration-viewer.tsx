@@ -41,8 +41,8 @@ const linesLabel = (lines: number): string =>
 
 /**
  * The files `add` writes: a list on the left and the selected file on the
- * right. Each file loads from the block's files route when it is selected, so
- * the page carries the file list and no SQL.
+ * right. The initial file arrives with the page and the others load from the
+ * block's files route when selected, so the page carries one file.
  */
 export function MigrationViewer({
   block,
@@ -52,13 +52,13 @@ export function MigrationViewer({
   /** The block the page is about; its own files get no module badge. */
   block: string;
   files: readonly MigrationViewerFile[];
-  initial: string;
+  initial: { readonly id: string; readonly body: LoadedFile };
 }): ReactElement {
-  const [selectedId, setSelectedId] = useState(initial);
+  const [selectedId, setSelectedId] = useState(initial.id);
 
-  const [loaded, setLoaded] = useState<Readonly<Record<string, LoadedFile>>>(
-    {},
-  );
+  const [loaded, setLoaded] = useState<Readonly<Record<string, LoadedFile>>>({
+    [initial.id]: initial.body,
+  });
 
   const [failed, setFailed] = useState(false);
   const viewerId = useId();

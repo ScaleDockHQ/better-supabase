@@ -18,6 +18,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { blockGraphLayout, blockGraphSummary, blockPath } from "@/lib/blocks";
+import { migrationFileBody } from "@/lib/migration-file-body";
 import { recipePath, recipesFor } from "@/lib/recipes";
 import { site } from "@/lib/site";
 
@@ -64,8 +65,11 @@ function lineCount(contents: string): number {
   return contents.replace(/\n$/, "").split("\n").length;
 }
 
-/** The files `add` writes; each file loads when it is selected. */
-export function MigrationFiles({
+/**
+ * The files `add` writes; the first file arrives highlighted and the rest load
+ * when selected.
+ */
+export async function MigrationFiles({
   block,
   migrations,
 }: {
@@ -105,7 +109,16 @@ export function MigrationFiles({
   }
 
   return (
-    <MigrationViewer block={block.name} files={files} initial={first.id} />
+    <MigrationViewer
+      block={block.name}
+      files={files}
+      initial={{
+        id: first.id,
+        body: await migrationFileBody(
+          migrations.files[first.index]?.contents ?? "",
+        ),
+      }}
+    />
   );
 }
 

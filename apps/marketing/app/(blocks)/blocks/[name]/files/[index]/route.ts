@@ -1,9 +1,6 @@
-import type { MigrationFileBody } from "@/lib/migration-file";
-
-import { highlight } from "@/components/code-block";
 import { blockMigrations } from "@/lib/block-migrations";
 import { getBlock } from "@/lib/blocks";
-import { HIGHLIGHT_LIMIT, plainHtml } from "@/lib/migration-file";
+import { migrationFileBody } from "@/lib/migration-file-body";
 
 /** One migration file of a block, highlighted, for the viewer's other files. */
 export async function GET(
@@ -19,13 +16,7 @@ export async function GET(
     return new Response("Not found\n", { status: 404 });
   }
 
-  const body: MigrationFileBody = {
-    contents: file.contents,
-    html:
-      file.contents.length > HIGHLIGHT_LIMIT
-        ? plainHtml(file.contents)
-        : await highlight(file.contents, "sql"),
-  };
+  const body = await migrationFileBody(file.contents);
 
   return Response.json(body, {
     headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400" },
