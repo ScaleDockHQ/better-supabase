@@ -9,6 +9,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -415,10 +416,7 @@ declare
   v_fund ${funds}%rowtype;
   v_tx uuid;
 begin
-  select * into v_row from ${donations} x where x.${d("id")} = donation_settle.gift_id for update;
-  if not found then
-    ${giftNotFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${donations} x where x.${d("id")} = donation_settle.gift_id for update;`, giftNotFound, "internal function")}
   if donation_settle.status not in ('pending', 'succeeded', 'failed', 'refunded') then
     ${invalid("DONATION_STATUS_INVALID", "status is pending, succeeded, failed or refunded")}
   end if;

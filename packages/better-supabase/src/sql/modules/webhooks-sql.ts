@@ -3,6 +3,7 @@ import type { BlockSqlLayout } from "../module-types.ts";
 
 import { fillTemplate } from "../../core/access-sql.ts";
 import { sqlString } from "../../core/template.ts";
+import { loadRecord, requireTouched } from "../record-guard.ts";
 import {
   batchFunction,
   dropExpiredPartitions,
@@ -587,12 +588,12 @@ begin
   if coalesce(dispatch_webhook.event_type, '') = '' then
     ${fail("WEBHOOK_TYPE_REQUIRED", "An event type is required", "22023")}
   end if;
-  ${endpointTenant(n, "dispatch_webhook.endpoint")}
-  if not found then
-    ${fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002")}
-  end if;
-  ${hidden(n, "v_tenant", fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"))}
-  ${guard(n, "v_tenant", "manage")}
+  ${loadRecord(
+    endpointTenant(n, "dispatch_webhook.endpoint"),
+    fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"),
+    `${hidden(n, "v_tenant", fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"))}
+  ${guard(n, "v_tenant", "manage")}`,
+  )}
   if not v_enabled then
     ${fail("WEBHOOK_ENDPOINT_DISABLED", "Webhook endpoint is disabled", "55000")}
   end if;${
@@ -884,18 +885,18 @@ begin
   if v_attempt is null then
     ${fail("WEBHOOK_ATTEMPT_REQUIRED", "outcome.attempt must be the attempt the claim returned", "22023")}
   end if;
-  update ${n.table("deliveries")} v
+  ${requireTouched(
+    `update ${n.table("deliveries")} v
   set ${sets.join(",\n    ")}
   where v.${v("id")} = complete_webhook_delivery.delivery
     and v.${v("attempt")} = v_attempt
     and v.${v("status")} = ${n.status("delivering")}
-  returning v.${v("endpoint")} into v_endpoint;
-  if not found then
-    if exists (select 1 from ${n.table("deliveries")} v where v.${v("id")} = complete_webhook_delivery.delivery) then
+  returning v.${v("endpoint")} into v_endpoint;`,
+    `if exists (select 1 from ${n.table("deliveries")} v where v.${v("id")} = complete_webhook_delivery.delivery) then
       return 'stale';
     end if;
-    ${fail("WEBHOOK_DELIVERY_NOT_FOUND", "Webhook delivery not found", "P0002")}
-  end if;${streak}${gone}
+    ${fail("WEBHOOK_DELIVERY_NOT_FOUND", "Webhook delivery not found", "P0002")}`,
+  )}${streak}${gone}
   ${ctx.hook("after_webhook_delivery", [
     ["uuid", "complete_webhook_delivery.delivery"],
     ["text", "v_status"],
@@ -1018,12 +1019,12 @@ declare
     'whsec_' || encode(extensions.gen_random_bytes(32), 'base64')
   );${n.vault ? "\n  v_vault uuid;" : ""}
 begin
-  ${endpointTenant(n, "rotate_webhook_secret.endpoint")}
-  if not found then
-    ${fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002")}
-  end if;
-  ${hidden(n, "v_tenant", fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"))}
-  ${guard(n, "v_tenant", "manage")}
+  ${loadRecord(
+    endpointTenant(n, "rotate_webhook_secret.endpoint"),
+    fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"),
+    `${hidden(n, "v_tenant", fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"))}
+  ${guard(n, "v_tenant", "manage")}`,
+  )}
   if length(v_secret) < 16 then
     ${fail("WEBHOOK_SECRET_TOO_SHORT", "A webhook secret needs at least 16 characters", "22023")}
   end if;

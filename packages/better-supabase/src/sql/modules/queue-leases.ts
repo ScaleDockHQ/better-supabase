@@ -1,5 +1,6 @@
 import type { BlockSqlContext, BlockSqlTableSpec } from "../context.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { lockTable } from "../shared.ts";
 import { appUniqueIndex } from "./over-app.ts";
 
@@ -71,13 +72,14 @@ begin
     return;
   end if;
 
-  select * into taken from ${leases} l
-  where l.${l("scope")} = claim_lease.scope and l.${l("key")} = claim_lease.key;
-  if not found then
-    -- Released between the insert and the read: the caller can retry at once.
+  ${loadRecordUnguarded(
+    `select * into taken from ${leases} l
+  where l.${l("scope")} = claim_lease.scope and l.${l("key")} = claim_lease.key;`,
+    `-- Released between the insert and the read: the caller can retry at once.
     return query select 'busy'::text, null::uuid, null::timestamptz, 0;
-    return;
-  end if;
+    return;`,
+    "service caller",
+  )}
   return query select
     case when taken.${l("state")} = 'completed' then 'completed' else 'busy' end,
     null::uuid,

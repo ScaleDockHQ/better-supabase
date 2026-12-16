@@ -8,6 +8,7 @@ import type { RegisteredSubject } from "../subject-registry.ts";
 
 import { RANK_ALPHABET, RANK_REBALANCE_QUEUE } from "../../core/rank-keys.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { fail, schemaPreamble, serviceGrant, userGrant } from "../shared.ts";
 import {
   registeredIdMatches,
@@ -64,23 +65,31 @@ function moveBranch(ctx: BlockSqlContext, subject: RegisteredSubject): string {
 
   const neighbour = (id: string, key: string, at: string): string => `
       if ${id} is not null then
-        select s.${rank}, ${tenant}::text${group === undefined ? ", null" : `, s.${group}::text`}
+        ${loadRecordUnguarded(
+          `select s.${rank}, ${tenant}::text${group === undefined ? ", null" : `, s.${group}::text`}
           into ${key}, v_other_tenant, v_other_group
-          from ${subject.qualified} s where ${registeredIdMatches(subject, id)};
-        if not found then
-          ${fail("RANK_NEIGHBOR_NOT_FOUND", `the ${at} row was not found`, "P0002")}
-        end if;
+          from ${subject.qualified} s where ${registeredIdMatches(subject, id)};`,
+          fail(
+            "RANK_NEIGHBOR_NOT_FOUND",
+            `the ${at} row was not found`,
+            "P0002",
+          ),
+          "guard in function",
+          8,
+        )}
         if v_other_tenant is distinct from v_tenant or v_other_group is distinct from v_group then
           ${fail("RANK_NEIGHBOR_MISMATCH", `the ${at} row is in another tenant or group`, "22023")}
         end if;
       end if;`;
 
-  return `      select ${tenant}::text${group === undefined ? ", null" : `, s.${group}::text`}
+  return `      ${loadRecordUnguarded(
+    `select ${tenant}::text${group === undefined ? ", null" : `, s.${group}::text`}
         into v_tenant, v_group
-        from ${subject.qualified} s where ${registeredIdMatches(subject, "move.subject_id")};
-      if not found then
-        ${fail("RANK_NOT_FOUND", "row not found", "P0002")}
-      end if;
+        from ${subject.qualified} s where ${registeredIdMatches(subject, "move.subject_id")};`,
+    fail("RANK_NOT_FOUND", "row not found", "P0002"),
+    "organization argument",
+    6,
+  )}
       ${
         group === undefined
           ? `if move.to_group is not null then
@@ -92,11 +101,12 @@ function moveBranch(ctx: BlockSqlContext, subject: RegisteredSubject): string {
         ${fail("RANK_CONFLICT", "the neighbours share a rank key; rebalance the group first", "22023")}
       end if;
       v_key := ${ctx.fn("rank_between")}(v_previous, v_next);
-      update ${subject.qualified} s set ${rank} = v_key${group === undefined ? "" : `, ${group} = ${typedGroup(subject, groupName ?? "")}`}
-        where ${registeredIdMatches(subject, "move.subject_id")};
-      if not found then
-        ${fail("RANK_FORBIDDEN", "not allowed to move this row")}
-      end if;`;
+      ${requireTouched(
+        `update ${subject.qualified} s set ${rank} = v_key${group === undefined ? "" : `, ${group} = ${typedGroup(subject, groupName ?? "")}`}
+        where ${registeredIdMatches(subject, "move.subject_id")};`,
+        fail("RANK_FORBIDDEN", "not allowed to move this row"),
+        6,
+      )}`;
 }
 
 /**

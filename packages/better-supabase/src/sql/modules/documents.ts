@@ -9,6 +9,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { branchOnFound, loadRecord } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -494,13 +495,13 @@ as $$
 declare
   v_doc ${documents}%rowtype;
 begin
-  select * into v_doc from ${documents} d where d.${c("id")} = document_access.document_id;
-  if not found then
-    return false;
-  end if;
-  if ${SERVICE_CALLER} then
+  ${loadRecord(
+    `select * into v_doc from ${documents} d where d.${c("id")} = document_access.document_id;`,
+    "return false;",
+    `if ${SERVICE_CALLER} then
     return true;
-  end if;
+  end if;`,
+  )}
   if document_access.write then
     return ${canWrite("v_doc")};
   end if;
@@ -538,13 +539,13 @@ declare
   v_snapshot ${snapshots}%rowtype;
   v_write boolean;
 begin
-  select * into v_doc from ${documents} d
+  ${branchOnFound(
+    `select * into v_doc from ${documents} d
   where d.${c("subjectType")} = open_document.subject_type and d.${c("subjectId")} = open_document.subject_id and d.${c("name")} = open_document.name;
   if found and v_doc.${c("tenant")} <> open_document.tenant then
     ${notFound}
-  end if;
-  if not found then
-    v_doc.${c("tenant")} := open_document.tenant;
+  end if;`,
+    `v_doc.${c("tenant")} := open_document.tenant;
     v_doc.${c("subjectType")} := open_document.subject_type;
     v_doc.${c("subjectId")} := open_document.subject_id;
     if not (${SERVICE_CALLER} or ${canWrite("v_doc")}) then
@@ -579,10 +580,11 @@ begin
     else
       select * into v_doc from ${documents} d
       where d.${c("subjectType")} = open_document.subject_type and d.${c("subjectId")} = open_document.subject_id and d.${c("name")} = open_document.name;
-    end if;
-  elsif not (${SERVICE_CALLER} or ${canRead("v_doc")}) then
+    end if;`,
+    `  elsif not (${SERVICE_CALLER} or ${canRead("v_doc")}) then
     ${notFound}
-  end if;
+  end if;`,
+  )}
   v_write := ${SERVICE_CALLER} or ${canWrite("v_doc")};
   select * into v_snapshot from ${snapshots} x where x.${s("document")} = v_doc.${c("id")};
   return ${json("v_doc")} || jsonb_build_object(

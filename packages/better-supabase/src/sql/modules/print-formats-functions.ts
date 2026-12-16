@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   SERVICE_CALLER,
   conflict,
@@ -297,16 +298,21 @@ begin
   if not ${can("resolve_print_format.tenant", read)} then
     ${forbidden("not allowed to read print formats")}
   end if;
-  select * into v_format from ${formats} x
+  ${loadRecordUnguarded(
+    `select * into v_format from ${formats} x
     where x.${f("tenant")} = resolve_print_format.tenant and x.${f("documentType")} = resolve_print_format.document_type
       and x.${f("name")} = v_name and x.${f("active")}
       and (x.${f("legalEntity")} is null or x.${f("legalEntity")} = resolve_print_format.legal_entity_id)
       and (x.${f("locale")} is null or x.${f("locale")} = resolve_print_format.locale)
     order by (x.${f("legalEntity")} is null), (x.${f("locale")} is null)
-    limit 1;
-  if not found then
-    ${fail("PRINT_FORMATS_FORMAT_NOT_FOUND", "no print format for this document type", "P0002")}
-  end if;
+    limit 1;`,
+    fail(
+      "PRINT_FORMATS_FORMAT_NOT_FOUND",
+      "no print format for this document type",
+      "P0002",
+    ),
+    "organization argument",
+  )}
   if v_format.${f("letterhead")} is not null then
     select * into v_head from ${heads} x where x.${h("id")} = v_format.${f("letterhead")};
   else

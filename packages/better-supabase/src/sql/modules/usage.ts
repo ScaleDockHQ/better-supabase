@@ -8,6 +8,7 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import { fillTemplate } from "../../core/access-sql.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { requireTouched, whenUntouched } from "../record-guard.ts";
 import {
   defaultPartition,
   defaultPartitionName,
@@ -500,15 +501,15 @@ begin
   end if;
 ${
   ctx.owns("quotas")
-    ? `  update ${quotas} q
+    ? `  ${whenUntouched(
+        `update ${quotas} q
   set ${qc("limit")} = quota_limit, ${qc("period")} = coalesce(period, 'month')
   where q.${qc("meter")} = meter
     and ${notDistinct(`q.${qc("tenant")}`, "tenant")}
-    and ${notDistinct(`q.${qc("plan")}`, "plan")};
-  if not found then
-    insert into ${quotas} (${qc("tenant")}, ${qc("plan")}, ${qc("meter")}, ${qc("limit")}, ${qc("period")})
-    values (tenant, plan, meter, quota_limit, coalesce(period, 'month'));
-  end if;`
+    and ${notDistinct(`q.${qc("plan")}`, "plan")};`,
+        `insert into ${quotas} (${qc("tenant")}, ${qc("plan")}, ${qc("meter")}, ${qc("limit")}, ${qc("period")})
+    values (tenant, plan, meter, quota_limit, coalesce(period, 'month'));`,
+      )}`
     : `  -- The app's period column can be an enum, which a text value can't be assigned to.
   execute format(
     'update ${quotas} q set ${qc("limit")} = $1, ${qc("period")} = %L where q.${qc("meter")} = $2 and ${notDistinct(`q.${qc("tenant")}`, "$3")} and ${notDistinct(`q.${qc("plan")}`, "$4")}',
@@ -884,12 +885,13 @@ begin
     ${fail("USAGE_QUANTITY", "quantity must be zero or more", "22023")}
   end if;${meterCheck}
   if idempotency_key is not null then
-    insert into ${events} (${ec("tenant")}, ${ec("meter")}, ${ec("key")}, ${ec("quantity")})
+    ${requireTouched(
+      `insert into ${events} (${ec("tenant")}, ${ec("meter")}, ${ec("key")}, ${ec("quantity")})
     values (tenant, meter, idempotency_key, quantity)
-    on conflict do nothing;
-    if not found then
-      return ${outcome("false")};
-    end if;
+    on conflict do nothing;`,
+      `return ${outcome("false")};`,
+      4,
+    )}
   end if;
   insert into ${counters} as c (${cc("tenant")}, ${cc("meter")}, ${cc("day")}, ${cc("value")})
   values (tenant, meter, today, quantity)

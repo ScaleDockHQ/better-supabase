@@ -12,6 +12,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   SERVICE_CALLER,
   fail,
@@ -594,10 +595,7 @@ as $$
 declare
   v_row ${t}%rowtype;
 begin
-  select * into v_row from ${t} x where x.${c("id")} = get_data_subject_request.request_id;
-  if not found then
-    ${fail("DSAR_NOT_FOUND", "data subject request not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${t} x where x.${c("id")} = get_data_subject_request.request_id;`, fail("DSAR_NOT_FOUND", "data subject request not found", "P0002"), "guard in function")}
   if not ${allowed(`v_row.${c("tenant")}`)} then
     ${fail("DSAR_NOT_FOUND", "data subject request not found", "P0002")}
   end if;

@@ -6,6 +6,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { ApprovalSqlKit } from "./approvals-steps.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   fail,
@@ -216,24 +217,21 @@ export function linksSql(ctx: BlockSqlContext, k: ApprovalSqlKit): string {
   if auth.uid() is null then
     ${fail("APPROVAL_LINK_SIGNIN_REQUIRED", "sign in to open this approval link", "28000")}
   end if;
-  select * into v_link from ${links} x
-    where x.${l("tokenHash")} = ${sha256HexSql(`convert_to(${name}.token, 'utf8')`)}${lock ? " for update" : ""};
-  if not found then
-    ${fail("APPROVAL_LINK_NOT_FOUND", "this approval link is not valid", "P0002")}
-  end if;
-  if v_link.${l("approver")} is distinct from auth.uid() then
+  ${loadRecord(
+    `select * into v_link from ${links} x
+    where x.${l("tokenHash")} = ${sha256HexSql(`convert_to(${name}.token, 'utf8')`)}${lock ? " for update" : ""};`,
+    fail("APPROVAL_LINK_NOT_FOUND", "this approval link is not valid", "P0002"),
+    `if v_link.${l("approver")} is distinct from auth.uid() then
     ${fail("APPROVAL_LINK_FORBIDDEN", "this approval link was sent to someone else")}
-  end if;
+  end if;`,
+  )}
   if v_link.${l("usedAt")} is not null then
     ${conflict("APPROVAL_LINK_USED", "this approval link was already used")}
   end if;
   if v_link.${l("expiresAt")} <= now() then
     ${fail("APPROVAL_LINK_EXPIRED", "this approval link has expired", "22023")}
   end if;
-  select * into v_req from ${requests} r where r.${c("id")} = v_link.${l("request")}${lock ? " for update" : ""};
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_req from ${requests} r where r.${c("id")} = v_link.${l("request")}${lock ? " for update" : ""};`, notFound, "parent record")}
   if v_req.${c("status")} <> 'pending' or v_link.${l("version")} <> ${version("v_req")} then
     ${conflict("APPROVAL_LINK_STALE", "this approval request changed after the link was sent")}
   end if;`;
@@ -278,10 +276,7 @@ begin
   if issue_approval_link.expires_in is not null and issue_approval_link.expires_in !~ '^[0-9]+ (seconds?|minutes?|hours?|days?)$' then
     ${fail("APPROVAL_LINK_INVALID", "expires_in looks like 3 days", "22023")}
   end if;
-  select * into v_req from ${requests} r where r.${c("id")} = issue_approval_link.request_id for update;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_req from ${requests} r where r.${c("id")} = issue_approval_link.request_id for update;`, notFound, "service caller")}
   if v_req.${c("status")} <> 'pending' then
     ${fail("APPROVAL_CLOSED", "this request is no longer pending", "22023")}
   end if;

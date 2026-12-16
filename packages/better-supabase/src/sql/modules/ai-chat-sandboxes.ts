@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { AiChatNames } from "./ai-chat.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   notDistinct,
   raise,
@@ -139,7 +140,8 @@ export function harnessSandboxSave(
       update ${sandboxes} y set ${s.status} = ${ctx.cast("sandboxes", "status", "'stopped'")}, ${s.stoppedAt} = now(), ${s.updatedAt} = now()
       where y.${s.chat} = v_row.${h.chat} and y.${s.harness} = v_row.${h.harness} and ${sandboxStatus(ctx, names, "y")} <> 'stopped';
     else
-      insert into ${sandboxes} as cur (${s.tenant}, ${s.user}, ${s.chat}, ${s.harness}, ${s.provider}, ${s.sandbox})
+      ${requireTouched(
+        `insert into ${sandboxes} as cur (${s.tenant}, ${s.user}, ${s.chat}, ${s.harness}, ${s.provider}, ${s.sandbox})
       values (v_chat.${ch.tenant}, v_chat.${ch.owner}, v_chat.${ch.id}, v_row.${h.harness}, coalesce(nullif(${fields} ->> 'sandbox_provider', ''), '${HARNESS_SANDBOX_PROVIDER}'), ${fields} ->> 'sandbox_id')
       on conflict (${s.provider}, ${s.sandbox}) do update set
         ${s.chat} = excluded.${s.chat},
@@ -148,10 +150,15 @@ export function harnessSandboxSave(
         ${s.stoppedAt} = null,
         ${s.lastUsedAt} = now(),
         ${s.updatedAt} = now()
-      where cur.${s.tenant} is not distinct from excluded.${s.tenant};
-      if not found then
-        ${raise("sandbox % belongs to another tenant", "42501", "AI_SANDBOX_FORBIDDEN", `${fields} ->> 'sandbox_id'`)}
-      end if;
+      where cur.${s.tenant} is not distinct from excluded.${s.tenant};`,
+        raise(
+          "sandbox % belongs to another tenant",
+          "42501",
+          "AI_SANDBOX_FORBIDDEN",
+          `${fields} ->> 'sandbox_id'`,
+        ),
+        6,
+      )}
     end if;
   elsif ${fields} ->> 'status' is null then
     update ${sandboxes} y set ${s.lastUsedAt} = now(), ${s.updatedAt} = now()
@@ -203,7 +210,8 @@ declare
   v_row ${sandboxes}%rowtype;
   v_fields jsonb := coalesce(register_ai_sandbox.fields, '{}');
 begin
-  insert into ${sandboxes} as cur (${registerColumns})
+  ${requireTouched(
+    `insert into ${sandboxes} as cur (${registerColumns})
   values (${registerValues}
   )
   on conflict (${s.provider}, ${s.sandbox}) do update set${assignments(
@@ -229,10 +237,14 @@ begin
     ${s.lastUsedAt} = now(),
     ${s.updatedAt} = now()
   where cur.${s.tenant} is not distinct from excluded.${s.tenant}
-  returning * into v_row;
-  if not found then
-    ${raise("sandbox % belongs to another tenant", "42501", "AI_SANDBOX_FORBIDDEN", "register_ai_sandbox.sandbox_id")}
-  end if;
+  returning * into v_row;`,
+    raise(
+      "sandbox % belongs to another tenant",
+      "42501",
+      "AI_SANDBOX_FORBIDDEN",
+      "register_ai_sandbox.sandbox_id",
+    ),
+  )}
   return ${json("v_row")};
 end;
 $$;
@@ -317,7 +329,8 @@ as $$
 declare
   v_row ${sandboxes}%rowtype;
 begin
-  update ${sandboxes} x set
+  ${requireTouched(
+    `update ${sandboxes} x set
     ${s.status} = ${as("case when finish_ai_sandbox_stop.stopped then 'stopped' else 'running' end")},
     ${s.stoppedAt} = case when finish_ai_sandbox_stop.stopped then now() else null end,${assignments(
       ctx,
@@ -326,10 +339,9 @@ begin
     )}
     ${s.updatedAt} = now()
   where x.${s.id} = finish_ai_sandbox_stop.id and ${status("x")} = 'stopping'
-  returning x.* into v_row;
-  if not found then
-    return false;
-  end if;
+  returning x.* into v_row;`,
+    "return false;",
+  )}
   if finish_ai_sandbox_stop.stopped and v_row.${s.harness} is not null then
     update ${names.t.harness} z set ${h.status} = ${ctx.cast("harness", "status", "'stopped'")}, ${h.updatedAt} = now()
     where z.${h.chat} = v_row.${s.chat} and z.${h.harness} = v_row.${s.harness}

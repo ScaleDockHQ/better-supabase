@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { ImportTargetContribution } from "../contributions.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { linked } from "./banking-sql.ts";
 import { EPOCH, taxSql } from "./tax-sql.ts";
@@ -105,11 +106,12 @@ declare
   v_to date := tax_rate_write.valid_to;
   v_row ${q.rates}%rowtype;
 begin
-  select * into v_code from ${q.codes} x
-  where x.${c("id")} = tax_rate_write.tax_code and x.${c("tenant")} = tax_rate_write.tenant for update;
-  if not found then
-    ${q.codeMissing}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_code from ${q.codes} x
+  where x.${c("id")} = tax_rate_write.tax_code and x.${c("tenant")} = tax_rate_write.tenant for update;`,
+    q.codeMissing,
+    "internal function",
+  )}
   if v_code.${c("type")} not in (${q.rateTypeList}) then
     ${q.rateInvalid("only a sales, purchase or margin code has a rate")}
   end if;
@@ -170,11 +172,13 @@ begin
     ${q.codeInvalid("input must be an object")}
   end if;
   if tax_code_write.code_id is not null then
-    select * into v_row from ${q.codes} x
-    where x.${c("id")} = tax_code_write.code_id and x.${c("tenant")} = tax_code_write.tenant for update;
-    if not found then
-      ${q.codeMissing}
-    end if;
+    ${loadRecordUnguarded(
+      `select * into v_row from ${q.codes} x
+    where x.${c("id")} = tax_code_write.code_id and x.${c("tenant")} = tax_code_write.tenant for update;`,
+      q.codeMissing,
+      "internal function",
+      4,
+    )}
   end if;
   v_type := coalesce(tax_code_write.input ->> 'type', v_row.${c("type")});
   if v_type is null or v_type not in (${q.typeList}) then

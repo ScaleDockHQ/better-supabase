@@ -7,6 +7,7 @@ import {
   listBody,
   listDeclare,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { userGrant } from "../shared.ts";
 import { prescribingSql } from "./e-prescribing-sql.ts";
 import { PRESCRIPTION_STATUSES } from "./e-prescribing-values.ts";
@@ -112,10 +113,7 @@ begin
   if v_name is not null and length(v_name) > 300 then
     ${sql.invalid("a prescriber name is up to 300 characters")}
   end if;
-  select * into v_order from ${orders} x where x.${o("tenant")} = create_prescription.tenant and x.${o("id")} = create_prescription.order_id;
-  if not found then
-    ${sql.invalid("the order is not one of the organization")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_order from ${orders} x where x.${o("tenant")} = create_prescription.tenant and x.${o("id")} = create_prescription.order_id;`, sql.invalid("the order is not one of the organization"), "organization argument")}
   if v_order.${o("status")} <> 'active' then
     ${sql.status("only an active medication order can be prescribed")}
   end if;

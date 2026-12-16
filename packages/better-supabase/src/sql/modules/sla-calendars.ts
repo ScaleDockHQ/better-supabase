@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { recordGuard, requireTouched } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import {
   registeredIdMatches,
@@ -110,15 +110,16 @@ begin
       values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb), nullif(upsert_sla_calendar.attrs ->> 'timeZone', ''))
       returning ${c("id")} into v_id;
     else
-      update ${t("calendars")} x set
+      ${requireTouched(
+        `update ${t("calendars")} x set
         ${c("name")} = coalesce(upsert_sla_calendar.attrs ->> 'name', x.${c("name")}),
         ${c("holidays")} = coalesce(upsert_sla_calendar.attrs -> 'holidays', x.${c("holidays")}),
         ${c("timeZone")} = case when upsert_sla_calendar.attrs ? 'timeZone' then nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') else x.${c("timeZone")} end,
         ${c("updatedAt")} = now()
-      where x.${c("id")} = v_id and x.${c("tenant")} = upsert_sla_calendar.tenant;
-      if not found then
-        ${fail("SLA_CALENDAR_NOT_FOUND", "calendar not found", "P0002")}
-      end if;
+      where x.${c("id")} = v_id and x.${c("tenant")} = upsert_sla_calendar.tenant;`,
+        fail("SLA_CALENDAR_NOT_FOUND", "calendar not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("SLA_CALENDAR_TAKEN", "another calendar in this organization has this name", "23505")}

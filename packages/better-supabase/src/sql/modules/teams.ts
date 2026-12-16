@@ -17,7 +17,12 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -563,12 +568,12 @@ begin
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", membersKey)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
-  delete from ${members}
+  ${requireTouched(
+    `delete from ${members}
   where ${memberTeam} = delete_team_member.team and ${memberUser} = delete_team_member.member;
-  -- The record's perform sets found, so found is read before it.
-  if not found then
-    return false;
-  end if;
+  -- The record's perform sets found, so found is read before it.`,
+    `return false;`,
+  )}
   ${record(ctx, "team_member.deleted", "delete_team_member.team", "v_tenant", undefined, "delete_team_member.member")}
   return true;
 end;
@@ -663,11 +668,7 @@ function employeeMemberFunctions(
 
   const guard = (
     call: string,
-  ): string => `select ${tenant} into v_tenant from ${teams} where ${id} = ${call}.team;
-  if not found then
-    ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
-  end if;
-  ${hiddenTeam(ctx)}
+  ): string => `${loadRecord(`select ${tenant} into v_tenant from ${teams} where ${id} = ${call}.team;`, fail("TEAM_NOT_FOUND", "team not found", "P0002"), hiddenTeam(ctx))}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", membersKey)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -722,11 +723,13 @@ begin
       where x.${e("tenant")} = v_tenant and x.${e("user")} = v_user
     );
   else
-    select x.${e("user")} into v_user from ${employees} x
-    where x.${e("id")} = v_employee and x.${e("tenant")} = v_tenant;
-    if not found then
-      ${fail("TEAM_MEMBER_INVALID", "employee is not in the tenant", "22023")}
-    end if;
+    ${loadRecordUnguarded(
+      `select x.${e("user")} into v_user from ${employees} x
+    where x.${e("id")} = v_employee and x.${e("tenant")} = v_tenant;`,
+      fail("TEAM_MEMBER_INVALID", "employee is not in the tenant", "22023"),
+      "organization argument",
+      4,
+    )}
     if v_user is not null and not ${isTenantMember(ctx, "v_tenant", "v_user")} then
       v_user := null;
     end if;
@@ -767,13 +770,13 @@ declare
   v_employee uuid;
 begin
   ${guard("delete_team_member")}
-  delete from ${members} x
+  ${requireTouched(
+    `delete from ${members} x
   where x.${m("team")} = delete_team_member.team
     and (x.${m("employee")} = delete_team_member.employee or x.${m("user")} = delete_team_member.member)
-  returning x.${m("user")}, x.${m("employee")} into v_user, v_employee;
-  if not found then
-    return false;
-  end if;
+  returning x.${m("user")}, x.${m("employee")} into v_user, v_employee;`,
+    "return false;",
+  )}
   ${record(ctx, "team_member.deleted", "delete_team_member.team", "v_tenant", undefined, "v_user", "v_employee")}
   return true;
 end;

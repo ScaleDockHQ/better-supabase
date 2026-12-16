@@ -3,6 +3,7 @@ import type { Names } from "./catalog-names.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { requireTouched } from "../record-guard.ts";
 import { fail, lockTable, pageSize, userGrant } from "../shared.ts";
 import { SLUG, guard } from "./catalog-functions.ts";
 import { catalogRank } from "./catalog-names.ts";
@@ -366,12 +367,13 @@ begin
       values (upsert_catalog_channel.tenant, ${values.join(", ")})
       returning x.${k("id")}, x.${k("active")} into v_id, v_active;
     else
-      update ${channels} x set ${sets.join(", ")}
+      ${requireTouched(
+        `update ${channels} x set ${sets.join(", ")}
       where x.${k("id")} = v_id and x.${k("tenant")} = upsert_catalog_channel.tenant
-      returning x.${k("active")} into v_active;
-      if not found then
-        ${fail("CATALOG_CHANNEL_NOT_FOUND", "channel not found", "P0002")}
-      end if;
+      returning x.${k("active")} into v_active;`,
+        fail("CATALOG_CHANNEL_NOT_FOUND", "channel not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("CATALOG_CHANNEL_TAKEN", "another channel has this key", "23505")}

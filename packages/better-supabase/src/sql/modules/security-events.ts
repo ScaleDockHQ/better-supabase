@@ -9,6 +9,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { SSF_POLL, SSF_PUSH } from "../../blocks/security-events/methods.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -404,16 +405,16 @@ as $$
 declare
   v_row ${t};
 begin${guard}
-  update ${t} s set${has("description") ? `\n    ${c("description")} = case when update_ssf_stream.patch ? 'description' then update_ssf_stream.patch ->> 'description' else s.${c("description")} end,` : ""}
+  ${requireTouched(
+    `update ${t} s set${has("description") ? `\n    ${c("description")} = case when update_ssf_stream.patch ? 'description' then update_ssf_stream.patch ->> 'description' else s.${c("description")} end,` : ""}
     ${c("eventsRequested")} = case when update_ssf_stream.patch ? 'eventsRequested'
       then array(select jsonb_array_elements_text(update_ssf_stream.patch -> 'eventsRequested')) else s.${c("eventsRequested")} end,
     ${c("eventsDelivered")} = case when update_ssf_stream.patch ? 'eventsDelivered'
       then array(select jsonb_array_elements_text(update_ssf_stream.patch -> 'eventsDelivered')) else s.${c("eventsDelivered")} end
   where s.${c("id")} = update_ssf_stream.id
-  returning s.* into v_row;
-  if not found then
-    return null;
-  end if;${updatePush}
+  returning s.* into v_row;`,
+    `return null;`,
+  )}${updatePush}
   return ${streamJson("v_row")};
 end;
 $$;
@@ -429,10 +430,7 @@ as $$
 declare
   v_row ${t};
 begin${guard}
-  delete from ${t} s where s.${c("id")} = delete_ssf_stream.id returning s.* into v_row;
-  if not found then
-    return false;
-  end if;${deleteEndpoint}
+  ${requireTouched(`delete from ${t} s where s.${c("id")} = delete_ssf_stream.id returning s.* into v_row;`, `return false;`)}${deleteEndpoint}
   ${streamEvent(ctx, "ssf_stream.deleted", "v_row")}
   return true;
 end;
@@ -451,10 +449,7 @@ as $$
 declare
   v_row ${t};
 begin${guard}
-  select * into v_row from ${t} s where s.${c("id")} = queue_ssf_set.stream_id for update;
-  if not found then
-    ${fail("SECURITY_EVENT_STREAM_NOT_FOUND", "stream not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${t} s where s.${c("id")} = queue_ssf_set.stream_id for update;`, fail("SECURITY_EVENT_STREAM_NOT_FOUND", "stream not found", "P0002"), "service caller")}
   if v_row.${c("status")} = 'disabled' then
     return 'dropped';
   end if;
@@ -486,10 +481,7 @@ begin${guard}
   if set_ssf_stream_status.status not in ('enabled', 'paused', 'disabled') then
     ${fail("SECURITY_EVENT_STATUS_INVALID", "status is enabled, paused or disabled", "22023")}
   end if;
-  select ${statusText("s")} into v_previous from ${t} s where s.${c("id")} = set_ssf_stream_status.id for update;
-  if not found then
-    ${fail("SECURITY_EVENT_STREAM_NOT_FOUND", "stream not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select ${statusText("s")} into v_previous from ${t} s where s.${c("id")} = set_ssf_stream_status.id for update;`, fail("SECURITY_EVENT_STREAM_NOT_FOUND", "stream not found", "P0002"), "service caller")}
   update ${t} s set ${c("status")} = ${ctx.cast("streams", "status", "set_ssf_stream_status.status")}${has("reason") ? `, ${c("reason")} = set_ssf_stream_status.reason` : ""}
   where s.${c("id")} = set_ssf_stream_status.id
   returning s.* into v_row;
@@ -546,10 +538,7 @@ declare
   v_sets jsonb;
   v_more boolean;
 begin${guard}
-  select * into v_row from ${t} s where s.${c("id")} = poll_ssf_events.stream_id;
-  if not found then
-    ${fail("SECURITY_EVENT_STREAM_NOT_FOUND", "stream not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${t} s where s.${c("id")} = poll_ssf_events.stream_id;`, fail("SECURITY_EVENT_STREAM_NOT_FOUND", "stream not found", "P0002"), "service caller")}
   if v_row.${c("method")} <> '${SSF_POLL}' then
     ${fail("SECURITY_EVENT_STREAM_NOT_POLL", "the stream is not delivered by polling", "22023")}
   end if;

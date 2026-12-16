@@ -646,13 +646,18 @@ declare
   v_type text;
   v_subject text;${definitionOn ? "\n  v_definition uuid;" : ""}
 begin
-  select v.${ctx.col("values", "tenant")}, v.${ctx.col("values", "subjectType")}, v.${ctx.col("values", "subjectId")}${definitionOn ? `, v.${ctx.col("values", "definition")}` : ""}
+  ${loadRecord(
+    `select v.${ctx.col("values", "tenant")}, v.${ctx.col("values", "subjectType")}, v.${ctx.col("values", "subjectId")}${definitionOn ? `, v.${ctx.col("values", "definition")}` : ""}
   into v_tenant, v_type, v_subject${definitionOn ? ", v_definition" : ""}
-  from ${values} v where v.${ctx.col("values", "id")} = update_field_value.value_id;
-  if not found then
-    ${fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002")}
-  end if;
-  ${hideValue(ctx, "v_tenant", valueReadable, fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"))}
+  from ${values} v where v.${ctx.col("values", "id")} = update_field_value.value_id;`,
+    fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"),
+    hideValue(
+      ctx,
+      "v_tenant",
+      valueReadable,
+      fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"),
+    ),
+  )}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to set custom fields")}
   end if;${
@@ -696,13 +701,18 @@ declare
   v_type text;
   v_subject text;
 begin
-  select v.${ctx.col("values", "tenant")}, v.${ctx.col("values", "subjectType")}, v.${ctx.col("values", "subjectId")}
+  ${loadRecord(
+    `select v.${ctx.col("values", "tenant")}, v.${ctx.col("values", "subjectType")}, v.${ctx.col("values", "subjectId")}
   into v_tenant, v_type, v_subject
-  from ${values} v where v.${ctx.col("values", "id")} = delete_field_value.value_id;
-  if not found then
-    ${fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002")}
-  end if;
-  ${hideValue(ctx, "v_tenant", valueReadable, fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"))}
+  from ${values} v where v.${ctx.col("values", "id")} = delete_field_value.value_id;`,
+    fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"),
+    hideValue(
+      ctx,
+      "v_tenant",
+      valueReadable,
+      fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"),
+    ),
+  )}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to delete this field value")}
   end if;${

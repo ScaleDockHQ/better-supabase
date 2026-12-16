@@ -1,6 +1,10 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+} from "../record-guard.ts";
 import {
   fail,
   pageSize,
@@ -523,10 +527,7 @@ as $$
 declare
   v_row ${holds}%rowtype;
 begin
-  select * into v_row from ${holds} x where x.${h("id")} = ledger_unhold.hold_id for update;
-  if not found then
-    ${fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${holds} x where x.${h("id")} = ledger_unhold.hold_id for update;`, fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002"), "internal function")}
   if v_row.${h("status")} <> 'active' then
     ${fail("LEDGER_HOLD_CLOSED", "this hold is no longer active", "55000")}
   end if;
@@ -554,10 +555,7 @@ declare
   v_row ${holds}%rowtype;
   v_amount bigint;
 begin
-  select * into v_row from ${holds} x where x.${h("id")} = ledger_capture.hold_id;
-  if not found then
-    ${fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${holds} x where x.${h("id")} = ledger_capture.hold_id;`, fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002"), "internal function")}
   v_amount := coalesce(ledger_capture.amount, v_row.${h("amount")});
   if v_amount <= 0 or v_amount > v_row.${h("amount")} then
     ${invalid("LEDGER_LINES_INVALID", "a capture takes more than zero and at most the held amount")}

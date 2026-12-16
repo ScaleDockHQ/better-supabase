@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { AiChatNames } from "./ai-chat.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { raise, sha256HexSql, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { markShared, participantJson } from "./ai-chat-participants.ts";
 import { contactParticipants } from "./ai-chat-subjects.ts";
@@ -277,11 +278,11 @@ declare
 begin
   ${getChat("rotate_ai_chat_link", "chat")}
 ${mayShare}
-  update ${t.links} l set ${lk.salt} = v_salt${ctx.has("links", "rotatedAt") ? `, ${lk.rotatedAt} = now()` : ""}
-  where l.${lk.chat} = v_chat.id;
-  if not found then
-    ${raise("Chat % has no link", "P0002", "AI_CHAT_NO_LINK", "v_chat.id")}
-  end if;
+  ${requireTouched(
+    `update ${t.links} l set ${lk.salt} = v_salt${ctx.has("links", "rotatedAt") ? `, ${lk.rotatedAt} = now()` : ""}
+  where l.${lk.chat} = v_chat.id;`,
+    raise("Chat % has no link", "P0002", "AI_CHAT_NO_LINK", "v_chat.id"),
+  )}
   return jsonb_build_object('chat_id', v_chat.id, 'token', ${token("v_chat.id", "v_salt")});
 end;
 $$;
@@ -330,10 +331,7 @@ begin
     or ${token("v_id", "v_salt")} <> get_ai_chat_by_link.token then
     return null;
   end if;
-  select * into v_chat from ${t.chats} x where x.${ch.id} = v_id and ${asText(ctx, "chats", `x.${ch.visibility}`)} <> 'private';
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_chat from ${t.chats} x where x.${ch.id} = v_id and ${asText(ctx, "chats", `x.${ch.visibility}`)} <> 'private';`, "return null;", "claimed or matched by secret")}
   return jsonb_build_object(
     'chat', jsonb_build_object('id', v_chat.${ch.id}, 'title', v_chat.${ch.title}, 'model', v_chat.${ch.model}, 'mode', ${columnOr(ctx, "chats", "v_chat", "mode")}, 'created_at', ${columnOr(ctx, "chats", "v_chat", "createdAt")}),
     'leaf_id', v_chat.${ch.leaf},

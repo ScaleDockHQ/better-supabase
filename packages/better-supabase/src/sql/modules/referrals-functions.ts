@@ -2,6 +2,7 @@ import type { ReferralSql } from "./referrals-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { referralJson } from "./referrals-tables.ts";
 
@@ -244,14 +245,15 @@ begin
   if not ${q.allowed("qualify_referral.tenant", q.manage)} then
     ${forbidden("not allowed to qualify referrals")}
   end if;
-  select * into v_ref from ${referrals} x
+  ${loadRecordUnguarded(
+    `select * into v_ref from ${referrals} x
   where x.${r("tenant")} = qualify_referral.tenant
     and ((qualify_referral.referred_user is not null and x.${r("referredUser")} = qualify_referral.referred_user)
       or (qualify_referral.referred_org is not null and x.${r("referredOrganization")} = qualify_referral.referred_org))
-  for update;
-  if not found then
-    return null;
-  end if;
+  for update;`,
+    "return null;",
+    "organization argument",
+  )}
   if v_ref.${r("status")} <> 'attributed' then
     return ${json.referral("v_ref")};
   end if;

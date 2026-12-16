@@ -5,6 +5,7 @@ import type { InvoiceNames } from "./invoices-names.ts";
 import { sqlString } from "../../core/template.ts";
 import { asColumnType } from "../column-type.ts";
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant } from "../shared.ts";
 import { openItemsEnabled } from "./invoices-open-items.ts";
 import { linked } from "./manufacturing-sql.ts";
@@ -263,10 +264,7 @@ declare
   v_index integer := 0;
 begin
   if import_invoice_document.subject_id is not null then
-    select * into v_row from ${t("invoices")} x where x.${i("id")} = import_invoice_document.subject_id::uuid and x.${i("tenant")} = v_tenant;
-    if not found then
-      ${fail("IMPORT_ITEM_INVALID", "the invoice no longer exists", "22023")}
-    end if;
+    ${loadRecordUnguarded(`select * into v_row from ${t("invoices")} x where x.${i("id")} = import_invoice_document.subject_id::uuid and x.${i("tenant")} = v_tenant;`, fail("IMPORT_ITEM_INVALID", "the invoice no longer exists", "22023"), "internal function", 4)}
     if coalesce(v_data ->> 'update', 'keep') is distinct from 'apply' then
       return jsonb_build_object('subjectId', v_row.${i("id")}::text, 'updatedAt', v_row.${i("updatedAt")}, 'warnings', jsonb_build_array(jsonb_build_object('code', 'IMPORT_DOCUMENT_CHANGED', 'message', 'the source document changed after it was imported; an imported document is kept as imported, so void or credit it and import the correction as a new document')));
     end if;

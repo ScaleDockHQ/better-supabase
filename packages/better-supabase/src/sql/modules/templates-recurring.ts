@@ -3,6 +3,11 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  loadRecordUnguarded,
+  requireTouched,
+  whenUntouched,
+} from "../record-guard.ts";
+import {
   fail,
   SERVICE_CALLER,
   serviceGrant,
@@ -232,29 +237,30 @@ begin
       coalesce(upsert_template_schedule.enabled, true)${creator ? ", (select auth.uid())" : ""})
     returning * into v_row;
   else
-    update ${s} x set
+    ${requireTouched(
+      `update ${s} x set
       ${cs("template")} = v_tpl.${ct("id")},
       ${cs("input")} = coalesce(upsert_template_schedule.input, x.${cs("input")}),
       ${cs("enabled")} = coalesce(upsert_template_schedule.enabled, x.${cs("enabled")}),
       ${cs("updatedAt")} = now()
     where x.${cs("id")} = upsert_template_schedule.schedule_id and x.${cs("tenant")} = upsert_template_schedule.tenant
-    returning * into v_row;
-    if not found then
-      ${fail("TEMPLATE_SCHEDULE_NOT_FOUND", "No such schedule", "P0002")}
-    end if;
+    returning * into v_row;`,
+      fail("TEMPLATE_SCHEDULE_NOT_FOUND", "No such schedule", "P0002"),
+      4,
+    )}
   end if;
-  update ${rules} u set
+  ${whenUntouched(
+    `update ${rules} u set
     ${cu("dtstart")} = upsert_template_schedule.dtstart,
     ${cu("tzid")} = coalesce(upsert_template_schedule.tzid, 'UTC'),
     ${cu("rrule")} = upsert_template_schedule.rrule
   where ${ruleOf("u", "v_row")}
-  returning * into v_rule;
-  if not found then
-    insert into ${rules} (${cu("tenant")}, ${cu("subjectType")}, ${cu("subjectId")}, ${cu("dtstart")}, ${cu("tzid")}, ${cu("rrule")})
+  returning * into v_rule;`,
+    `insert into ${rules} (${cu("tenant")}, ${cu("subjectType")}, ${cu("subjectId")}, ${cu("dtstart")}, ${cu("tzid")}, ${cu("rrule")})
     values (v_row.${cs("tenant")}, ${subject}, v_row.${cs("id")}::text, upsert_template_schedule.dtstart,
       coalesce(upsert_template_schedule.tzid, 'UTC'), upsert_template_schedule.rrule)
-    returning * into v_rule;
-  end if;
+    returning * into v_rule;`,
+  )}
   return ${scheduleJson("v_row", "v_rule")};
 end;
 $$;
@@ -369,10 +375,7 @@ declare
   v_row ${s}%rowtype;
   v_rule ${rules}%rowtype;
 begin
-  select * into v_row from ${s} x where x.${cs("id")} = claim_template_occurrence.schedule_id and x.${cs("enabled")};
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${s} x where x.${cs("id")} = claim_template_occurrence.schedule_id and x.${cs("enabled")};`, "return null;", "service caller")}
   insert into ${r} (${cr("schedule")}, ${cr("tenant")}, ${cr("occurrence")})
   values (v_row.${cs("id")}, v_row.${cs("tenant")}, claim_template_occurrence.occurrence_at)
   on conflict (${cr("schedule")}, ${cr("occurrence")}) do nothing;

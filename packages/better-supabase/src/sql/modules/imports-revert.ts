@@ -3,7 +3,11 @@ import type { ImportTargetContribution } from "../contributions.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { keepForOf } from "../keep-for.ts";
-import { AUTH_ROLE_SERVICE, loadRecord } from "../record-guard.ts";
+import {
+  AUTH_ROLE_SERVICE,
+  loadRecord,
+  loadRecordUnguarded,
+} from "../record-guard.ts";
 import { conflict, fail, quotedTable, userGrant } from "../shared.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { importRunGuard } from "./imports-issues.ts";
@@ -524,10 +528,14 @@ begin
       forbidden: "not allowed to revert this import",
     }),
   )}
-  select * into v_revert from ${reverts} v where v.${v("run")} = v_run.${r("id")} for update;
-  if not found then
-    ${conflict("IMPORT_REVERT_UNAVAILABLE", "this import can't be reverted: it was a dry run, ran before revert was on, or is too old")}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_revert from ${reverts} v where v.${v("run")} = v_run.${r("id")} for update;`,
+    conflict(
+      "IMPORT_REVERT_UNAVAILABLE",
+      "this import can't be reverted: it was a dry run, ran before revert was on, or is too old",
+    ),
+    "parent record",
+  )}
   if v_run.${r("status")} in ('pending', 'running') then
     ${conflict("IMPORT_RUN_ACTIVE", "the import is still running; cancel it first")}
   end if;

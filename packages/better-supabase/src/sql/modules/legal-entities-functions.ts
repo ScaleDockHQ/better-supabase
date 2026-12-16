@@ -6,7 +6,11 @@ import {
   listBody,
   listDeclare,
 } from "../list-template.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+} from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -383,10 +387,7 @@ as $$
 declare
   v_row ${entities}%rowtype;
 begin
-  select * into v_row from ${entities} x where x.${e("id")} = get_legal_entity.legal_entity_id;
-  if not found then
-    ${missing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${entities} x where x.${e("id")} = get_legal_entity.legal_entity_id;`, missing, "row security")}
   return ${json("v_row")};
 end;
 $$;

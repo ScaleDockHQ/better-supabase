@@ -7,6 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, pageSize, userGrant, writeExtraColumns } from "../shared.ts";
 import {
   bankingSql,
@@ -168,11 +169,7 @@ export function bankingFunctions(ctx: BlockSqlContext): string {
     : "";
 
   const getAccount = (arg: string, permission: string, lock = false) => `
-  select * into v_account from ${q.accounts} x where x.${a("id")} = ${arg}${lock ? " for update" : ""};
-  if not found then
-    ${q.accountMissing}
-  end if;
-  ${q.hidden(`v_account.${a("tenant")}`, q.accountMissing, permission, "not allowed to do this with bank accounts")}`;
+  ${loadRecord(`select * into v_account from ${q.accounts} x where x.${a("id")} = ${arg}${lock ? " for update" : ""};`, q.accountMissing, q.hidden(`v_account.${a("tenant")}`, q.accountMissing, permission, "not allowed to do this with bank accounts"))}`;
 
   const ledgerBalance = accounting
     ? (() => {
@@ -224,12 +221,14 @@ begin
     ${q.accountInvalid("input must be an object")}
   end if;
   if upsert_bank_account.account_id is not null then
-    select * into v_account from ${q.accounts} x
+    ${loadRecordUnguarded(
+      `select * into v_account from ${q.accounts} x
     where x.${a("id")} = upsert_bank_account.account_id and x.${a("tenant")} = upsert_bank_account.tenant
-    for update;
-    if not found then
-      ${q.accountMissing}
-    end if;
+    for update;`,
+      q.accountMissing,
+      "organization argument",
+      4,
+    )}
   end if;
   v_iban := case when upsert_bank_account.input ? 'iban'
     then nullif(upper(regexp_replace(upsert_bank_account.input ->> 'iban', '\\s', '', 'g')), '')
@@ -541,12 +540,14 @@ begin${getAccount("list_bank_transactions.account_id", q.read)}
       ${cursorInvalid("after is the id of the last transaction of the previous page")}
     end if;
     v_after := (v_filter ->> 'after')::uuid;
-    select y.${t("bookedOn")}, y.${t("createdAt")} into v_on, v_at
+    ${loadRecordUnguarded(
+      `select y.${t("bookedOn")}, y.${t("createdAt")} into v_on, v_at
     from ${q.transactions} y
-    where y.${t("account")} = v_account.${a("id")} and y.${t("id")} = v_after;
-    if not found then
-      ${cursorInvalid("after is the id of a transaction of the bank account")}
-    end if;
+    where y.${t("account")} = v_account.${a("id")} and y.${t("id")} = v_after;`,
+      cursorInvalid("after is the id of a transaction of the bank account"),
+      "parent record",
+      4,
+    )}
   end if;
   return coalesce((
     select jsonb_agg(${q.transactionJson("x")} order by x.${t("bookedOn")} desc, x.${t("createdAt")} desc, x.${t("id")})
@@ -579,11 +580,7 @@ as $$
 declare
   v_row ${q.transactions}%rowtype;
 begin
-  select * into v_row from ${q.transactions} x where x.${t("id")} = get_bank_transaction.transaction_id;
-  if not found then
-    return null;
-  end if;
-  ${q.hidden(`v_row.${t("tenant")}`, "return null;", q.read)}
+  ${loadRecord(`select * into v_row from ${q.transactions} x where x.${t("id")} = get_bank_transaction.transaction_id;`, "return null;", q.hidden(`v_row.${t("tenant")}`, "return null;", q.read))}
   return ${q.transactionJson("v_row")};
 end;
 $$;

@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { TemplateType } from "./templates-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   fail,
   SERVICE_CALLER,
@@ -175,17 +176,19 @@ begin
     ${fail("TEMPLATE_INVALID", "Applying a template needs a tenant", "22023")}
   end if;
   v_target := ${fn("template_apply_target")}(instantiate_template.template, instantiate_template.tenant);
-  select * into v_tpl from ${ctx.table("templates")} x where x.${ctx.col("templates", "id")} = instantiate_template.template;
-  if not found then
-    ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_tpl from ${ctx.table("templates")} x where x.${ctx.col("templates", "id")} = instantiate_template.template;`, fail("TEMPLATE_NOT_FOUND", "No such template", "P0002"), "guard in function")}
   v_type := v_tpl.${ctx.col("templates", "type")};
-  select * into v_version from ${ctx.table("versions")} y
+  ${loadRecordUnguarded(
+    `select * into v_version from ${ctx.table("versions")} y
     where y.${ctx.col("versions", "template")} = v_tpl.${ctx.col("templates", "id")} and y.${ctx.col("versions", "publishedAt")} is not null
-    order by y.${ctx.col("versions", "version")} desc limit 1;
-  if not found then
-    ${fail("TEMPLATE_NOT_PUBLISHED", "This template has no published version", "P0002")}
-  end if;
+    order by y.${ctx.col("versions", "version")} desc limit 1;`,
+    fail(
+      "TEMPLATE_NOT_PUBLISHED",
+      "This template has no published version",
+      "P0002",
+    ),
+    "guard in function",
+  )}
   v_overrides := coalesce(instantiate_template.overrides, '{}'::jsonb);
   ${applyRules(ctx, types)}
   case v_type
@@ -206,10 +209,7 @@ function rowsBranch(ctx: BlockSqlContext, item: TemplateType): string {
   const template = sqlIdent(item.templateColumn ?? "template_id");
   const templateId = `v_tpl.${ctx.col("templates", "id")}`;
 
-  return `select ${id} into v_source from ${table} r where r.${template} = ${templateId};
-    if not found then
-      ${fail("TEMPLATE_EMPTY", "This template has no record to copy", "P0002")}
-    end if;
+  return `${loadRecordUnguarded(`select ${id} into v_source from ${table} r where r.${template} = ${templateId};`, fail("TEMPLATE_EMPTY", "This template has no record to copy", "P0002"), "parent record", 4)}
     v_created := ${item.clone}(v_source, v_overrides || jsonb_build_object('tenantId', instantiate_template.tenant));
     v_subject := ${sqlString(item.subject ?? item.type)};
     v_id := v_created ->> 'id';`;
@@ -293,11 +293,7 @@ declare
   v_root record;
   v_body jsonb;
 begin
-  select * into v_tpl from ${ctx.table("templates")} x where x.${ctx.col("templates", "id")} = pack_template.template;
-  if not found then
-    ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
-  end if;
-  ${manageGuard(ctx, "v_tpl")}
+  ${loadRecord(`select * into v_tpl from ${ctx.table("templates")} x where x.${ctx.col("templates", "id")} = pack_template.template;`, fail("TEMPLATE_NOT_FOUND", "No such template", "P0002"), manageGuard(ctx, "v_tpl"))}
   case v_tpl.${ctx.col("templates", "type")}
     ${branches}
     else
@@ -328,10 +324,7 @@ function packBranch(ctx: BlockSqlContext, item: TemplateType): string {
       ? "null"
       : `coalesce((select to_jsonb(e) from ${quoted(item.extension)} e where e.template_id = ${templateId}), 'null'::jsonb)`;
 
-  return `select * into v_root from ${table} r where r.${template} = ${templateId};
-    if not found then
-      ${fail("TEMPLATE_EMPTY", "This template has no record to pack", "P0002")}
-    end if;
+  return `${loadRecordUnguarded(`select * into v_root from ${table} r where r.${template} = ${templateId};`, fail("TEMPLATE_EMPTY", "This template has no record to pack", "P0002"), "parent record", 4)}
     v_body := jsonb_build_object('table', ${sqlString(item.table ?? "")}, 'row', to_jsonb(v_root), 'children', jsonb_build_array(${children === "" ? "" : children}), 'extension', ${extension});`;
 }
 
@@ -369,10 +362,7 @@ declare
   v_body jsonb;
   v_root text;
 begin
-  select * into v_tpl from ${ctx.table("templates")} x where x.${ctx.col("templates", "id")} = unpack_template.template;
-  if not found then
-    ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_tpl from ${ctx.table("templates")} x where x.${ctx.col("templates", "id")} = unpack_template.template;`, fail("TEMPLATE_NOT_FOUND", "No such template", "P0002"), "guard in function")}
   if v_tpl.${ctx.col("templates", "tenant")} is distinct from unpack_template.tenant then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;

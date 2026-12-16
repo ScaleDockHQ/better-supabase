@@ -3,6 +3,7 @@ import type { OrdersNames } from "./orders-shared.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { machineStates } from "../machines.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -341,12 +342,13 @@ declare
   v_warnings jsonb;
 begin
   ${serviceOnlyGuard()}
-  select x.${c("tenant")} as tenant, x.${c("user")} as owner, ${ctx.label("carts", "status", `x.${c("status")}`)} as status, x.${c("currency")} as currency,
+  ${loadRecordUnguarded(
+    `select x.${c("tenant")} as tenant, x.${c("user")} as owner, ${ctx.label("carts", "status", `x.${c("status")}`)} as status, x.${c("currency")} as currency,
     ${cartOr("email", "text")} as email, x.${c("shippingAddress")} as shipping_address, ${cartOr("billingAddress", "jsonb")} as billing_address
-  into v_cart from ${carts} x where x.${c("id")} = place_order.cart for update;
-  if not found then
-    ${fail("ORDERS_CART_NOT_FOUND", "cart not found", "P0002")}
-  end if;
+  into v_cart from ${carts} x where x.${c("id")} = place_order.cart for update;`,
+    fail("ORDERS_CART_NOT_FOUND", "cart not found", "P0002"),
+    "service caller",
+  )}
   if v_cart.status = 'converted' then
     select x.${o("id")} into v_id from ${orders} x where x.${o("cart")} = place_order.cart;
     if v_id is not null then
@@ -462,10 +464,7 @@ begin
     select x.${p("order")} into v_id from ${payments} x
     where x.${p("provider")} = record_payment.provider and x.${p("reference")} = record_payment.reference;
   end if;
-  ${load("v_id", true)}
-  if not found then
-    ${fail("ORDERS_ORDER_NOT_FOUND", "order not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(load("v_id", true), fail("ORDERS_ORDER_NOT_FOUND", "order not found", "P0002"), "guard before lookup")}
   if v_status is null or v_status not in (${machineStates(ctx, ORDER_MACHINES, "payments").map(sqlString).join(", ")}) then
     ${fail("ORDERS_PAYMENT_STATUS_INVALID", "unknown payment status", "22023")}
   end if;
@@ -475,7 +474,8 @@ begin
   if coalesce(record_payment.amount, -1) < 0 or coalesce(record_payment.captured, 0) < 0 or coalesce(record_payment.refunded, 0) < 0 then
     ${fail("ORDERS_AMOUNT_INVALID", "payment amounts are zero or more", "22023")}
   end if;
-  insert into ${payments} as x (${p("tenant")}, ${p("order")}, ${p("provider")}, ${p("reference")}, ${p("status")}, ${p("currency")},
+  ${requireTouched(
+    `insert into ${payments} as x (${p("tenant")}, ${p("order")}, ${p("provider")}, ${p("reference")}, ${p("status")}, ${p("currency")},
     ${p("amount")}, ${p("captured")}, ${p("refunded")})
   values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, ${ctx.cast("payments", "status", "v_status")}, record_payment.currency,
     record_payment.amount, coalesce(record_payment.captured, 0), coalesce(record_payment.refunded, 0))
@@ -485,10 +485,13 @@ begin
     ${p("captured")} = greatest(x.${p("captured")}, excluded.${p("captured")}),
     ${p("refunded")} = greatest(x.${p("refunded")}, excluded.${p("refunded")}),
     ${p("updatedAt")} = now()
-  where x.${p("order")} = excluded.${p("order")};
-  if not found then
-    ${fail("ORDERS_PAYMENT_CONFLICT", "this payment reference belongs to another order", "23505")}
-  end if;
+  where x.${p("order")} = excluded.${p("order")};`,
+    fail(
+      "ORDERS_PAYMENT_CONFLICT",
+      "this payment reference belongs to another order",
+      "23505",
+    ),
+  )}
   select coalesce(sum(x.${p("captured")}), 0) into v_paid from ${payments} x
   where x.${p("order")} = v_order.id and ${ctx.is("payments", "status", `x.${p("status")}`, ["succeeded"])};
   update ${orders} x set ${o("paidTotal")} = v_paid, ${o("updatedAt")} = now() where x.${o("id")} = v_order.id;

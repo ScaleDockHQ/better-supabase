@@ -8,6 +8,7 @@ import {
   listBody,
   listDeclare,
 } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { userGrant } from "../shared.ts";
 import { rubricFunctions } from "./appraisals-rubrics.ts";
 import { appraisalsSql } from "./appraisals-sql.ts";
@@ -299,11 +300,7 @@ declare
   }
   v_made integer := 0;
 begin
-  select * into v_cycle from ${cycles} x where x.${y("id")} = open_appraisal_cycle.cycle_id for update;
-  if not found then
-    ${q.cycleMissing}
-  end if;
-  ${q.hide(`v_cycle.${y("tenant")}`, q.allowed(`v_cycle.${y("tenant")}`, q.read), q.cycleMissing)}
+  ${loadRecord(`select * into v_cycle from ${cycles} x where x.${y("id")} = open_appraisal_cycle.cycle_id for update;`, q.cycleMissing, q.hide(`v_cycle.${y("tenant")}`, q.allowed(`v_cycle.${y("tenant")}`, q.read), q.cycleMissing))}
   if not ${q.allowed(`v_cycle.${y("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage review cycles")}
   end if;
@@ -376,11 +373,7 @@ as $$
 declare
   v_cycle ${cycles};
 begin
-  select * into v_cycle from ${cycles} x where x.${y("id")} = close_appraisal_cycle.cycle_id for update;
-  if not found then
-    ${q.cycleMissing}
-  end if;
-  ${q.hide(`v_cycle.${y("tenant")}`, q.allowed(`v_cycle.${y("tenant")}`, q.read), q.cycleMissing)}
+  ${loadRecord(`select * into v_cycle from ${cycles} x where x.${y("id")} = close_appraisal_cycle.cycle_id for update;`, q.cycleMissing, q.hide(`v_cycle.${y("tenant")}`, q.allowed(`v_cycle.${y("tenant")}`, q.read), q.cycleMissing))}
   if not ${q.allowed(`v_cycle.${y("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage review cycles")}
   end if;
@@ -512,11 +505,7 @@ declare
   v_sum numeric := 0;
   v_weights numeric := 0;
 begin
-  select * into v_review from ${reviews} x where x.${r("id")} = submit_appraisal_review.review_id for update;
-  if not found then
-    ${q.reviewMissing}
-  end if;
-  ${q.hide(`v_review.${r("tenant")}`, `coalesce((${q.allowed(`v_review.${r("tenant")}`, q.read)} and not ${fn("appraisal_review_hidden")}(v_review.${r("id")})) or v_review.${r("reviewer")} = auth.uid(), false)`, q.reviewMissing)}
+  ${loadRecord(`select * into v_review from ${reviews} x where x.${r("id")} = submit_appraisal_review.review_id for update;`, q.reviewMissing, q.hide(`v_review.${r("tenant")}`, `coalesce((${q.allowed(`v_review.${r("tenant")}`, q.read)} and not ${fn("appraisal_review_hidden")}(v_review.${r("id")})) or v_review.${r("reviewer")} = auth.uid(), false)`, q.reviewMissing))}
   select * into v_row from ${appraisals} x where x.${a("id")} = v_review.${r("appraisal")} for update;
   select * into v_cycle from ${cycles} x where x.${y("id")} = v_row.${a("cycle")};
   if not coalesce(${q.allowed(`v_review.${r("tenant")}`, q.review)} and v_review.${r("reviewer")} = auth.uid(), false) then
@@ -570,10 +559,7 @@ begin
       exception when invalid_text_representation or numeric_value_out_of_range then
         ${q.invalid("a competency rating is a whole number from 1 to 5")}
       end;
-      select * into v_comp from ${competencies} x where x.${k("cycle")} = v_cycle.${y("id")} and x.${k("key")} = v_key;
-      if not found then
-        ${q.invalid("no such competency in this cycle's rubric")}
-      end if;
+      ${loadRecordUnguarded(`select * into v_comp from ${competencies} x where x.${k("cycle")} = v_cycle.${y("id")} and x.${k("key")} = v_key;`, q.invalid("no such competency in this cycle's rubric"), "parent record", 6)}
       if v_value is null or v_value not between 1 and 5 then
         ${q.invalid("a competency rating is a whole number from 1 to 5")}
       end if;
@@ -641,11 +627,7 @@ declare
   v_cycle ${cycles};
   v_reason text := nullif(trim(calibrate_appraisal.reason), '');
 begin
-  select * into v_row from ${appraisals} x where x.${a("id")} = calibrate_appraisal.appraisal_id for update;
-  if not found then
-    ${q.appraisalMissing}
-  end if;
-  ${q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing)}
+  ${loadRecord(`select * into v_row from ${appraisals} x where x.${a("id")} = calibrate_appraisal.appraisal_id for update;`, q.appraisalMissing, q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing))}
   if not ${q.allowed(`v_row.${a("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to calibrate appraisals")}
   end if;
@@ -693,11 +675,7 @@ declare
   v_merged jsonb;
   v_rating numeric;
 begin
-  select * into v_row from ${appraisals} x where x.${a("id")} = calibrate_appraisal_competencies.appraisal_id for update;
-  if not found then
-    ${q.appraisalMissing}
-  end if;
-  ${q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing)}
+  ${loadRecord(`select * into v_row from ${appraisals} x where x.${a("id")} = calibrate_appraisal_competencies.appraisal_id for update;`, q.appraisalMissing, q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing))}
   if not ${q.allowed(`v_row.${a("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to calibrate appraisals")}
   end if;
@@ -749,11 +727,7 @@ as $$
 declare
   v_row ${appraisals};
 begin
-  select * into v_row from ${appraisals} x where x.${a("id")} = set_appraisal_goals.appraisal_id for update;
-  if not found then
-    ${q.appraisalMissing}
-  end if;
-  ${q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing)}
+  ${loadRecord(`select * into v_row from ${appraisals} x where x.${a("id")} = set_appraisal_goals.appraisal_id for update;`, q.appraisalMissing, q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing))}
   if not ${q.allowed(`v_row.${a("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage appraisals")}
   end if;
@@ -845,11 +819,12 @@ as $$
 declare
   v_row ${appraisals};
 begin
-  select * into v_row from ${appraisals} x
-  where x.${a("id")} = appraisal_approved.appraisal_id and x.${a("status")} = 'awaiting_signoff' for update;
-  if not found then
-    return;
-  end if;${finish}
+  ${loadRecordUnguarded(
+    `select * into v_row from ${appraisals} x
+  where x.${a("id")} = appraisal_approved.appraisal_id and x.${a("status")} = 'awaiting_signoff' for update;`,
+    `return;`,
+    "internal function",
+  )}${finish}
 end;
 $$;
 revoke execute on function ${fn("appraisal_approved")}(uuid) from public, anon, authenticated;
@@ -911,11 +886,7 @@ declare
   v_approval jsonb;`
   }
 begin
-  select * into v_row from ${appraisals} x where x.${a("id")} = sign_off_appraisal.appraisal_id for update;
-  if not found then
-    ${q.appraisalMissing}
-  end if;
-  ${q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing)}
+  ${loadRecord(`select * into v_row from ${appraisals} x where x.${a("id")} = sign_off_appraisal.appraisal_id for update;`, q.appraisalMissing, q.hide(`v_row.${a("tenant")}`, visible(q, "v_row"), q.appraisalMissing))}
   if not ${q.allowed(`v_row.${a("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to sign off appraisals")}
   end if;

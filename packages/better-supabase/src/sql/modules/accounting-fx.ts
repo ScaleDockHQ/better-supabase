@@ -1,5 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, misconfigured, serviceGrant, userGrant } from "../shared.ts";
 import { accountingSql } from "./accounting-shared.ts";
 
@@ -136,19 +137,21 @@ begin
   if not ${allowed("revalue_accounting_currencies.tenant", sql.post)} then
     ${sql.forbidden("ACCOUNTING_ENTRY", "not allowed to post accounting entries")}
   end if;
-  select * into v_settings from ${settings} y where y.${s("tenant")} = revalue_accounting_currencies.tenant;
-  if not found then
-    ${fail("ACCOUNTING_SETTING_NOT_FOUND", "accounting isn't set up for this organization; call setup_accounting first", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_settings from ${settings} y where y.${s("tenant")} = revalue_accounting_currencies.tenant;`, fail("ACCOUNTING_SETTING_NOT_FOUND", "accounting isn't set up for this organization; call setup_accounting first", "P0002"), "organization argument")}
   if revalue_accounting_currencies.as_of is null then
     ${sql.invalid("ACCOUNTING_FX_REVALUATION", "a revaluation needs the date to revalue at")}
   end if;
-  select * into v_period from ${periods} y
+  ${loadRecordUnguarded(
+    `select * into v_period from ${periods} y
   where y.${p("tenant")} = revalue_accounting_currencies.tenant
-    and revalue_accounting_currencies.as_of between y.${p("startsOn")} and y.${p("endsOn")};
-  if not found then
-    ${fail("ACCOUNTING_PERIOD_NOT_FOUND", "no period covers the date; open its fiscal year first", "P0002")}
-  end if;
+    and revalue_accounting_currencies.as_of between y.${p("startsOn")} and y.${p("endsOn")};`,
+    fail(
+      "ACCOUNTING_PERIOD_NOT_FOUND",
+      "no period covers the date; open its fiscal year first",
+      "P0002",
+    ),
+    "organization argument",
+  )}
   v_reverse_on := coalesce(v_reverse_on, v_period.${p("endsOn")} + 1);
   if v_reverse_on <= revalue_accounting_currencies.as_of then
     ${sql.invalid("ACCOUNTING_FX_REVALUATION", "the reversal date must be after the revaluation date")}

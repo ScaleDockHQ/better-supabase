@@ -10,6 +10,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { triggerGrant, userGrant } from "../shared.ts";
 import { meterFunctions } from "./maintenance-meters.ts";
 import { maintenanceSql } from "./maintenance-sql.ts";
@@ -215,11 +216,13 @@ begin
   ${parse("create_maintenance_plan.input")}
   ${checks("create_maintenance_plan.tenant")}
   if v_meter is not null then
-    select ${q.meterTotal("z")} into v_reading from ${meters} z
-    where z.${m("id")} = v_meter and z.${m("tenant")} = create_maintenance_plan.tenant;
-    if not found then
-      ${q.meterMissing}
-    end if;
+    ${loadRecordUnguarded(
+      `select ${q.meterTotal("z")} into v_reading from ${meters} z
+    where z.${m("id")} = v_meter and z.${m("tenant")} = create_maintenance_plan.tenant;`,
+      q.meterMissing,
+      "organization argument",
+      4,
+    )}
   end if;
   ${ctx.hook("before_maintenance_plan_create", [
     [idType, "create_maintenance_plan.tenant"],
@@ -708,10 +711,7 @@ declare
   v_done timestamptz;
   v_reading numeric;${still.declare}
 begin
-  select * into v_plan from ${plans} x where x.${p("workOrder")} = new.${w("id")} for update;
-  if not found then
-    return new;
-  end if;
+  ${loadRecordUnguarded(`select * into v_plan from ${plans} x where x.${p("workOrder")} = new.${w("id")} for update;`, `return new;`, "row being written")}
   if new.${w("status")}::text = 'cancelled' then
     update ${plans} x set ${p("workOrder")} = null, ${p("updatedAt")} = now() where x.${p("id")} = v_plan.${p("id")};
     return new;

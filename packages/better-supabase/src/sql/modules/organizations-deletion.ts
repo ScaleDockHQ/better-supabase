@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { OrganizationReadNames } from "./organizations-reads.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { requireTouched } from "../record-guard.ts";
 import { SERVICE_CALLER, fail } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -114,10 +115,7 @@ begin
   if not (${SERVICE_CALLER}) and not coalesce(better_supabase.member_can(auth.uid(), organization, ${ctx.permission("delete", OPERATIONS["organizations.delete"])}), false)${helpers.platformOverride} then
     ${fail("ORGANIZATION_FORBIDDEN", "Not allowed to delete the organization")}
   end if;
-  ${action}
-  if not found then
-    return false;
-  end if;${soft ? "" : `\n  delete from ${n.m} where ${n.tenant} = organization;`}
+  ${requireTouched(action, `return false;`)}${soft ? "" : `\n  delete from ${n.m} where ${n.tenant} = organization;`}
   ${ctx.record({
     type: "organization.deleted",
     payload: helpers.event("organization", "auth.uid()"),

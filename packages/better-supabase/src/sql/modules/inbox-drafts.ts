@@ -1,6 +1,7 @@
 import type { InboxSql } from "./inbox-names.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { fail, lockTable, serviceGrant, updatedAt } from "../shared.ts";
 import { conversationHidden, forbidden, missing } from "./inbox-names.ts";
 
@@ -85,10 +86,7 @@ grant execute on function ${signature} to authenticated, service_role;`;
 
   const getConversation = (
     param: string,
-  ): string => `select * into v_conv from ${T("conversations")} where ${cv("id")} = ${param};
-  if not found then
-    ${missing("conversation", "CONVERSATION_NOT_FOUND")}
-  end if;
+  ): string => `${loadRecordUnguarded(`select * into v_conv from ${T("conversations")} where ${cv("id")} = ${param};`, missing("conversation", "CONVERSATION_NOT_FOUND"), "guard in function")}
   ${conversationHidden(q)}`;
 
   const checkBody = `if length(coalesce(v_input ->> 'body', '')) > ${String(q.maxBody)} then
@@ -171,13 +169,13 @@ begin
     ${forbidden("not allowed to reply in this conversation")}
   end if;
   ${checkBody}${metadataCheck}
-  update ${T("drafts")} x set ${dr("input")} = v_input${metadataSet}
+  ${requireTouched(
+    `update ${T("drafts")} x set ${dr("input")} = v_input${metadataSet}
   where x.${dr("conversation")} = v_conv.${cv("id")} and x.${dr("author")} = (select auth.uid())
     and x.${dr("source")} = 'user' and x.${dr("status")} = 'draft'
-  returning * into v_row;
-  if not found then
-    ${insertColumns("'user'", "(select auth.uid())")}
-  end if;
+  returning * into v_row;`,
+    insertColumns("'user'", "(select auth.uid())"),
+  )}
   return ${q.json("drafts", "v_row")};
 end;
 $$;

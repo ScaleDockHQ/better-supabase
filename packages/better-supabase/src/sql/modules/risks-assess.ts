@@ -8,6 +8,7 @@ import {
   listBody,
   listDeclare,
 } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { risksSql } from "./risks-sql.ts";
 
@@ -30,11 +31,7 @@ function load(
 ): string {
   const { r, risks } = q;
 
-  return `select * into v_row from ${risks} x where x.${r("id")} = ${func}.risk_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hide(`v_row.${r("tenant")}`)}
+  return `${loadRecord(`select * into v_row from ${risks} x where x.${r("id")} = ${func}.risk_id for update;`, q.missing, q.hide(`v_row.${r("tenant")}`))}
   if not ${q.allowed(`v_row.${r("tenant")}`, permission)} then
     ${q.forbidden(`not allowed to ${what}`)}
   end if;
@@ -236,11 +233,7 @@ as $$
 declare
   v_row ${risks};
 begin
-  select * into v_row from ${risks} x where x.${r("id")} = ${verb}_risk.risk_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hide(`v_row.${r("tenant")}`)}
+  ${loadRecord(`select * into v_row from ${risks} x where x.${r("id")} = ${verb}_risk.risk_id for update;`, q.missing, q.hide(`v_row.${r("tenant")}`))}
   if not ${q.allowed(`v_row.${r("tenant")}`, q.manage)} then
     ${q.forbidden(`not allowed to ${verb} risks`)}
   end if;
@@ -466,12 +459,13 @@ begin
   if coalesce(risk_heatmap.basis, '') not in ('residual', 'inherent') then
     ${q.invalid("basis is residual or inherent")}
   end if;
-  select * into v_matrix from ${matrices} x
+  ${loadRecordUnguarded(
+    `select * into v_matrix from ${matrices} x
   where x.${m("tenant")} = risk_heatmap.tenant
-    and x.${m("id")} = coalesce(risk_heatmap.matrix_id, ${fn("ensure_risk_matrix")}(risk_heatmap.tenant));
-  if not found then
-    ${q.matrixMissing}
-  end if;
+    and x.${m("id")} = coalesce(risk_heatmap.matrix_id, ${fn("ensure_risk_matrix")}(risk_heatmap.tenant));`,
+    q.matrixMissing,
+    "organization argument",
+  )}
   return jsonb_build_object(
     'matrix', ${matrixJson("v_matrix")},
     'basis', risk_heatmap.basis,

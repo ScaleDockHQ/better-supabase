@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { MaintenanceSql } from "./maintenance-sql.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { triggerGrant, userGrant } from "../shared.ts";
 import { planView, requalify } from "./maintenance-functions.ts";
 
@@ -118,10 +119,7 @@ declare
   v_done timestamptz;
   v_reading numeric;${still.declare}
 begin
-  select * into v_plan from ${plans} x where x.${p("task")} = new.${w("id")} for update;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_plan from ${plans} x where x.${p("task")} = new.${w("id")} for update;`, "return null;", "row being written")}
   if not ${tasks.is("items", "state", `new.${w("state")}`, ["completed"])} then
     update ${plans} x set ${p("task")} = null, ${p("updatedAt")} = now() where x.${p("id")} = v_plan.${p("id")};
     return null;

@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlRead } from "../reads.ts";
 
 import { declareRead } from "../reads.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 
 /** The raise for an invalid argument of a movement list. */
@@ -301,12 +302,14 @@ declare
   v_at timestamptz;
 begin
   if list_inventory_movements.after is not null then
-    select y.${tx("effectiveAt")} into v_at from ${transactions} y
+    ${loadRecordUnguarded(
+      `select y.${tx("effectiveAt")} into v_at from ${transactions} y
     where y.${tx("tenant")} = list_inventory_movements.tenant and y.${tx("id")} = list_inventory_movements.after
-      and y.${tx("kind")} like 'stock.%';
-    if not found then
-      ${invalid("after is the id of the last movement of the previous page")}
-    end if;
+      and y.${tx("kind")} like 'stock.%';`,
+      invalid("after is the id of the last movement of the previous page"),
+      "row security",
+      4,
+    )}
   end if;
   return (select coalesce(jsonb_agg(jsonb_build_object(
     'id', x.${tx("id")},
