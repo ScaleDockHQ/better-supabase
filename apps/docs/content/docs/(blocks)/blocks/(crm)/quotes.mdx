@@ -368,7 +368,7 @@ await db.quotes.portalRespond(quoteId, "accepted", { selected: [2] }).orThrow();
 
 ## From a deal
 
-`fromDeal(dealId)` makes a draft from the deal's name, company, primary contact, currency, owner and lines, or one line for its amount when it has none. It returns the same quote when called again, and with the [relations](/docs/blocks/relations) module installed, it links the quote to the deal with `created_from`, so `lineage` shows deal, quote, invoice.
+`fromDeal(dealId)` makes a draft from the deal's name, company, primary contact, currency, owner and lines, or one line for its amount when it has none. It returns the same quote when called again, and with the [relations](/docs/blocks/relations) module installed, it links the quote to the deal with `created_from`. With [document links](/docs/blocks/document-links#trace-a-document), `trace` follows the quote back to its deal and on to its order, contract, invoice and payment.
 
 ## Retry a create
 

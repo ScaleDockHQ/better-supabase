@@ -26,6 +26,7 @@ import { legalEntitiesBlock } from "better-supabase/blocks/legal-entities";
 import { payrollExportBlock } from "better-supabase/blocks/payroll-export";
 import { taxBlock } from "better-supabase/blocks/tax";
 import { documentTemplatesBlock } from "better-supabase/blocks/document-templates";
+import { documentLinksBlock } from "better-supabase/blocks/document-links";
 import { employeesBlock } from "better-supabase/blocks/employees";
 import { entitlementsBlock } from "better-supabase/blocks/entitlements";
 import { importsBlock } from "better-supabase/blocks/imports";
@@ -76,6 +77,7 @@ export const blockSet = defineBlocks(blockConfig, {
   payrollExport: payrollExportBlock,
   tax: taxBlock,
   documentTemplates: documentTemplatesBlock,
+  documentLinks: documentLinksBlock,
   employees: employeesBlock,
   entitlements: entitlementsBlock,
   imports: importsBlock,

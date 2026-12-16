@@ -267,6 +267,13 @@ const { origins, conversions } = await relations
 // origins: the deal; conversions: the orders and invoices made from the quote
 ```
 
+A conversion a block ships is recorded in
+[document links](/docs/blocks/document-links), which keeps quantities, releases them
+when a document is cancelled and checks every document against the caller's row level
+security in `trace`. Install that block for documents, and use `created_from` for
+records that aren't documents. For this release the conversions that wrote a
+`created_from` relation still do, so `lineage` keeps its answers.
+
 `lineage` reads `ancestors` and `descendants` of `created_from`, nearest
 first, for a breadcrumb such as deal, quote, order, invoice. An app that sets
 its own `kinds` adds `created_from` to use them.

@@ -114,7 +114,7 @@
     "table-without-created-at": 1
   },
   "billable-time": {
-    "security-definer-functions": 195,
+    "security-definer-functions": 197,
     "row-triggers": 20,
     "fractional-number-column": 1,
     "table-without-created-at": 1
@@ -206,7 +206,7 @@
     "row-triggers": 6
   },
   "contracts": {
-    "security-definer-functions": 126,
+    "security-definer-functions": 127,
     "row-triggers": 18
   },
   "courses": {
@@ -256,8 +256,8 @@
     "row-triggers": 6
   },
   "document-links": {
-    "security-definer-functions": 90,
-    "row-triggers": 12,
+    "security-definer-functions": 108,
+    "row-triggers": 19,
     "fractional-number-column": 1
   },
   "document-templates": {
@@ -405,7 +405,7 @@
     "row-triggers": 6
   },
   "invoices": {
-    "security-definer-functions": 468,
+    "security-definer-functions": 471,
     "row-triggers": 42,
     "fractional-number-column": 2,
     "table-without-created-at": 1

@@ -13,6 +13,7 @@ import { catalogBlock } from "better-supabase/blocks/catalog";
 import { ledgerBlock } from "better-supabase/blocks/ledger";
 import { enrollmentsBlock } from "better-supabase/blocks/enrollments";
 import { tillsBlock } from "better-supabase/blocks/tills";
+import { documentLinksBlock } from "better-supabase/blocks/document-links";
 import { entitlementsBlock } from "better-supabase/blocks/entitlements";
 import { inventoryBlock } from "better-supabase/blocks/inventory";
 import { notificationsBlock } from "better-supabase/blocks/notifications";
@@ -22,6 +23,7 @@ import { organizationsBlock } from "better-supabase/blocks/organizations";
 import { outboxBlock } from "better-supabase/blocks/outbox";
 import { profilesBlock } from "better-supabase/blocks/profiles";
 import { promotionsBlock } from "better-supabase/blocks/promotions";
+import { relationsBlock } from "better-supabase/blocks/relations";
 import { remindersBlock } from "better-supabase/blocks/reminders";
 import { settingsBlock } from "better-supabase/blocks/settings";
 import { subjectsBlock } from "better-supabase/blocks/subjects";
@@ -41,6 +43,7 @@ export const blockSet = defineBlocks(blockConfig, {
   ledger: ledgerBlock,
   enrollments: enrollmentsBlock,
   tills: tillsBlock,
+  documentLinks: documentLinksBlock,
   entitlements: entitlementsBlock,
   inventory: inventoryBlock,
   notifications: notificationsBlock,
@@ -50,6 +53,7 @@ export const blockSet = defineBlocks(blockConfig, {
   outbox: outboxBlock,
   profiles: profilesBlock,
   promotions: promotionsBlock,
+  relations: relationsBlock,
   reminders: remindersBlock,
   settings: settingsBlock,
   subjects: subjectsBlock,

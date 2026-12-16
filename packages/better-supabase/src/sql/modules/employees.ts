@@ -19,6 +19,7 @@ import {
   schemaPreamble,
   triggerGrant,
 } from "../shared.ts";
+import { employeeDocuments } from "./document-contributions.ts";
 import {
   employeeCodeChecks,
   employeeCodesUpgrade,
@@ -739,6 +740,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const EMPLOYEES: BlockSqlDefinition = {
+  contributes: { "document-links": employeeDocuments },
   name: "employees",
   scopes: ["tenant"],
   title: "Employees",
@@ -746,6 +748,7 @@ export const EMPLOYEES: BlockSqlDefinition = {
     "Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.",
   requires: ["memberships", "permissions"],
   integrates: [
+    "document-links",
     "outbox",
     "relations",
     "hiring",

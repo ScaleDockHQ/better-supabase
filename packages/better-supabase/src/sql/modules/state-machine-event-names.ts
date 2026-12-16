@@ -52,15 +52,15 @@ where r.${trigger} = ${sqlString(from)} and r.${type} = any (${sqlString(`{${nam
   ).join("\n");
 }
 
-/** A webhook endpoint subscribed to every machine, so it gets each one's event. */
-function endpointsSql(ctx: BlockSqlContext, names: readonly string[]): string {
-  if (!managed(ctx, "webhooks")) {
-    return "";
-  }
-
-  const webhooks = ctx.of("webhooks");
-  const types = webhooks.col("endpoints", "eventTypes");
-
+/**
+ * `column` of `table` with the old names in its type patterns replaced. A
+ * pattern stood for every machine, so it gets each one's event.
+ */
+function patternsSql(
+  names: readonly string[],
+  table: string,
+  column: string,
+): string {
   const former = sqlString(
     `{status.*,${RENAMED.map(([from]) => from).join(",")}}`,
   );
@@ -73,16 +73,92 @@ function endpointsSql(ctx: BlockSqlContext, names: readonly string[]): string {
     `when 'status.*' then ${sqlString(`{${names.flatMap((name) => RENAMED.map(([, verb]) => `${name}.${verb}`)).join(",")}}`)}::text[]`,
   ].join("\n      ");
 
-  return `update ${webhooks.table("endpoints")} e
-set ${types} = (
+  return `update ${table} e
+set ${column} = (
   select array_agg(distinct x.name order by x.name)
-  from unnest(e.${types}) t(type)
+  from unnest(e.${column}) t(type)
   cross join lateral unnest(case t.type
       ${arms}
       else array[t.type]
     end) x(name)
 )
-where e.${types} && ${former}::text[];`;
+where e.${column} && ${former}::text[];`;
+}
+
+function endpointsSql(ctx: BlockSqlContext, names: readonly string[]): string {
+  if (!managed(ctx, "webhooks")) {
+    return "";
+  }
+
+  const webhooks = ctx.of("webhooks");
+
+  return patternsSql(
+    names,
+    webhooks.table("endpoints"),
+    webhooks.col("endpoints", "eventTypes"),
+  );
+}
+
+/**
+ * The stored events a consumer has yet to pass, and the dead letters an app may
+ * send again. Without this they reach no rule, endpoint or consumer, which all
+ * know the new name only. Events every consumer passed keep the old name. A
+ * change that the record's own block recorded too is left alone: renamed, it
+ * would arrive twice.
+ */
+function eventsSql(ctx: BlockSqlContext, names: readonly string[]): string {
+  if (!managed(ctx, "outbox")) {
+    return "";
+  }
+
+  const outbox = ctx.of("outbox");
+  const e = (logical: string): string => `e.${outbox.col("events", logical)}`;
+
+  const k = (logical: string): string =>
+    `k.${outbox.col("consumers", logical)}`;
+
+  const x = (logical: string): string => outbox.col("deadLetters", logical);
+
+  const ordered = outbox.has("events", "xid");
+
+  const waiting = ordered
+    ? `(${e("xid")}, ${e("position")}) > (${k("cursorXid")}, ${k("cursor")})`
+    : `${e("position")} > ${k("cursor")}`;
+
+  const recorded = ctx.recordedEvents();
+
+  const stored = RENAMED.flatMap(([from, verb]) => {
+    const renamed = names.filter((name) => !recorded.has(`${name}.${verb}`));
+
+    if (renamed.length === 0) {
+      return [];
+    }
+
+    const types = sqlString(`{${renamed.join(",")}}`);
+
+    return [
+      `update ${outbox.table("events")} e
+set ${outbox.col("events", "type")} = ${e("payload")} ->> 'subjectType' || ${sqlString(`.${verb}`)},
+  ${outbox.col("events", "payload")} = ${e("payload")} || jsonb_build_object('id', ${e("payload")} -> 'subjectId')
+where ${e("type")} = ${sqlString(from)} and ${e("payload")} ->> 'subjectType' = any (${types}::text[])
+  and exists (select 1 from ${outbox.table("consumers")} k where ${waiting});`,
+      `update ${outbox.table("deadLetters")} x
+set ${x("type")} = x.${x("event")} #>> '{payload,subjectType}' || ${sqlString(`.${verb}`)},
+  ${x("event")} = x.${x("event")} || jsonb_build_object(
+    'type', x.${x("event")} #>> '{payload,subjectType}' || ${sqlString(`.${verb}`)},
+    'payload', x.${x("event")} -> 'payload' || jsonb_build_object('id', x.${x("event")} #> '{payload,subjectId}'))
+where x.${x("type")} = ${sqlString(from)} and x.${x("event")} #>> '{payload,subjectType}' = any (${types}::text[]);`,
+    ];
+  });
+
+  return [
+    ...stored,
+    patternsSql(
+      names,
+      outbox.table("consumers"),
+      outbox.col("consumers", "types"),
+    ),
+  ].join("\n");
 }
 
 /**
@@ -92,13 +168,13 @@ where e.${types} && ${former}::text[];`;
 export const EVENT_NAMES_UPGRADE: BlockSqlUpgrade = {
   from: 4,
   description:
-    "Renames the events the stored automations and webhook endpoints name: status.changed becomes <record>.status_changed. A stored workflow definition with an event trigger keeps the old name: save it again with the new one. Outbox consumers take their types when they register, so change them in your code.",
+    "Renames the events the stored automations, webhook endpoints and outbox consumers name, and the stored events a consumer has yet to pass: status.changed becomes <record>.status_changed. A stored workflow definition with an event trigger keeps the old name: save it again with the new one. Outbox consumers take their types from your code when they register, so change them there too.",
   sql: (ctx) => {
     const names = machines(ctx).map((item) => item.name);
 
     return names.length === 0
       ? ""
-      : [rulesSql(ctx, names), endpointsSql(ctx, names)]
+      : [rulesSql(ctx, names), endpointsSql(ctx, names), eventsSql(ctx, names)]
           .filter((sql) => sql !== "")
           .join("\n");
   },

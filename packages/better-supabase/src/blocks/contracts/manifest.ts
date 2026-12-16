@@ -1,7 +1,9 @@
 import type { BlockOf } from "../define-block.ts";
 import type { ContractsEvents } from "./events.ts";
 
+import { blockLink } from "../composition.ts";
 import { defineBlock } from "../define-block.ts";
+import { contractFromQuoteFactory } from "./actions.ts";
 import { createContracts } from "./contracts.ts";
 import { contractsEvents } from "./events.ts";
 import { contractListSurface, obligationListSurface } from "./lists.ts";
@@ -34,6 +36,16 @@ export const contractsBlock: BlockOf<
   record: contractsBinding,
   recipes: ["contract-renewals"],
   category: "crm",
+  links: [
+    blockLink(
+      "fromQuote",
+      "conversion",
+      "contract",
+      "quotes",
+      "quote",
+      "contract_from_quote",
+    ),
+  ],
   entities: {
     contract: {
       ...contractListSurface,
@@ -53,6 +65,13 @@ export const contractsBlock: BlockOf<
     },
   },
   concerns: ["lifecycle", "search"],
+  actions: [
+    {
+      kind: "contracts.from_quote",
+      title: "Draft a contract for the accepted quote",
+    },
+  ],
+  handlers: { "contracts.from_quote": contractFromQuoteFactory },
   description:
     "Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.",
 });

@@ -4,12 +4,16 @@ export {
   type DocumentClosure,
   type DocumentLine,
   type DocumentLink,
+  type DocumentLinkKind,
   type DocumentLinkListOptions,
   type DocumentLinks,
   type DocumentLinksOptions,
   type DocumentRef,
+  type DocumentTrace,
   type LineStatus,
   type LinkLineInput,
+  type TraceDirection,
+  type TracedDocument,
 } from "./document-links.ts";
 
 export {

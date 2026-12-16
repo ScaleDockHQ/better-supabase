@@ -4,6 +4,21 @@
 
 The Billing & commerce blocks of this version of better-supabase, from the block manifests. Install one with `npx better-supabase add <block>`; the docs page of each block has the method signatures. Entity names are the defaults; an app can rename them under `blocks.<name>.names`.
 
+## subscriptions
+
+Subscriptions for a tenant's own customers: plans billed every N weeks, months or years, one invoice per period through the invoices block, saved methods and mandates charged through the payments provider with retries, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception with dunning hooks, and MRR and retention.
+
+- Title: Subscriptions
+- Docs: https://bettersupabase.com/docs/blocks/subscriptions
+- Client: `subscriptionsBlock` from `better-supabase/blocks/subscriptions`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `subjects`, `state-machine`, `invoices`
+- Works with: `outbox`, `audit`, `state-machine`
+- Entities: `subscription`, `subscription_plan`
+- Tables: `subscriptions`, `subscription_plans`
+- Permission keys: `subscriptions.read`, `subscriptions.manage`, `subscriptions.collect`
+- Events (`SubscriptionsEvents`): `subscription.activated`, `subscription.changed`, `subscription.charge_failed`, `subscription.charged`, `subscription.closed`, `subscription.created`, `subscription.end_scheduled`, `subscription.exception_cleared`, `subscription.expanded`, `subscription.invoiced`, `subscription.paused`, `subscription.renewed`, `subscription.resumed`, `subscription_plan.created`, `subscription_plan.updated`
+
 ## stored-value
 
 Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry that are spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
@@ -43,7 +58,7 @@ Links between documents with the open quantity of every source line: copy a quot
 - Client: `documentLinksBlock` from `better-supabase/blocks/document-links`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `audit`, `approvals`, `orders`, `invoices`, `quotes`, `document-lifecycle`
+- Works with: `outbox`, `audit`, `approvals`, `subjects`, `relations`, `document-lifecycle`
 - Entities: `document_link`, `document_closure`
 - Tables: `document_links`, `document_closures`
 - Permission keys: `document_links.read`, `document_links.link`, `document_links.close`
@@ -88,7 +103,7 @@ Provider payments over any payable record (an invoice, an order, a booking): eac
 - Client: `paymentsBlock` from `better-supabase/blocks/payments`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `audit`, `invoices`, `orders`
+- Works with: `document-links`, `outbox`, `audit`, `invoices`, `orders`
 - Entities: `payment`, `payment_refund`, `payment_dispute`, `payment_account`, `payment_method`, `payment_mandate`
 - Tables: `payments`, `payment_refunds`, `payment_disputes`, `payment_accounts`, `payment_methods`, `payment_mandates`
 - Permission keys: `payments.read`, `payments.write`, `payments.manage`

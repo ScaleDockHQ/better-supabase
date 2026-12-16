@@ -97,6 +97,27 @@ function sourceType(value: unknown): ReadySource["type"] {
   throw new TypeError(`unknown source type ${text}`);
 }
 
+/** What `invoice_from_sources` and `invoice_from_order` return. */
+export function invoicedSourcesOf(value: unknown, fn: string): InvoicedSources {
+  const row = recordOf(value, fn);
+
+  return {
+    invoices: recordsOf(row["invoices"], "source invoices").map((each) => {
+      const currency = textOf(each["currency"]);
+
+      return {
+        id: textOf(each["id"]),
+        currency,
+        total: moneyOf(each["total"], currency, "invoice total"),
+      };
+    }),
+    skipped: recordsOf(row["skipped"], "skipped sources").map((each) => ({
+      type: textOf(each["type"]),
+      id: textOf(each["id"]),
+    })),
+  };
+}
+
 /** The collective invoicing methods of the invoices client. */
 export function invoiceSources(call: BlockCall): InvoiceSources {
   return {
@@ -109,29 +130,7 @@ export function invoiceSources(call: BlockCall): InvoiceSources {
           source_refs: sources,
           options: compact({ title: options.title, attrs: options.attrs }),
         },
-        (value) => {
-          const row = recordOf(value, "invoice_from_sources");
-
-          return {
-            invoices: recordsOf(row["invoices"], "source invoices").map(
-              (each) => {
-                const currency = textOf(each["currency"]);
-
-                return {
-                  id: textOf(each["id"]),
-                  currency,
-                  total: moneyOf(each["total"], currency, "invoice total"),
-                };
-              },
-            ),
-            skipped: recordsOf(row["skipped"], "skipped sources").map(
-              (each) => ({
-                type: textOf(each["type"]),
-                id: textOf(each["id"]),
-              }),
-            ),
-          };
-        },
+        (value) => invoicedSourcesOf(value, "invoice_from_sources"),
       ),
     sourcesReadyToInvoice: ({ organizationId, party }) =>
       call(

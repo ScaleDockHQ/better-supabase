@@ -10,6 +10,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
+import { rfqDocuments } from "./document-contributions.ts";
 import { rfqsFunctions } from "./rfqs-functions.ts";
 import { rfqsQuoteFunctions } from "./rfqs-quote-functions.ts";
 import { rfqsSql } from "./rfqs-sql.ts";
@@ -343,13 +344,21 @@ function contract(): readonly BlockSqlContractFunction[] {
 }
 
 export const RFQS: BlockSqlDefinition = {
+  contributes: { "document-links": rfqDocuments },
   name: "rfqs",
   scopes: ["tenant"],
   title: "Requests for quotation",
   description:
     "Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.",
   requires: ["memberships", "permissions", "subjects"],
-  integrates: ["contacts", "inventory", "numbering", "outbox", "audit"],
+  integrates: [
+    "document-links",
+    "contacts",
+    "inventory",
+    "numbering",
+    "outbox",
+    "audit",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   names: NAMES,

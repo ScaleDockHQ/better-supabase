@@ -12,6 +12,7 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
+import { paymentDocuments } from "./document-contributions.ts";
 import { PAYMENT_RESERVED, paymentsFunctions } from "./payments-functions.ts";
 import {
   MANDATE_PAYLOAD,
@@ -667,13 +668,16 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const PAYMENTS: BlockSqlDefinition = {
+  contributes: { "document-links": paymentDocuments },
   name: "payments",
   scopes: ["tenant"],
   title: "Payments",
   description:
     "Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.",
   requires: ["memberships", "permissions", "subjects"],
-  integrates: ["outbox", "audit", "invoices", "orders"],
+  integrates: ["document-links", "outbox", "audit", "invoices", "orders"],
+  // document-links puts its cancel triggers on the payments table.
+  before: "document-links",
   target: "schema",
   modes: ["managed", "custom"],
   version: 1,

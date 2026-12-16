@@ -25,6 +25,7 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { shippedAutomation } from "./automation-defaults.ts";
+import { hiringDocuments } from "./document-contributions.ts";
 import {
   candidateSubjectIdType,
   choice,
@@ -1028,6 +1029,7 @@ function applicationPipeline(
 }
 
 const CONTRIBUTES: BlockContributes = {
+  "document-links": hiringDocuments,
   pipelines: (own) => {
     if (jobStages(own) !== undefined || !own.has("applications", "pipeline")) {
       return [];

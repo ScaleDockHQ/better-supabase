@@ -43,7 +43,7 @@ import {
   unauditedTables,
 } from "./audit-coverage.ts";
 import { entitlementsModule } from "./authorization.ts";
-import { linksWithoutRelations } from "./block-links.ts";
+import { linksWithoutStore } from "./block-links.ts";
 import { onUnknownRecordTypes } from "./block-on.ts";
 import { E_INVOICE_ARTEFACT_RULES } from "./e-invoice-artefacts.ts";
 import { configuredHooks, hookClaims, signatureOf } from "./hooks.ts";
@@ -1058,10 +1058,10 @@ export const MODULE_RULES: readonly Rule[] = [
   {
     code: "BS353",
     severity: "warning",
-    title: "Declared link needs the relations block",
+    title: "Declared link needs the block that records it",
     description:
-      "A block declares a conversion or relation link to another block that is installed too, but `relations` is not installed. The conversion still works through the source row's `origin_type` and `origin_id` columns, but no `created_from` or `converted_to` link is written, so lineage reads find nothing. Run `better-supabase add relations`.",
-    check: linksWithoutRelations,
+      "A block declares a conversion or relation link to another block that is installed too, but the block that records it is not: `document-links` for a conversion, `relations` for a relation. A conversion still works through the source row's `origin_type` and `origin_id` columns, but no link is written, so `documentLinks.trace` finds nothing and nothing refuses a second copy of a line. Run `better-supabase add document-links` or `better-supabase add relations`.",
+    check: linksWithoutStore,
   },
   {
     code: "BS348",

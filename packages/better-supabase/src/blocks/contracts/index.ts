@@ -34,6 +34,12 @@ export {
 
 export type { BlockTransport, RpcClient } from "../../core/block-transport.ts";
 
+export {
+  contractFromQuoteAction,
+  type ContractFromQuoteClients,
+  type ContractFromQuoteOptions,
+} from "./actions.ts";
+
 export { contractsBlock } from "./manifest.ts";
 
 export { contractsBinding } from "./record-binding.ts";

@@ -1,6 +1,6 @@
 ---
 title: Document links
-description: Link documents to the documents made from them with the open quantity of every line, copy a quote to an order, a delivery or an invoice in parts, and close a document instead of cancelling it.
+description: The one record of which document was made from which, with the open quantity of every line, a trace from a payment back to its deal, copies in parts, and a close that posts nothing.
 ---
 
 `document-links` records which document was copied from which, line by
@@ -10,6 +10,11 @@ database refuses a copy that takes more than a line has left. Cancelling
 the copy gives the quantity back, and cancelling a document that has a live
 copy fails. Closing a document stops further copies without a ledger or
 stock effect.
+
+It is the store for every conversion the blocks ship: a quote from a deal, an
+order from a quote, an invoice from an order, a payment of an invoice. With the
+block installed each of them writes a link in its own transaction, and `trace`
+follows the links from any document to the ones before and after it.
 
 ```bash
 better-supabase add document-links
@@ -59,6 +64,52 @@ export default defineConfig({
 | `tolerance` | A fraction of the source quantity a line may be linked past, such as `0.05`. Default 0                     |
 | `cancel`    | `{ column, values }`: the status values that mean cancelled. Cancelling then releases and checks links     |
 | `build`     | `schema.function` that creates a draft of this type from another document                                  |
+
+The document types of the installed blocks need no `on` entry: `deal`, `quote`,
+`order`, `contract`, `purchase_order`, `purchase_requisition`, `rfq`, `invoice`,
+`payment`, `work_order`, `time_entry`, `shipment`, `pick_list`, `application`,
+`employee`, `case` and `task`. A block that renames its entity changes the type
+with it, so a `quotes` block whose entity is `offer` links as `offer`. Name a
+type in `on` to add a table of your own or to change a setting, such as
+`quote: { cancel: false }` for a quote that can be withdrawn while its order is
+live.
+
+## Trace a document
+
+```ts
+const { documents, truncated } = await links
+  .trace({ document: { type: "payment", id: paymentId } })
+  .orThrow();
+// [{ type: "invoice", depth: 1 }, { type: "order", depth: 2 },
+//  { type: "quote", depth: 3 }, { type: "deal", depth: 4 }]
+```
+
+`direction` is `sources` (the default, what the document was made from),
+`targets` (what was made from it) or `both`. Each document has its `depth`, the
+document it was reached `via`, the `kind` of link and, when the copy was
+cancelled, `releasedAt`.
+
+A trace holds only documents the caller can read. Each one is checked under the
+caller's own row level security, in the organization the trace runs in. The walk
+stops at a document the caller can't read and doesn't say that there is one.
+`truncated` is true when the caller can read more than `maxDepth` links (default
+20, at most 50) or 500 documents returned. A document the caller can't read at
+all answers `DOCUMENT_LINKS_NOT_FOUND`, as a missing one does.
+
+Reading a link row needs `document_links.read` and the read permission of both
+its document types. Use `trace` where rows of one type differ per member, because
+a link row shows the ids of its two documents and `trace` checks each row.
+
+## Two kinds of link
+
+| `kind`    | Written by                                               | Holds the source                                             |
+| --------- | -------------------------------------------------------- | ------------------------------------------------------------ |
+| `copy`    | a conversion that takes lines or the whole document      | yes: it takes quantity, and the source can't be cancelled    |
+| `lineage` | a conversion that only starts from the source, or `link` | no: it records where the document came from and nothing else |
+
+`link({ source, target, kind: "lineage" })` records the origin of a document your
+own code made. It takes no lines, and it adds nothing to a pair that is already
+linked.
 
 ## Copy a document
 
@@ -120,6 +171,10 @@ const lines = await links.lines({ type: "order", id: orderId }).orThrow();
 // [{ sourceLineId, quantity: 10, linked: 6, open: 4, status: "partly" }]
 ```
 
+Each target type takes from its own share of a line, because an order line is
+shipped once and invoiced once. Pass `targetType` to read one share. Without it, a
+line reports the target type that took most.
+
 A line is `open` with nothing linked, `partly` with some linked and `done`
 when all of it is. A line of 10 linked 6 and then 4 is done, and a link of 1
 more fails with `DOCUMENT_LINKS_OVER_QUANTITY`. Releasing the second link
@@ -138,6 +193,9 @@ await links.close({
 await links.reopen({ type: "order", id: orderId });
 ```
 
+Deleting a draft that took quantity hands it back too, and so do voiding an
+invoice and a payment that fails.
+
 Closing a document with open quantity posts nothing: it only blocks new
 copies (`DOCUMENT_LINKS_CLOSED`) until `reopen`. Cancelling is different. It
 changes the document's own status, and fails with `DOCUMENT_LINKS_LIVE` while
@@ -149,11 +207,23 @@ a live copy exists, so cancel the copies first.
 | `link(input)`                 | the links that were made                                  |
 | `release({ target, reason })` | how many links were released                              |
 | `lines(ref)`                  | each source line with the quantity linked and open        |
+| `trace({ document })`         | the documents it came from or became, nearest first       |
 | `close({ document, reason })` | the closure, now closed                                   |
 | `reopen(ref)`                 | the closure, now open                                     |
 | `closure(ref)`                | whether the document is closed                            |
 | `list({ source, target })`    | links, latest first, capped                               |
 | `documentLinkPage()`          | one keyset page of links                                  |
+
+## Install it on a database with documents
+
+The first migration of the block, and the upgrade from version 1, copy the
+lineage the blocks kept before: `origin_type` and `origin_id`, foreign keys such as
+`orders.quote_id`, the sources in `invoice_line_sources` and `created_from`
+relations. An origin column becomes a `lineage` link. Only `invoice_line_sources`
+kept quantities, so only those become `copy` links, and an older order made from a
+quote does not count against the quote's lines. Cancelled documents get released
+links. The old columns and relations stay for this release, and the blocks keep
+writing them.
 
 ## Permissions
 

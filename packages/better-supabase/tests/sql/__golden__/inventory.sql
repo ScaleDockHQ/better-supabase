@@ -6405,7 +6405,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:62381f1be20021457efec51d8d1145a7da0668c879ebed6aa5444899af288abc
+-- @bsb-hash sha256:87ea5b17c7f7a9bf2844df61f1826425ff0e974a3944fc2d5955d06987907d80
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9933,7 +9933,7 @@ begin
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
     x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
-    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
+    coalesce(x."origin_type" = 'order', false) and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = place_purchase_order.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -10005,7 +10005,7 @@ begin
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
     x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
-    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
+    coalesce(x."origin_type" = 'order', false) and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = receive_purchase_order.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -10117,7 +10117,7 @@ begin
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
     x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
-    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
+    coalesce(x."origin_type" = 'order', false) and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = cancel_purchase_order_quantity.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -10185,7 +10185,7 @@ begin
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
     x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
-    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
+    coalesce(x."origin_type" = 'order', false) and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = cancel_purchase_order.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -10377,6 +10377,7 @@ declare
   v_currency text := upper(purchase_order_from_requisitions.currency);
   v_lines jsonb;
   v_order jsonb;
+  v_requisition uuid;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -10429,6 +10430,9 @@ begin
   v_order := "better_supabase"."upsert_purchase_order"(v_tenant, null, v_location, v_supplier_type, v_supplier_id, v_currency, null, v_lines, null);
   update "better_supabase"."purchase_requisitions" x set "status" = 'ordered', "purchase_order_id" = (v_order ->> 'id')::uuid, "updated_at" = now()
   where x."id" = any (purchase_order_from_requisitions.requisitions);
+  foreach v_requisition in array purchase_order_from_requisitions.requisitions loop
+    perform "better_supabase"."record_document_flow"(v_tenant, 'purchase_requisition', v_requisition::text, 'purchase_order', v_order ->> 'id', null, 'lineage', null);
+  end loop;
   return v_order;
 end;
 $$;

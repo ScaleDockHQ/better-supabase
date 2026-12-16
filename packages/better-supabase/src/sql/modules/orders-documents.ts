@@ -3,6 +3,7 @@ import type { OrdersNames } from "./orders-shared.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { tryColumnType } from "../column-type.ts";
+import { documentType, storedType } from "../document-type.ts";
 import { carriedLineValues } from "../line-items-carried-sql.ts";
 import {
   countedLine,
@@ -11,6 +12,7 @@ import {
   lineDiscount,
   lineExtraColumns,
 } from "../line-items-sql.ts";
+import { flowLinesOf, flowLink } from "../links.ts";
 import { fail, insertExtraColumns, userGrant } from "../shared.ts";
 import { variantTracked } from "./catalog-tracking.ts";
 import {
@@ -240,6 +242,7 @@ export function documentFunctions(
 -- stock and records order.placed. With p_attrs.draft the order is a draft:
 -- it holds no stock and records order.drafted until confirm_draft_order.
 -- p_attrs carries the totals as text and an optional origin; an order with the same origin is returned instead.
+-- origin.lines are the source's lines the order takes, by position.
 -- Internal: order_from_lines and order_from_quote check first.
 create or replace function ${fn("order_from_document")}(p_tenant ${ctx.idType}, p_attrs jsonb, p_lines jsonb, p_location uuid)
 returns jsonb
@@ -260,7 +263,7 @@ begin
     origin
       ? `if p_attrs -> 'origin' is not null then
     select x.${o("id")} into v_id from ${orders} x
-    where x.${o("tenant")} = p_tenant and x.${o("originType")} = p_attrs #>> '{origin,type}' and x.${o("originId")} = p_attrs #>> '{origin,id}'
+    where x.${o("tenant")} = p_tenant and x.${o("originType")} in (p_attrs #>> '{origin,type}', coalesce(p_attrs #>> '{origin,was}', p_attrs #>> '{origin,type}')) and x.${o("originId")} = p_attrs #>> '{origin,id}'
       and ${ctx.is("orders", "status", `x.${o("status")}`, ["cancelled"], true)}
     limit 1;
     if v_id is not null then
@@ -285,7 +288,28 @@ begin
   select p_tenant, v_id, e.n, nullif(e.l ->> 'variantId', '')::uuid, nullif(e.l ->> 'productId', '')::uuid, e.l ->> 'sku', e.l ->> 'title',
     (e.l ->> 'quantity')::numeric, (e.l ->> 'unitAmount')::bigint, (e.l ->> 'subtotal')::bigint, (e.l ->> 'discount')::bigint,
     (e.l ->> 'tax')::bigint, (e.l ->> 'total')::bigint, (e.l ->> 'requiresShipping')::boolean${lineInsert.values}
-  from jsonb_array_elements(p_lines) with ordinality as e(l, n);
+  from jsonb_array_elements(p_lines) with ordinality as e(l, n);${
+    origin
+      ? `
+  if p_attrs -> 'origin' is not null then
+    ${flowLink(ctx, {
+      tenant: "p_tenant",
+      from: {
+        type: "p_attrs #>> '{origin,type}'",
+        id: "p_attrs #>> '{origin,id}'",
+      },
+      to: {
+        type: sqlString(documentType(ctx, "orders", "order")),
+        id: "v_id::text",
+      },
+      lines: `(select jsonb_agg(g.value || jsonb_build_object('targetLineId', y.${ol("id")}))
+        from jsonb_array_elements(coalesce(p_attrs #> '{origin,lines}', '[]'::jsonb)) g(value)
+        join ${ctx.table("orderLines")} y on y.${ol("order")} = v_id and y.${ol("position")} = (g.value ->> 'position')::integer)`,
+      relation: true,
+    })}
+  end if;`
+      : ""
+  }
   select ${orderFields(ctx, "x")} into v_order from ${orders} x where x.${o("id")} = v_id;${orderTemplatesOn(ctx) ? `\n  if nullif(p_attrs ->> 'templateId', '') is null and not coalesce((p_attrs ->> 'draft')::boolean, false) then\n    ${allocateLines(ctx, "p_location")}\n  end if;` : `\n  if not coalesce((p_attrs ->> 'draft')::boolean, false) then${allocateLines(ctx, "p_location")}\n  end if;`}
   if coalesce((p_attrs ->> 'draft')::boolean, false) then
     ${drafted}
@@ -484,6 +508,8 @@ function quoteFunction(ctx: BlockSqlContext, names: OrdersNames): string {
     line("discountBps"),
   );
 
+  const quoteType = storedType(quotes, "quotes", "quote");
+  const linesOn = hasOrigin(ctx) && flowLinesOf(ctx, quotes);
   const variantType = sqlString(catalog.naming.rename("product_variant"));
   const isVariant = `${line("productType")}::text = ${variantType} and ${line("productId")} ~* '^[0-9a-f-]{36}$'`;
 
@@ -499,7 +525,7 @@ set search_path = ''
 as $$
 declare
   v_quote record;
-  v_lines jsonb;
+  v_lines jsonb;${linesOn ? "\n  v_taken jsonb;" : ""}
   v_attrs jsonb := coalesce(order_from_quote.attrs, '{}'::jsonb);
 begin
   select * into v_quote from ${quotes.table("quotes")} x where x.${q("id")} = order_from_quote.quote;
@@ -523,7 +549,7 @@ begin
       'tax', (case when ${inclusive} then (s.subtotal - s.discount) - round((s.subtotal - s.discount) * 10000.0 / (10000 + s.rate))
         else round((s.subtotal - s.discount) * s.rate / 10000.0) end)::bigint::text,
       'total', (s.subtotal - s.discount)::text,
-      'requiresShipping', coalesce(${kind} = 'physical', false)${lineFields})${lineKeys} order by x.${ql("position")}), '[]'::jsonb)
+      'requiresShipping', coalesce(${kind} = 'physical', false)${lineFields})${lineKeys} order by x.${ql("position")}, x.${ql("id")}), '[]'::jsonb)
   into v_lines
   from ${quotes.table("lines")} x
   cross join lateral (select round(x.${ql("quantity")} * x.${ql("unitAmount")})::bigint as subtotal,
@@ -532,6 +558,17 @@ begin
   left join ${catalog.table("variants")} cv on ${isVariant} and cv.${v("id")} = ${line("productId")}::uuid and cv.${v("tenant")} = v_quote.${q("tenant")}
   left join ${catalog.table("products")} cp on cp.${p("id")} = cv.${v("product")}
   where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")} and x.${ql("quantity")} > 0;
+${
+  linesOn
+    ? `
+  select jsonb_agg(jsonb_build_object('sourceLineId', y.id, 'quantity', y.quantity, 'position', y.n)) into v_taken
+  from (
+    select x.${ql("id")} as id, x.${ql("quantity")} as quantity, row_number() over (order by x.${ql("position")}, x.${ql("id")}) as n
+    from ${quotes.table("lines")} x
+    where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")} and x.${ql("quantity")} > 0
+  ) y;`
+    : ""
+}
   if jsonb_array_length(v_lines) = 0 then
     ${fail("ORDERS_LINES_INVALID", "the quote has no lines to order", "55000")}
   end if;${
@@ -544,7 +581,7 @@ begin
     'currency', v_quote.${q("currency")}, 'taxInclusive', ${inclusive},
     'subtotal', v_quote.${q(quotes.has("quotes", "listTotal") ? "listTotal" : "subtotal")}::text, 'discountTotal', ${quotes.has("quotes", "discountTotal") ? `v_quote.${q("discountTotal")}::text` : "'0'"}, 'shippingTotal', '0',
     'taxTotal', v_quote.${q("taxTotal")}::text, 'total', v_quote.${q("total")}::text,
-    'origin', jsonb_build_object('type', 'quote', 'id', v_quote.${q("id")}::text)${ctx.has("orders", "quote") ? `, 'quoteId', v_quote.${q("id")}` : ""}),
+    'origin', jsonb_build_object('type', ${sqlString(quoteType.type)}${quoteType.type === quoteType.was ? "" : `, 'was', ${sqlString(quoteType.was)}`}, 'id', v_quote.${q("id")}::text${linesOn ? ", 'lines', v_taken" : ""})${ctx.has("orders", "quote") ? `, 'quoteId', v_quote.${q("id")}` : ""}),
     v_lines, nullif(v_attrs ->> 'locationId', '')::uuid);
 end;
 $$;
