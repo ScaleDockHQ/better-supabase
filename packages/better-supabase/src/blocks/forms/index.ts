@@ -1,3 +1,5 @@
+export { attributionFrom, type FormAttribution } from "./attribution.ts";
+
 export {
   createForms,
   type Form,

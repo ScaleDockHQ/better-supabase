@@ -2334,7 +2334,12 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "share-links",
         "rate-limit",
         "outbox",
-        "audit"
+        "audit",
+        "contacts",
+        "deals",
+        "pipelines",
+        "activities",
+        "assignment"
       ],
       "modes": [
         "managed",
@@ -2514,7 +2519,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "audit",
         "state-machine",
-        "notifications"
+        "notifications",
+        "imports"
       ],
       "modes": [
         "managed",
@@ -2594,7 +2600,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "queue",
         "bookings",
         "contacts",
-        "tasks"
+        "tasks",
+        "imports"
       ],
       "modes": [
         "managed",
@@ -2631,6 +2638,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "numbering",
         "activities",
         "custom-fields",
+        "imports",
         "pipelines"
       ],
       "modes": [

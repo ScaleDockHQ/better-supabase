@@ -10176,6 +10176,7 @@
   "./blocks/forms": {
     "values": [
       "answersSchema",
+      "attributionFrom",
       "co2Equivalent",
       "conditionHolds",
       "createForms",
@@ -10224,6 +10225,7 @@
       "BlockTransport",
       "Form",
       "FormAnswers",
+      "FormAttribution",
       "FormCondition",
       "FormDefinition",
       "FormDetail",

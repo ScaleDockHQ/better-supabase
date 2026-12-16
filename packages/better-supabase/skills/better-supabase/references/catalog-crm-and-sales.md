@@ -28,7 +28,7 @@ Calls, emails, meetings, notes and tasks logged on one or more registered record
 - Client: `activitiesBlock` from `better-supabase/blocks/activities`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `notifications`, `ai-files`, `queue`, `bookings`, `contacts`, `tasks`
+- Works with: `outbox`, `notifications`, `ai-files`, `queue`, `bookings`, `contacts`, `tasks`, `imports`
 - Entities: `activity`
 - Tables: `activities`
 - Permission keys: `activities.read`, `activities.write`, `activities.manage`, `activities.read_restricted`
@@ -44,7 +44,7 @@ Deals on pipelines: amounts in minor units, a company and contacts, a deal team,
 - Client: `dealsBlock` from `better-supabase/blocks/deals`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `outbox`, `notifications`, `numbering`, `activities`, `custom-fields`, `pipelines`
+- Works with: `outbox`, `notifications`, `numbering`, `activities`, `custom-fields`, `imports`, `pipelines`
 - Entities: `deal`
 - Tables: `deals`
 - Permission keys: `deals.read`, `deals.write`, `deals.manage`

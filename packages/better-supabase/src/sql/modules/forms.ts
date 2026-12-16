@@ -24,6 +24,12 @@ import {
 } from "../shared.ts";
 import { subjectReadable, subjectsOption } from "../subjects.ts";
 import { archiveFunctions, hidden, submissionSeen } from "./forms-archive.ts";
+import {
+  cleanAttribution,
+  leadConfigSql,
+  leadFunction,
+  leadsOf,
+} from "./forms-leads.ts";
 import { formListFunction, formSubmissionPageFunction } from "./forms-list.ts";
 import { formNpsFunction } from "./forms-nps.ts";
 import { functionName, handlersOf, publicLimitOf } from "./forms-options.ts";
@@ -83,6 +89,18 @@ const EVENTS: BlockSqlEvents<FormsEvents> = {
     subject: "form-submissions",
     payload: [...SUBJECT_PAYLOAD, "id", "formId"],
   },
+  "form_submission.converted": {
+    subject: "form-submissions",
+    payload: [
+      ...SUBJECT_PAYLOAD,
+      "id",
+      "formId",
+      "personId",
+      "companyId",
+      "dealId",
+      "matched",
+    ],
+  },
 };
 
 const NAMES: BlockSqlNames = {
@@ -105,8 +123,10 @@ const NAMES: BlockSqlNames = {
     "before_form_submission",
     "after_form_submission",
     "before_public_form_submission",
+    "before_form_submission_convert",
+    "after_form_submission_convert",
   ],
-  options: ["handlers", "publicLimit"],
+  options: ["handlers", "leads", "publicLimit"],
   tables: {
     forms: {
       name: "forms",
@@ -165,8 +185,9 @@ const NAMES: BlockSqlNames = {
         score: "score",
         maxScore: "max_score",
         passed: "passed",
+        attribution: "attribution",
       },
-      optional: ["score", "maxScore", "passed", "archivedAt"],
+      optional: ["score", "maxScore", "passed", "archivedAt", "attribution"],
       typed: ["status"],
     },
     answerKeys: {
@@ -220,6 +241,8 @@ function build(ctx: BlockSqlContext): string {
   const purge = ctx.permission("purge", OPERATIONS["forms.review"]);
   const subjects = subjectsOption(ctx);
   const handlers = handlersOf(ctx);
+  const leads = leadsOf(ctx, handlers);
+  const attributed = ctx.has("submissions", "attribution");
   const limit = publicLimitOf(ctx);
   const shares = ctx.installed("share-links");
   const extras = ctx.extraColumns("forms", ["version"]);
@@ -267,8 +290,11 @@ function build(ctx: BlockSqlContext): string {
   const archived = (row: string): string =>
     archivable ? `${row}.${s("archivedAt")}` : "null";
 
+  const attributionJson = (row: string): string =>
+    attributed ? `, 'attribution', ${row}.${s("attribution")}` : "";
+
   const submissionJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}, 'formId', ${row}.${s("form")}, 'versionId', ${row}.${s("version")}, 'subjectType', ${row}.${s("subjectType")}, 'subjectId', ${row}.${s("subjectId")}, 'respondentId', ${row}.${s("respondent")}, 'answers', ${row}.${s("answers")}, 'status', ${row}.${s("status")}, 'source', ${row}.${s("source")}, 'reviewedBy', ${row}.${s("reviewedBy")}, 'reviewedAt', ${row}.${s("reviewedAt")}, 'archivedAt', ${archived(row)}, 'createdAt', ${row}.${s("createdAt")}, 'submittedAt', ${row}.${s("submittedAt")}, 'updatedAt', ${row}.${s("updatedAt")}${scoreJson(row)})`;
+    `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}, 'formId', ${row}.${s("form")}, 'versionId', ${row}.${s("version")}, 'subjectType', ${row}.${s("subjectType")}, 'subjectId', ${row}.${s("subjectId")}, 'respondentId', ${row}.${s("respondent")}, 'answers', ${row}.${s("answers")}, 'status', ${row}.${s("status")}, 'source', ${row}.${s("source")}, 'reviewedBy', ${row}.${s("reviewedBy")}, 'reviewedAt', ${row}.${s("reviewedAt")}, 'archivedAt', ${archived(row)}, 'createdAt', ${row}.${s("createdAt")}, 'submittedAt', ${row}.${s("submittedAt")}, 'updatedAt', ${row}.${s("updatedAt")}${scoreJson(row)}${attributionJson(row)})`;
 
   const subjectOf = (row: string): string =>
     `'subjectType', coalesce(${row}.${s("subjectType")}, ${sqlString(FORM_SUBJECT)}), 'subjectId', coalesce(${row}.${s("subjectId")}, ${row}.${s("form")}::text)`;
@@ -294,12 +320,12 @@ function build(ctx: BlockSqlContext): string {
     });
 
   const handlerCase =
-    handlers.length === 0
+    handlers.length === 0 && leads.length === 0
       ? ""
       : `
     if v_row.${s("subjectType")} is null then
       case v_form.${f("key")}
-${handlers.map(([key, name]) => `        when ${sqlString(key)} then v_link := ${functionName(name)}(v_row.${s("id")});`).join("\n")}
+${handlers.map(([key, name]) => `        when ${sqlString(key)} then v_link := ${functionName(name)}(v_row.${s("id")});`).join("\n")}${leads.map(([key, config]) => `\n        when ${sqlString(key)} then v_link := ${fn("form_submission_lead")}(v_row.${s("id")}, ${leadConfigSql(config)});`).join("")}
         else v_link := null;
       end case;
       if v_link ->> 'subjectType' is not null and v_link ->> 'subjectId' is not null then
@@ -410,7 +436,7 @@ ${lockTable(submissions, { read: true })}
 ${renderPolicy(makePolicy({ table: submissions, name: ctx.naming.rename("form_submissions_read"), command: "select", roles: ["authenticated"], using: `${ctx.scope.check(s("tenant"), review)} or ${s("respondent")} = (select auth.uid())` }), { target: submissions })}
 alter table ${submissions} add column if not exists ${s("score")} numeric;
 alter table ${submissions} add column if not exists ${s("maxScore")} numeric;
-alter table ${submissions} add column if not exists ${s("passed")} boolean;${archivable ? `\nalter table ${submissions} add column if not exists ${s("archivedAt")} timestamptz;` : ""}
+alter table ${submissions} add column if not exists ${s("passed")} boolean;${attributed ? `\nalter table ${submissions} add column if not exists ${s("attribution")} jsonb check (jsonb_typeof(${s("attribution")}) = 'object' and octet_length(${s("attribution")}::text) <= 8192);` : ""}${archivable ? `\nalter table ${submissions} add column if not exists ${s("archivedAt")} timestamptz;` : ""}
 
 -- The correct answers of a scored version, which only definer functions read.
 create table if not exists ${keys} (
@@ -611,9 +637,11 @@ ${formListFunction(ctx, formJson)}
 
 ${formSubmissionPageFunction(ctx, submissionJson)}
 
+${leads.length > 0 ? leadFunction(ctx) : ""}
 -- Writes a submission against the form's current version, validating the
 -- answers unless it is a draft. Only definer functions of this module call it.
-create or replace function ${fn("form_submission_save")}(form_id uuid, answers jsonb, subject_type text, subject_id text, respondent uuid, source text, draft boolean, submission_id uuid)
+drop function if exists ${fn("form_submission_save")}(uuid, jsonb, text, text, uuid, text, boolean, uuid);
+create or replace function ${fn("form_submission_save")}(form_id uuid, answers jsonb, subject_type text, subject_id text, respondent uuid, source text, draft boolean, submission_id uuid, attribution jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -681,6 +709,11 @@ begin
       ${s("submittedAt")} = case when form_submission_save.draft then null else now() end,
       ${s("subjectType")} = coalesce(form_submission_save.subject_type, x.${s("subjectType")}),
       ${s("subjectId")} = coalesce(form_submission_save.subject_id, x.${s("subjectId")}),${
+        attributed
+          ? `
+      ${s("attribution")} = coalesce(form_submission_save.attribution, x.${s("attribution")}),`
+          : ""
+      }${
         scoring
           ? `
       ${s("score")} = (v_grade ->> 'score')::numeric,
@@ -692,10 +725,10 @@ begin
     where x.${s("id")} = form_submission_save.submission_id
     returning * into v_row;
   else
-    insert into ${submissions} (${s("tenant")}, ${s("form")}, ${s("version")}, ${s("subjectType")}, ${s("subjectId")}, ${s("respondent")}, ${s("answers")}, ${s("status")}, ${s("source")}, ${s("submittedAt")}${scoring ? `, ${s("score")}, ${s("maxScore")}, ${s("passed")}` : ""})
+    insert into ${submissions} (${s("tenant")}, ${s("form")}, ${s("version")}, ${s("subjectType")}, ${s("subjectId")}, ${s("respondent")}, ${s("answers")}, ${s("status")}, ${s("source")}, ${s("submittedAt")}${scoring ? `, ${s("score")}, ${s("maxScore")}, ${s("passed")}` : ""}${attributed ? `, ${s("attribution")}` : ""})
     values (v_form.${f("tenant")}, v_form.${f("id")}, v_form.${f("currentVersion")}, form_submission_save.subject_type, form_submission_save.subject_id, form_submission_save.respondent, form_submission_save.answers,
       case when form_submission_save.draft then 'draft' else 'submitted' end, form_submission_save.source,
-      case when form_submission_save.draft then null else now() end${scoring ? ", (v_grade ->> 'score')::numeric, (v_grade ->> 'maxScore')::numeric, (v_grade ->> 'passed')::boolean" : ""})
+      case when form_submission_save.draft then null else now() end${scoring ? ", (v_grade ->> 'score')::numeric, (v_grade ->> 'maxScore')::numeric, (v_grade ->> 'passed')::boolean" : ""}${attributed ? ", form_submission_save.attribution" : ""})
     returning * into v_row;
   end if;
   if not form_submission_save.draft then${handlerCase}
@@ -705,7 +738,7 @@ begin
   return ${submissionJson("v_row")};
 end;
 $$;
-revoke execute on function ${fn("form_submission_save")}(uuid, jsonb, text, text, uuid, text, boolean, uuid) from public, anon, authenticated;
+revoke execute on function ${fn("form_submission_save")}(uuid, jsonb, text, text, uuid, text, boolean, uuid, jsonb) from public, anon, authenticated;
 
 -- Submits answers as the caller, or saves them as a draft to finish later
 -- (submission_id continues one). A subject links the submission to a record
@@ -766,9 +799,12 @@ grant execute on function ${fn("get_public_form")}(text) to anon, authenticated,
 -- Submits answers through a public link. Each caller (the user, else the
 -- right-most x-forwarded-for hop) gets options.publicLimit submissions per
 -- form when the rate-limit module is installed, and before_public_form_submission
--- receives the bot-check token to refuse it.
+-- receives the bot-check token to refuse it. attribution keeps the visit's
+-- UTM parameters, click ids, referrer and landing page, at most 500
+-- characters each; other keys are dropped.
 drop function if exists ${fn("submit_public_form")}(text, jsonb, text);
-create or replace function ${fn("submit_public_form")}(token text, answers jsonb, bot_token text default null, submission_id uuid default null)
+drop function if exists ${fn("submit_public_form")}(text, jsonb, text, uuid);
+create or replace function ${fn("submit_public_form")}(token text, answers jsonb, bot_token text default null, submission_id uuid default null, attribution jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -788,12 +824,13 @@ begin
     ["jsonb", "submit_public_form.answers"],
     ["text", "submit_public_form.bot_token"],
   ])}
-  v_result := ${fn("form_submission_save")}(v_form_id, submit_public_form.answers, null, null, auth.uid(), 'public', false, submit_public_form.submission_id);
+  v_result := ${fn("form_submission_save")}(v_form_id, submit_public_form.answers, null, null, auth.uid(), 'public', false, submit_public_form.submission_id,
+    ${cleanAttribution("submit_public_form.attribution")});
   return jsonb_build_object('id', v_result -> 'id', 'status', v_result -> 'status', 'submittedAt', v_result -> 'submittedAt');
 end;
 $$;
-revoke all on function ${fn("submit_public_form")}(text, jsonb, text, uuid) from public;
-grant execute on function ${fn("submit_public_form")}(text, jsonb, text, uuid) to anon, authenticated, service_role;
+revoke all on function ${fn("submit_public_form")}(text, jsonb, text, uuid, jsonb) from public;
+grant execute on function ${fn("submit_public_form")}(text, jsonb, text, uuid, jsonb) to anon, authenticated, service_role;
 
 -- Starts a public respondent's attempt: saves an empty draft and returns its
 -- id, when it started and the form's time limit in seconds (null when the
@@ -996,7 +1033,18 @@ export const FORMS: BlockSqlDefinition = {
   description:
     "Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.",
   requires: ["memberships", "permissions", "jsonb-schemas"],
-  integrates: ["custom-fields", "share-links", "rate-limit", "outbox", "audit"],
+  integrates: [
+    "custom-fields",
+    "share-links",
+    "rate-limit",
+    "outbox",
+    "audit",
+    "contacts",
+    "deals",
+    "pipelines",
+    "activities",
+    "assignment",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,

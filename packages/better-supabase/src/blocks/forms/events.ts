@@ -15,6 +15,7 @@ export type FormsEvents = {
   readonly "form_submission.archived": FormSubmissionEventData;
   readonly "form_submission.restored": FormSubmissionEventData;
   readonly "form_submission.purged": FormSubmissionEventData;
+  readonly "form_submission.converted": FormSubmissionEventData;
 };
 
 /** The `forms` block's event types, for its manifest and `onBlockEvent`. */
@@ -26,4 +27,5 @@ export const formsEvents: Events<FormsEvents> = defineEvents({
   "form_submission.archived": event<FormSubmissionEventData>(),
   "form_submission.restored": event<FormSubmissionEventData>(),
   "form_submission.purged": event<FormSubmissionEventData>(),
+  "form_submission.converted": event<FormSubmissionEventData>(),
 });

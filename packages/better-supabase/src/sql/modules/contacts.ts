@@ -48,7 +48,7 @@ import { moduleOperations } from "./permissions-model.ts";
 const COMPANY_LIFECYCLES = ["lead", "prospect", "customer", "churned"] as const;
 
 /** The lifecycle stages `options.personLifecycles` falls back to. */
-const PERSON_LIFECYCLES = [
+export const PERSON_LIFECYCLES: readonly string[] = [
   "lead",
   "mql",
   "sql",

@@ -205,6 +205,7 @@ const SUBJECT_EVENTS = [
   "form_submission.archived",
   "form_submission.restored",
   "form_submission.purged",
+  "form_submission.converted",
   "signature_request.requested",
   "signature_request.signed",
   "signature_request.completed",

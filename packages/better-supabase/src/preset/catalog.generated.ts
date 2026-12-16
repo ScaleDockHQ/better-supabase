@@ -3680,7 +3680,12 @@ export const PRESET_CATALOG: PresetCatalog = {
         "share-links",
         "rate-limit",
         "outbox",
-        "audit"
+        "audit",
+        "contacts",
+        "deals",
+        "pipelines",
+        "activities",
+        "assignment"
       ],
       "manifest": "forms",
       "scopes": [
@@ -3988,11 +3993,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         "outbox",
         "audit",
         "state-machine",
-        "notifications"
+        "notifications",
+        "imports"
       ],
       "manifest": "pipelines",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "imports"
       ],
       "seeds": {
         "variants": [
@@ -4190,11 +4199,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         "queue",
         "bookings",
         "contacts",
-        "tasks"
+        "tasks",
+        "imports"
       ],
       "manifest": "activities",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "imports"
       ],
       "entities": {
         "specs": {
@@ -4275,6 +4288,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "numbering",
         "activities",
         "custom-fields",
+        "imports",
         "pipelines"
       ],
       "manifest": "deals",
@@ -4282,6 +4296,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "tenant"
       ],
       "contributes": [
+        "imports",
         "pipelines"
       ],
       "links": [
@@ -37723,6 +37738,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "FormAnswers"
         },
         {
+          "name": "FormAttribution"
+        },
+        {
           "name": "FormCondition"
         },
         {
@@ -37817,7 +37835,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "form_submission.reviewed",
           "form_submission.archived",
           "form_submission.restored",
-          "form_submission.purged"
+          "form_submission.purged",
+          "form_submission.converted"
         ]
       },
       "entityLists": {
