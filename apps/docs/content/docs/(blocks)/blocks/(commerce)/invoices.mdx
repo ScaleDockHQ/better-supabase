@@ -1391,7 +1391,7 @@ line (`customer`, `internal`, `own_warranty`, `supplier_warranty` or
 
 `invoiceFromSources` builds invoices from delivered orders, delivered shipments and unbilled time for one party. The sources split into one draft invoice per billing party and currency, so a customer with an `own_warranty` line and a customer line gets two invoices. Totals and tax of the invoices add up to the sources, the tax code and payment terms resolve as for any invoice, and the legal entity of the first source is used.
 
-Each invoice line keeps its origin in `invoice_line_sources` (the source, the order line and the quantity). A source is invoiced once: a repeat call returns it in `skipped` and writes nothing. An order line can be invoiced in parts with `lines: [{ id, quantity }]`; the quantity can't exceed what was delivered and not yet invoiced (`INVOICE_SOURCE_QUANTITY`). A void invoice releases its quantities. Only the selected order of a variant group is invoiced. The call is refused in import mode, because imported invoices come in through the invoice import.
+Each invoice line keeps its origin in `invoice_line_sources` (the source, the order line and the quantity). A source is invoiced once: a repeat call returns it in `skipped` with the reason `invoiced` and writes nothing. An order line can be invoiced in parts with `lines: [{ id, quantity }]`; the quantity can't exceed what was delivered and not yet invoiced (`INVOICE_SOURCE_QUANTITY`). A void invoice releases its quantities. Only the selected order of a variant group is invoiced. The call is refused in import mode, because imported invoices come in through the invoice import.
 
 ```ts
 const result = await bsb.invoices
@@ -1409,8 +1409,16 @@ const result = await bsb.invoices
   .orThrow();
 
 result.invoices; // [{ id, currency, total }]
-result.skipped; // sources that were already invoiced
+result.skipped; // [{ type, id, reason, quantity }]
 ```
+
+An order bills what was delivered, with its fulfillments and with its shipments, and no unit is billed twice. A shipment names a product and not an order line, so its units go to the order lines of that product in order. When a shipment line has the stock allocation of an order line (`allocation_id`), it goes to that line, and the units are known to be others than the ones a fulfillment sent. Without it, 2 units fulfilled and 3 shipped may be 3 or 5 units, and the lower number is billed. The rest comes back in `skipped`:
+
+| `reason`      | What was left out                                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `invoiced`    | nothing of the source is left to invoice                                                                                                  |
+| `overlap`     | `quantity` units that fulfillments and shipments may both name. If they were other units, fulfill them on the order too and invoice again |
+| `not_ordered` | `quantity` units shipped above what the order has. Add them to an order to invoice them                                                   |
 
 `sourcesReadyToInvoice(orgId, party?)` lists what can be invoiced now: orders and shipments with a quantity left, and unbilled time. Time sources use the rate card of billable time, and an entry without a rate is left out. The SQL functions are `invoice_from_sources` and `sources_ready_to_invoice`.
 
