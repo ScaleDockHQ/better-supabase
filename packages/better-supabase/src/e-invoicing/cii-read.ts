@@ -3,7 +3,7 @@ import type { EInvoiceMailParty } from "./party.ts";
 import type { UblBill } from "./read.ts";
 import type { Tree } from "./ubl-tree.ts";
 
-import { parseXml } from "../core/xml.ts";
+import { parseDocument } from "./parse-document.ts";
 import { billFrom } from "./read.ts";
 import {
   abs,
@@ -263,7 +263,7 @@ export async function fromCii(
   options: FromCiiOptions = {},
 ): Promise<CiiBill> {
   const root = child(
-    await parseXml(xml, READER, options.xmlParser),
+    await parseDocument(xml, READER, options.xmlParser),
     "CrossIndustryInvoice",
   );
 

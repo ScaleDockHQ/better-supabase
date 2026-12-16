@@ -64,6 +64,10 @@ describe("participant ids", () => {
       type: "Invoice",
       id: "I-9",
     });
+    expect(ublDocumentOf("<ID ".repeat(50_000))).toEqual({
+      type: "Invoice",
+      id: "",
+    });
     expect(ublDocumentOf("nothing")).toEqual({ type: "Invoice", id: "" });
   });
 });

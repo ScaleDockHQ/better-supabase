@@ -7,7 +7,8 @@ import type {
 import type { Checker, Tree } from "./ubl-tree.ts";
 
 import { isRecord, portOf } from "../core/block-helpers.ts";
-import { getXmlParser, parseXml } from "../core/xml.ts";
+import { getXmlParser } from "../core/xml.ts";
+import { parseDocument } from "./parse-document.ts";
 import {
   NLCIUS_CUSTOMIZATION,
   PEPPOL_BIS_CUSTOMIZATION,
@@ -786,7 +787,7 @@ function rulesValidator(
       let parsed: unknown;
 
       try {
-        parsed = await parseXml(document.xml, caller, parserModule);
+        parsed = await parseDocument(document.xml, caller, parserModule);
       } catch (cause) {
         assertions.push({
           rule: "XML",

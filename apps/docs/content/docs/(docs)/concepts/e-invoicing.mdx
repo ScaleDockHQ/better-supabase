@@ -258,9 +258,13 @@ A line keeps its quantity, price and discount when the block's rounding gives
 the same net amount. A price with more decimals than the currency has, a base
 quantity or a line charge becomes one unit of the line's net amount instead.
 Allowances and charges on the whole document become lines of their own, an
-allowance with a negative amount. `fromUbl` refuses a document with a document
-type declaration and one over 32 million characters. Compare `bill.payable` and `bill.taxTotal`
-with the created bill's totals before you approve it.
+allowance with a negative amount.
+
+`fromUbl` refuses a document with a document type declaration, one over 32
+million characters, and one with a number, a date or a time of more than 64
+characters. The offline validators report those as a fatal `XML` assertion.
+Compare `bill.payable` and `bill.taxTotal` with the created bill's totals before
+you approve it.
 
 ## Participant ids
 

@@ -11,6 +11,7 @@ import type {
 } from "./vat-categories.ts";
 
 import { minorUnits, money, toDecimal } from "../commerce/money.ts";
+import { withoutTrailingZeros } from "../commerce/scaled.ts";
 import { unitCodeOf } from "../commerce/units.ts";
 import { toBase64 } from "../core/base64.ts";
 import { roundDiv } from "../core/round-div.ts";
@@ -187,7 +188,7 @@ export interface UblOptions {
 export function decimalOf(value: number): { digits: bigint; scale: bigint } {
   const text = Number.isInteger(value) ? String(value) : value.toFixed(10);
   const [whole = "0", fraction = ""] = text.split(".");
-  const trimmed = fraction.replace(/0+$/, "");
+  const trimmed = withoutTrailingZeros(fraction);
 
   return {
     digits: BigInt(whole + trimmed),

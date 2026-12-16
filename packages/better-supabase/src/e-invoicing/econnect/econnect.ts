@@ -93,7 +93,7 @@ export function endpointOfParticipant(
 export function ublDocumentOf(xml: string): Omit<EInvoiceDocument, "xml"> {
   const root = /<(?:[\w-]+:)?(Invoice|CreditNote)[\s>]/.exec(xml)?.[1];
 
-  const id = /<(?:[\w-]+:)?ID(?:\s[^>]*)?>([^<]+)<\/(?:[\w-]+:)?ID>/.exec(
+  const id = /<(?:[\w-]+:)?ID(?:\s[^<>]*)?>([^<]+)<\/(?:[\w-]+:)?ID>/.exec(
     xml,
   )?.[1];
 

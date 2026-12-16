@@ -8,7 +8,8 @@ import type { Tree } from "./ubl-tree.ts";
 import { isCurrency, money } from "../commerce/money.ts";
 import { roundDiv } from "../core/round-div.ts";
 import { temporal } from "../core/temporal-required.ts";
-import { el, parseXml } from "../core/xml.ts";
+import { el } from "../core/xml.ts";
+import { parseDocument } from "./parse-document.ts";
 import {
   PEPPOL_ORDER_CUSTOMIZATION,
   PEPPOL_ORDER_ONLY_PROFILE,
@@ -437,7 +438,10 @@ export async function fromUblOrder(
   xml: string,
   options: FromUblOrderOptions = {},
 ): Promise<UblOrder> {
-  const root = child(await parseXml(xml, READER, options.xmlParser), "Order");
+  const root = child(
+    await parseDocument(xml, READER, options.xmlParser),
+    "Order",
+  );
 
   if (root === undefined) {
     throw new TypeError(`${READER}: the document is not a UBL Order`);

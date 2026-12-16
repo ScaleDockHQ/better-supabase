@@ -9,9 +9,10 @@ import type {
 import type { Tree } from "./ubl-tree.ts";
 
 import { isCurrency, money, parseMoney } from "../commerce/money.ts";
+import { withoutTrailingZeros } from "../commerce/scaled.ts";
 import { roundDiv } from "../core/round-div.ts";
 import { temporal } from "../core/temporal-required.ts";
-import { parseXml } from "../core/xml.ts";
+import { parseDocument } from "./parse-document.ts";
 import { attribute, child, children, text } from "./ubl-tree.ts";
 
 export interface FromUblOptions {
@@ -179,10 +180,9 @@ export function exact(
 
   try {
     // "50.000" is a whole number of cents, written with more decimals.
-    return parseMoney(
-      value.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""),
-      currency,
-    );
+    const kept = value.includes(".") ? withoutTrailingZeros(value) : value;
+
+    return parseMoney(kept.endsWith(".") ? kept.slice(0, -1) : kept, currency);
   } catch {
     return undefined;
   }
@@ -335,7 +335,7 @@ export async function fromUbl(
   xml: string,
   options: FromUblOptions = {},
 ): Promise<UblBill> {
-  const parsed = await parseXml(xml, "fromUbl", options.xmlParser);
+  const parsed = await parseDocument(xml, "fromUbl", options.xmlParser);
   const invoice = child(parsed, "Invoice");
   const creditNote = child(parsed, "CreditNote");
   const root = invoice ?? creditNote;

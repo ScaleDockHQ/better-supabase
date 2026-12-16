@@ -163,6 +163,7 @@ out, because their amounts repeat other lines. When the lines, discounts and
 charges don't add up to the total before VAT, it throws instead of making a bill
 that is wrong.
 
-The document comes from outside. `fromCii` refuses a document type declaration
-and a very long document, and does not validate the rest. Match the supplier by
+The document comes from outside. `fromCii` refuses a document type declaration,
+a very long document and a number or date of more than 64 characters, and does
+not validate the rest. Match the supplier by
 VAT number and compare the bill's totals before you approve it.

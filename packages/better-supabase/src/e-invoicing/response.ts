@@ -11,7 +11,8 @@ import type {
 } from "./response-codes.ts";
 
 import { temporal } from "../core/temporal-required.ts";
-import { el, parseXml } from "../core/xml.ts";
+import { el } from "../core/xml.ts";
+import { parseDocument } from "./parse-document.ts";
 import {
   INVOICE_RESPONSE_CUSTOMIZATION,
   INVOICE_RESPONSE_PROFILE,
@@ -153,7 +154,7 @@ export async function parseApplicationResponse(
   options: ReadApplicationResponseOptions = {},
 ): Promise<ApplicationResponse> {
   const root = child(
-    await parseXml(xml, "parseApplicationResponse", options.xmlParser),
+    await parseDocument(xml, "parseApplicationResponse", options.xmlParser),
     "ApplicationResponse",
   );
 
