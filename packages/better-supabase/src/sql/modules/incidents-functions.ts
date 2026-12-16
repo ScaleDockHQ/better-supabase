@@ -9,6 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -352,11 +353,7 @@ as $$
 declare
   v_row ${components}%rowtype;
 begin
-  select * into v_row from ${components} x where x.${c("id")} = delete_status_component.component_id;
-  if not found then
-    ${componentNotFound}
-  end if;
-  ${hideRecord(ctx, `v_row.${c("tenant")}`, componentNotFound)}
+  ${loadRecord(`select * into v_row from ${components} x where x.${c("id")} = delete_status_component.component_id;`, componentNotFound, hideRecord(ctx, `v_row.${c("tenant")}`, componentNotFound))}
   if not ${allowed(`v_row.${c("tenant")}`, manage)} then
     ${forbidden("not allowed to manage status components")}
   end if;
@@ -445,11 +442,7 @@ as $$
 declare
   v_row ${incidents}%rowtype;
 begin
-  select * into v_row from ${incidents} x where x.${i("id")} = update_incident.incident_id for update;
-  if not found then
-    ${incidentNotFound}
-  end if;
-  ${hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound)}
+  ${loadRecord(`select * into v_row from ${incidents} x where x.${i("id")} = update_incident.incident_id for update;`, incidentNotFound, hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound))}
   if not ${allowed(`v_row.${i("tenant")}`, write)} then
     ${forbidden("not allowed to change incidents")}
   end if;
@@ -510,11 +503,7 @@ declare
   v_from text;
   v_update ${updates}%rowtype;
 begin
-  select * into v_row from ${incidents} x where x.${i("id")} = post_incident_update.incident_id for update;
-  if not found then
-    ${incidentNotFound}
-  end if;
-  ${hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound)}
+  ${loadRecord(`select * into v_row from ${incidents} x where x.${i("id")} = post_incident_update.incident_id for update;`, incidentNotFound, hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound))}
   if not ${allowed(`v_row.${i("tenant")}`, write)} then
     ${forbidden("not allowed to update incidents")}
   end if;
@@ -573,11 +562,7 @@ as $$
 declare
   v_row ${incidents}%rowtype;
 begin
-  select * into v_row from ${incidents} x where x.${i("id")} = set_incident_impacts.incident_id for update;
-  if not found then
-    ${incidentNotFound}
-  end if;
-  ${hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound)}
+  ${loadRecord(`select * into v_row from ${incidents} x where x.${i("id")} = set_incident_impacts.incident_id for update;`, incidentNotFound, hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound))}
   if not ${allowed(`v_row.${i("tenant")}`, write)} then
     ${forbidden("not allowed to change incidents")}
   end if;
@@ -675,11 +660,7 @@ declare
   v_row ${incidents}%rowtype;
   v_post ${postmortems}%rowtype;
 begin
-  select * into v_row from ${incidents} x where x.${i("id")} = upsert_incident_postmortem.incident_id;
-  if not found then
-    ${incidentNotFound}
-  end if;
-  ${hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound)}
+  ${loadRecord(`select * into v_row from ${incidents} x where x.${i("id")} = upsert_incident_postmortem.incident_id;`, incidentNotFound, hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound))}
   if not ${allowed(`v_row.${i("tenant")}`, write)} then
     ${forbidden("not allowed to write postmortems")}
   end if;
@@ -713,11 +694,7 @@ declare
   v_row ${incidents}%rowtype;
   v_post ${postmortems}%rowtype;
 begin
-  select * into v_row from ${incidents} x where x.${i("id")} = publish_incident_postmortem.incident_id;
-  if not found then
-    ${incidentNotFound}
-  end if;
-  ${hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound)}
+  ${loadRecord(`select * into v_row from ${incidents} x where x.${i("id")} = publish_incident_postmortem.incident_id;`, incidentNotFound, hideRecord(ctx, `v_row.${i("tenant")}`, incidentNotFound))}
   if not ${allowed(`v_row.${i("tenant")}`, manage)} then
     ${forbidden("not allowed to publish postmortems")}
   end if;
@@ -790,11 +767,7 @@ declare
   v_task uuid;
   v_id uuid;
 begin
-  select * into v_post from ${postmortems} x where x.${pm("id")} = create_incident_postmortem_action.postmortem_id;
-  if not found then
-    ${postmortemMissing}
-  end if;
-  ${hideRecord(ctx, `v_post.${pm("tenant")}`, postmortemMissing)}
+  ${loadRecord(`select * into v_post from ${postmortems} x where x.${pm("id")} = create_incident_postmortem_action.postmortem_id;`, postmortemMissing, hideRecord(ctx, `v_post.${pm("tenant")}`, postmortemMissing))}
   if not ${allowed(`v_post.${pm("tenant")}`, write)} then
     ${fail("INCIDENTS_FORBIDDEN", "not allowed to write postmortems")}
   end if;
@@ -823,11 +796,7 @@ declare
   v_action ${actions}%rowtype;
   v_post ${postmortems}%rowtype;
 begin
-  select * into v_action from ${actions} x where x.${a("id")} = delete_incident_postmortem_action.action_id;
-  if not found then
-    ${actionMissing}
-  end if;
-  ${hideRecord(ctx, `v_action.${a("tenant")}`, actionMissing)}
+  ${loadRecord(`select * into v_action from ${actions} x where x.${a("id")} = delete_incident_postmortem_action.action_id;`, actionMissing, hideRecord(ctx, `v_action.${a("tenant")}`, actionMissing))}
   if not ${allowed(`v_action.${a("tenant")}`, write)} then
     ${fail("INCIDENTS_FORBIDDEN", "not allowed to write postmortems")}
   end if;

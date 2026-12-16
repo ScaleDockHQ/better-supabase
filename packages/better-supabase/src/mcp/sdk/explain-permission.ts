@@ -14,6 +14,8 @@ import { settle } from "../../server/respond.ts";
 import {
   EXPLAIN_PERMISSION_TOOL,
   explainPermissionCall,
+  explainPermissionDescription,
+  explainPermissionSchema,
 } from "../explain-permission-call.ts";
 import { isObject } from "../json-rpc.ts";
 import { MCP_AUTH_STATE_KEY } from "./sdk.ts";
@@ -24,30 +26,32 @@ export interface ExplainPermissionInput {
   readonly key: string;
   /** The member to explain. Defaults to the caller. */
   readonly userId?: string;
+  /** The tenant, under the argument name the `tenant` option gives. */
+  readonly [tenant: string]: string | undefined;
 }
 
 /**
  * The tool's input schema as the MCP SDK takes it: a Standard Schema that
- * validates `{ key, userId? }` and gives its JSON Schema to `tools/list`.
+ * validates `key`, `userId` and the tenant argument `options` turns on, and
+ * gives its JSON Schema to `tools/list`.
  */
-export const explainPermissionInputSchema: StandardSchemaWithJSON<ExplainPermissionInput> =
-  {
+export function explainPermissionInput(
+  options: Pick<ExplainPermissionToolOptions, "tenant" | "self"> = {},
+): StandardSchemaWithJSON<ExplainPermissionInput> {
+  const schema = explainPermissionSchema(options);
+
+  return {
     "~standard": {
       version: 1,
       vendor: "better-supabase",
       validate(value: unknown) {
-        const entries = new Map<string, unknown>(
+        const entries: readonly (readonly [string, unknown])[] =
           typeof value === "object" && value !== null && !Array.isArray(value)
             ? Object.entries(value)
-            : [],
-        );
+            : [];
 
-        const key = entries.get("key");
-        const userId = entries.get("userId");
-
-        const extra = [...entries.keys()].filter(
-          (name) => name !== "key" && name !== "userId",
-        );
+        const given = new Map(entries);
+        const key = given.get("key");
 
         if (typeof key !== "string" || key === "") {
           return {
@@ -57,29 +61,41 @@ export const explainPermissionInputSchema: StandardSchemaWithJSON<ExplainPermiss
           };
         }
 
-        if (userId !== undefined && typeof userId !== "string") {
-          return {
-            issues: [{ message: "userId must be a string", path: ["userId"] }],
-          };
-        }
+        const input: Record<string, string> = {};
+        const issues: { message: string; path: string[] }[] = [];
 
-        if (extra.length > 0) {
-          return {
-            issues: extra.map((name) => ({
+        for (const [name, entry] of given) {
+          if (!Object.hasOwn(schema.properties, name)) {
+            issues.push({
               message: `${name} is not an argument of explain_permission`,
               path: [name],
-            })),
-          };
+            });
+          } else if (typeof entry === "string") {
+            input[name] = entry;
+          } else if (entry !== undefined) {
+            issues.push({ message: `${name} must be a string`, path: [name] });
+          }
         }
 
-        return { value: userId === undefined ? { key } : { key, userId } };
+        for (const name of schema.required) {
+          if (!given.has(name) || given.get(name) === "") {
+            issues.push({ message: `${name} is required`, path: [name] });
+          }
+        }
+
+        return issues.length > 0 ? { issues } : { value: { ...input, key } };
       },
       jsonSchema: {
-        input: () => structuredClone(EXPLAIN_PERMISSION_TOOL.inputSchema),
-        output: () => structuredClone(EXPLAIN_PERMISSION_TOOL.inputSchema),
+        input: () => ({ ...structuredClone(schema) }),
+        output: () => ({ ...structuredClone(schema) }),
       },
     },
   };
+}
+
+/** The input schema of a tool that takes `key` and `userId` only. */
+export const explainPermissionInputSchema: StandardSchemaWithJSON<ExplainPermissionInput> =
+  explainPermissionInput();
 
 /** Options of `registerExplainPermission` and `explainPermissionHandler`. */
 export type ExplainPermissionRegistration = ExplainPermissionToolOptions & {
@@ -96,6 +112,10 @@ export type ExplainPermissionRegistration = ExplainPermissionToolOptions & {
    * to `null`: the permissions block's SQL, or `explain`, decides who may ask.
    */
   readonly permission?: unknown;
+  /** The schema of the explanation, listed as the tool's `outputSchema`. */
+  readonly outputSchema?: StandardSchemaWithJSON;
+  /** The tool's `_meta`, such as the OAuth scope a gateway reads. */
+  readonly meta?: Readonly<Record<string, unknown>>;
 };
 
 /** The user `createMcpAuth(...).serve` verified for this call, if any. */
@@ -139,7 +159,7 @@ export function explainPermissionHandler(
     const caller = options.caller?.(ctx) ?? verifiedUser(ctx);
 
     const outcome = await settle(() =>
-      explainPermissionCall(options, args, caller),
+      explainPermissionCall(options, args, caller, ctx),
     );
 
     return outcome.ok
@@ -187,8 +207,12 @@ export function registerExplainPermission(
 ): RegisteredTool {
   const config = {
     title: EXPLAIN_PERMISSION_TOOL.title,
-    description: EXPLAIN_PERMISSION_TOOL.description,
-    inputSchema: explainPermissionInputSchema,
+    description: explainPermissionDescription(options),
+    inputSchema: explainPermissionInput(options),
+    ...(options.outputSchema === undefined
+      ? {}
+      : { outputSchema: options.outputSchema }),
+    ...(options.meta === undefined ? {} : { _meta: { ...options.meta } }),
     annotations: { ...EXPLAIN_PERMISSION_TOOL.annotations },
     permission: options.permission ?? null,
   };

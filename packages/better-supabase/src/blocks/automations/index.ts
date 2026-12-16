@@ -35,6 +35,16 @@ export {
 } from "./automations.ts";
 
 export {
+  importRulesCsv,
+  parseRuleText,
+  RuleTextError,
+  type ParsedRuleText,
+  type RuleCsvImport,
+  type RuleCsvIssue,
+  type RuleCsvOptions,
+} from "./rule-text.ts";
+
+export {
   createTimedRules,
   TIMED_RULES_TICK,
   timedRulesTick,

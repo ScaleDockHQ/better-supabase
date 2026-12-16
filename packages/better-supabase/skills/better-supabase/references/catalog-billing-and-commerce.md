@@ -309,8 +309,8 @@ Warehouse work over inventory: pick waves and pick lists made from stock allocat
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `inventory`
 - Works with: `tasks`, `relations`, `outbox`, `audit`
-- Entities: `pick_list`, `pick_wave`, `pick_line`, `count_plan`, `putaway_rule`, `bin_slot`, `variant_size`
-- Tables: `pick_lists`, `pick_waves`, `pick_lines`, `count_plans`, `putaway_rules`, `bin_slots`, `variant_sizes`
+- Entities: `pick_list`, `pick_wave`, `pick_line`, `count_plan`, `putaway_rule`, `bin_slot`, `variant_size`, `tyre_set`
+- Tables: `pick_lists`, `pick_waves`, `pick_lines`, `count_plans`, `putaway_rules`, `bin_slots`, `variant_sizes`, `tyre_sets`
 - Permission keys: `warehouse.read`, `warehouse.pick`, `warehouse.manage`
 - Events (`WarehouseEvents`): `count_plan.created`, `count_plan.executed`, `pick_list.created`, `pick_list.picked`, `pick_wave.completed`, `pick_wave.created`, `pick_wave.released`
 

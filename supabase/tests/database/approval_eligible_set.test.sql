@@ -76,6 +76,12 @@ begin
     perform set_config('test.set_' || v_name, coalesce(v_result, ''), false);
     perform set_config('test.parity_' || v_name, coalesce(v_parity, ''), false);
     perform set_config('test.calls_' || v_name, v_calls::text, false);
+    -- The seeds may add pending requests that ask for other permissions; each
+    -- distinct one costs one call.
+    perform set_config('test.perms_' || v_name, (select count(distinct s.ap ->> 'permission') from better_supabase.approval_requests r,
+      lateral (values (r.policy -> 'steps' -> r.step -> 'approvers'),
+        (case when coalesce((r.policy -> 'steps' -> r.step ->> 'escalated')::boolean, false) then r.policy -> 'steps' -> r.step -> 'escalateTo' end)) s (ap)
+      where r.status = 'pending' and r.tenant_id in (select better_supabase.member_organization_ids()) and s.ap ->> 'permission' is not null)::text, false);
   end loop;
   perform set_config('test.set_no_xid', (pg_current_xact_id_if_assigned() is null)::text, false);
   perform set_config('request.jwt.claims', '', true);
@@ -96,6 +102,10 @@ begin
   v_calls := (select coalesce(sum(f.calls), 0) from pg_stat_xact_user_functions f where f.schemaname = 'better_supabase' and f.funcname = 'tenant_ids_with');
   perform set_config('test.set_next_ann', coalesce((select string_agg(r.subject_id, ',' order by r.subject_id) from better_supabase.approval_eligible_ids_in() x join better_supabase.approval_requests r on r.id = x where r.subject_type = 'eligible_set'), ''), false);
   perform set_config('test.calls_next_ann', ((select coalesce(sum(f.calls), 0) from pg_stat_xact_user_functions f where f.schemaname = 'better_supabase' and f.funcname = 'tenant_ids_with') - v_calls)::text, false);
+  perform set_config('test.perms_next_ann', (select count(distinct s.ap ->> 'permission') from better_supabase.approval_requests r,
+    lateral (values (r.policy -> 'steps' -> r.step -> 'approvers'),
+      (case when coalesce((r.policy -> 'steps' -> r.step ->> 'escalated')::boolean, false) then r.policy -> 'steps' -> r.step -> 'escalateTo' end)) s (ap)
+    where r.status = 'pending' and r.tenant_id in (select better_supabase.member_organization_ids()) and s.ap ->> 'permission' is not null)::text, false);
   perform set_config('request.jwt.claims', '', true);
 end;
 $$;
@@ -108,16 +118,16 @@ select is(current_setting('test.set_no_xid'), 'true', 'the reads ran without a t
 
 select is(current_setting('test.set_ann'), 'p1,p2,p3,p4,p5,p6,u1', 'Ann decides the Acme permission requests and the Globex request that names her');
 select is(current_setting('test.set_ann'), current_setting('test.parity_ann'), 'Ann''s set matches approval_eligible');
-select is(current_setting('test.calls_ann'), '1', 'one tenant_ids_with call for the one permission, across both tenants');
+select is(current_setting('test.calls_ann'), current_setting('test.perms_ann'), 'one tenant_ids_with call per permission, across both tenants');
 
 select is(current_setting('test.set_ann_again'), current_setting('test.set_ann'), 'the same claims read the same set again');
-select is(current_setting('test.calls_ann_again'), '1', 'a second read computes the set again; it keeps nothing between calls');
+select is(current_setting('test.calls_ann_again'), current_setting('test.perms_ann_again'), 'a second read computes the set again; it keeps nothing between calls');
 select is(current_setting('test.set_ann_wrapper'), current_setting('test.set_ann'), 'approval_eligible_ids() returns the same set');
-select is(current_setting('test.calls_ann_wrapper'), '1', 'approval_eligible_ids() asks each permission once as well');
+select is(current_setting('test.calls_ann_wrapper'), current_setting('test.perms_ann_wrapper'), 'approval_eligible_ids() asks each permission once as well');
 
 select is(current_setting('test.set_ben'), 'm1,m2,m3', 'Ben, in the same transaction, gets his own set');
 select is(current_setting('test.set_ben'), current_setting('test.parity_ben'), 'Ben''s set matches approval_eligible');
-select is(current_setting('test.calls_ben'), '1', 'Ben''s set checks the permission once for him');
+select is(current_setting('test.calls_ben'), current_setting('test.perms_ben'), 'Ben''s set checks the permission once for him');
 
 select is(current_setting('test.set_ben_outside'), 'b1', 'outside => true answers the Globex request that names Ben, outside his tenants');
 select is(current_setting('test.set_ben_outside'), current_setting('test.parity_ben_outside'), 'the outside set matches approval_eligible');
@@ -131,7 +141,7 @@ select is(current_setting('test.set_ann_acme'), 'p1,p2,p3,p4,p5,p6', 'approval_e
 select is(current_setting('test.set_ann_acme'), current_setting('test.parity_ann_acme'), 'the tenant set matches approval_eligible');
 
 select is(current_setting('test.set_next_ben'), 'm1,m2,m3', 'a later transaction starts with Ben and reads none of Ann''s set');
-select is(current_setting('test.calls_next_ann'), '1', 'a later transaction checks Ann''s permission once');
+select is(current_setting('test.calls_next_ann'), current_setting('test.perms_next_ann'), 'a later transaction checks Ann''s permission once');
 
 -- A decision written in the transaction counts at once.
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated"}', true);

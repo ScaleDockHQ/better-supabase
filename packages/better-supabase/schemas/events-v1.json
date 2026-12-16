@@ -3385,8 +3385,14 @@
     "warranty_claim.created.v1": {
       "$ref": "#/$defs/WarrantyClaimEventData"
     },
+    "warranty_claim.credited.v1": {
+      "$ref": "#/$defs/WarrantyClaimCreditedEventData"
+    },
     "warranty_claim.decided.v1": {
       "$ref": "#/$defs/WarrantyClaimDecidedEventData"
+    },
+    "warranty_claim.feedback_added.v1": {
+      "$ref": "#/$defs/WarrantyClaimFeedbackEventData"
     },
     "warranty_claim.received.v1": {
       "$ref": "#/$defs/WarrantyClaimReceivedEventData"
@@ -20729,6 +20735,58 @@
         "email"
       ]
     },
+    "WarrantyClaimCreditedEventData": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "string",
+          "description": "This credit, minor units as text."
+        },
+        "creditedAmount": {
+          "type": "string",
+          "description": "Everything credited so far, minor units as text."
+        },
+        "sourceType": {
+          "type": "string",
+          "description": "The record credited, such as a work order."
+        },
+        "sourceId": {
+          "type": "string"
+        },
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "description": "The claim."
+        },
+        "title": {
+          "type": "string"
+        },
+        "assetId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The asset the claim covers, or `null` for a claim without one."
+        },
+        "status": {
+          "type": "string",
+          "description": "`draft`, `submitted`, `approved`, `denied` or `closed`."
+        }
+      },
+      "required": [
+        "amount",
+        "creditedAmount",
+        "sourceType",
+        "sourceId",
+        "organizationId",
+        "id",
+        "title",
+        "assetId",
+        "status"
+      ]
+    },
     "WarrantyClaimDecidedEventData": {
       "type": "object",
       "properties": {
@@ -20747,8 +20805,11 @@
           "type": "string"
         },
         "assetId": {
-          "type": "string",
-          "description": "The asset the claim covers."
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The asset the claim covers, or `null` for a claim without one."
         },
         "status": {
           "type": "string",
@@ -20778,8 +20839,11 @@
           "type": "string"
         },
         "assetId": {
-          "type": "string",
-          "description": "The asset the claim covers."
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The asset the claim covers, or `null` for a claim without one."
         },
         "status": {
           "type": "string",
@@ -20787,6 +20851,44 @@
         }
       },
       "required": [
+        "organizationId",
+        "id",
+        "title",
+        "assetId",
+        "status"
+      ]
+    },
+    "WarrantyClaimFeedbackEventData": {
+      "type": "object",
+      "properties": {
+        "feedbackStatus": {
+          "type": "string",
+          "description": "`received`, `in_review`, `more_information`, `accepted`, `rejected` or `paid`."
+        },
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "description": "The claim."
+        },
+        "title": {
+          "type": "string"
+        },
+        "assetId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The asset the claim covers, or `null` for a claim without one."
+        },
+        "status": {
+          "type": "string",
+          "description": "`draft`, `submitted`, `approved`, `denied` or `closed`."
+        }
+      },
+      "required": [
+        "feedbackStatus",
         "organizationId",
         "id",
         "title",
@@ -20816,8 +20918,11 @@
           "type": "string"
         },
         "assetId": {
-          "type": "string",
-          "description": "The asset the claim covers."
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The asset the claim covers, or `null` for a claim without one."
         },
         "status": {
           "type": "string",

@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecord } from "../record-guard.ts";
 import {
   fail,
   SERVICE_CALLER,
@@ -413,11 +414,7 @@ declare
   v_row ${awards}%rowtype;
   v_ends date;
 begin
-  select * into v_row from ${awards} x where x.${w("id")} = end_funding_award.award_id for update;
-  if not found then
-    ${awardNotFound}
-  end if;
-  ${fundingGuard(ctx, `v_row.${w("tenant")}`, awardNotFound, write, fail("FUNDING_FORBIDDEN", "not allowed to change funding awards"))}
+  ${loadRecord(`select * into v_row from ${awards} x where x.${w("id")} = end_funding_award.award_id for update;`, awardNotFound, fundingGuard(ctx, `v_row.${w("tenant")}`, awardNotFound, write, fail("FUNDING_FORBIDDEN", "not allowed to change funding awards")))}
   if v_row.${w("status")} in ('ended', 'canceled') then
     return ${awardJson(ctx, "v_row")};
   end if;
@@ -531,11 +528,7 @@ declare
   v_start date;
   v_used numeric;${notifies ? "\n  v_claims text;" : ""}
 begin
-  select * into v_award from ${awards} x where x.${w("id")} = register_funding_delivery.award_id;
-  if not found then
-    ${awardNotFound}
-  end if;
-  ${fundingGuard(ctx, `v_award.${w("tenant")}`, awardNotFound, register, fail("FUNDING_FORBIDDEN", "not allowed to register funded care"))}
+  ${loadRecord(`select * into v_award from ${awards} x where x.${w("id")} = register_funding_delivery.award_id;`, awardNotFound, fundingGuard(ctx, `v_award.${w("tenant")}`, awardNotFound, register, fail("FUNDING_FORBIDDEN", "not allowed to register funded care")))}
   if v_source not in ${sqlList(DELIVERY_SOURCES)} then
     ${invalid("source_type is time_entry, booking or manual")}
   end if;

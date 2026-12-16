@@ -3,6 +3,7 @@ import type { ImportTargetContribution } from "../contributions.ts";
 import type { Names } from "./catalog-names.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, lockTable, serviceGrant, userGrant } from "../shared.ts";
 import { guard } from "./catalog-functions.ts";
 import { checks, IDENTIFIER_TYPES } from "./catalog-identifiers.ts";
@@ -662,11 +663,7 @@ declare
   v_product uuid;
   v_variant uuid;
 begin
-  select * into v_item from ${items} x where x.${s("id")} = promote_supplier_item.item for update;
-  if not found then
-    ${fail("CATALOG_SUPPLIER_ITEM_NOT_FOUND", "supplier item not found", "P0002")}
-  end if;
-  ${guard(names, `v_item.${s("tenant")}`, names.create, fail("CATALOG_SUPPLIER_ITEM_NOT_FOUND", "supplier item not found", "P0002"))}
+  ${loadRecord(`select * into v_item from ${items} x where x.${s("id")} = promote_supplier_item.item for update;`, fail("CATALOG_SUPPLIER_ITEM_NOT_FOUND", "supplier item not found", "P0002"), guard(names, `v_item.${s("tenant")}`, names.create, fail("CATALOG_SUPPLIER_ITEM_NOT_FOUND", "supplier item not found", "P0002")))}
   if v_item.${s("variant")} is not null then
     select y.${v("product")} into v_product from ${variants} y where y.${v("id")} = v_item.${s("variant")};
     return jsonb_build_object('productId', v_product, 'variantId', v_item.${s("variant")}, 'created', false);

@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   activeMembership,
   fail,
@@ -361,11 +362,7 @@ declare
   v_row ${assignments}%rowtype;
   v_warnings jsonb := '[]'::jsonb;${claims}${byEmployee ? "\n  v_person uuid;" : ""}
 begin
-  select * into v_shift from ${shifts} x where x.${s("id")} = assign_shift.shift_id for update;
-  if not found then
-    ${shiftNotFound}
-  end if;
-  ${hideShiftRecord(ctx, "shift", "v_shift", shiftNotFound)}
+  ${loadRecord(`select * into v_shift from ${shifts} x where x.${s("id")} = assign_shift.shift_id for update;`, shiftNotFound, hideShiftRecord(ctx, "shift", "v_shift", shiftNotFound))}
   if not ${allowed(`v_shift.${s("tenant")}`, write)} then
     ${forbidden("not allowed to assign shifts")}
   end if;
@@ -410,11 +407,7 @@ declare
   v_row ${assignments}%rowtype;
   v_was text;${claims}
 begin
-  select * into v_row from ${assignments} x where x.${a("id")} = unassign_shift.assignment_id for update;
-  if not found then
-    ${assignmentNotFound}
-  end if;
-  ${hideShiftRecord(ctx, "assignment", "v_row", assignmentNotFound)}
+  ${loadRecord(`select * into v_row from ${assignments} x where x.${a("id")} = unassign_shift.assignment_id for update;`, assignmentNotFound, hideShiftRecord(ctx, "assignment", "v_row", assignmentNotFound))}
   if not ${allowed(`v_row.${a("tenant")}`, write)} then
     ${forbidden("not allowed to assign shifts")}
   end if;
@@ -487,11 +480,7 @@ declare
   v_row ${assignments}%rowtype;
   v_warnings jsonb := '[]'::jsonb;${claims}
 begin
-  select * into v_row from ${assignments} x where x.${a("id")} = decide_shift_request.assignment_id;
-  if not found then
-    ${assignmentNotFound}
-  end if;
-  ${hideShiftRecord(ctx, "assignment", "v_row", assignmentNotFound)}
+  ${loadRecord(`select * into v_row from ${assignments} x where x.${a("id")} = decide_shift_request.assignment_id;`, assignmentNotFound, hideShiftRecord(ctx, "assignment", "v_row", assignmentNotFound))}
   if not ${allowed(`v_row.${a("tenant")}`, manage)} then
     ${forbidden("not allowed to decide shift requests")}
   end if;
@@ -545,11 +534,7 @@ declare
   v_row ${assignments}%rowtype;
   v_swap ${swaps}%rowtype;${claims}
 begin
-  select * into v_row from ${assignments} x where x.${a("id")} = request_shift_swap.assignment_id;
-  if not found then
-    ${assignmentNotFound}
-  end if;
-  ${hideShiftRecord(ctx, "assignment", "v_row", assignmentNotFound)}
+  ${loadRecord(`select * into v_row from ${assignments} x where x.${a("id")} = request_shift_swap.assignment_id;`, assignmentNotFound, hideShiftRecord(ctx, "assignment", "v_row", assignmentNotFound))}
   if not (${byEmployee ? people.isMe(`v_row.${ap}`) : `v_row.${ap} = (select auth.uid())`} or ${allowed(`v_row.${a("tenant")}`, write)}) then
     ${forbidden("not allowed to swap this shift")}
   end if;

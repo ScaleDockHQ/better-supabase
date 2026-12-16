@@ -2532,7 +2532,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
--- @bsb-hash sha256:1b6ee4decd6fb9b7190c89d8c09ff6ea25d12d42a2f0d87d385e2bfb9e688028
+-- @bsb-hash sha256:9044e2e0dd32a5df6e7afb94a79a1f6e728dc233533677cc6890a54528090b10
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2550,6 +2550,7 @@ alter table "better_supabase"."prompt_versions" add column if not exists "templa
 alter table "better_supabase"."prompt_versions" add column if not exists "variables" jsonb not null default '[]'::jsonb constraint bsb_prompt_versions_variables_check check (jsonb_typeof("variables") = 'array');
 alter table "better_supabase"."prompt_versions" add column if not exists "config" jsonb not null default '{}'::jsonb constraint bsb_prompt_versions_config_check check (jsonb_typeof("config") = 'object');
 alter table "better_supabase"."prompt_versions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "prompt_versions_id_idx" on "better_supabase"."prompt_versions" ("id");
 create unique index if not exists "bsb_prompt_versions_key" on "better_supabase"."prompt_versions" ((coalesce("tenant_id"::text, '')), "name", "version");
 create index if not exists "prompt_versions_tenant_idx" on "better_supabase"."prompt_versions" ("tenant_id");
 alter table "better_supabase"."prompt_versions" enable row level security;

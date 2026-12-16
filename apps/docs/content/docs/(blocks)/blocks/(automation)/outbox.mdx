@@ -105,6 +105,11 @@ that sends the headers itself records no cause, so it can't attach its event to
 another chain. Events from before the upgrade have neither id and are relayed
 without `causationid`; their `correlationid` is their own id.
 
+Only the service role reads `outbox_events`, and
+[`webhooks.sink()`](/docs/blocks/webhooks) doesn't pass these ids on. A sink of
+your own that sends events outside your app should remove `causationid` and
+`correlationid` too, because they name events the receiver may not read.
+
 `track_events(table, type_prefix, tenant_column)` adds a row trigger that
 emits `<prefix>.created`, `.updated` and `.deleted` with the row as payload
 and `<table>/<id>` as subject. An update that changes no column emits

@@ -2,12 +2,24 @@
 -- keeps permissions, the request's decisions and the memberships live. Ann
 -- (…a1) owns Acme (…0001) and Ben (…a2) is a member (supabase/seed.sql).
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(12);
 
 set local track_functions = 'all';
 
 insert into better_supabase.approval_requests (tenant_id, subject_type, subject_id, action, policy, requested_by)
-select '00000000-0000-4000-8000-000000000001', 'memo_test', 's' || g, 'approve',
+select '00000000-0000-4000-8000-000000f10001', 'memo_test', 's' || g, 'approve',
   case when g % 2 = 0
     then '{"steps":[{"approvers":{"permission":"approvals.manage"},"required":1}],"selfApproval":false}'::jsonb
     else '{"steps":[{"approvers":{"role":"owner"},"required":1}],"selfApproval":false}'::jsonb end,
@@ -15,7 +27,7 @@ select '00000000-0000-4000-8000-000000000001', 'memo_test', 's' || g, 'approve',
 from generate_series(1, 40) g;
 
 insert into better_supabase.approval_requests (tenant_id, subject_type, subject_id, action, policy, requested_by)
-values ('00000000-0000-4000-8000-000000000001', 'memo_test', 'ben', 'approve',
+values ('00000000-0000-4000-8000-000000f10001', 'memo_test', 'ben', 'approve',
   '{"steps":[{"approvers":{"role":"member"},"required":1}],"selfApproval":false}'::jsonb,
   '00000000-0000-4000-8000-0000000000a1');
 
@@ -25,7 +37,7 @@ create temp table calls_before on commit drop as
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated"}', true);
 
 select is(
-  (select count(*) from better_supabase.approval_eligible_ids('00000000-0000-4000-8000-000000000001') x
+  (select count(*) from better_supabase.approval_eligible_ids('00000000-0000-4000-8000-000000f10001') x
     join better_supabase.approval_requests r on r.id = x where r.subject_type = 'memo_test'),
   40::bigint,
   'Ann may decide the 40 permission and role requests'
@@ -64,7 +76,7 @@ declare
   v_before boolean := better_supabase.approval_eligible(v_id);
 begin
   insert into better_supabase.approval_decisions (request_id, tenant_id, step, approver, decision)
-  values (v_id, '00000000-0000-4000-8000-000000000001', 0, '00000000-0000-4000-8000-0000000000a1', 'approved');
+  values (v_id, '00000000-0000-4000-8000-000000f10001', 0, '00000000-0000-4000-8000-0000000000a1', 'approved');
   perform set_config('test.decided', format('%s/%s', v_before, better_supabase.approval_eligible(v_id)), true);
 end;
 $$;
@@ -124,7 +136,7 @@ select is(
 );
 
 delete from public.memberships
-where organization_id = '00000000-0000-4000-8000-000000000001' and user_id = '00000000-0000-4000-8000-0000000000a2';
+where organization_id = '00000000-0000-4000-8000-000000f10001' and user_id = '00000000-0000-4000-8000-0000000000a2';
 
 select is(
   better_supabase.approval_eligible((select id from better_supabase.approval_requests where subject_type = 'memo_test' and subject_id = 'ben')),
@@ -138,7 +150,7 @@ declare
   v_before boolean := better_supabase.approval_eligible(v_id);
 begin
   insert into public.memberships (organization_id, user_id, role)
-  values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000a2', (select id from better_supabase.roles where key = 'member' limit 1));
+  values ('00000000-0000-4000-8000-000000f10001', '00000000-0000-4000-8000-0000000000a2', (select id from better_supabase.roles where key = 'member' limit 1));
   perform set_config('test.member_added', format('%s/%s', v_before, better_supabase.approval_eligible(v_id)), true);
 end;
 $$;

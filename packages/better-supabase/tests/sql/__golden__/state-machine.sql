@@ -1717,7 +1717,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:077d7545101ff7913a373ea4f814169134a9f254e02fb117cb51bf0cfb23f81f
+-- @bsb-hash sha256:273eed29721b78b573866ffb994fa8c384d38d81e6f487c29ec74a86808b83a2
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1736,6 +1736,7 @@ alter table "better_supabase"."status_history" add column if not exists "ip_addr
 alter table "better_supabase"."status_history" add column if not exists "user_agent" text;
 alter table "better_supabase"."status_history" add column if not exists "reason" text;
 alter table "better_supabase"."status_history" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "status_history_id_idx" on "better_supabase"."status_history" ("id");
 create index if not exists status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc, "id" desc);
 alter table "better_supabase"."status_history" enable row level security;
 grant select on "better_supabase"."status_history" to authenticated;
@@ -1753,6 +1754,7 @@ alter table "better_supabase"."status_stages" add column if not exists "outcome"
 alter table "better_supabase"."status_stages" add column if not exists "display" integer;
 alter table "better_supabase"."status_stages" add column if not exists "cleared_at" timestamptz;
 alter table "better_supabase"."status_stages" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "status_stages_id_idx" on "better_supabase"."status_stages" ("id");
 create index if not exists status_stages_subject_idx on "better_supabase"."status_stages" ("subject_type", "subject_id");
 alter table "better_supabase"."status_stages" enable row level security;
 grant select on "better_supabase"."status_stages" to authenticated;
@@ -1773,6 +1775,7 @@ alter table "better_supabase"."subject_lifecycles" add column if not exists "pau
 alter table "better_supabase"."subject_lifecycles" add column if not exists "paused_by" uuid;
 alter table "better_supabase"."subject_lifecycles" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."subject_lifecycles" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "subject_lifecycles_id_idx" on "better_supabase"."subject_lifecycles" ("id");
 create index if not exists subject_lifecycles_paused_idx on "better_supabase"."subject_lifecycles" ("tenant_id", "subject_type") where "paused_at" is not null;
 alter table "better_supabase"."subject_lifecycles" enable row level security;
 grant select on "better_supabase"."subject_lifecycles" to authenticated;

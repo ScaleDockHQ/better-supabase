@@ -44,6 +44,18 @@ describe("importerCount", () => {
 });
 
 describe("planSteps", () => {
+  it("lints changed migrations with squawk", () => {
+    const squawk = planSteps([
+      "supabase/migrations/20261215000000_new.sql",
+      "supabase/schemas/tags.sql",
+    ]).find((step) => step.name.startsWith("squawk"));
+
+    expect(squawk?.name).toBe("squawk 1 migrations");
+    expect(squawk?.args).toEqual([
+      "supabase/migrations/20261215000000_new.sql",
+    ]);
+  });
+
   it("skips generated files and plans lint and typecheck per workspace", () => {
     const names = planSteps([
       "packages/better-supabase/src/cli/diff.ts",
@@ -62,6 +74,14 @@ describe("planSteps", () => {
     ]).map((step) => step.name);
 
     expect(names.some((name) => name.includes("related"))).toBe(false);
+  });
+
+  it("leaves integration test files to the stack", () => {
+    const names = planSteps([
+      "packages/better-supabase/tests/integration/booking-engagements.integration.test.ts",
+    ]).map((step) => step.name);
+
+    expect(names.some((name) => name.startsWith("test "))).toBe(false);
   });
 
   it("passes lint when every changed file is lint-ignored", () => {

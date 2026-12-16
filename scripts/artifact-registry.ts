@@ -39,6 +39,13 @@ export interface Artifact {
   readonly check: Command;
   readonly needs: readonly Need[];
   /**
+   * The artifact of the CI run that holds this entry's numbers
+   * (scripts/fetch-ci-baselines.ts). `pnpm regen <name>` downloads it, because
+   * a local measurement is a guess; `write` stays the local command that only
+   * lowers numbers.
+   */
+  readonly ciArtifact?: string;
+  /**
    * The check's time on the 4 CPU container, in seconds, or none when it was
    * not timed there (CI numbers, the database). `pnpm check` runs it for a
    * changed input only within `HOOK_BUDGET_SECONDS`; a changed output always
@@ -106,6 +113,7 @@ const GOLDEN_TESTS = [
 const PRACTICES_TESTS = [
   "tests/sql/practices.test.ts",
   "tests/sql/static-ddl.test.ts",
+  "tests/sql/record-leaks-ratchet.test.ts",
 ];
 
 /**
@@ -544,6 +552,7 @@ export const ARTIFACTS: readonly Artifact[] = [
     write: script("@better-supabase/next-build", "update"),
     check: script("@better-supabase/next-build", "test"),
     needs: ["ci"],
+    ciArtifact: "next-build-baselines",
   },
   {
     name: "types-perf",

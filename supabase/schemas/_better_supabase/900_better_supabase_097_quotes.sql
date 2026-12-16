@@ -1,6 +1,6 @@
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:69626c89869ff830172e182293eccf7a8a64997bcf4eea24e0c3ab6f211dc35f
+-- @bsb-hash sha256:90bc712a2e2ed9685e0cdaa448de13686aa95282cc92878ba6558992774fb9e3
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2028,11 +2028,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."quote_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "better_supabase"."quote_lines" l where l."parent_id" = clone_quote.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_quote.source, clone_quote.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_quote_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return v_created;

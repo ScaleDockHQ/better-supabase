@@ -3,21 +3,33 @@
 -- period and a repeatable ledger import. The admin (…00a1) of Acme (…0001)
 -- keeps the books, the service role runs the import.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(31);
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
-select better_supabase.setup_accounting('00000000-0000-4000-8000-000000000001', 'EUR');
-select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000000001', 2026);
+select better_supabase.setup_accounting('00000000-0000-4000-8000-000000f10001', 'EUR');
+select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000f10001', 2026);
 
 select set_config('test.journal', (
   select id::text from better_supabase.accounting_journals
-  where tenant_id = '00000000-0000-4000-8000-000000000001' and code = 'SAL'
+  where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = 'SAL'
 ), true);
 select set_config('test.entry', better_supabase.upsert_accounting_entry(
   current_setting('test.journal')::uuid, '2026-03-05',
@@ -27,28 +39,28 @@ select better_supabase.post_accounting_entry(current_setting('test.entry')::uuid
 
 select set_config('test.feb', (
   select id::text from better_supabase.accounting_periods
-  where tenant_id = '00000000-0000-4000-8000-000000000001' and fiscal_year = 2026 and number = 2
+  where tenant_id = '00000000-0000-4000-8000-000000f10001' and fiscal_year = 2026 and number = 2
 ), true);
 select set_config('test.march', (
   select id::text from better_supabase.accounting_periods
-  where tenant_id = '00000000-0000-4000-8000-000000000001' and fiscal_year = 2026 and number = 3
+  where tenant_id = '00000000-0000-4000-8000-000000f10001' and fiscal_year = 2026 and number = 3
 ), true);
 
 -- Accounts and journals.
 select is(
   (select normal_side from better_supabase.accounting_accounts
-   where tenant_id = '00000000-0000-4000-8000-000000000001' and code = '1200'),
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = '1200'),
   'debit',
   'a receivable account is debit normal'
 );
 select is(
   (select normal_side from better_supabase.accounting_accounts
-   where tenant_id = '00000000-0000-4000-8000-000000000001' and code = '4000'),
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = '4000'),
   'credit',
   'a revenue account is credit normal'
 );
 select throws_ok(
-  $$select better_supabase.upsert_accounting_account('00000000-0000-4000-8000-000000000001', '9999', 'Odd', 'asset', null, null, null, false, null, 'sideways')$$,
+  $$select better_supabase.upsert_accounting_account('00000000-0000-4000-8000-000000f10001', '9999', 'Odd', 'asset', null, null, null, false, null, 'sideways')$$,
   null,
   null,
   'an unknown normal side is refused'
@@ -71,12 +83,12 @@ select is(
   'the March trial balance opens at zero'
 );
 select is(
-  better_supabase.accounting_column_balance('00000000-0000-4000-8000-000000000001', '2026-03-01', '2026-03-31') #>> '{totals,closingDebit}',
+  better_supabase.accounting_column_balance('00000000-0000-4000-8000-000000f10001', '2026-03-01', '2026-03-31') #>> '{totals,closingDebit}',
   '12100',
   'the column balance closes with the debit column'
 );
 select is(
-  jsonb_array_length(better_supabase.accounting_journal_listing('00000000-0000-4000-8000-000000000001', '2026-03-01', '2026-03-31') -> 'journals'),
+  jsonb_array_length(better_supabase.accounting_journal_listing('00000000-0000-4000-8000-000000f10001', '2026-03-01', '2026-03-31') -> 'journals'),
   1,
   'the journal listing names the journal with entries'
 );
@@ -108,7 +120,7 @@ select throws_ok(
 -- The ledger import: closed takes it, locked refuses it, a second run is a no-op.
 select set_config(
   'better_supabase.run',
-  (better_supabase.start_import_run('00000000-0000-4000-8000-000000000001', 'ledger', '{}'::jsonb) ->> 'id'),
+  (better_supabase.start_import_run('00000000-0000-4000-8000-000000f10001', 'ledger', '{}'::jsonb) ->> 'id'),
   true
 );
 
@@ -127,9 +139,9 @@ select is(
 );
 select is(
   (select level::int from better_supabase.accounting_accounts
-   where tenant_id = '00000000-0000-4000-8000-000000000001' and code = '1900'),
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = '1900'),
   (select level::int + 1 from better_supabase.accounting_accounts
-   where tenant_id = '00000000-0000-4000-8000-000000000001' and code = '1200'),
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = '1200'),
   'an account sits one level below its parent'
 );
 
@@ -143,7 +155,7 @@ select is(
 );
 select is(
   (select count(*)::int from better_supabase.accounting_entries
-   where tenant_id = '00000000-0000-4000-8000-000000000001' and entry_date = '2026-02-10' and status = 'posted'),
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and entry_date = '2026-02-10' and status = 'posted'),
   1,
   'the imported entry is posted'
 );
@@ -157,14 +169,14 @@ select is(
 );
 select is(
   (select count(*)::int from better_supabase.accounting_entries
-   where tenant_id = '00000000-0000-4000-8000-000000000001' and entry_date = '2026-02-10'),
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and entry_date = '2026-02-10'),
   1,
   'and writes no second entry'
 );
 select set_config('test.record', (select content_hash from better_supabase.import_records
   where entity = 'accounting_entry' and external_key = 'feb-1'), true);
 select set_config('test.posted', (select to_jsonb(y)::text from better_supabase.accounting_entries y
-  where tenant_id = '00000000-0000-4000-8000-000000000001' and entry_date = '2026-02-10'), true);
+  where tenant_id = '00000000-0000-4000-8000-000000f10001' and entry_date = '2026-02-10'), true);
 select is(
   (select better_supabase.import_upsert_batch(
     current_setting('better_supabase.run')::uuid, 'accounting_entry',
@@ -175,7 +187,7 @@ select is(
 );
 select is(
   (select to_jsonb(y) from better_supabase.accounting_entries y
-   where tenant_id = '00000000-0000-4000-8000-000000000001' and entry_date = '2026-02-10'),
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and entry_date = '2026-02-10'),
   current_setting('test.posted')::jsonb,
   'and the posted entry stays exactly as it was'
 );
@@ -211,12 +223,12 @@ select is(
 );
 select is(
   (select memo from better_supabase.accounting_entries
-   where tenant_id = '00000000-0000-4000-8000-000000000001' and entry_date = '2026-02-12'),
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and entry_date = '2026-02-12'),
   'changed draft',
   'with the new memo'
 );
 select better_supabase.delete_accounting_entry(id) from better_supabase.accounting_entries
-where tenant_id = '00000000-0000-4000-8000-000000000001' and entry_date = '2026-02-12';
+where tenant_id = '00000000-0000-4000-8000-000000f10001' and entry_date = '2026-02-12';
 select is(
   (select better_supabase.import_upsert_batch(
     current_setting('better_supabase.run')::uuid, 'accounting_entry',
@@ -244,7 +256,7 @@ select is(
   'the import writes opening balances'
 );
 select is(
-  better_supabase.list_accounting_opening_balances('00000000-0000-4000-8000-000000000001', 2026) ->> 'total',
+  better_supabase.list_accounting_opening_balances('00000000-0000-4000-8000-000000f10001', 2026) ->> 'total',
   '0',
   'the imported balances add up to zero'
 );
@@ -252,27 +264,27 @@ select is(
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 select is(
-  better_supabase.post_accounting_opening_balances('00000000-0000-4000-8000-000000000001', 2026) ->> 'id',
-  better_supabase.post_accounting_opening_balances('00000000-0000-4000-8000-000000000001', 2026) ->> 'id',
+  better_supabase.post_accounting_opening_balances('00000000-0000-4000-8000-000000f10001', 2026) ->> 'id',
+  better_supabase.post_accounting_opening_balances('00000000-0000-4000-8000-000000f10001', 2026) ->> 'id',
   'posting the opening balances twice returns one entry'
 );
 select throws_ok(
-  $$select better_supabase.upsert_accounting_opening_balances('00000000-0000-4000-8000-000000000001', 2026, '[{"accountCode":"1200","amount":"1"}]')$$,
+  $$select better_supabase.upsert_accounting_opening_balances('00000000-0000-4000-8000-000000f10001', 2026, '[{"accountCode":"1200","amount":"1"}]')$$,
   null,
   null,
   'a posted year takes no more opening balances'
 );
 
-select better_supabase.close_fiscal_year('00000000-0000-4000-8000-000000000001', 2026);
+select better_supabase.close_fiscal_year('00000000-0000-4000-8000-000000f10001', 2026);
 select ok(
   (select count(*) from jsonb_array_elements(
-    better_supabase.list_accounting_opening_balances('00000000-0000-4000-8000-000000000001', 2027) -> 'balances'
+    better_supabase.list_accounting_opening_balances('00000000-0000-4000-8000-000000f10001', 2027) -> 'balances'
   ) b where b ->> 'source' = 'carried') > 0,
   'closing the year carries the balance accounts into the next year'
 );

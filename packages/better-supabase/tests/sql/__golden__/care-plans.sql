@@ -8496,7 +8496,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:f9de4d65715682213dfa876f91f6babe75ef365d1be86c1d2c86fa6a511afbca
+-- @bsb-hash sha256:921c93c9ae6a33a79e2fb7e7ad838f7421b6cec38f6b4e076605209ee489e2ab
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8526,6 +8526,7 @@ alter table "better_supabase"."care_plans" add column if not exists "review_noti
 alter table "better_supabase"."care_plans" add column if not exists "created_by" uuid;
 alter table "better_supabase"."care_plans" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."care_plans" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "care_plans_id_idx" on "better_supabase"."care_plans" ("id");
 create unique index if not exists "bsb_care_plans_tenant_id_key" on "better_supabase"."care_plans" ("tenant_id", "id");
 create unique index if not exists "care_plans_active_key" on "better_supabase"."care_plans" ("subject_type", "subject_id") where "status" = 'active';
 create index if not exists "care_plans_subject_idx" on "better_supabase"."care_plans" ("tenant_id", "subject_type", "subject_id", "version" desc);
@@ -8551,6 +8552,7 @@ alter table "better_supabase"."care_plan_problems" add column if not exists "sta
 alter table "better_supabase"."care_plan_problems" add column if not exists "rank" text collate "C" not null default 'V' constraint bsb_care_plan_problems_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$');
 alter table "better_supabase"."care_plan_problems" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."care_plan_problems" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "care_plan_problems_id_idx" on "better_supabase"."care_plan_problems" ("id");
 create unique index if not exists "bsb_care_plan_problems_tenant_plan_id_key" on "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "id");
 create index if not exists "care_plan_problems_plan_idx" on "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "rank");
 create index if not exists "care_plan_problems_plan_lookup_idx" on "better_supabase"."care_plan_problems" ("plan_id", "rank");
@@ -8573,6 +8575,7 @@ alter table "better_supabase"."care_plan_goals" add column if not exists "measur
 alter table "better_supabase"."care_plan_goals" add column if not exists "rank" text collate "C" not null default 'V' constraint bsb_care_plan_goals_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$');
 alter table "better_supabase"."care_plan_goals" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."care_plan_goals" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "care_plan_goals_id_idx" on "better_supabase"."care_plan_goals" ("id");
 create unique index if not exists "bsb_care_plan_goals_tenant_plan_id_key" on "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "id");
 create index if not exists "care_plan_goals_problem_idx" on "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "problem_id");
 alter table "better_supabase"."care_plan_goals" enable row level security;
@@ -8609,6 +8612,7 @@ alter table "better_supabase"."care_plan_actions" add column if not exists "end_
 alter table "better_supabase"."care_plan_actions" add column if not exists "rank" text collate "C" not null default 'V' constraint bsb_care_plan_actions_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$');
 alter table "better_supabase"."care_plan_actions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."care_plan_actions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "care_plan_actions_id_idx" on "better_supabase"."care_plan_actions" ("id");
 create index if not exists "care_plan_actions_goal_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "plan_id", "goal_id");
 create index if not exists "care_plan_actions_plan_idx" on "better_supabase"."care_plan_actions" ("plan_id", "goal_id");
 create index if not exists "care_plan_actions_measure_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "status") where "kind" = 'measure';
@@ -8631,6 +8635,7 @@ alter table "better_supabase"."care_plan_evaluations" add column if not exists "
 alter table "better_supabase"."care_plan_evaluations" add column if not exists "outcome" text constraint bsb_care_plan_evaluations_outcome_check check ("outcome" is null or length("outcome") <= 10000);
 alter table "better_supabase"."care_plan_evaluations" add column if not exists "submission_id" uuid;
 alter table "better_supabase"."care_plan_evaluations" add column if not exists "author_id" uuid;
+create index if not exists "care_plan_evaluations_id_idx" on "better_supabase"."care_plan_evaluations" ("id");
 create index if not exists "care_plan_evaluations_goal_idx" on "better_supabase"."care_plan_evaluations" ("tenant_id", "plan_id", "goal_id", "evaluated_at" desc);
 alter table "better_supabase"."care_plan_evaluations" enable row level security;
 grant select on "better_supabase"."care_plan_evaluations" to authenticated;

@@ -1,6 +1,7 @@
 import type { Node } from "oxc-parser";
 
 import type { Snapshot } from "../../config/index.ts";
+import type { ProjectViews, ViewCall, ViewModel } from "./client-views.ts";
 import type { DoctorContext, FindingInput, Rule, TextFile } from "./rules.ts";
 import type {
   CallSite,
@@ -9,6 +10,7 @@ import type {
   SourceModel,
 } from "./source-scan.ts";
 
+import { asClient, projectViews, viewModel } from "./client-views.ts";
 import { provablyNotClient } from "./receiver-types.ts";
 import {
   bindingNames,
@@ -76,6 +78,9 @@ interface Args {
  * `bsb.db()`.
  */
 const DB = String.raw`(?<![\w$])(?:db|[a-z][\w$]*Db|tx|trx)(?:\(\))?`;
+
+/** Text a file that reads the database has, unless it reads through a view. */
+const READS = /\bdb\b|\$rpc|supabase|Db\b|blocks|Service/;
 
 /**
  * The callee patterns match the callee path of a call (`db.customers.get`,
@@ -376,12 +381,12 @@ function writesIn(model: SourceModel, services: ReadonlySet<string>): Writes {
 }
 
 /** Reads by the database client itself, before following local functions. */
-function directReads(model: SourceModel): Read[] {
+function directReads(model: ViewModel): Read[] {
   const { text } = model;
   const reads: Read[] = [];
 
   const add = (
-    call: CallSite,
+    call: ViewCall,
     start: number,
     kind: Read["kind"],
     table?: string,
@@ -405,7 +410,7 @@ function directReads(model: SourceModel): Read[] {
       close:
         kind === "table" && method === undefined ? call.chainClose : call.close,
       call: name,
-      callee: name,
+      callee: asClient(name, call.view),
       kind,
       ...(table === undefined ? {} : { table }),
       ...(method === undefined ? {} : { method }),
@@ -413,7 +418,7 @@ function directReads(model: SourceModel): Read[] {
   };
 
   const paths = model.calls.filter(
-    (call): call is CallSite & { path: string } => call.path !== undefined,
+    (call): call is ViewCall & { path: string } => call.path !== undefined,
   );
 
   for (const call of paths) {
@@ -534,7 +539,7 @@ function readerFunctions(
 
 /** Every read in the file, including calls to readers and service reads. */
 function readsIn(
-  model: SourceModel,
+  model: ViewModel,
   services: ReadonlySet<string>,
   writes: Writes,
 ): Read[] {
@@ -1092,15 +1097,16 @@ function analyze(
   file: TextFile,
   snapshot: Snapshot,
   symbols: DoctorContext["symbols"],
+  project: ProjectViews,
 ): FileAnalysis {
   const perItem: FindingInput[] = [];
   const waterfalls: FindingInput[] = [];
 
-  if (!/\bdb\b|\$rpc|supabase|Db\b|blocks|Service/.test(file.text)) {
+  if (!READS.test(file.text) && !project.usedIn(file.text)) {
     return { perItem, waterfalls };
   }
 
-  const model = sourceModel(file.text);
+  const model = viewModel(sourceModel(file.text), project, DB);
   const { code } = model;
   const services = serviceNames(model);
   const writes = writesIn(model, services);
@@ -1258,8 +1264,10 @@ function analyzeAll(context: DoctorContext): FileAnalysis[] {
   let result = analyses.get(context.sources);
 
   if (!result) {
+    const project = projectViews(context.sources);
+
     result = context.sources.map((file) =>
-      analyze(file, context.snapshot, context.symbols),
+      analyze(file, context.snapshot, context.symbols, project),
     );
     analyses.set(context.sources, result);
   }

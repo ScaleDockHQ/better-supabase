@@ -2,17 +2,27 @@
 -- conversation from Road Runner and the member …a2; Globex (…0002) has the
 -- owner …a3 (supabase/seed.sql).
 begin;
-select plan(18);
+select plan(20);
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, anon, service_role;
 
 insert into ids
-select 'conversation', id from better_supabase.conversations where kind = 'inbox';
+-- The library seed's Help conversation; the example seed adds others.
+select 'conversation', c.id from better_supabase.conversations c
+join better_supabase.inbox_conversations i on i.id = c.id
+where c.kind = 'inbox' and i.inbox_id = '00000000-0000-4000-8000-00000000e001'
+  and i.thread_id = 'inbox:seed-road-runner';
 -- The Globex owner stands in for Road Runner's signed-in account.
 update better_supabase.people
 set user_id = '00000000-0000-4000-8000-0000000000a3'
 where id = (select contact_id from better_supabase.inbox_conversations where id = (select id from ids where name = 'conversation'));
+
+-- Every inbox conversation of Acme: the seed's one, and those the example
+-- seed adds.
+select set_config('test.conversations', (
+  select count(*)::text from better_supabase.inbox_conversations
+  where tenant_id = '00000000-0000-4000-8000-000000000001'), true);
 
 -- Acme member.
 select set_config(
@@ -24,7 +34,7 @@ set local role authenticated;
 
 select is(
   jsonb_array_length(api.list_inbox_conversations('00000000-0000-4000-8000-000000000001')),
-  1,
+  current_setting('test.conversations')::integer,
   'a member lists the inbox conversations of the organization'
 );
 select is(
@@ -156,6 +166,36 @@ select is(
   (select count(*)::int from better_supabase.inbox_drafts where metadata ->> 'replyKey' = 't1:p'),
   1,
   'the replayed suggestion adds no second draft'
+);
+
+-- Supervised: a member sends an ai draft under their own name, and the draft
+-- records who approved it and whether they changed it.
+insert into ids
+select 'ai-draft', (api.suggest_inbox_draft(
+  (select id from ids where name = 'conversation'),
+  '{"body":"We refund within five days"}', '{"replyKey":"t2:p"}'
+) ->> 'id')::uuid;
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  true
+);
+set local role authenticated;
+select is(
+  (api.send_inbox_draft(
+    (select id from ids where name = 'ai-draft'),
+    '{"body":"We refund within three days"}'
+  ) ->> 'body'),
+  'We refund within three days',
+  'a member sends an ai draft with their change'
+);
+reset role;
+select is(
+  (select jsonb_build_object('by', metadata ->> 'approvedBy', 'edited', metadata -> 'edited', 'at', metadata ? 'approvedAt')
+   from better_supabase.inbox_drafts where metadata ->> 'replyKey' = 't2:p'),
+  '{"by":"00000000-0000-4000-8000-0000000000a2","edited":true,"at":true}'::jsonb,
+  'the sent ai draft records its approver and the edit'
 );
 
 -- Anonymous.

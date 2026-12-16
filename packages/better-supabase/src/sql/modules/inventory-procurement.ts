@@ -256,11 +256,14 @@ ${read("receiptLines")}
 }
 
 /**
- * What `receive_purchase_order` adds with receipts: a receipt per call, a line
- * per received line, the `inventory_receipt.created` event and, with
- * `options.receiptInspection`, an inspection of the receipt.
+ * What `receive`, the name of `receive_purchase_order`, adds with receipts: a
+ * receipt per call, a line per received line, the `inventory_receipt.created`
+ * event and, with `options.receiptInspection`, an inspection of the receipt.
  */
-export function receiptSql(ctx: BlockSqlContext): {
+export function receiptSql(
+  ctx: BlockSqlContext,
+  receive: string,
+): {
   readonly declare: string;
   readonly start: string;
   readonly line: string;
@@ -282,7 +285,7 @@ export function receiptSql(ctx: BlockSqlContext): {
       ? ""
       : `
   ${asService(`v_inspection := (${inspections.fn("schedule_inspection")}(v_row.tenant, jsonb_build_object('kind', ${sqlString(kind)},
-    'title', 'Receipt of purchase order ' || receive_purchase_order.purchase_order::text, 'plannedStart', current_date,
+    'title', 'Receipt of purchase order ' || ${receive}.purchase_order::text, 'plannedStart', current_date,
     'auditee', jsonb_build_object('type', ${sqlString(ctx.naming.rename("inventory_receipt"))}, 'id', v_receipt::text))) ->> 'id')::uuid;`)}
   update ${t("receipts")} x set ${rc("inspection")} = v_inspection where x.${rc("id")} = v_receipt;`;
 
@@ -291,7 +294,7 @@ export function receiptSql(ctx: BlockSqlContext): {
   v_receipt uuid;${kind === undefined ? "" : "\n  v_inspection uuid;\n  v_claims text;"}`,
     start: `
   insert into ${t("receipts")} (${rc("tenant")}, ${rc("purchaseOrder")}, ${rc("location")})
-  values (v_row.tenant, receive_purchase_order.purchase_order, v_row.location)
+  values (v_row.tenant, ${receive}.purchase_order, v_location)
   returning ${rc("id")} into v_receipt;`,
     line: `
     insert into ${t("receiptLines")} (${cl("tenant")}, ${cl("receipt")}, ${cl("orderLine")}, ${cl("variant")}, ${cl("quantity")}, ${cl("unitCost")}, ${cl("detail")})
@@ -299,7 +302,7 @@ export function receiptSql(ctx: BlockSqlContext): {
     finish: `${inspect}
   ${ctx.record({
     type: "inventory_receipt.created",
-    payload: `jsonb_build_object('organizationId', v_row.tenant, 'id', v_receipt, 'purchaseOrderId', receive_purchase_order.purchase_order, 'locationId', v_row.location, 'inspectionId', ${kind === undefined ? "null" : "v_inspection"})`,
+    payload: `jsonb_build_object('organizationId', v_row.tenant, 'id', v_receipt, 'purchaseOrderId', ${receive}.purchase_order, 'locationId', v_location, 'inspectionId', ${kind === undefined ? "null" : "v_inspection"})`,
     subject: "'inventory-receipts/' || v_receipt::text",
     tenant: "v_row.tenant",
     audit: false,

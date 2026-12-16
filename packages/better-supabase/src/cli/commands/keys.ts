@@ -28,6 +28,11 @@ const ARGS = {
       "Put a new key first (it signs) and keep the old ones (they still verify)",
   },
   force: { type: "boolean", description: "Replace the file" },
+  "if-missing": {
+    type: "boolean",
+    description:
+      "Create the file only when it is absent and exit 0 without a change when it exists",
+  },
   "dry-run": {
     type: "boolean",
     description: "Print what would change and write nothing",
@@ -81,6 +86,14 @@ async function runKeys(
   const path = resolve(config.root, out);
   const rotate = args.rotate === true;
   const exists = existsSync(path);
+
+  if (exists && args["if-missing"] === true && !rotate && args.force !== true) {
+    return {
+      code: 0,
+      output: `${display(config.root, out)} exists. Nothing to do.`,
+      data: { file: display(config.root, out), files: [], created: false },
+    };
+  }
 
   if (exists && !rotate && args.force !== true) {
     return {
@@ -179,6 +192,7 @@ async function runKeys(
       file: display(config.root, out),
       files: applied.changes,
       kid: key.kid,
+      created: true,
       kept: previous.length,
       configured,
       gitignored: ignored,

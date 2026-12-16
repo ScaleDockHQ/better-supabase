@@ -421,6 +421,13 @@ export {
   memoryDurableCacheStore,
 } from "../core/durable-cache.ts";
 
+export { cacheIdempotency } from "../core/cache-idempotency.ts";
+
+export type {
+  CacheIdempotencyOptions,
+  IdempotencyCacheStore,
+} from "../core/cache-idempotency.ts";
+
 export type {
   DurableCacheEnvelope,
   DurableCacheLease,

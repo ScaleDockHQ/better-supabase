@@ -239,6 +239,8 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
           "large_app.import_runs.plan",
           "large_app.import_runs.staging_closed_at",
           "large_app.notification_recipients.snoozed_until",
+          "large_app.webhook_deliveries.read_permission",
+          "large_app.webhook_destinations.owner_changed_at",
         ],
         // Two foreign keys to one table whose first columns differ.
         "warning BS630": [

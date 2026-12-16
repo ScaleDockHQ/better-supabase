@@ -117,10 +117,16 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_187_rls_guard.sql
 -- better-supabase module: rls-guard
 -- @bsb-block rls-guard@1 managed
--- @bsb-hash sha256:ad348ad072be4c6feeb02fb0802a2992156b8bde41e143344e24854702b619ae
+-- @bsb-hash sha256:9f61609f4f03092adeaa9ff97da10c130cbd1ea249f79d16752aaeb64c98e4e1
 -- An event trigger that enables row level security on every table created outside the Supabase-managed schemas, so a new table is never readable through the Data API before it has policies. Install it as postgres: supautils lets that role create event triggers.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
+
+create schema if not exists "app_private";
+grant usage on schema "app_private" to anon, authenticated, service_role;
+alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
 
 -- Runs after CREATE TABLE, CREATE TABLE AS and SELECT INTO, and after an
 -- ALTER TABLE that turned row level security off. A table without policies

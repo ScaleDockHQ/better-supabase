@@ -11414,7 +11414,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:ed0a84c34eba655b9bbaf56401fcd513ef7ebacd93eef22218a1aca38af3e422
+-- @bsb-hash sha256:e38f461ea250c2cb279fe986b849b5a29a6dc89f66fe6d573a231a95a9dad202
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11432,6 +11432,7 @@ alter table "better_supabase"."payment_terms" add column if not exists "discount
 alter table "better_supabase"."payment_terms" add column if not exists "credit_restriction_bps" integer not null default 0 constraint bsb_payment_terms_credit_restriction_bps_check check ("credit_restriction_bps" >= 0 and "credit_restriction_bps" <= 10000);
 alter table "better_supabase"."payment_terms" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."payment_terms" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "payment_terms_id_idx" on "better_supabase"."payment_terms" ("id");
 create unique index if not exists "payment_terms_tenant_id_code_key" on "better_supabase"."payment_terms" ("tenant_id", "code");
 alter table "better_supabase"."payment_terms" enable row level security;
 grant select on "better_supabase"."payment_terms" to authenticated;
@@ -11468,6 +11469,7 @@ alter table "better_supabase"."companies" add column if not exists "archived_at"
 alter table "better_supabase"."companies" add column if not exists "created_by" uuid;
 alter table "better_supabase"."companies" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."companies" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "companies_id_idx" on "better_supabase"."companies" ("id");
 create index if not exists companies_tenant_name_idx on "better_supabase"."companies" ("tenant_id", lower("name"), "id");
 create unique index if not exists companies_domain_idx on "better_supabase"."companies" ("tenant_id", "domain")
   where "domain" is not null and "archived_at" is null;
@@ -11514,6 +11516,7 @@ alter table "better_supabase"."people" add column if not exists "archived_at" ti
 alter table "better_supabase"."people" add column if not exists "created_by" uuid;
 alter table "better_supabase"."people" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."people" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "people_id_idx" on "better_supabase"."people" ("id");
 create index if not exists people_tenant_name_idx on "better_supabase"."people" ("tenant_id", lower("name"), "id");
 create unique index if not exists people_email_idx on "better_supabase"."people" ("tenant_id", "email")
   where "email" is not null and "archived_at" is null;
@@ -11563,6 +11566,7 @@ alter table "better_supabase"."party_locations" add column if not exists "longit
 alter table "better_supabase"."party_locations" add column if not exists "is_primary" boolean not null default false;
 alter table "better_supabase"."party_locations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."party_locations" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "party_locations_id_idx" on "better_supabase"."party_locations" ("id");
 create unique index if not exists "party_locations_tenant_id_party_id_kind_line1_key" on "better_supabase"."party_locations" ("tenant_id", "party_id", "kind", "line1");
 alter table "better_supabase"."party_locations" enable row level security;
 grant select on "better_supabase"."party_locations" to authenticated;
@@ -11584,6 +11588,7 @@ alter table "better_supabase"."party_bank_accounts" add column if not exists "ho
 alter table "better_supabase"."party_bank_accounts" add column if not exists "is_primary" boolean not null default false;
 alter table "better_supabase"."party_bank_accounts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."party_bank_accounts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "party_bank_accounts_id_idx" on "better_supabase"."party_bank_accounts" ("id");
 create unique index if not exists "party_bank_accounts_tenant_id_iban_key" on "better_supabase"."party_bank_accounts" ("tenant_id", "iban");
 alter table "better_supabase"."party_bank_accounts" enable row level security;
 grant select on "better_supabase"."party_bank_accounts" to authenticated;
@@ -11606,6 +11611,7 @@ alter table "better_supabase"."party_channels" add column if not exists "address
 alter table "better_supabase"."party_channels" add column if not exists "is_primary" boolean not null default false;
 alter table "better_supabase"."party_channels" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."party_channels" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "party_channels_id_idx" on "better_supabase"."party_channels" ("id");
 create unique index if not exists "party_channels_tenant_id_party_id_channel_address_key" on "better_supabase"."party_channels" ("tenant_id", "party_id", "channel", "address");
 alter table "better_supabase"."party_channels" enable row level security;
 grant select on "better_supabase"."party_channels" to authenticated;
@@ -11625,6 +11631,7 @@ alter table "better_supabase"."document_delivery_preferences" add column if not 
 alter table "better_supabase"."document_delivery_preferences" add column if not exists "email" text constraint bsb_document_delivery_preferences_email_check check ("email" = lower("email") and "email" ~ '^[^@[:space:]]+@[^@[:space:]]+$');
 alter table "better_supabase"."document_delivery_preferences" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."document_delivery_preferences" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "document_delivery_preferences_id_idx" on "better_supabase"."document_delivery_preferences" ("id");
 create unique index if not exists "document_delivery_preferences_tenant_id_party_id_document_type_" on "better_supabase"."document_delivery_preferences" ("tenant_id", "party_id", "document_type", "channel");
 create index if not exists document_delivery_preferences_party_idx on "better_supabase"."document_delivery_preferences" ("party_id");
 alter table "better_supabase"."document_delivery_preferences" enable row level security;
@@ -11642,6 +11649,7 @@ alter table "better_supabase"."person_identities" add column if not exists "chan
 alter table "better_supabase"."person_identities" add column if not exists "address" text constraint bsb_person_identities_address_check check (length("address") >= 1 and length("address") <= 500);
 alter table "better_supabase"."person_identities" add column if not exists "verified_at" timestamptz;
 alter table "better_supabase"."person_identities" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "person_identities_id_idx" on "better_supabase"."person_identities" ("id");
 create unique index if not exists "person_identities_tenant_id_channel_address_key" on "better_supabase"."person_identities" ("tenant_id", "channel", "address");
 create index if not exists person_identities_person_idx on "better_supabase"."person_identities" ("person_id");
 alter table "better_supabase"."person_identities" enable row level security;

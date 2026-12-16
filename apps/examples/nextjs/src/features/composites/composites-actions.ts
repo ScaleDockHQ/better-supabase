@@ -90,6 +90,30 @@ export const createPublicLink = bsb.action(
 );
 
 /**
+ * The same link with the permission picked from the input: a link that lives up
+ * to a week needs `drive.read`, a longer one `drive.manage`. `permissionFor`
+ * runs after validation, so the check matches what this call asks for.
+ */
+export const createScopedPublicLink = bsb.action(
+  {
+    input: v.object({
+      id: Id,
+      days: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(90)),
+    }),
+    requireTenant: true,
+    permissionFor: ({ days }) => (days > 7 ? "drive.manage" : "drive.read"),
+  },
+  async ({ id, days }, { db }) => {
+    const link = await filespaceOf(db, driveOf(db)).publicLink({
+      id,
+      expiresAt: Temporal.Now.instant().add({ hours: days * 24 }),
+    });
+
+    return link.ok ? ok({ token: link.data.token }) : link;
+  },
+);
+
+/**
  * Shares a drive item with each of the given membership roles and reports per
  * role: `filespace.bulkShare`. A refused role lands in `failed` and the others
  * still run.

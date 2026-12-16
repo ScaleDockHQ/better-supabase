@@ -183,6 +183,87 @@ candidate's applications; a deletion removes the applications with their
 scorecards and interviews. `purge_expired_records` still deletes rejected and
 withdrawn applications on their own under the `applications` kind.
 
+### Consent to keep an application longer
+
+Under the AVG a rejected candidate's application may be kept about four weeks,
+or up to a year when the candidate consents. The block keeps that consent per
+application:
+
+```ts
+const hiring = db.hiring;
+
+// Closed applications whose term ends within a week. One without a term is
+// kept 28 days after it closed.
+const due = await hiring
+  .retentionDue({ organizationId, defaultDays: 28, withinDays: 7 })
+  .orThrow();
+
+for (const item of due.filter((entry) => !entry.askedAt)) {
+  await sendConsentMail(item.applicationId);
+  await hiring.setRetention({ applicationId: item.applicationId, asked: true });
+}
+
+// The candidate clicked the link in the mail.
+await hiring.setRetention({
+  applicationId,
+  until: Temporal.Now.instant().add({ hours: 24 * 365 }),
+});
+
+// Each night: delete what ran out, with scorecards, interviews and answers.
+await hiring.eraseExpired(organizationId).orThrow();
+```
+
+`setRetention` accepts at most two years ahead. Use this or the record
+retention rule above for applications, not both: the record rule counts from
+the last change and does not see the consent.
+
+## Screening
+
+### Knockout questions
+
+`saveKnockoutQuestions({ jobId, questions })` replaces a job's questions, each
+with the answers that pass. `answerKnockout({ applicationId, answers })` takes
+the answers by question id; a wrong or missing answer rejects the application
+with the reason `knockout` and returns the failed question ids.
+
+```ts
+await hiring.saveKnockoutQuestions({
+  jobId,
+  questions: [
+    { question: "Do you hold a driving licence (B)?", accepted: ["yes"] },
+    { question: "Years of experience", accepted: [2, 3, 4, 5, 6] },
+  ],
+});
+
+const { passed, failed } = await hiring
+  .answerKnockout({
+    applicationId,
+    answers: { [first.id]: "yes", [second.id]: 1 },
+  })
+  .orThrow();
+```
+
+### Time limits per stage
+
+A stage's time limit is the pipeline stage's `rottingAfterDays`, set with the
+[pipelines block](/docs/blocks/pipelines). `overdue(organizationId)` lists the
+active applications past it, oldest first, with how many days late each is:
+send it as a morning digest to each owner.
+
+### Blind review
+
+`blindApplication(application, { hide })` removes the candidate, the source,
+the owner and the `hide` fields from an application, so a reviewer scores the
+work and not the person. Show the full application once the reviewer has
+submitted a scorecard.
+
+### Publishing on a job board
+
+`JobPublisher` is the port a job board package implements, such as one for
+Werk.nl: `publish(job)` returns the board's id and URL for the posting and
+`withdraw(publication)` takes it down. `memoryJobPublisher()` is the in-memory
+fake for tests.
+
 ## Over your own tables
 
 Every option below is opt-in: a config without them renders the same SQL as before. Together they let the block run over an applicant tracker whose tables already exist (see [your own schemas](/docs/blocks/own-schemas)).

@@ -2,6 +2,8 @@ export { createMcp, defineTool, MCP_PROTOCOL_VERSION } from "./mcp.ts";
 
 export {
   type ExplainPermission,
+  type ExplainPermissionRequest,
+  type ExplainPermissionTenant,
   explainPermissionTool,
   type ExplainPermissionToolOptions,
 } from "./explain-permission.ts";

@@ -312,7 +312,7 @@ Warranty claims for an asset: the supplier or manufacturer, the covered amount, 
 - Entities: `warranty_claim`
 - Tables: `warranty_claims`
 - Permission keys: `warranty.read`, `warranty.write`, `warranty.decide`
-- Events (`WarrantyEvents`): `warranty_claim.closed`, `warranty_claim.created`, `warranty_claim.decided`, `warranty_claim.received`, `warranty_claim.submitted`
+- Events (`WarrantyEvents`): `warranty_claim.closed`, `warranty_claim.created`, `warranty_claim.credited`, `warranty_claim.decided`, `warranty_claim.feedback_added`, `warranty_claim.received`, `warranty_claim.submitted`
 
 ## lims
 

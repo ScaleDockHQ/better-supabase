@@ -734,6 +734,25 @@ const run = await startOnce(context, syncWorkflow, [installationId], {
 });
 ```
 
+Without a `registry`, `startOnce` claims the key in the World, so it works without the
+`workflows` block. The Supabase World has run keys for it. On the Vercel, Postgres and Local
+Worlds it starts the run with a start hook whose token holds the tenant and the key, and a
+start that loses the race resolves to the run that owns the token.
+
+```ts
+const run = await startOnce(context, exportWorkflow, [exportId], {
+  key: `export:${exportId}`,
+});
+```
+
+A start hook holds the key while the run is live, and for `keyRetentionMs` milliseconds from the
+start (one hour by default). After that, `startOnce` finds the run by its `bsb.key` and
+`bsb.tenant` attributes for as long as the World lists it, so a key can start a second run once
+the World has deleted the first. Pass `registry` when a key has to outlive the run's data. With
+your own `hook`, its token claims the key instead, so give one key the same token every time. On
+a World with neither run keys nor atomic start hooks, `startOnce` throws
+`WorkflowRunKeysMissingError`.
+
 ### Runs on the Vercel World
 
 The Supabase World copies every run into the `workflows` module's

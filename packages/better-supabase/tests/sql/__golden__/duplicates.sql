@@ -1658,7 +1658,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:e22c08b7229d18c718057346692da99e61c9a1bc2c64919962a4199243880641
+-- @bsb-hash sha256:4f1aeae9f639d0a7339820536ffa0bdc5dfd397f1979ceceb61d7ea3ecdec3d2
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1679,6 +1679,7 @@ alter table "better_supabase"."duplicate_candidates" add column if not exists "s
 alter table "better_supabase"."duplicate_candidates" add column if not exists "decided_by" uuid;
 alter table "better_supabase"."duplicate_candidates" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."duplicate_candidates" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "duplicate_candidates_id_idx" on "better_supabase"."duplicate_candidates" ("id");
 create unique index if not exists "bsb_duplicate_candidates_pair_key" on "better_supabase"."duplicate_candidates" ("tenant_id", "subject_type", "record_a", "record_b");
 create index if not exists "duplicate_candidates_status_idx" on "better_supabase"."duplicate_candidates" ("tenant_id", "subject_type", "status");
 alter table "better_supabase"."duplicate_candidates" enable row level security;
@@ -1700,6 +1701,7 @@ alter table "better_supabase"."duplicate_merges" add column if not exists "merge
 alter table "better_supabase"."duplicate_merges" add column if not exists "snapshot" jsonb;
 alter table "better_supabase"."duplicate_merges" add column if not exists "merged_by" uuid default auth.uid();
 alter table "better_supabase"."duplicate_merges" add column if not exists "merged_at" timestamptz not null default now();
+create index if not exists "duplicate_merges_id_idx" on "better_supabase"."duplicate_merges" ("id");
 create unique index if not exists "bsb_duplicate_merges_merged_key" on "better_supabase"."duplicate_merges" ("tenant_id", "subject_type", "merged_id");
 create index if not exists "duplicate_merges_survivor_idx" on "better_supabase"."duplicate_merges" ("tenant_id", "subject_type", "survivor_id");
 alter table "better_supabase"."duplicate_merges" enable row level security;

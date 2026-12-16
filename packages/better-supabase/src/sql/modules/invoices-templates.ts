@@ -3,7 +3,12 @@ import type { InvoiceNames } from "./invoices-names.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { fail, userGrant } from "../shared.ts";
-import { cloneTenant, headerPairs, partyPairs } from "./templates-clone.ts";
+import {
+  afterCloneHook,
+  cloneTenant,
+  headerPairs,
+  partyPairs,
+} from "./templates-clone.ts";
 
 /** Template rows are on for invoices (ADR 0244). */
 export function invoiceTemplatesOn(ctx: BlockSqlContext): boolean {
@@ -98,7 +103,7 @@ export function cloneInvoice(
     `  insert into ${t("lines")}`,
     `  select (jsonb_populate_record(null::${t("lines")}, to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), ${parentKey}, v_id${linesTenant}))).*`,
     `  from ${t("lines")} l where l.${ctx.col("lines", "parent")} = clone_invoice.source;`,
-    `  ${ctx.hook("after_invoice_clone", [["uuid", "v_id"]])}`,
+    `  ${afterCloneHook(ctx, "after_invoice_clone", { created: "v_id", source: "clone_invoice.source", overrides: "clone_invoice.overrides" })}`,
     `  return (select ${row("x")} from ${t("invoices")} x where x.${i("id")} = v_id);`,
     "end;",
     "$$;",

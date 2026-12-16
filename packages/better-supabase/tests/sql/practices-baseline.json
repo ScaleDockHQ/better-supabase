@@ -81,8 +81,8 @@
     "tenant-table-without-tenant-index": 1
   },
   "assets": {
-    "security-definer-functions": 218,
-    "row-triggers": 48,
+    "security-definer-functions": 248,
+    "row-triggers": 60,
     "fractional-number-column": 5,
     "table-without-created-at": 2
   },
@@ -246,7 +246,7 @@
     "table-without-created-at": 2
   },
   "dispatch": {
-    "security-definer-functions": 168,
+    "security-definer-functions": 192,
     "row-triggers": 18,
     "fractional-number-column": 2,
     "table-without-created-at": 3
@@ -355,7 +355,7 @@
     "row-triggers": 12
   },
   "hiring": {
-    "security-definer-functions": 36,
+    "security-definer-functions": 66,
     "row-triggers": 18
   },
   "housekeeping": {
@@ -411,7 +411,7 @@
     "table-without-created-at": 1
   },
   "knowledge": {
-    "security-definer-functions": 85,
+    "security-definer-functions": 91,
     "row-triggers": 12,
     "table-without-created-at": 1
   },
@@ -568,7 +568,7 @@
     "row-triggers": 36
   },
   "payroll-export": {
-    "security-definer-functions": 48,
+    "security-definer-functions": 54,
     "row-triggers": 6,
     "fractional-number-column": 1
   },
@@ -777,7 +777,7 @@
     "row-triggers": 5
   },
   "sla": {
-    "security-definer-functions": 55,
+    "security-definer-functions": 61,
     "row-triggers": 12
   },
   "sso": {
@@ -874,20 +874,20 @@
     "security-definer-functions": 60
   },
   "warehouse": {
-    "security-definer-functions": 210,
-    "row-triggers": 12,
+    "security-definer-functions": 234,
+    "row-triggers": 18,
     "fractional-number-column": 5,
     "table-without-created-at": 3
   },
   "warranty": {
-    "security-definer-functions": 42,
+    "security-definer-functions": 60,
     "row-triggers": 18,
     "fractional-number-column": 1,
     "table-without-created-at": 1
   },
   "webhooks": {
-    "security-definer-functions": 90,
-    "row-triggers": 24,
+    "security-definer-functions": 96,
+    "row-triggers": 30,
     "tenant-table-without-tenant-index": 1
   },
   "workflow-editor": {

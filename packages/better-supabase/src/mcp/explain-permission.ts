@@ -4,11 +4,15 @@ import type { McpTool } from "./mcp.ts";
 import {
   EXPLAIN_PERMISSION_TOOL,
   explainPermissionCall,
+  explainPermissionDescription,
+  explainPermissionSchema,
 } from "./explain-permission-call.ts";
 import { defineTool } from "./mcp.ts";
 
 export type {
   ExplainPermission,
+  ExplainPermissionRequest,
+  ExplainPermissionTenant,
   ExplainPermissionToolOptions,
 } from "./explain-permission-call.ts";
 
@@ -25,6 +29,8 @@ export function explainPermissionTool(
   return defineTool({
     ...EXPLAIN_PERMISSION_TOOL,
     name: options.name ?? EXPLAIN_PERMISSION_TOOL.name,
+    description: explainPermissionDescription(options),
+    inputSchema: { ...explainPermissionSchema(options) },
     // The permissions block's SQL decides who may ask about whom.
     permission: null,
     run: (args: unknown, ctx) =>
@@ -32,6 +38,7 @@ export function explainPermissionTool(
         options,
         args,
         ctx.auth.kind === "user" ? ctx.auth.user.id : undefined,
+        ctx,
       ),
   });
 }

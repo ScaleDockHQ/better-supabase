@@ -99,6 +99,71 @@ describe("state machine", () => {
     expect(() => machine(["paid"])).toThrow(/insertStatuses: paid/u);
   });
 
+  it("locks the status column to the functions that set a transaction setting", () => {
+    const machine = (lock: unknown) =>
+      sqlOf({
+        "state-machine": {
+          options: {
+            machines: {
+              quote: {
+                table: "public.quotes",
+                column: "status",
+                initial: "draft",
+                transitions: { draft: ["sent"] },
+                lock,
+              },
+            },
+          },
+        },
+      });
+
+    const sql = machine({ setting: "app.quote_transition" });
+    const update = sql.slice(sql.indexOf("is not distinct from"));
+    const imported = update.indexOf("import_run() is not null");
+    const locked = update.indexOf("STATE_LOCKED");
+    const edge = update.indexOf("STATE_TRANSITION_INVALID");
+
+    expect(sql).toContain(
+      "current_setting('app.quote_transition', true), '') <> 'on'",
+    );
+    expect(imported).toBeLessThan(locked);
+    expect(locked).toBeLessThan(edge);
+    expect(machine("app.quote_transition")).toBe(sql);
+    expect(machine({ setting: "app.q", value: "yes" })).toContain("<> 'yes'");
+    expect(sqlOf()).not.toContain("STATE_LOCKED");
+    expect(() => machine({ setting: "quote" })).toThrow(/custom setting/u);
+    expect(() => machine({ setting: "app.q", value: "" })).toThrow(/value/u);
+  });
+
+  it("deletes the status rows with their subject when cascade is set", () => {
+    const machine = (cascade: unknown) =>
+      sqlOf({
+        "state-machine": {
+          options: {
+            machines: {
+              quote: {
+                table: "public.quotes",
+                column: "status",
+                initial: "draft",
+                stages: true,
+                transitions: { draft: ["sent"] },
+                cascade,
+              },
+            },
+          },
+        },
+      });
+
+    const sql = machine(true);
+
+    expect(sql).toContain('after delete on "public"."quotes"');
+    expect(sql).toContain("bsb_state_machine_quote_cascade");
+    expect(sql).toContain(`"status_history" x where`);
+    expect(sql).toContain(`"status_stages" x where`);
+    expect(machine(false)).not.toContain("_cascade");
+    expect(() => machine("yes")).toThrow(/cascade must be true or false/u);
+  });
+
   it("names the missing initial status", () => {
     expect(() =>
       sqlOf({

@@ -190,6 +190,8 @@ may be your own enum or domain.
   - `better_supabase.asset_ownerships`: `id`, `tenant_id`, `asset_id`, `owner_id`, `ownership`, `started_at`, `ended_at`
   - `better_supabase.asset_meter_readings`: `id`, `tenant_id`, `asset_id`, `unit`, `value`, `read_at`, `reason`, `created_at`
   - `better_supabase.asset_due_checks`: `id`, `tenant_id`, `asset_id`, `check_type`, `interval_days`, `last_done_at`, `next_due_at`, `result`, `updated_at`
+  - `better_supabase.asset_vehicles`: `id`, `tenant_id`, `asset_id`, `plate`, `make`, `model`, `colour`, `vin`, `first_registered_on`, `apk_expires_on`, `synced_at`, `created_at`, `updated_at`
+  - `better_supabase.asset_vehicle_reports`: `id`, `tenant_id`, `asset_id`, `kind`, `performed_on`, `status`, `reference`, `message`, `reported_at`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.asset_identifiers`: `id`, `tenant_id`, `asset_id`, `type`, `value`, `updated_at`
   - `better_supabase.asset_depreciations`: `id`, `tenant_id`, `asset_id`, `period_start`, `amount`, `entry_id`, `created_at`
 - `assignment`
@@ -411,6 +413,7 @@ may be your own enum or domain.
   - `better_supabase.dispatch_bookings`: `id`, `tenant_id`, `work_order_id`, `technician_id`, `starts_at`, `ends_at`, `status`, `substatus`, `completes_work_order`, `en_route_at`, `arrived_at`, `completed_at`, `cancelled_at`, `note`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.dispatch_booking_journals`: `id`, `tenant_id`, `booking_id`, `kind`, `started_at`, `ended_at`, `billable`, `recorded_by`, `created_at`
   - `better_supabase.work_order_postings`: `id`, `tenant_id`, `work_order_id`, `lines`, `billable_seconds`, `posted_by`, `posted_at`
+  - `better_supabase.dispatch_route_proposals`: `id`, `tenant_id`, `route_date`, `status`, `routes`, `unassigned`, `optimizer`, `created_by`, `created_at`, `decided_by`, `decided_at`, `decision_note`
   - `better_supabase.work_order_phases`: `id`, `tenant_id`, `work_order_id`, `position`, `label`, `hours`, `resource_id`
   - `better_supabase.work_order_dependencies`: `tenant_id`, `work_order_id`, `depends_on_id`, `behavior`
   - `better_supabase.work_order_parts`: `id`, `tenant_id`, `work_order_id`, `name`, `quantity`, `asset_id`, `variant_id`, `location_id`, `recorded_by`, `created_at`
@@ -498,6 +501,9 @@ may be your own enum or domain.
   - `better_supabase.interviews`: `id`, `tenant_id`, `application_id`, `starts_at`, `ends_at`, `created_at`; typed with values: `kind`
   - `better_supabase.interview_interviewers`, once mapped: `interview_id`, `user_id`
   - `better_supabase.application_scorecard_scores`, once mapped: `scorecard_id`, `criterion_key`, `score`
+  - `better_supabase.job_knockout_questions`: `id`, `tenant_id`, `job_id`, `position`, `question`, `accepted`, `created_at`
+  - `better_supabase.application_knockout_answers`: `tenant_id`, `application_id`, `question_id`, `answer`, `passed`, `recorded_at`
+  - `better_supabase.application_retention`: `application_id`, `tenant_id`, `retain_until`, `consent_at`, `asked_at`, `created_at`
 - `housekeeping`
   - `better_supabase.maintenance_state`: `job`, `last_run_at`, `last_status`, `last_result`, `last_error`, `runs`
 - `idempotency`
@@ -594,6 +600,8 @@ may be your own enum or domain.
   - `better_supabase.purchase_order_lines`, once mapped: `purchase_order_id`, `variant_id`, `quantity_ordered`, `quantity_received`, `unit_cost`
 - `knowledge`
   - `better_supabase.knowledge_documents`: `id`, `tenant_id`, `owner_id`, `scope`, `scope_id`, `title`, `status`, `embedding_model`, `updated_at`; typed: `scope`, `status`
+  - `better_supabase.knowledge_document_reviews`: `document_id`, `tenant_id`, `reviewed_at`, `reviewed_by`, `review_every_days`, `created_at`
+  - `better_supabase.knowledge_feedback`: `document_id`, `tenant_id`, `user_id`, `helpful`, `reason`, `comment`, `created_at`
   - `better_supabase.knowledge_collections`: `id`, `tenant_id`, `name`, `description`, `visibility`, `priority`, `created_by`, `created_at`, `updated_at`; typed: `visibility`
   - `better_supabase.knowledge_collection_grants`: `collection_id`, `tenant_id`, `user_id`, `team_id`, `created_at`
   - `better_supabase.knowledge_chunks`: `document_id`, `idx`, `content`, `embedding`
@@ -1023,10 +1031,13 @@ may be your own enum or domain.
   - `better_supabase.count_plans`: `id`, `tenant_id`, `name`, `location_id`, `every_days`, `variant_ids`, `variance_limit_bps`, `next_run_on`, `last_run_at`, `last_count_id`, `active`, `created_at`
   - `better_supabase.putaway_rules`: `id`, `tenant_id`, `location_id`, `bin_id`, `variant_id`, `priority`, `max_quantity`, `active`, `created_at`
   - `better_supabase.bin_slots`: `id`, `tenant_id`, `bin_id`, `walk_rank`, `capacity`, `updated_at`
+  - `better_supabase.tyre_sets`: `id`, `tenant_id`, `asset_id`, `label`, `season`, `brand`, `size`, `tread_depth_tenths_mm`, `measured_on`, `stored`, `storage_label`, `stored_on`, `swap_due_on`, `note`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.variant_sizes`: `id`, `tenant_id`, `variant_id`, `size`, `updated_at`
 - `warranty`
   - `better_supabase.warranty_claims`: `id`, `tenant_id`, `title`, `supplier_id`, `manufacturer`, `asset_id`, `amount`, `currency`, `status`, `decision`, `decided_at`, `decided_by`, `reference`, `source_type`, `source_id`, `approved_amount`, `received_amount`, `created_by`, `created_at`, `updated_at`
-  - `better_supabase.warranty_claim_lines`: `id`, `tenant_id`, `claim_id`, `position`, `kind`, `description`, `quantity`, `amount`, `serial`
+  - `better_supabase.warranty_claim_lines`: `id`, `tenant_id`, `claim_id`, `position`, `kind`, `description`, `quantity`, `amount`, `serial`, `labour_code`, `labour_minutes`
+  - `better_supabase.warranty_claim_feedback`: `id`, `tenant_id`, `claim_id`, `status`, `message`, `reference`, `recorded_by`, `created_at`
+  - `better_supabase.warranty_claim_credits`: `id`, `tenant_id`, `claim_id`, `source_type`, `source_id`, `amount`, `currency`, `note`, `created_by`, `created_at`
 - `webhook-inbox`
   - `better_supabase.webhook_inbox`: `id`, `source`, `message_id`, `payload`, `status`, `attempts`, `available_at`, `locked_by`, `lock_expires_at`, `received_at`
 - `webhooks`

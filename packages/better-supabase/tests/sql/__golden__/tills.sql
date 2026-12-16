@@ -4979,7 +4979,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:c62e257f4c71eb3e730305fbcc53ee41b7dd69dc7e291416107c626772257d2c
+-- @bsb-hash sha256:83021114b7bda4db408656bbede06984b603a7852eb59d31349cd63e2014c3d6
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5000,6 +5000,7 @@ alter table "better_supabase"."tills" add column if not exists "location" text c
 alter table "better_supabase"."tills" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."tills" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."tills" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "tills_id_idx" on "better_supabase"."tills" ("id");
 create unique index if not exists "bsb_tills_tenant_id_key" on "better_supabase"."tills" ("tenant_id", "id");
 alter table "better_supabase"."tills" enable row level security;
 grant select on "better_supabase"."tills" to authenticated;
@@ -5021,6 +5022,7 @@ alter table "better_supabase"."till_sessions" add column if not exists "opened_a
 alter table "better_supabase"."till_sessions" add column if not exists "closed_by" uuid;
 alter table "better_supabase"."till_sessions" add column if not exists "closed_at" timestamptz;
 alter table "better_supabase"."till_sessions" add column if not exists "notes" text constraint bsb_till_sessions_notes_check check ("notes" is null or length("notes") <= 2000);
+create index if not exists "till_sessions_id_idx" on "better_supabase"."till_sessions" ("id");
 create unique index if not exists "bsb_till_sessions_tenant_id_key" on "better_supabase"."till_sessions" ("tenant_id", "id");
 create index if not exists "till_sessions_list_idx" on "better_supabase"."till_sessions" ("tenant_id", "opened_at" desc, "id");
 create index if not exists "till_sessions_opened_idx" on "better_supabase"."till_sessions" ("till_id", "opened_at" desc);
@@ -5045,6 +5047,7 @@ alter table "better_supabase"."till_movements" add column if not exists "reason"
 alter table "better_supabase"."till_movements" add column if not exists "reference" text constraint bsb_till_movements_reference_check check ("reference" is null or length("reference") <= 200);
 alter table "better_supabase"."till_movements" add column if not exists "created_by" uuid;
 alter table "better_supabase"."till_movements" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "till_movements_id_idx" on "better_supabase"."till_movements" ("id");
 create unique index if not exists "bsb_till_movements_tenant_id_key" on "better_supabase"."till_movements" ("tenant_id", "id");
 create index if not exists "till_movements_session_idx" on "better_supabase"."till_movements" ("session_id", "created_at");
 alter table "better_supabase"."till_movements" enable row level security;
@@ -5069,6 +5072,7 @@ alter table "better_supabase"."till_counts" add column if not exists "counted_by
 alter table "better_supabase"."till_counts" add column if not exists "counted_at" timestamptz not null default now();
 alter table "better_supabase"."till_counts" add column if not exists "entry_id" uuid;
 alter table "better_supabase"."till_counts" add column if not exists "notes" text constraint bsb_till_counts_notes_check check ("notes" is null or length("notes") <= 2000);
+create index if not exists "till_counts_id_idx" on "better_supabase"."till_counts" ("id");
 create unique index if not exists "bsb_till_counts_tenant_id_key" on "better_supabase"."till_counts" ("tenant_id", "id");
 alter table "better_supabase"."till_counts" enable row level security;
 grant select on "better_supabase"."till_counts" to authenticated;
@@ -5092,6 +5096,7 @@ alter table "better_supabase"."till_deposits" add column if not exists "bank_tra
 alter table "better_supabase"."till_deposits" add column if not exists "reconciled_at" timestamptz;
 alter table "better_supabase"."till_deposits" add column if not exists "created_by" uuid;
 alter table "better_supabase"."till_deposits" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "till_deposits_id_idx" on "better_supabase"."till_deposits" ("id");
 create unique index if not exists "bsb_till_deposits_tenant_id_key" on "better_supabase"."till_deposits" ("tenant_id", "id");
 create index if not exists "till_deposits_session_idx" on "better_supabase"."till_deposits" ("session_id");
 alter table "better_supabase"."till_deposits" enable row level security;

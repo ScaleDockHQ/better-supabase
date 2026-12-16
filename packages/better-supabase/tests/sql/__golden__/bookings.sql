@@ -11538,7 +11538,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@3 managed
--- @bsb-hash sha256:700861f479881872886c118902a0602e83a86df4583fcde778798a8d5f73e46b
+-- @bsb-hash sha256:0d95c60f3abfd180f58f040ddfcf10a804e63d295d4e65294112632f00ba0a30
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11556,6 +11556,7 @@ alter table "better_supabase"."booking_resources" add column if not exists "host
 alter table "better_supabase"."booking_resources" add column if not exists "check_busy" boolean not null default false;
 alter table "better_supabase"."booking_resources" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."booking_resources" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "booking_resources_id_idx" on "better_supabase"."booking_resources" ("id");
 alter table "better_supabase"."booking_resources" add column if not exists "host_id" uuid;
 alter table "better_supabase"."booking_resources" add column if not exists "check_busy" boolean not null default false;
 alter table "better_supabase"."booking_resources" enable row level security;
@@ -11572,6 +11573,7 @@ alter table "better_supabase"."booking_availability" add column if not exists "r
 alter table "better_supabase"."booking_availability" add column if not exists "weekday" smallint constraint bsb_booking_availability_weekday_check check ("weekday" >= 1 and "weekday" <= 7);
 alter table "better_supabase"."booking_availability" add column if not exists "starts_at" time;
 alter table "better_supabase"."booking_availability" add column if not exists "ends_at" time;
+create index if not exists "booking_availability_id_idx" on "better_supabase"."booking_availability" ("id");
 create index if not exists booking_availability_resource_idx on "better_supabase"."booking_availability" ("resource_id", "weekday");
 alter table "better_supabase"."booking_availability" enable row level security;
 grant select on "better_supabase"."booking_availability" to authenticated;
@@ -11586,6 +11588,7 @@ alter table "better_supabase"."booking_exceptions" add column if not exists "res
 alter table "better_supabase"."booking_exceptions" add column if not exists "during" tstzrange constraint bsb_booking_exceptions_during_check check (not isempty("during"));
 alter table "better_supabase"."booking_exceptions" add column if not exists "available" boolean not null default false;
 alter table "better_supabase"."booking_exceptions" add column if not exists "reason" text;
+create index if not exists "booking_exceptions_id_idx" on "better_supabase"."booking_exceptions" ("id");
 create index if not exists booking_exceptions_resource_idx on "better_supabase"."booking_exceptions" using gist ("resource_id", "during");
 alter table "better_supabase"."booking_exceptions" enable row level security;
 grant select on "better_supabase"."booking_exceptions" to authenticated;
@@ -11609,6 +11612,7 @@ alter table "better_supabase"."booking_services" add column if not exists "horiz
 alter table "better_supabase"."booking_services" add column if not exists "max_party" integer not null default 1 constraint bsb_booking_services_max_party_check check ("max_party" >= 1 and "max_party" <= 1000);
 alter table "better_supabase"."booking_services" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."booking_services" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "booking_services_id_idx" on "better_supabase"."booking_services" ("id");
 alter table "better_supabase"."booking_services" add column if not exists "horizon" interval constraint bsb_booking_services_horizon_check1 check ("horizon" > interval '0');
 alter table "better_supabase"."booking_services" add column if not exists "max_party" integer not null default 1 constraint bsb_booking_services_max_party_check1 check ("max_party" >= 1 and "max_party" <= 1000);
 alter table "better_supabase"."booking_services" enable row level security;
@@ -11643,6 +11647,8 @@ alter table "better_supabase"."bookings" add column if not exists "party_size" i
 alter table "better_supabase"."bookings" add column if not exists "awaiting" text constraint bsb_bookings_awaiting_check check ("awaiting" in ('approval', 'deposit', 'offer'));
 alter table "better_supabase"."bookings" add column if not exists "no_show_at" timestamptz;
 alter table "better_supabase"."bookings" add column if not exists "archived_at" timestamptz;
+create index if not exists "bookings_id_idx" on "better_supabase"."bookings" ("id");
+create index if not exists "bookings_access_hash_idx" on "better_supabase"."bookings" ("access_hash");
 alter table "better_supabase"."bookings" add column if not exists "party_size" integer not null default 1 constraint bsb_bookings_party_size_check1 check ("party_size" >= 1 and "party_size" <= 1000);
 alter table "better_supabase"."bookings" add column if not exists "awaiting" text constraint bsb_bookings_awaiting_check1 check ("awaiting" in ('approval', 'deposit', 'offer'));
 alter table "better_supabase"."bookings" add column if not exists "no_show_at" timestamptz;
@@ -11668,6 +11674,7 @@ alter table "better_supabase"."booking_seats" add column if not exists "resource
 alter table "better_supabase"."booking_seats" add column if not exists "seat" integer constraint bsb_booking_seats_seat_check check ("seat" >= 1);
 alter table "better_supabase"."booking_seats" add column if not exists "blocked" tstzrange;
 alter table "better_supabase"."booking_seats" add column if not exists "live" boolean not null default true;
+create index if not exists "booking_seats_booking_id_idx" on "better_supabase"."booking_seats" ("booking_id");
 create index if not exists "booking_seats_tenant_idx" on "better_supabase"."booking_seats" ("tenant_id");
 create index if not exists "booking_seats_resource_idx" on "better_supabase"."booking_seats" ("resource_id");
 alter table "better_supabase"."booking_seats" enable row level security;
@@ -11711,6 +11718,7 @@ alter table "better_supabase"."booking_resource_links" add column if not exists 
 alter table "better_supabase"."booking_resource_links" add column if not exists "resource_id" uuid references "better_supabase"."booking_resources" ("id") on delete cascade;
 alter table "better_supabase"."booking_resource_links" add column if not exists "linked_id" uuid references "better_supabase"."booking_resources" ("id") on delete cascade;
 alter table "better_supabase"."booking_resource_links" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "booking_resource_links_resource_id_idx" on "better_supabase"."booking_resource_links" ("resource_id");
 create index if not exists "booking_resource_links_tenant_idx" on "better_supabase"."booking_resource_links" ("tenant_id");
 create index if not exists "booking_resource_links_linked_idx" on "better_supabase"."booking_resource_links" ("linked_id");
 alter table "better_supabase"."booking_resource_links" enable row level security;
@@ -11739,6 +11747,7 @@ alter table "better_supabase"."booking_policies" add column if not exists "waitl
 alter table "better_supabase"."booking_policies" add column if not exists "offer_for" interval not null default interval '2 hours' constraint bsb_booking_policies_offer_for_check check ("offer_for" > interval '0');
 alter table "better_supabase"."booking_policies" add column if not exists "waitlist_lock" interval not null default interval '1 hour' constraint bsb_booking_policies_waitlist_lock_check check ("waitlist_lock" >= interval '0');
 alter table "better_supabase"."booking_policies" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "booking_policies_service_id_idx" on "better_supabase"."booking_policies" ("service_id");
 create index if not exists "booking_policies_tenant_idx" on "better_supabase"."booking_policies" ("tenant_id");
 alter table "better_supabase"."booking_policies" enable row level security;
 grant select on "better_supabase"."booking_policies" to authenticated;
@@ -11760,6 +11769,7 @@ alter table "better_supabase"."booking_charges" add column if not exists "status
 alter table "better_supabase"."booking_charges" add column if not exists "reference" text;
 alter table "better_supabase"."booking_charges" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."booking_charges" add column if not exists "settled_at" timestamptz;
+create index if not exists "booking_charges_id_idx" on "better_supabase"."booking_charges" ("id");
 create index if not exists "booking_charges_tenant_idx" on "better_supabase"."booking_charges" ("tenant_id");
 create index if not exists booking_charges_booking_idx on "better_supabase"."booking_charges" ("booking_id");
 alter table "better_supabase"."booking_charges" enable row level security;
@@ -11788,6 +11798,8 @@ alter table "better_supabase"."booking_waitlist_entries" add column if not exist
 alter table "better_supabase"."booking_waitlist_entries" add column if not exists "booking_id" uuid references "better_supabase"."bookings" ("id") on delete set null;
 alter table "better_supabase"."booking_waitlist_entries" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."booking_waitlist_entries" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "booking_waitlist_entries_id_idx" on "better_supabase"."booking_waitlist_entries" ("id");
+create index if not exists "booking_waitlist_entries_offer_hash_idx" on "better_supabase"."booking_waitlist_entries" ("offer_hash");
 create index if not exists "booking_waitlist_entries_tenant_idx" on "better_supabase"."booking_waitlist_entries" ("tenant_id");
 create index if not exists "booking_waitlist_entries_slot_idx" on "better_supabase"."booking_waitlist_entries" ("service_id", "starts_at", "created_at");
 create index if not exists booking_waitlist_entries_booking_idx on "better_supabase"."booking_waitlist_entries" ("booking_id");
@@ -11820,6 +11832,7 @@ alter table "better_supabase"."booking_pencils" add column if not exists "bookin
 alter table "better_supabase"."booking_pencils" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."booking_pencils" add column if not exists "created_by" uuid;
 alter table "better_supabase"."booking_pencils" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "booking_pencils_id_idx" on "better_supabase"."booking_pencils" ("id");
 create index if not exists "booking_pencils_resource_idx" on "better_supabase"."booking_pencils" ("resource_id", "starts_at") where "status" = 'pencil';
 create index if not exists "booking_pencils_tenant_idx" on "better_supabase"."booking_pencils" ("tenant_id", "status");
 create index if not exists "booking_pencils_booking_idx" on "better_supabase"."booking_pencils" ("booking_id");
@@ -11849,6 +11862,7 @@ alter table "better_supabase"."booking_loan_cars" add column if not exists "mile
 alter table "better_supabase"."booking_loan_cars" add column if not exists "mileage_in" integer constraint bsb_booking_loan_cars_mileage_in_check check ("mileage_in" >= 0);
 alter table "better_supabase"."booking_loan_cars" add column if not exists "created_by" uuid;
 alter table "better_supabase"."booking_loan_cars" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "booking_loan_cars_id_idx" on "better_supabase"."booking_loan_cars" ("id");
 create index if not exists "booking_loan_cars_car_idx" on "better_supabase"."booking_loan_cars" ("car_resource_id", "starts_at") where "status" in ('reserved', 'out');
 create index if not exists "booking_loan_cars_tenant_idx" on "better_supabase"."booking_loan_cars" ("tenant_id", "status");
 create index if not exists "booking_loan_cars_booking_idx" on "better_supabase"."booking_loan_cars" ("booking_id");

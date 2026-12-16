@@ -462,8 +462,20 @@ export interface TemplateContribution {
   readonly templateColumn?: string;
   /** The id column of `table`. Defaults to `id`. */
   readonly idColumn?: string;
+  /**
+   * The tenant column of `table` (and of its children), which an unpack sets to
+   * the fork's tenant. Defaults to the templates table's tenant column name.
+   */
+  readonly tenantColumn?: string;
   /** `schema.table` of a 1:1 extension keyed by `template_id`. */
   readonly extension?: string;
+  /**
+   * Render restrictive policies on `table`: a template row also needs
+   * `templates.read` to be read and `templates.manage` to be written. For an
+   * app table in `options.types`; a block that contributes a type renders its
+   * own.
+   */
+  readonly policies?: boolean;
   /** JSON Schema for `templates.settings` of this type. */
   readonly settings?: Readonly<Record<string, unknown>>;
   readonly rules?: TemplateRules;

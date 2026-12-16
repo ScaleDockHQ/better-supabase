@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:a94b0e2e46ac933836192e7a963b3c28ed117db5f955338c43d5f7543adca678
+-- @bsb-hash sha256:51d7defab534215671f93dfc9d093be67cc82a119bd6356c205c205a4478f3bb
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1633,11 +1633,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."quote_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "better_supabase"."quote_lines" l where l."parent_id" = clone_quote.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_quote.source, clone_quote.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_quote_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return v_created;
@@ -2656,7 +2662,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:c56e48db8ea0d0ca10c6a7067f1ed3a0ecfd0d4ec084094dd4c28dec734cbc7e
+-- @bsb-hash sha256:411a552198471cd7c9b26da242612413ea9ccc13555eaade2f65a9d779a47837
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4393,11 +4399,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."quote_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "better_supabase"."quote_lines" l where l."parent_id" = clone_quote.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_quote.source, clone_quote.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_quote_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return v_created;
@@ -5430,7 +5442,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:c5840e399aca9019b97d0b7601f5a2a5b2a90760fd25f33ef87f691c2cfe552e
+-- @bsb-hash sha256:083582607fdde6b9af493ed2b87233856c786412c1688d354127ae8ca94ab6d1
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7067,11 +7079,17 @@ begin
   select (jsonb_populate_record(null::"app_private"."quote_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "app_private"."quote_lines" l where l."parent_id" = clone_quote.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_quote.source, clone_quote.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_quote_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return v_created;
@@ -8090,7 +8108,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:a303fae7441e96fa2fa7dfc01a74b3412b6dd51c0c3f4e0aedaa666598b62e7c
+-- @bsb-hash sha256:bce2934f26a2816087be1ce0c6a212f9744aae82167c587d3abaec4388a0be44
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9722,11 +9740,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."quote_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "better_supabase"."quote_lines" l where l."parent_id" = clone_quote.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_quote.source, clone_quote.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_quote_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return v_created;
@@ -11047,7 +11071,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:03c8c60c62fc76647d09fd4328a8e4dc46647344ea18502a37940119d916c6fd
+-- @bsb-hash sha256:89997fbd2034b27d25d8b45c2db0933bde9e93771abc0c6bc4a09dd4805f0fcf
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11104,6 +11128,7 @@ alter table "better_supabase"."quotes" add column if not exists "discount_total"
 alter table "better_supabase"."quotes" add column if not exists "subtotal" bigint not null default 0;
 alter table "better_supabase"."quotes" add column if not exists "tax_total" bigint not null default 0;
 alter table "better_supabase"."quotes" add column if not exists "total" bigint not null default 0;
+create index if not exists "quotes_id_idx" on "better_supabase"."quotes" ("id");
 alter table "better_supabase"."quotes" add column if not exists "deposit_amount" bigint constraint bsb_quotes_deposit_amount_check1 check ("deposit_amount" > 0);
 alter table "better_supabase"."quotes" add column if not exists "deposit_required" boolean not null default false;
 alter table "better_supabase"."quotes" add column if not exists "unpublished_changes" boolean not null default false;
@@ -11133,6 +11158,8 @@ alter table "better_supabase"."quote_versions" add column if not exists "total" 
 alter table "better_supabase"."quote_versions" add column if not exists "currency" char(3);
 alter table "better_supabase"."quote_versions" add column if not exists "published_by" uuid;
 alter table "better_supabase"."quote_versions" add column if not exists "published_at" timestamptz not null default now();
+create index if not exists "quote_versions_id_idx" on "better_supabase"."quote_versions" ("id");
+create index if not exists "quote_versions_quote_id_idx" on "better_supabase"."quote_versions" ("quote_id");
 alter table "better_supabase"."quote_versions" enable row level security;
 grant select on "better_supabase"."quote_versions" to authenticated;
 grant all on "better_supabase"."quote_versions" to service_role;
@@ -11162,6 +11189,7 @@ alter table "better_supabase"."quote_tax_lines" add column if not exists "net" b
 alter table "better_supabase"."quote_tax_lines" add column if not exists "tax" bigint;
 alter table "better_supabase"."quote_tax_lines" add column if not exists "gross" bigint;
 alter table "better_supabase"."quote_tax_lines" add column if not exists "discount" bigint not null default 0;
+create index if not exists "quote_tax_lines_id_idx" on "better_supabase"."quote_tax_lines" ("id");
 create index if not exists quote_tax_lines_parent_idx on "better_supabase"."quote_tax_lines" ("parent_id");
 alter table "better_supabase"."quote_tax_lines" enable row level security;
 grant select on "better_supabase"."quote_tax_lines" to authenticated;
@@ -11375,6 +11403,7 @@ alter table "better_supabase"."quote_lines" add column if not exists "selected" 
 alter table "better_supabase"."quote_lines" add column if not exists "periods" integer default 1 constraint bsb_quote_lines_periods_check check ("periods" > 0);
 alter table "better_supabase"."quote_lines" add column if not exists "position" integer;
 alter table "better_supabase"."quote_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "quote_lines_id_idx" on "better_supabase"."quote_lines" ("id");
 alter table "better_supabase"."quote_lines" add column if not exists "periods" integer default 1 constraint bsb_quote_lines_periods_check1 check ("periods" > 0);
 alter table "better_supabase"."quote_lines" add column if not exists "unit" text constraint "bsb_quote_lines_unit" check (length("unit") >= 1 and length("unit") <= 40);
 alter table "better_supabase"."quote_lines" add column if not exists "discount_kind" text constraint "bsb_quote_lines_discount_kind" check ("discount_kind" in ('percentage', 'fixed'));
@@ -12677,11 +12706,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."quote_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "better_supabase"."quote_lines" l where l."parent_id" = clone_quote.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_quote.source, clone_quote.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_quote_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return v_created;
@@ -12699,6 +12734,7 @@ alter table "better_supabase"."quote_line_groups" add column if not exists "key"
 alter table "better_supabase"."quote_line_groups" add column if not exists "title" text constraint bsb_quote_line_groups_title_check check (length("title") >= 1 and length("title") <= 200);
 alter table "better_supabase"."quote_line_groups" add column if not exists "hide_detail" boolean not null default false;
 alter table "better_supabase"."quote_line_groups" add column if not exists "position" integer not null default 0;
+create index if not exists "quote_line_groups_id_idx" on "better_supabase"."quote_line_groups" ("id");
 create index if not exists "quote_line_groups_tenant_idx" on "better_supabase"."quote_line_groups" ("tenant_id", "quote_id");
 create unique index if not exists "bsb_quote_line_groups_key_key" on "better_supabase"."quote_line_groups" ("quote_id", "key");
 alter table "better_supabase"."quote_line_groups" enable row level security;
@@ -13031,6 +13067,7 @@ alter table "better_supabase"."quote_alternative_sets" add column if not exists 
 alter table "better_supabase"."quote_alternative_sets" add column if not exists "deal_id" uuid;
 alter table "better_supabase"."quote_alternative_sets" add column if not exists "accepted_quote_id" uuid;
 alter table "better_supabase"."quote_alternative_sets" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "quote_alternative_sets_id_idx" on "better_supabase"."quote_alternative_sets" ("id");
 create index if not exists "quote_alternative_sets_deal_idx" on "better_supabase"."quote_alternative_sets" ("deal_id");
 alter table "better_supabase"."quote_alternative_sets" enable row level security;
 grant select on "better_supabase"."quote_alternative_sets" to authenticated;
@@ -13044,6 +13081,7 @@ alter table "better_supabase"."quote_alternatives" add column if not exists "quo
 alter table "better_supabase"."quote_alternatives" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."quote_alternatives" add column if not exists "set_id" uuid references "better_supabase"."quote_alternative_sets" ("id") on delete cascade;
 alter table "better_supabase"."quote_alternatives" add column if not exists "label" text constraint bsb_quote_alternatives_label_check check ("label" is null or length("label") >= 1 and length("label") <= 120);
+create index if not exists "quote_alternatives_quote_id_idx" on "better_supabase"."quote_alternatives" ("quote_id");
 create index if not exists "quote_alternatives_set_idx" on "better_supabase"."quote_alternatives" ("set_id");
 create index if not exists "quote_alternatives_tenant_idx" on "better_supabase"."quote_alternatives" ("tenant_id");
 alter table "better_supabase"."quote_alternatives" enable row level security;
@@ -13692,7 +13730,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:8f3ecab31f40216c021ee44ec28ca26629758adedcd04eb1611d7aa936124460
+-- @bsb-hash sha256:42b6e4a1e05bc130b3cf4c451e1be1c0a4a54b364b150dfb9170a7c9e3688736
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15324,11 +15362,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."quote_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'org_id', v_tenant))).*
   from "better_supabase"."quote_lines" l where l."parent_id" = clone_quote.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_quote_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_quote.source, clone_quote.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_quote_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return v_created;

@@ -3809,7 +3809,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:146e968d12e634a46eec56b76d4202d9f3a7f53f998800e8595359d6af0600b7
+-- @bsb-hash sha256:330b797feea862130ec3c2308c19dc65bb1a6685583a2922cb06263359b1f192
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3831,6 +3831,7 @@ alter table "better_supabase"."checkout_sessions" add column if not exists "expi
 alter table "better_supabase"."checkout_sessions" add column if not exists "created_by" uuid default auth.uid();
 alter table "better_supabase"."checkout_sessions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."checkout_sessions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "checkout_sessions_id_idx" on "better_supabase"."checkout_sessions" ("id");
 create unique index if not exists "bsb_checkout_sessions_tenant_id_key" on "better_supabase"."checkout_sessions" ("tenant_id", "id");
 create index if not exists "checkout_sessions_list_idx" on "better_supabase"."checkout_sessions" ("tenant_id", "created_at" desc, "id");
 create index if not exists "checkout_sessions_cart_idx" on "better_supabase"."checkout_sessions" ("cart_id");
@@ -3858,6 +3859,7 @@ alter table "better_supabase"."agent_mandates" add column if not exists "expires
 alter table "better_supabase"."agent_mandates" add column if not exists "consumed_at" timestamptz;
 alter table "better_supabase"."agent_mandates" add column if not exists "created_by" uuid default auth.uid();
 alter table "better_supabase"."agent_mandates" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "agent_mandates_id_idx" on "better_supabase"."agent_mandates" ("id");
 create unique index if not exists "bsb_agent_mandates_tenant_id_key" on "better_supabase"."agent_mandates" ("tenant_id", "id");
 create unique index if not exists "bsb_agent_mandates_tenant_credential_hash_key" on "better_supabase"."agent_mandates" ("tenant_id", "credential_hash");
 create index if not exists "agent_mandates_list_idx" on "better_supabase"."agent_mandates" ("tenant_id", "created_at" desc, "id");

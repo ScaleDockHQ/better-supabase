@@ -202,3 +202,58 @@ export function loketPayrollFormat(
     }),
   };
 }
+
+/**
+ * AFAS Profit: the variable wage components import ("Looncomponenten
+ * (variabel)", Profit Loonadministratie, Importeren). One row per payroll line:
+ * `Medewerker;Looncomponent;Waarde;Jaar;Periode;Begindatum;Einddatum;Toelichting`,
+ * with dates as `dd-mm-yyyy`, a decimal comma, and `Jaar` and `Periode` (the
+ * month) from the end of the run's period.
+ *
+ * Assumption: AFAS builds the import from an import definition that each
+ * administration configures, so the columns are unverified
+ * (`SPEC_PINS.afasImport`). Match the definition to these columns, or check one
+ * run against your own definition first.
+ */
+export function afasPayrollFormat(
+  options: DutchPayrollFormatOptions,
+): PayrollExportFormat {
+  const delimiter = options.delimiter ?? ";";
+  const decimal = options.decimal ?? ",";
+
+  return {
+    apiVersion: 1,
+    name: `afas-variable-components@${SPEC_PINS.afasImport}`,
+    render: (run: PayrollRun) => ({
+      filename: `afas-${run.periodFrom.toString()}-${run.periodTo.toString()}.csv`,
+      contentType: "text/csv",
+      body: csv(
+        [
+          "Medewerker",
+          "Looncomponent",
+          "Waarde",
+          "Jaar",
+          "Periode",
+          "Begindatum",
+          "Einddatum",
+          "Toelichting",
+        ],
+        run.lines.map((line) => {
+          const found = resolve(line, options, decimal);
+
+          return [
+            found.number,
+            found.code,
+            found.quantity,
+            String(run.periodTo.year),
+            String(run.periodTo.month),
+            dutchDate(run.periodFrom),
+            dutchDate(run.periodTo),
+            describe(line),
+          ];
+        }),
+        delimiter,
+      ),
+    }),
+  };
+}

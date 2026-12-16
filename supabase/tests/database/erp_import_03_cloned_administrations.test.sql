@@ -6,11 +6,23 @@
 -- cloned history exists once and B's own documents land in the second legal
 -- entity. Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(11);
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
@@ -18,12 +30,12 @@ set local role authenticated;
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, service_role;
 
-insert into ids values ('a', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000000001', 'ADM-A', 'Administration A B.V.') ->> 'id')::uuid);
-insert into ids values ('b', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000000001', 'ADM-B', 'Administration B B.V.') ->> 'id')::uuid);
+insert into ids values ('a', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000f10001', 'ADM-A', 'Administration A B.V.') ->> 'id')::uuid);
+insert into ids values ('b', (better_supabase.create_legal_entity('00000000-0000-4000-8000-000000f10001', 'ADM-B', 'Administration B B.V.') ->> 'id')::uuid);
 
 select set_config(
   'better_supabase.run',
-  (better_supabase.start_import_run('00000000-0000-4000-8000-000000000001', 'erp-admins',
+  (better_supabase.start_import_run('00000000-0000-4000-8000-000000f10001', 'erp-admins',
     '{"scopeAliases":[{"scope":"B","of":"A","entities":["payment_term","invoice","credit_note"]}]}'::jsonb) ->> 'id'),
   true
 );
@@ -73,7 +85,8 @@ select is(
   'the cloned history of B is unchanged, so nothing is written twice'
 );
 select is(
-  (select count(*)::int from better_supabase.invoices where identifier in ('INV-0001', 'INV-0002', 'INV-0003')),
+  (select count(*)::int from better_supabase.invoices
+   where tenant_id = '00000000-0000-4000-8000-000000f10001' and identifier in ('INV-0001', 'INV-0002', 'INV-0003')),
   3,
   'each cloned invoice exists once'
 );
@@ -96,7 +109,7 @@ select is(
   'the cloned history belongs to the first legal entity and B''s own invoice to the second'
 );
 select is(
-  (select count(*)::int from better_supabase.payment_terms where code = 'N30' and tenant_id = '00000000-0000-4000-8000-000000000001'),
+  (select count(*)::int from better_supabase.payment_terms where code = 'N30' and tenant_id = '00000000-0000-4000-8000-000000f10001'),
   1,
   'the cloned payment term exists once'
 );

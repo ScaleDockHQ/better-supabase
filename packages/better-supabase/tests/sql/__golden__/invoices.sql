@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:5f5a40871ed565ee0899cd5331d8e26a231e3d022777cb96fa3311cf932d061a
+-- @bsb-hash sha256:7038427fa0178ebdee69bb9121e32517290878352de5ba1def43cb003a8d0229
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4520,11 +4520,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."invoice_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "better_supabase"."invoice_lines" l where l."parent_id" = clone_invoice.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_invoice.source, clone_invoice.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
@@ -5095,7 +5101,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:aceb7ae580360057933f162ee59e0d4f851ff2c1354bd2723f822aac03e1b90a
+-- @bsb-hash sha256:ba7452764bd7cc3bcd67101781cda5d5d20b98f1f40c0db8fa867bbd656a11a2
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10074,11 +10080,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."invoice_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "better_supabase"."invoice_lines" l where l."parent_id" = clone_invoice.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_invoice.source, clone_invoice.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
@@ -11366,7 +11378,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:db8e31a58ce8c8641adb01d3cc6cdc6b2dca6800b195c098716b04033770443b
+-- @bsb-hash sha256:454c29a501d0a77304a84325c6fbdf8dad740df089600a5caca454aaed406efd
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15890,11 +15902,17 @@ begin
   select (jsonb_populate_record(null::"app_private"."invoice_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "app_private"."invoice_lines" l where l."parent_id" = clone_invoice.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_invoice.source, clone_invoice.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
@@ -16465,7 +16483,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:2f43d8d5314a275b84ccfeb3f774ea8e0defeca9ff6ee4266c1fc276e0783ca2
+-- @bsb-hash sha256:92eb8bf6bc80a8cfc67d7e313e3afcf4d5dd6d6d3d2257147cc451f91c197d38
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20984,11 +21002,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."invoice_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "better_supabase"."invoice_lines" l where l."parent_id" = clone_invoice.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_invoice.source, clone_invoice.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
@@ -22165,7 +22189,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:1975245b48491ff01caac463c55ba5d89b9004393722f1a320b49073c35f638e
+-- @bsb-hash sha256:18c489a59053b211f4a4fa20888b0a0ef3366732b363e1fae3828af1d77bd58f
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22226,6 +22250,7 @@ alter table "better_supabase"."invoices" add column if not exists "discount_tota
 alter table "better_supabase"."invoices" add column if not exists "subtotal" bigint not null default 0;
 alter table "better_supabase"."invoices" add column if not exists "tax_total" bigint not null default 0;
 alter table "better_supabase"."invoices" add column if not exists "total" bigint not null default 0;
+create index if not exists "invoices_id_idx" on "better_supabase"."invoices" ("id");
 create index if not exists invoices_tenant_status_idx on "better_supabase"."invoices" ("tenant_id", "status", "due_on");
 create index if not exists invoices_origin_idx on "better_supabase"."invoices" ("origin_type", "origin_id");
 create index if not exists invoices_original_idx on "better_supabase"."invoices" ("original_id");
@@ -22248,6 +22273,7 @@ alter table "better_supabase"."invoice_charges" add column if not exists "curren
 alter table "better_supabase"."invoice_charges" add column if not exists "description" text constraint bsb_invoice_charges_description_check check (length("description") <= 2000);
 alter table "better_supabase"."invoice_charges" add column if not exists "created_by" uuid;
 alter table "better_supabase"."invoice_charges" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_charges_id_idx" on "better_supabase"."invoice_charges" ("id");
 create index if not exists invoice_charges_invoice_idx on "better_supabase"."invoice_charges" ("invoice_id");
 alter table "better_supabase"."invoice_charges" enable row level security;
 grant select on "better_supabase"."invoice_charges" to authenticated;
@@ -22267,6 +22293,7 @@ alter table "better_supabase"."invoice_dunning_levels" add column if not exists 
 alter table "better_supabase"."invoice_dunning_levels" add column if not exists "final" boolean not null default false;
 alter table "better_supabase"."invoice_dunning_levels" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."invoice_dunning_levels" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "invoice_dunning_levels_id_idx" on "better_supabase"."invoice_dunning_levels" ("id");
 alter table "better_supabase"."invoice_dunning_levels" enable row level security;
 grant select on "better_supabase"."invoice_dunning_levels" to authenticated;
 grant all on "better_supabase"."invoice_dunning_levels" to service_role;
@@ -22280,6 +22307,7 @@ alter table "better_supabase"."invoice_dunning_runs" add column if not exists "t
 alter table "better_supabase"."invoice_dunning_runs" add column if not exists "as_of" date;
 alter table "better_supabase"."invoice_dunning_runs" add column if not exists "created_by" uuid;
 alter table "better_supabase"."invoice_dunning_runs" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_dunning_runs_id_idx" on "better_supabase"."invoice_dunning_runs" ("id");
 create index if not exists invoice_dunning_runs_tenant_idx on "better_supabase"."invoice_dunning_runs" ("tenant_id", "created_at" desc, "id" desc);
 alter table "better_supabase"."invoice_dunning_runs" enable row level security;
 grant select on "better_supabase"."invoice_dunning_runs" to authenticated;
@@ -22301,6 +22329,7 @@ alter table "better_supabase"."invoice_dunning_run_items" add column if not exis
 alter table "better_supabase"."invoice_dunning_run_items" add column if not exists "balance" bigint;
 alter table "better_supabase"."invoice_dunning_run_items" add column if not exists "due_on" date;
 alter table "better_supabase"."invoice_dunning_run_items" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_dunning_run_items_id_idx" on "better_supabase"."invoice_dunning_run_items" ("id");
 create index if not exists invoice_dunning_run_items_run_idx on "better_supabase"."invoice_dunning_run_items" ("run_id", "party_id");
 create index if not exists invoice_dunning_run_items_invoice_idx on "better_supabase"."invoice_dunning_run_items" ("invoice_id");
 alter table "better_supabase"."invoice_dunning_run_items" enable row level security;
@@ -22323,6 +22352,7 @@ alter table "better_supabase"."invoice_dunning_history" add column if not exists
 alter table "better_supabase"."invoice_dunning_history" add column if not exists "balance" bigint not null default 0;
 alter table "better_supabase"."invoice_dunning_history" add column if not exists "note" text;
 alter table "better_supabase"."invoice_dunning_history" add column if not exists "created_at" timestamptz not null default clock_timestamp();
+create index if not exists "invoice_dunning_history_id_idx" on "better_supabase"."invoice_dunning_history" ("id");
 create index if not exists invoice_dunning_history_invoice_idx on "better_supabase"."invoice_dunning_history" ("invoice_id", "created_at");
 create index if not exists invoice_dunning_history_run_idx on "better_supabase"."invoice_dunning_history" ("run_id") where "run_id" is not null;
 alter table "better_supabase"."invoice_dunning_history" enable row level security;
@@ -22347,6 +22377,7 @@ alter table "better_supabase"."invoice_allocations" add column if not exists "al
 alter table "better_supabase"."invoice_allocations" add column if not exists "unallocated_at" timestamptz;
 alter table "better_supabase"."invoice_allocations" add column if not exists "created_by" uuid;
 alter table "better_supabase"."invoice_allocations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_allocations_id_idx" on "better_supabase"."invoice_allocations" ("id");
 create index if not exists invoice_allocations_invoice_idx on "better_supabase"."invoice_allocations" ("invoice_id");
 create index if not exists invoice_allocations_party_idx on "better_supabase"."invoice_allocations" ("tenant_id", "party_id", "created_at" desc);
 alter table "better_supabase"."invoice_allocations" enable row level security;
@@ -22365,6 +22396,7 @@ alter table "better_supabase"."invoice_approval_levels" add column if not exists
 alter table "better_supabase"."invoice_approval_levels" add column if not exists "currency" text constraint bsb_invoice_approval_levels_currency_check check ("currency" is null or "currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."invoice_approval_levels" add column if not exists "approver_id" uuid;
 alter table "better_supabase"."invoice_approval_levels" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_approval_levels_id_idx" on "better_supabase"."invoice_approval_levels" ("id");
 create unique index if not exists invoice_approval_levels_level_key on "better_supabase"."invoice_approval_levels" ("tenant_id", coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid), "level");
 alter table "better_supabase"."invoice_approval_levels" enable row level security;
 grant select on "better_supabase"."invoice_approval_levels" to authenticated;
@@ -22381,6 +22413,8 @@ alter table "better_supabase"."invoice_approvals" add column if not exists "leve
 alter table "better_supabase"."invoice_approvals" add column if not exists "approver_id" uuid;
 alter table "better_supabase"."invoice_approvals" add column if not exists "comment" text constraint bsb_invoice_approvals_comment_check check ("comment" is null or length("comment") <= 2000);
 alter table "better_supabase"."invoice_approvals" add column if not exists "decided_at" timestamptz not null default now();
+create index if not exists "invoice_approvals_id_idx" on "better_supabase"."invoice_approvals" ("id");
+create index if not exists "invoice_approvals_invoice_id_idx" on "better_supabase"."invoice_approvals" ("invoice_id");
 create index if not exists invoice_approvals_tenant_idx on "better_supabase"."invoice_approvals" ("tenant_id", "invoice_id");
 alter table "better_supabase"."invoice_approvals" enable row level security;
 grant select on "better_supabase"."invoice_approvals" to authenticated;
@@ -22401,6 +22435,7 @@ alter table "better_supabase"."e_invoice_endpoints" add column if not exists "re
 alter table "better_supabase"."e_invoice_endpoints" add column if not exists "registration_reason" text constraint bsb_e_invoice_endpoints_registration_reason_check check ("registration_reason" is null or length("registration_reason") <= 2000);
 alter table "better_supabase"."e_invoice_endpoints" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."e_invoice_endpoints" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "e_invoice_endpoints_id_idx" on "better_supabase"."e_invoice_endpoints" ("id");
 create unique index if not exists e_invoice_endpoints_party_key on "better_supabase"."e_invoice_endpoints" ("tenant_id", "party_kind", "party_id");
 create index if not exists e_invoice_endpoints_lookup_idx on "better_supabase"."e_invoice_endpoints" ("tenant_id", "scheme", "endpoint_id");
 alter table "better_supabase"."e_invoice_endpoints" enable row level security;
@@ -22424,6 +22459,7 @@ alter table "better_supabase"."e_invoice_deliveries" add column if not exists "d
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "retention_required" boolean not null default false;
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."e_invoice_deliveries" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "e_invoice_deliveries_id_idx" on "better_supabase"."e_invoice_deliveries" ("id");
 create unique index if not exists e_invoice_deliveries_message_key on "better_supabase"."e_invoice_deliveries" ("tenant_id", "channel", "message_id");
 create index if not exists e_invoice_deliveries_invoice_idx on "better_supabase"."e_invoice_deliveries" ("invoice_id", "tenant_id");
 create index if not exists e_invoice_deliveries_state_idx on "better_supabase"."e_invoice_deliveries" ("tenant_id", "direction", "state");
@@ -22718,6 +22754,7 @@ alter table "better_supabase"."invoice_lines" add column if not exists "billing_
 alter table "better_supabase"."invoice_lines" add column if not exists "dimensions" jsonb not null default '{}'::jsonb constraint bsb_invoice_lines_dimensions_check check (jsonb_typeof("dimensions") = 'object');
 alter table "better_supabase"."invoice_lines" add column if not exists "position" integer;
 alter table "better_supabase"."invoice_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "invoice_lines_id_idx" on "better_supabase"."invoice_lines" ("id");
 alter table "better_supabase"."invoice_lines" add column if not exists "unit" text constraint "bsb_invoice_lines_unit" check (length("unit") >= 1 and length("unit") <= 40);
 alter table "better_supabase"."invoice_lines" add column if not exists "dimensions" jsonb not null default '{}'::jsonb constraint bsb_invoice_lines_dimensions_check1 check (jsonb_typeof("dimensions") = 'object');
 create index if not exists "invoice_lines_parent_idx" on "better_supabase"."invoice_lines" ("parent_id", "position");
@@ -26644,11 +26681,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."invoice_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'tenant_id', v_tenant))).*
   from "better_supabase"."invoice_lines" l where l."parent_id" = clone_invoice.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_invoice.source, clone_invoice.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
@@ -27219,7 +27262,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:1287fa7e3b4ba7405c3e6252ee5e706394f14475679122ccd9e16114b50cf24e
+-- @bsb-hash sha256:d6164064c9e8c8b50909c1ab4bb70a3e94f6adedf4d88292d6294ec72c7e44f2
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31738,11 +31781,17 @@ begin
   select (jsonb_populate_record(null::"better_supabase"."invoice_lines", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'parent_id', v_id, 'org_id', v_tenant))).*
   from "better_supabase"."invoice_lines" l where l."parent_id" = clone_invoice.source;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_invoice_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_invoice.source, clone_invoice.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_invoice_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(

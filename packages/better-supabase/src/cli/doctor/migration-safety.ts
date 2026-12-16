@@ -242,6 +242,37 @@ function alteredTable(
   return table === undefined || parsed.created.has(table) ? undefined : table;
 }
 
+const BEGIN = /^(?:begin|start\s+transaction)\b/iu;
+
+const COMMIT =
+  /^(?:commit|end|abort|rollback(?!\s+(?:work\s+|transaction\s+)?to\b))\b/iu;
+
+/**
+ * Whether `statement` runs between a `begin` and its `commit` in the file. The
+ * Supabase CLI runs such a file as written, so `concurrently` fails there; in
+ * any other file it runs a concurrent build on its own, outside the batch.
+ */
+function inTransactionBlock(
+  parsed: Statements,
+  statement: SqlStatement,
+): boolean {
+  let open = false;
+
+  for (const each of parsed.statements) {
+    if (each === statement) {
+      return open;
+    }
+
+    if (BEGIN.test(each.text)) {
+      open = true;
+    } else if (COMMIT.test(each.text)) {
+      open = false;
+    }
+  }
+
+  return false;
+}
+
 const indexWithoutConcurrently: Check = (parsed, statement) => {
   const match = CREATE_INDEX.exec(statement.text);
 
@@ -251,9 +282,13 @@ const indexWithoutConcurrently: Check = (parsed, statement) => {
 
   const table = tableKey(match[2]);
 
-  return parsed.created.has(table)
-    ? undefined
-    : `creates an index on ${table} without concurrently, which blocks writes to it until the index is built.`;
+  if (parsed.created.has(table)) {
+    return;
+  }
+
+  return inTransactionBlock(parsed, statement)
+    ? `creates an index on ${table} without concurrently inside the file's begin and commit, which blocks writes to it until the index is built. Move the statement after the commit and build it concurrently.`
+    : `creates an index on ${table} without concurrently, which blocks writes to it until the index is built. Write \`create index concurrently\`: the Supabase CLI runs it on its own, outside the migration's transaction.`;
 };
 
 const constraintWithoutNotValid: Check = (parsed, statement) => {
@@ -581,7 +616,7 @@ export const MIGRATION_SAFETY_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Index created without concurrently",
     description:
-      "A migration creates an index on an existing table without `concurrently`. The build holds a lock that blocks inserts, updates and deletes on the table until it finishes. Use `create index concurrently`, in a migration file of its own: the statement can't run inside a transaction block.",
+      "A migration creates an index on an existing table without `concurrently`. The build holds a lock that blocks inserts, updates and deletes on the table until it finishes. Use `create index concurrently`, also in a migration pg-delta wrote. The Supabase CLI 3.5 runs a migration in one transaction except for a concurrent build: it commits the statements before the build, runs the build on its own, then runs the rest in a new transaction. So the build works in any migration without a `begin` or `commit` of its own; in one with them, move the build after the `commit`.",
     check: perStatement(indexWithoutConcurrently),
   },
   {

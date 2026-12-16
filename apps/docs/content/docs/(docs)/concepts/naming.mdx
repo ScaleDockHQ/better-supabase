@@ -272,17 +272,17 @@ module names `webhooks-out` and `webhooks-in`.
 | hint  | `PRESCRIPTION_*`                     | `E_PRESCRIBING_*`             | 0.66  |
 | hint  | `WEBHOOK_IN_*`                       | `INCOMING_WEBHOOK_*`          | 0.66  |
 
-0.112 names the events of a state machine after its record (ADR 1421), and
+0.114 names the events of a state machine after its record (ADR 1421), and
 `better-supabase gen` writes no schema maps for AsyncAPI (ADR 1420).
 
 | Kind  | Old                    | New                                         | Since |
 | ----- | ---------------------- | ------------------------------------------- | ----- |
-| event | `status.changed`       | `<record>.status_changed`                   | 0.112 |
-| event | `status.paused`        | `<record>.status_paused`                    | 0.112 |
-| event | `status.resumed`       | `<record>.status_resumed`                   | 0.112 |
-| event | `status.flagged`       | `<record>.status_flagged`                   | 0.112 |
-| type  | `blockEventSchemas`    | `eventCatalog(blockConfig)`                 | 0.112 |
-| type  | `appTableEventSchemas` | `eventCatalog(blockConfig, appTableEvents)` | 0.112 |
+| event | `status.changed`       | `<record>.status_changed`                   | 0.114 |
+| event | `status.paused`        | `<record>.status_paused`                    | 0.114 |
+| event | `status.resumed`       | `<record>.status_resumed`                   | 0.114 |
+| event | `status.flagged`       | `<record>.status_flagged`                   | 0.114 |
+| type  | `blockEventSchemas`    | `eventCatalog(blockConfig)`                 | 0.114 |
+| type  | `appTableEventSchemas` | `eventCatalog(blockConfig, appTableEvents)` | 0.114 |
 
 0.67 reads session cookies through `@supabase/ssr` (ADR 0847). The renamed
 function returns a promise, so a call takes the new name and an `await`.

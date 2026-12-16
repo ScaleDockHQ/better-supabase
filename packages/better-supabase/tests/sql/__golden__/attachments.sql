@@ -6304,7 +6304,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block attachments@11 managed
--- @bsb-hash sha256:82fa29d7da52fe8c4492fb02796cab61191e23be953eabd8429c7ab063ed292e
+-- @bsb-hash sha256:dee5bf5d4b7b6c53a64378122e85cac779dff46c969920a9e993267bdcf92c3e
 -- Files linked to records in a tenant: a record per file, a private bucket whose policies only accept an upload a pending record expects, and reads only for scanned files. confirm_attachment() emits attachment.uploaded for the app's scan job. options.publicBuckets serves chosen buckets by public URL, for media such as product images.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6324,6 +6324,7 @@ alter table "better_supabase"."attachment_document_types" add column if not exis
 alter table "better_supabase"."attachment_document_types" add column if not exists "fields" jsonb not null default '{}'::jsonb constraint bsb_attachment_document_types_fields_check check (jsonb_typeof("fields") = 'object');
 alter table "better_supabase"."attachment_document_types" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."attachment_document_types" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "attachment_document_types_id_idx" on "better_supabase"."attachment_document_types" ("id");
 create unique index if not exists "bsb_attachment_document_types_key" on "better_supabase"."attachment_document_types" ("tenant_id", "key");
 alter table "better_supabase"."attachment_document_types" enable row level security;
 grant select on "better_supabase"."attachment_document_types" to authenticated;
@@ -6532,6 +6533,7 @@ alter table "better_supabase"."attachments" add column if not exists "uploaded_b
 alter table "better_supabase"."attachments" add column if not exists "created_at" timestamptz not null default clock_timestamp();
 alter table "better_supabase"."attachments" add column if not exists "uploaded_at" timestamptz;
 alter table "better_supabase"."attachments" add column if not exists "scanned_at" timestamptz;
+create index if not exists "attachments_id_idx" on "better_supabase"."attachments" ("id");
 -- The current version (replace_attachment() adds one) and the image or
 -- document size the client measured: width and height in pixels, pages.
 alter table "better_supabase"."attachments" add column if not exists "version" integer not null default 1 constraint bsb_attachments_version_check check ("version" >= 1);
@@ -6692,6 +6694,8 @@ alter table "better_supabase"."attachment_versions" add column if not exists "sc
 alter table "better_supabase"."attachment_versions" add column if not exists "sha256" text;
 alter table "better_supabase"."attachment_versions" add column if not exists "hash_verified_at" timestamptz;
 alter table "better_supabase"."attachment_versions" add column if not exists "archived_at" timestamptz not null default now();
+create index if not exists "attachment_versions_id_idx" on "better_supabase"."attachment_versions" ("id");
+create index if not exists "attachment_versions_attachment_id_idx" on "better_supabase"."attachment_versions" ("attachment_id");
 alter table "better_supabase"."attachment_versions" add column if not exists "sha256" text;
 alter table "better_supabase"."attachment_versions" add column if not exists "hash_verified_at" timestamptz;
 create index if not exists attachment_versions_uploaded_by_idx on "better_supabase"."attachment_versions" ("uploaded_by");

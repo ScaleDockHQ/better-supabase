@@ -8787,7 +8787,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:d92bfe5832c36f68cacab01dab62323d700ac50209c4ca03ef5bfdc482a03e2f
+-- @bsb-hash sha256:8a026f7db7c745130d6c88472feff799645864c0fb3f213f39c4b925e03dd3f0
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8806,6 +8806,7 @@ alter table "better_supabase"."time_rates" add column if not exists "currency" c
 alter table "better_supabase"."time_rates" add column if not exists "effective_from" date not null default current_date;
 alter table "better_supabase"."time_rates" add column if not exists "created_by" uuid;
 alter table "better_supabase"."time_rates" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "time_rates_id_idx" on "better_supabase"."time_rates" ("id");
 create unique index if not exists "bsb_time_rates_rate_key" on "better_supabase"."time_rates" ("tenant_id", "user_id", "subject_type", "subject_id", "effective_from") nulls not distinct;
 -- What an hour costs the organization, in the rate's currency (project costing).
 alter table "better_supabase"."time_rates" add column if not exists "cost_amount" bigint constraint bsb_time_rates_cost_amount_check check ("cost_amount" >= 0);
@@ -8826,6 +8827,7 @@ alter table "better_supabase"."time_invoice_entries" add column if not exists "r
 alter table "better_supabase"."time_invoice_entries" add column if not exists "currency" char(3);
 alter table "better_supabase"."time_invoice_entries" add column if not exists "seconds" bigint;
 alter table "better_supabase"."time_invoice_entries" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "time_invoice_entries_entry_id_idx" on "better_supabase"."time_invoice_entries" ("entry_id");
 create index if not exists "time_invoice_entries_invoice_idx" on "better_supabase"."time_invoice_entries" ("invoice_id");
 create index if not exists "time_invoice_entries_tenant_idx" on "better_supabase"."time_invoice_entries" ("tenant_id");
 alter table "better_supabase"."time_invoice_entries" enable row level security;
@@ -8857,6 +8859,7 @@ alter table "better_supabase"."billing_charge_rules" add column if not exists "d
 alter table "better_supabase"."billing_charge_rules" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."billing_charge_rules" add column if not exists "created_by" uuid;
 alter table "better_supabase"."billing_charge_rules" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "billing_charge_rules_id_idx" on "better_supabase"."billing_charge_rules" ("id");
 create index if not exists "billing_charge_rules_tenant_idx" on "better_supabase"."billing_charge_rules" ("tenant_id", "trigger") where "active";
 alter table "better_supabase"."billing_charge_rules" enable row level security;
 grant select on "better_supabase"."billing_charge_rules" to authenticated;
@@ -8887,6 +8890,7 @@ alter table "better_supabase"."billing_charges" add column if not exists "invoic
 alter table "better_supabase"."billing_charges" add column if not exists "approved_by" uuid;
 alter table "better_supabase"."billing_charges" add column if not exists "approved_at" timestamptz;
 alter table "better_supabase"."billing_charges" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "billing_charges_id_idx" on "better_supabase"."billing_charges" ("id");
 create unique index if not exists "bsb_billing_charges_rule_id_trigger_key_key" on "better_supabase"."billing_charges" ("rule_id", "trigger_key");
 create index if not exists "billing_charges_queue_idx" on "better_supabase"."billing_charges" ("tenant_id", "status", "subject_type", "subject_id");
 create index if not exists "billing_charges_invoice_idx" on "better_supabase"."billing_charges" ("invoice_id") where "invoice_id" is not null;
@@ -8910,6 +8914,7 @@ alter table "better_supabase"."hours_cards" add column if not exists "expires_on
 alter table "better_supabase"."hours_cards" add column if not exists "closed_at" timestamptz;
 alter table "better_supabase"."hours_cards" add column if not exists "created_by" uuid;
 alter table "better_supabase"."hours_cards" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "hours_cards_id_idx" on "better_supabase"."hours_cards" ("id");
 create index if not exists "hours_cards_tenant_idx" on "better_supabase"."hours_cards" ("tenant_id", "subject_type", "subject_id");
 alter table "better_supabase"."hours_cards" enable row level security;
 grant select on "better_supabase"."hours_cards" to authenticated;
@@ -8925,6 +8930,7 @@ alter table "better_supabase"."hours_card_debits" add column if not exists "tena
 alter table "better_supabase"."hours_card_debits" add column if not exists "card_id" uuid references "better_supabase"."hours_cards" ("id") on delete restrict;
 alter table "better_supabase"."hours_card_debits" add column if not exists "seconds" bigint constraint bsb_hours_card_debits_seconds_check check ("seconds" >= 0);
 alter table "better_supabase"."hours_card_debits" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "hours_card_debits_entry_id_idx" on "better_supabase"."hours_card_debits" ("entry_id");
 create index if not exists "hours_card_debits_card_idx" on "better_supabase"."hours_card_debits" ("card_id");
 alter table "better_supabase"."hours_card_debits" enable row level security;
 grant select on "better_supabase"."hours_card_debits" to authenticated;
@@ -8946,6 +8952,7 @@ alter table "better_supabase"."hours_approvals" add column if not exists "reques
 alter table "better_supabase"."hours_approvals" add column if not exists "decided_by" uuid;
 alter table "better_supabase"."hours_approvals" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."hours_approvals" add column if not exists "decision_note" text;
+create index if not exists "hours_approvals_id_idx" on "better_supabase"."hours_approvals" ("id");
 create index if not exists "hours_approvals_tenant_idx" on "better_supabase"."hours_approvals" ("tenant_id", "status", "requested_at" desc);
 alter table "better_supabase"."hours_approvals" enable row level security;
 grant select on "better_supabase"."hours_approvals" to authenticated;
@@ -8960,6 +8967,7 @@ alter table "better_supabase"."hours_approval_entries" add column if not exists 
 alter table "better_supabase"."hours_approval_entries" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."hours_approval_entries" add column if not exists "approval_id" uuid references "better_supabase"."hours_approvals" ("id") on delete cascade;
 alter table "better_supabase"."hours_approval_entries" add column if not exists "seconds" bigint constraint bsb_hours_approval_entries_seconds_check check ("seconds" >= 0);
+create index if not exists "hours_approval_entries_entry_id_idx" on "better_supabase"."hours_approval_entries" ("entry_id");
 create index if not exists "hours_approval_entries_approval_idx" on "better_supabase"."hours_approval_entries" ("approval_id");
 alter table "better_supabase"."hours_approval_entries" enable row level security;
 grant select on "better_supabase"."hours_approval_entries" to authenticated;

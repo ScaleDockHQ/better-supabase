@@ -174,6 +174,17 @@ begin
 end;
 $$;
 
+create or replace function tests.authenticate_as_service()
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  set local role service_role;
+end;
+$$;
+
 create or replace function tests.clear_authentication()
 returns void
 language plpgsql

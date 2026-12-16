@@ -1894,7 +1894,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:8585dbeae7d73984c9f1b939d2872e2a00adeb6d0837dcb09ca9c9ebd0ab6a7d
+-- @bsb-hash sha256:8592e049cd2895bee312d44ecccf5fb864c799e4c009572392130f105fd0856b
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1913,6 +1913,7 @@ alter table "better_supabase"."hostnames" add column if not exists "verified_at"
 alter table "better_supabase"."hostnames" add column if not exists "is_primary" boolean not null default false;
 alter table "better_supabase"."hostnames" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."hostnames" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "hostnames_id_idx" on "better_supabase"."hostnames" ("id");
 create unique index if not exists "hostnames_verified_idx" on "better_supabase"."hostnames" ("hostname") where "verified_at" is not null;
 create unique index if not exists "hostnames_primary_idx" on "better_supabase"."hostnames" ("tenant_id") where "is_primary";
 create index if not exists "hostnames_created_by_idx" on "better_supabase"."hostnames" ("created_by") where "created_by" is not null;

@@ -521,6 +521,9 @@ const bsb = createMcp(betterSupabase, {
   changes the result. `traceTool` wraps each call, for example in
   `traceToolCalls()` from `better-supabase/otel`, which opens an
   `execute_tool <name>` span; `traceDecisions()` adds each decision to it.
+  `decisionAuditSink(audit.record)` from `better-supabase/blocks/audit`
+  writes each decision to the audit log
+  ([Recording tool decisions](/docs/blocks/audit#recording-tool-decisions)).
 - A failed call returns `problemResult(error)`, an RFC 9457 problem as an MCP
   error result. It is exported from `better-supabase/mcp` for your own tools.
 - With `resource` set and `auth.audience` left at its default, createMcp
@@ -625,21 +628,36 @@ createMcp(betterSupabase, {
   tools: [
     explainPermissionTool({ permissions }), // the permissions block
     // or: explainPermissionTool({ explain: (userId, key) => provider.explain(userId, key) }),
+    // with a tenant: explainPermissionTool({ permissions, tenant: { argument: "workspaceId" } }),
   ],
 });
 ```
 
-`explain(userId, key)` may return the explanation, a promise or a `Result`;
-a failed `Result` or a thrown error becomes a tool error. With the block, its
+`explain(userId, key, request)` may return the explanation, a promise or a
+`Result`; a failed `Result` or a thrown error becomes a tool error. With the block, its
 SQL decides who may ask about whom. An `explain` function makes that decision
 itself, so refuse there when the caller may not see another member. With both
 options, `explain` answers.
+
+| Option        | Effect                                                                                                                                                                                  |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tenant`      | Lets a call name the tenant to explain in, for members of several tenants. `true` takes it as `tenant`; `{ argument, description, required }` names the argument, such as `workspaceId` |
+| `self`        | Explains the caller only, so the tool has no `userId` argument                                                                                                                          |
+| `name`        | The tool's name, `explain_permission` by default                                                                                                                                        |
+| `description` | Replaces the description the model reads                                                                                                                                                |
+
+The permissions block gets the named tenant as its `tenant` option, and an
+`explain` function gets it as `request.tenant`, which is undefined when the call
+names none. The model chose it, so an `explain` function checks the member
+against it. `request.context` is the tool call's context, for a provider that
+needs the caller's verified token.
 
 On a server built with the MCP SDK's `McpServer` (`@modelcontextprotocol/server`)
 instead of `createMcp`, register the same tool with `registerExplainPermission`
 from `better-supabase/mcp/sdk`. It takes the same options, plus `caller(ctx)`
 for the user a call without `userId` explains; by default that is the user
-`createMcpAuth(...).serve` verified. On a server from `withBetterSupabaseMcp`
+`createMcpAuth(...).serve` verified. `outputSchema` and `meta` add the schema of
+your explanation and the tool's `_meta` to `tools/list`. On a server from `withBetterSupabaseMcp`
 the tool is public (`permission: null`) unless you pass `permission`. Register
 it after your own authorization wrapper, as any other tool:
 
@@ -650,11 +668,12 @@ import { registerExplainPermission } from "better-supabase/mcp/sdk";
 const server = new McpServer({ name: "crm", version: "1.0.0" });
 
 registerExplainPermission(server, {
-  explain: (userId, key) => provider.explain(userId, key),
+  tenant: { argument: "workspaceId" },
+  explain: (userId, key, { tenant }) => provider.explain(userId, key, tenant),
 });
 ```
 
-`explainPermissionHandler(options)` and `explainPermissionInputSchema` are the
+`explainPermissionHandler(options)` and `explainPermissionInput(options)` are the
 callback and the Standard Schema it registers, for a server that wraps
 `registerTool` in a way the function can't call.
 

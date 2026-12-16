@@ -3045,7 +3045,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:9bfe1db56826d9e82b939b8f5cac28f4c96ec5d8af99ee67393b0097f38b0f0c
+-- @bsb-hash sha256:f667dfe25198204f82d394c9f2ef8df008d1850e0e57229e42a3d8689b720eee
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3061,6 +3061,7 @@ alter table "better_supabase"."teams" add column if not exists "status" text not
 alter table "better_supabase"."teams" add column if not exists "created_by" uuid;
 alter table "better_supabase"."teams" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."teams" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "teams_id_idx" on "better_supabase"."teams" ("id");
 alter table "better_supabase"."teams" enable row level security;
 grant select on "better_supabase"."teams" to authenticated;
 grant all on "better_supabase"."teams" to service_role;
@@ -3073,6 +3074,7 @@ alter table "better_supabase"."team_members" add column if not exists "team_id" 
 alter table "better_supabase"."team_members" add column if not exists "user_id" uuid references auth.users (id) on delete cascade;
 alter table "better_supabase"."team_members" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."team_members" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "team_members_team_id_idx" on "better_supabase"."team_members" ("team_id");
 create index if not exists team_members_user_idx on "better_supabase"."team_members" ("user_id");
 create index if not exists team_members_membership_idx on "better_supabase"."team_members" ("tenant_id", "user_id");
 alter table "better_supabase"."team_members" enable row level security;

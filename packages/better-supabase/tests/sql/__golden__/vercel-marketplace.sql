@@ -2844,7 +2844,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block vercel-marketplace@4 managed
--- @bsb-hash sha256:cfd5437673df522d0246ef720516e7b82cef4574af00ed86a168c112963689cd
+-- @bsb-hash sha256:ac25d24429f90bad46b325ea7c4be3fce65f6735912bd5cc2c7f9e4329e97dc8
 -- Vercel Marketplace provider state: installations per configuration id, provisioned resources with their tenant and secret handles, access tokens sealed in Vault, plans, invoices kept by event time and meter reports sent to Vercel per period. Only the service role calls it; createVercelMarketplace() in better-supabase/blocks/vercel-marketplace serves the Partner API, verifies webhooks, exchanges SSO codes and reports usage.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2863,6 +2863,7 @@ alter table "better_supabase"."marketplace_installations" add column if not exis
 alter table "better_supabase"."marketplace_installations" add column if not exists "metadata" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."marketplace_installations" add column if not exists "removed_at" timestamptz;
 alter table "better_supabase"."marketplace_installations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "marketplace_installations_id_idx" on "better_supabase"."marketplace_installations" ("id");
 alter table "better_supabase"."marketplace_installations" add column if not exists "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."marketplace_installations"
   for each row
@@ -2900,6 +2901,7 @@ alter table "better_supabase"."marketplace_resources" add column if not exists "
 alter table "better_supabase"."marketplace_resources" add column if not exists "status" text not null default 'ready' constraint bsb_marketplace_resources_status_check check ("status" in ('pending', 'ready', 'suspended', 'deleted'));
 alter table "better_supabase"."marketplace_resources" add column if not exists "metadata" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."marketplace_resources" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "marketplace_resources_id_idx" on "better_supabase"."marketplace_resources" ("id");
 alter table "better_supabase"."marketplace_resources" add column if not exists "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."marketplace_resources"
   for each row
@@ -2927,6 +2929,7 @@ alter table "better_supabase"."marketplace_invoices" add column if not exists "c
 alter table "better_supabase"."marketplace_invoices" add column if not exists "items" jsonb not null default '[]'::jsonb;
 alter table "better_supabase"."marketplace_invoices" add column if not exists "event_at" timestamptz not null default now();
 alter table "better_supabase"."marketplace_invoices" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "marketplace_invoices_id_idx" on "better_supabase"."marketplace_invoices" ("id");
 alter table "better_supabase"."marketplace_invoices" add column if not exists "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."marketplace_invoices"
   for each row
@@ -2945,6 +2948,7 @@ alter table "better_supabase"."marketplace_meter_reports" add column if not exis
 alter table "better_supabase"."marketplace_meter_reports" add column if not exists "quantity" numeric constraint bsb_marketplace_meter_reports_quantity_check check ("quantity" >= 0);
 alter table "better_supabase"."marketplace_meter_reports" add column if not exists "reported_at" timestamptz;
 alter table "better_supabase"."marketplace_meter_reports" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "marketplace_meter_reports_id_idx" on "better_supabase"."marketplace_meter_reports" ("id");
 -- reported_quantity: the total Vercel accepted for the period, so the next
 -- report sends the rest as dayValue.
 alter table "better_supabase"."marketplace_meter_reports" add column if not exists "reported_quantity" numeric not null default 0;

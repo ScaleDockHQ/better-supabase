@@ -45,6 +45,7 @@ import {
   workflowInsert,
   workflowState,
 } from "./state-machine-lifecycle.ts";
+import { cascades, lockGate } from "./state-machine-lock.ts";
 import { ACTOR_FIELDS, machines } from "./state-machine-options.ts";
 
 const NAMES: BlockSqlNames = {
@@ -535,7 +536,7 @@ ${declare}begin
   if ${ctx.importing()} then
     return new;
   end if;
-  ${check}${guardGate(ctx, item)}${approvalGate(ctx, item)}${pauseGate(ctx, item)}${stampWrite(ctx, item, false)}
+  ${lockGate(item)}${check}${guardGate(ctx, item)}${approvalGate(ctx, item)}${pauseGate(ctx, item)}${stampWrite(ctx, item, false)}
   ${write}
   ${stageWrite(ctx, item, "advance")}
   ${changedRecord(ctx, item, tenant, subjectId)}
@@ -1029,6 +1030,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 ${tables(ctx, list)}${lifecycleWorkflowSql(ctx, list)}
 ${list.map((item) => trigger(ctx, item)).join("\n")}
+${cascades(ctx, list)}
 
 drop function if exists ${ctx.fn("transition")}(text, text, text, text);
 

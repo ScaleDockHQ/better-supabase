@@ -64,6 +64,23 @@ A type without `apply` stores templates you render yourself, such as emails. App
 
 A `rows` type in `blocks.templates.options.types` lists the child tables a pack copies as `children: [{ table: "public.quote_lines" }]`. The `parent` column, the one that references the root row, comes from the foreign key your schema files declare from the child to the root table. Name it (`{ table, parent }`) when the child has none or more than one.
 
+### Rows templates
+
+`pack(templateId)` snapshots the template's rows (the root row, the children of its type and its extension) into the draft version, and `versions.publish` publishes it. It needs `templates.manage`, or the service role for a system template.
+
+```ts
+await templates.pack(template.id).orThrow();
+await templates.versions.publish(template.id).orThrow();
+```
+
+`unpack_template` builds new rows from a packed body: the root from `row`, each list of `children` under it in the order the type lists its children, and the extension, with fresh ids, the tenant column (`tenantColumn`, the templates table's tenant column name by default) set to the template's organization and the template column set to the template. A fork of a rows template unpacks the version it copied. A system starter that `sync` keeps with a packed body (`{ row: { title: "Kickoff" }, children: [[]] }`) therefore forks without a stored row of its own. A column the packed row leaves out keeps its default, and generated columns are skipped.
+
+`instantiate` checks first that the caller holds `templates.apply` and `templates.read` in the organization and that the template is the organization's own or a starter it sees, so a template id from another organization answers as missing before anything else about it is read.
+
+Template rows are part of a template, so the blocks that store them add restrictive policies on their table: reading a row with a template column needs `templates.read` and writing one needs `templates.manage` in its organization, on top of the table's own policies. Live rows are left to the table's own policies. For an app table in `options.types`, set `policies: true` on the type to get the same four policies (`bsb_<table>_template_read`, `_insert`, `_update` and `_delete`).
+
+The `after_<entity>_clone` hook of tasks, quotes and invoices gets the new id, the source id and the overrides, `(new_id uuid, source uuid, overrides jsonb)`, so it can copy your own columns from the source. A hook that takes only the new id still runs when you define no three-argument one.
+
 ## Starters, forks and defaults
 
 ```ts

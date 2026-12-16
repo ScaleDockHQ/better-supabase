@@ -54,6 +54,12 @@ export interface AssignmentMember {
   readonly active: boolean;
   readonly assignedCount: number;
   readonly lastAssignedAt: Temporal.Instant | undefined;
+  /**
+   * The most open items the member holds. A member at the limit gets no new
+   * records, 0 only watches, and the `load` strategy fills members by their
+   * share of it. None is no limit.
+   */
+  readonly capacity?: number;
 }
 
 /** A queue that picks owners for records of one subject type. */
@@ -129,6 +135,7 @@ export interface AssignmentClient {
       readonly userId: string;
       readonly weight?: number;
       readonly active?: boolean;
+      readonly capacity?: number;
     }[];
   }): AsyncResult<AssignmentQueue>;
   removeQueue(queueId: string): AsyncResult<boolean>;
@@ -181,6 +188,9 @@ function memberOf(row: Record<string, unknown>): AssignmentMember {
     active: row["active"] === true,
     assignedCount: Number(row["assignedCount"]),
     lastAssignedAt: optionalInstant(row["lastAssignedAt"]),
+    ...(typeof row["capacity"] === "number"
+      ? { capacity: row["capacity"] }
+      : {}),
   };
 }
 

@@ -4523,7 +4523,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@5 managed
--- @bsb-hash sha256:762f4618c02af3ca3e6ef1b71c998ad8d4241d77ca468a5c57924f4cc62329c0
+-- @bsb-hash sha256:fda36a526c3edd31a56df2d45f3b08f03500cf072eec15cc2185038e7c71da91
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4546,6 +4546,7 @@ alter table "better_supabase"."workflow_runs" add column if not exists "updated_
 alter table "better_supabase"."workflow_runs" add column if not exists "started_at" timestamptz;
 alter table "better_supabase"."workflow_runs" add column if not exists "completed_at" timestamptz;
 alter table "better_supabase"."workflow_runs" add column if not exists "cancel_requested_at" timestamptz;
+create index if not exists "workflow_runs_id_idx" on "better_supabase"."workflow_runs" ("id");
 create unique index if not exists "workflow_runs_engine_external_id_key" on "better_supabase"."workflow_runs" ("engine", "external_id");
 create index if not exists workflow_runs_tenant_idx on "better_supabase"."workflow_runs" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists workflow_runs_definition_id_idx on "better_supabase"."workflow_runs" (("attributes" ->> 'bsb.definition'), "created_at" desc, "id" desc);
@@ -4593,6 +4594,7 @@ alter table "better_supabase"."workflow_schedules" add column if not exists "loc
 alter table "better_supabase"."workflow_schedules" add column if not exists "paused" boolean not null default false;
 alter table "better_supabase"."workflow_schedules" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."workflow_schedules" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "workflow_schedules_id_idx" on "better_supabase"."workflow_schedules" ("id");
 create unique index if not exists "workflow_schedules_tenant_id_name_key" on "better_supabase"."workflow_schedules" ("tenant_id", "name") nulls not distinct;
 create index if not exists workflow_schedules_due_idx on "better_supabase"."workflow_schedules" ("next_run_at") where not "paused";
 create index if not exists workflow_schedules_created_by_idx on "better_supabase"."workflow_schedules" ("created_by");
@@ -4630,6 +4632,7 @@ alter table "better_supabase"."workflow_start_requests" add column if not exists
 alter table "better_supabase"."workflow_start_requests" add column if not exists "run_id" text;
 alter table "better_supabase"."workflow_start_requests" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."workflow_start_requests" add column if not exists "started_at" timestamptz;
+create index if not exists "workflow_start_requests_id_idx" on "better_supabase"."workflow_start_requests" ("id");
 create index if not exists workflow_start_requests_key_idx on "better_supabase"."workflow_start_requests" ("key", "status");
 create index if not exists workflow_start_requests_due_idx on "better_supabase"."workflow_start_requests" ("not_before_at") where "status" = 'pending';
 create index if not exists workflow_start_requests_actor_idx on "better_supabase"."workflow_start_requests" ("actor_id");

@@ -15,7 +15,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
-import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
+import { AUTH_ROLE_SERVICE, loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { byField, templateRows } from "./option-sets-bindings.ts";
 
@@ -510,11 +510,7 @@ as $$
 declare
   v_row ${t("sets")}%rowtype;
 begin
-  select * into v_row from ${t("sets")} x where x.${s("id")} = get_option_set.option_set_id;
-  if not found then
-    ${setMissing}
-  end if;
-  ${hidden(`v_row.${s("tenant")}`, setMissing, names.read)}
+  ${loadRecord(`select * into v_row from ${t("sets")} x where x.${s("id")} = get_option_set.option_set_id;`, setMissing, hidden(`v_row.${s("tenant")}`, setMissing, names.read))}
   return ${setJson("v_row", "false")};
 end;
 $$;

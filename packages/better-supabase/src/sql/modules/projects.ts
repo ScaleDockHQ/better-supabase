@@ -8,7 +8,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { entityType } from "../resolved-names.ts";
-import { fail, schemaPreamble, userGrant } from "../shared.ts";
+import { fail, lockTable, schemaPreamble, userGrant } from "../shared.ts";
 
 const UPDATE = [
   "organizationId",
@@ -179,6 +179,7 @@ create table if not exists ${ctx.table("updates")} (
   ${u("createdAt")} timestamptz not null default now()
 );
 create index if not exists ${ctx.naming.rename("project_updates_project_idx")} on ${ctx.table("updates")} (${u("project")}, ${u("createdAt")} desc);
+${lockTable(ctx.table("updates"))}
 
 create table if not exists ${ctx.table("initiatives")} (
   ${i("id")} uuid primary key default gen_random_uuid(),
@@ -196,6 +197,7 @@ create table if not exists ${ctx.table("initiatives")} (
   ${i("updatedAt")} timestamptz not null default now()
 );
 create index if not exists ${ctx.naming.rename("initiatives_parent_idx")} on ${ctx.table("initiatives")} (${i("parent")}) where ${i("parent")} is not null;
+${lockTable(ctx.table("initiatives"))}
 
 create table if not exists ${ctx.table("links")} (
   ${l("initiative")} uuid not null references ${ctx.table("initiatives")} (${i("id")}) on delete cascade,
@@ -204,6 +206,7 @@ create table if not exists ${ctx.table("links")} (
   primary key (${l("initiative")}, ${l("project")})
 );
 create index if not exists ${ctx.naming.rename("initiative_projects_project_idx")} on ${ctx.table("links")} (${l("project")});
+${lockTable(ctx.table("links"))}
 
 create or replace function ${ctx.fn("save_project_update")}(tenant ${ctx.idType}, project uuid, health text, body text)
 returns jsonb

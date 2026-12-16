@@ -6142,7 +6142,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:d128e29313cd898ff3559a886d7e2b0fb8cbaa277088d69677c827c9847ab2f2
+-- @bsb-hash sha256:fd0af60c3a62081d001995a981cd4339ba842714959308aabf0bb380a9590da4
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6161,6 +6161,7 @@ alter table "better_supabase"."enrollment_programs" add column if not exists "ar
 alter table "better_supabase"."enrollment_programs" add column if not exists "created_by" uuid;
 alter table "better_supabase"."enrollment_programs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."enrollment_programs" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "enrollment_programs_id_idx" on "better_supabase"."enrollment_programs" ("id");
 create unique index if not exists "bsb_enrollment_programs_key_key" on "better_supabase"."enrollment_programs" ("tenant_id", "key");
 
 -- One per program and subject. A user's own onboarding checklist has no
@@ -6185,6 +6186,7 @@ alter table "better_supabase"."enrollments" add column if not exists "cancelled_
 alter table "better_supabase"."enrollments" add column if not exists "paused_at" timestamptz;
 alter table "better_supabase"."enrollments" add column if not exists "cancel_reason" text constraint bsb_enrollments_cancel_reason_check check ("cancel_reason" is null or length("cancel_reason") >= 1 and length("cancel_reason") <= 200);
 alter table "better_supabase"."enrollments" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "enrollments_id_idx" on "better_supabase"."enrollments" ("id");
 create unique index if not exists "bsb_enrollments_subject_key" on "better_supabase"."enrollments" ("tenant_id", "program", "subject_type", "subject_id") nulls not distinct;
 create index if not exists "enrollments_program_idx" on "better_supabase"."enrollments" ("tenant_id", "program", "status");
 create index if not exists "enrollments_updated_idx" on "better_supabase"."enrollments" ("tenant_id", "updated_at" desc, "id" desc);

@@ -53,7 +53,7 @@ one commit series:
   the old `ultracite check`.
 - `pnpm fix` runs `ultracite fix`: Oxfmt and the Oxlint autofixes. The
   root `oxlint.config.ts` holds every rule; workspace configs extend it.
-- Lefthook runs `ultracite fix` on staged files (120 s limit) and `pnpm check` (300 s) on
+- Lefthook runs `ultracite fix` on staged files (120 s limit) and `pnpm check` (600 s) on
   commit and push, and commitlint on the message. Lefthook calls the binary in
   `node_modules/.bin`, so keep `lefthook.yml` and the `check` script in sync. The hooks skip
   during a merge or rebase.
@@ -111,6 +111,14 @@ one commit series:
   and the run count. A failure prints the shrunk counterexample; turn it into
   an example test when you fix it. `tests/fixtures/sql-parse.ts` parses
   emitted SQL with the pinned `@supabase/pg-parser`.
+- `tests/sql/render.property.test.ts` renders block sets from
+  `tests/fixtures/block-configs.ts` (any declared option, schema, scope, id
+  type, renamed tenant column, over the app's tables) and checks them with
+  `sqlInvariantViolations` in `tests/fixtures/sql-invariants.ts`, which reads
+  the parsed statements. A new option kind in `optionSchemaOf` needs an
+  arbitrary there. A grant to `authenticated` counts as backed by a
+  restrictive policy too: the tenant scope bounds the app's own policies
+  (ADR 0099).
 - `tests/standards` holds one conformance test per adopted standard. Tests
   that have an official JSON Schema validate against a vendored copy in
   `tests/standards/schemas`; `sources.test.ts` fails when a file's SHA-256

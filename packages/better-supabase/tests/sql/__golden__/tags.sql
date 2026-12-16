@@ -2873,7 +2873,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:40b938733a7a4266952b41a9520e4abb474c52a386e04db983992238543c0410
+-- @bsb-hash sha256:bab2963b669358de9e8808f4e59f66cbeb95da738d301fcf7532a2cb0e718775
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2889,6 +2889,7 @@ alter table "better_supabase"."tags" add column if not exists "description" text
 alter table "better_supabase"."tags" add column if not exists "rank" text collate "C" not null default 'V';
 alter table "better_supabase"."tags" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."tags" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "tags_id_idx" on "better_supabase"."tags" ("id");
 alter table "better_supabase"."tags" enable row level security;
 grant select on "better_supabase"."tags" to authenticated;
 grant all on "better_supabase"."tags" to service_role;
@@ -2898,6 +2899,7 @@ alter table "better_supabase"."taggings" add column if not exists "tag_id" uuid 
 alter table "better_supabase"."taggings" add column if not exists "subject_type" text;
 alter table "better_supabase"."taggings" add column if not exists "subject_id" text;
 alter table "better_supabase"."taggings" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "taggings_tag_id_idx" on "better_supabase"."taggings" ("tag_id");
 create index if not exists "taggings_subject_idx" on "better_supabase"."taggings" ("tenant_id", "subject_type", "subject_id");
 alter table "better_supabase"."taggings" enable row level security;
 grant select on "better_supabase"."taggings" to authenticated;

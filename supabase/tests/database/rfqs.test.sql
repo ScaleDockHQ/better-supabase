@@ -5,6 +5,18 @@
 -- member (…a2) holds no rfqs keys and sees nothing, and the Globex owner (…a3)
 -- sees none of it. Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(21);
 
 select is(
@@ -21,17 +33,17 @@ select table_privs_are('better_supabase', 'rfq_quote_lines', 'authenticated', ar
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
-select set_config('t.product', better_supabase.upsert_product('00000000-0000-4000-8000-000000000001', null, 'Pallets', 'pallets-rfq', null, 'physical', null) ->> 'id', true);
+select set_config('t.product', better_supabase.upsert_product('00000000-0000-4000-8000-000000f10001', null, 'Pallets', 'pallets-rfq', null, 'physical', null) ->> 'id', true);
 select set_config('t.v', better_supabase.upsert_variant(current_setting('t.product')::uuid, null, 'PALLET-RFQ', null, 'Pallet', null, null, true, false, null) ->> 'id', true);
-select set_config('t.l', better_supabase.upsert_location('00000000-0000-4000-8000-000000000001', null, 'RFQ', 'Receiving dock', null, null) ->> 'id', true);
-select set_config('t.a', better_supabase.upsert_company('00000000-0000-4000-8000-000000000001', null, '{"name": "Cheap pallets"}') ->> 'id', true);
-select set_config('t.b', better_supabase.upsert_company('00000000-0000-4000-8000-000000000001', null, '{"name": "Fast pallets"}') ->> 'id', true);
-select set_config('t.c', better_supabase.upsert_company('00000000-0000-4000-8000-000000000001', null, '{"name": "Plain customer"}') ->> 'id', true);
+select set_config('t.l', better_supabase.upsert_location('00000000-0000-4000-8000-000000f10001', null, 'RFQ', 'Receiving dock', null, null) ->> 'id', true);
+select set_config('t.a', better_supabase.upsert_company('00000000-0000-4000-8000-000000f10001', null, '{"name": "Cheap pallets"}') ->> 'id', true);
+select set_config('t.b', better_supabase.upsert_company('00000000-0000-4000-8000-000000f10001', null, '{"name": "Fast pallets"}') ->> 'id', true);
+select set_config('t.c', better_supabase.upsert_company('00000000-0000-4000-8000-000000f10001', null, '{"name": "Plain customer"}') ->> 'id', true);
 select better_supabase.set_party_roles(current_setting('t.a')::uuid, array['supplier']);
 select better_supabase.set_party_roles(current_setting('t.b')::uuid, array['supplier']);
 select better_supabase.set_party_roles(current_setting('t.c')::uuid, array['customer']);
@@ -39,7 +51,7 @@ select better_supabase.set_party_roles(current_setting('t.c')::uuid, array['cust
 select set_config(
   't.rfq',
   better_supabase.create_rfq(
-    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000f10001',
     '{"title": "Pallets for Q4", "currency": "eur"}'::jsonb,
     jsonb_build_array(jsonb_build_object('description', 'Euro pallet', 'quantity', 10, 'variantId', current_setting('t.v')))) ->> 'id',
   true
@@ -128,7 +140,7 @@ select throws_ok(
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select throws_ok(
@@ -140,7 +152,7 @@ select throws_ok(
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select is(

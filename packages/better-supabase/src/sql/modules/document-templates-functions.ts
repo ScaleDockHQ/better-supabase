@@ -7,7 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   fail,
   raise,
@@ -515,19 +515,19 @@ as $$
 declare
   v_row ${templates}%rowtype;
 begin
-  select * into v_row from ${templates} t where t.${x("id")} = set_document_template_active.template_id;
-  if not found then
-    ${templateMissing}
-  end if;
-  ${recordGuard({
-    scope: ctx.scope,
-    tenant: `v_row.${x("tenant")}`,
-    read,
-    write: manage,
-    missing: templateMissing,
-    forbidden,
-    service: SERVICE_CALLER,
-  })}
+  ${loadRecord(
+    `select * into v_row from ${templates} t where t.${x("id")} = set_document_template_active.template_id;`,
+    templateMissing,
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${x("tenant")}`,
+      read,
+      write: manage,
+      missing: templateMissing,
+      forbidden,
+      service: SERVICE_CALLER,
+    }),
+  )}
   if v_row.${x("active")} is distinct from coalesce(set_document_template_active.active, true) then
     update ${templates} t set ${x("active")} = coalesce(set_document_template_active.active, true), ${x("updatedAt")} = now()
     where t.${x("id")} = v_row.${x("id")}

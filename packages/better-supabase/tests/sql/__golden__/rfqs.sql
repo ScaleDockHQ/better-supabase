@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:2f72cc18881ca4dff6f5927610d31261d1a9906ac197cdcafc885d023617a415
+-- @bsb-hash sha256:c5975f2272caf933e6bb824a942545bd7b43e0e4ac427b5eb24e3c8c3ee0b144
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -998,7 +998,7 @@ begin
   end;
   select * into v_invitation from "better_supabase"."rfq_suppliers" i where i."id" = v_quote."invitation_id";
   if award_rfq.location is not null then
-    raise exception 'a location needs the inventory block to create a purchase order' using errcode = '22023', hint = 'RFQ_INVALID';
+    raise exception 'a location needs the purchase order functions of the inventory block to create a purchase order' using errcode = '22023', hint = 'RFQ_INVALID';
   end if;
   update "better_supabase"."rfq_quotes" y set "status" = case when y."id" = v_quote."id" then 'awarded' else 'rejected' end, "updated_at" = now()
   where y."rfq_id" = v_row."id" and y."status" = 'submitted';
@@ -2370,7 +2370,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:3b1debc713d930fa59783a69a91797d3d6723907b84b616108e21bd4e2ad1f9f
+-- @bsb-hash sha256:0d94ee205bd7708ffad1a09c545cc60ba2364993f6876561d3b2e8468edf9181
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3372,7 +3372,7 @@ begin
   end;
   select * into v_invitation from "app_private"."rfq_suppliers" i where i."id" = v_quote."invitation_id";
   if award_rfq.location is not null then
-    raise exception 'a location needs the inventory block to create a purchase order' using errcode = '22023', hint = 'RFQ_INVALID';
+    raise exception 'a location needs the purchase order functions of the inventory block to create a purchase order' using errcode = '22023', hint = 'RFQ_INVALID';
   end if;
   update "app_private"."rfq_quotes" y set "status" = case when y."id" = v_quote."id" then 'awarded' else 'rejected' end, "updated_at" = now()
   where y."rfq_id" = v_row."id" and y."status" = 'submitted';
@@ -3509,7 +3509,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:6a2437167f88e711eda9733caf259a89441cbd7cf6c2895d7839daba234c26c0
+-- @bsb-hash sha256:502fba5a63fc7cdc67f2b409005f8a8be8e2551e4f7177ee2b51500689950839
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4506,7 +4506,7 @@ begin
   end;
   select * into v_invitation from "better_supabase"."rfq_suppliers" i where i."id" = v_quote."invitation_id";
   if award_rfq.location is not null then
-    raise exception 'a location needs the inventory block to create a purchase order' using errcode = '22023', hint = 'RFQ_INVALID';
+    raise exception 'a location needs the purchase order functions of the inventory block to create a purchase order' using errcode = '22023', hint = 'RFQ_INVALID';
   end if;
   update "better_supabase"."rfq_quotes" y set "status" = case when y."id" = v_quote."id" then 'awarded' else 'rejected' end, "updated_at" = now()
   where y."rfq_id" = v_row."id" and y."status" = 'submitted';
@@ -4767,7 +4767,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:6139473d5776f36a3f4c8d39d6dc2eca6b0aa0bb4d626d100d3ee0d968f9d81b
+-- @bsb-hash sha256:d33b92559a1a3087f550dba531ba220bc58e74306d8edf0c9e2b2b1520b9b3e9
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4797,6 +4797,7 @@ alter table "better_supabase"."rfqs" add column if not exists "awarded_at" times
 alter table "better_supabase"."rfqs" add column if not exists "created_by" uuid;
 alter table "better_supabase"."rfqs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."rfqs" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "rfqs_id_idx" on "better_supabase"."rfqs" ("id");
 create unique index if not exists "bsb_rfqs_tenant_id_key" on "better_supabase"."rfqs" ("tenant_id", "id");
 create index if not exists "rfqs_list_idx" on "better_supabase"."rfqs" ("tenant_id", "sequence" desc, "id");
 create index if not exists "rfqs_status_idx" on "better_supabase"."rfqs" ("tenant_id", "status");
@@ -4818,6 +4819,7 @@ alter table "better_supabase"."rfq_lines" add column if not exists "description"
 alter table "better_supabase"."rfq_lines" add column if not exists "variant_id" uuid;
 alter table "better_supabase"."rfq_lines" add column if not exists "quantity" numeric constraint bsb_rfq_lines_quantity_check check ("quantity" > 0);
 alter table "better_supabase"."rfq_lines" add column if not exists "unit" text constraint bsb_rfq_lines_unit_check check ("unit" is null or length("unit") <= 40);
+create index if not exists "rfq_lines_id_idx" on "better_supabase"."rfq_lines" ("id");
 create unique index if not exists "bsb_rfq_lines_tenant_id_key" on "better_supabase"."rfq_lines" ("tenant_id", "id");
 alter table "better_supabase"."rfq_lines" enable row level security;
 grant select on "better_supabase"."rfq_lines" to authenticated;
@@ -4837,6 +4839,7 @@ alter table "better_supabase"."rfq_suppliers" add column if not exists "supplier
 alter table "better_supabase"."rfq_suppliers" add column if not exists "status" text not null default 'invited' constraint bsb_rfq_suppliers_status_check check ("status" in ('invited', 'declined', 'quoted'));
 alter table "better_supabase"."rfq_suppliers" add column if not exists "invited_at" timestamptz not null default now();
 alter table "better_supabase"."rfq_suppliers" add column if not exists "responded_at" timestamptz;
+create index if not exists "rfq_suppliers_id_idx" on "better_supabase"."rfq_suppliers" ("id");
 create unique index if not exists "bsb_rfq_suppliers_tenant_id_key" on "better_supabase"."rfq_suppliers" ("tenant_id", "id");
 alter table "better_supabase"."rfq_suppliers" enable row level security;
 grant select on "better_supabase"."rfq_suppliers" to authenticated;
@@ -4862,6 +4865,7 @@ alter table "better_supabase"."rfq_quotes" add column if not exists "revision" i
 alter table "better_supabase"."rfq_quotes" add column if not exists "submitted_by" uuid;
 alter table "better_supabase"."rfq_quotes" add column if not exists "submitted_at" timestamptz not null default now();
 alter table "better_supabase"."rfq_quotes" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "rfq_quotes_id_idx" on "better_supabase"."rfq_quotes" ("id");
 create unique index if not exists "bsb_rfq_quotes_tenant_id_key" on "better_supabase"."rfq_quotes" ("tenant_id", "id");
 create index if not exists "rfq_quotes_invitation_idx" on "better_supabase"."rfq_quotes" ("invitation_id");
 alter table "better_supabase"."rfq_quotes" enable row level security;
@@ -4880,6 +4884,7 @@ alter table "better_supabase"."rfq_quote_lines" add column if not exists "quote_
 alter table "better_supabase"."rfq_quote_lines" add column if not exists "line_id" uuid;
 alter table "better_supabase"."rfq_quote_lines" add column if not exists "unit_amount" bigint constraint bsb_rfq_quote_lines_unit_amount_check check ("unit_amount" >= 0);
 alter table "better_supabase"."rfq_quote_lines" add column if not exists "lead_time_days" integer constraint bsb_rfq_quote_lines_lead_time_days_check check ("lead_time_days" is null or "lead_time_days" >= 0);
+create index if not exists "rfq_quote_lines_id_idx" on "better_supabase"."rfq_quote_lines" ("id");
 create unique index if not exists "bsb_rfq_quote_lines_tenant_id_key" on "better_supabase"."rfq_quote_lines" ("tenant_id", "id");
 create index if not exists "rfq_quote_lines_line_idx" on "better_supabase"."rfq_quote_lines" ("line_id");
 alter table "better_supabase"."rfq_quote_lines" enable row level security;
@@ -5754,7 +5759,7 @@ begin
   end;
   select * into v_invitation from "better_supabase"."rfq_suppliers" i where i."id" = v_quote."invitation_id";
   if award_rfq.location is not null then
-    raise exception 'a location needs the inventory block to create a purchase order' using errcode = '22023', hint = 'RFQ_INVALID';
+    raise exception 'a location needs the purchase order functions of the inventory block to create a purchase order' using errcode = '22023', hint = 'RFQ_INVALID';
   end if;
   update "better_supabase"."rfq_quotes" y set "status" = case when y."id" = v_quote."id" then 'awarded' else 'rejected' end, "updated_at" = now()
   where y."rfq_id" = v_row."id" and y."status" = 'submitted';
@@ -5884,7 +5889,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:a497a63fc754722b2fa14d8dc10d91e9e8abf0bf79166c5a2f757b2030d18f16
+-- @bsb-hash sha256:0546bd6e018c4caa8ef164080bbbfd352788ea35a9331f62dae802b4c86e327d
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6881,7 +6886,7 @@ begin
   end;
   select * into v_invitation from "better_supabase"."rfq_suppliers" i where i."id" = v_quote."invitation_id";
   if award_rfq.location is not null then
-    raise exception 'a location needs the inventory block to create a purchase order' using errcode = '22023', hint = 'RFQ_INVALID';
+    raise exception 'a location needs the purchase order functions of the inventory block to create a purchase order' using errcode = '22023', hint = 'RFQ_INVALID';
   end if;
   update "better_supabase"."rfq_quotes" y set "status" = case when y."id" = v_quote."id" then 'awarded' else 'rejected' end, "updated_at" = now()
   where y."rfq_id" = v_row."id" and y."status" = 'submitted';

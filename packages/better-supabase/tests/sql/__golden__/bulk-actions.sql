@@ -1088,7 +1088,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
--- @bsb-hash sha256:b3b915ec2708a760828a4e3c3f724133ab36a425c978275ba6cefdcb5eb3422e
+-- @bsb-hash sha256:b0f177907c162c7e343f89e90e3877737570e8c35c591d12aed383e09e52a6c6
 -- One action over many rows: up to a limit in one call with a result per row, and larger sets as a background run on the jobs queue that runs as the user who started it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1108,6 +1108,7 @@ alter table "better_supabase"."bulk_runs" add column if not exists "status" text
 alter table "better_supabase"."bulk_runs" add column if not exists "created_by" uuid;
 alter table "better_supabase"."bulk_runs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."bulk_runs" add column if not exists "finished_at" timestamptz;
+create index if not exists "bulk_runs_id_idx" on "better_supabase"."bulk_runs" ("id");
 create index if not exists bulk_runs_created_by_idx on "better_supabase"."bulk_runs" ("created_by", "created_at" desc);
 create index if not exists "bulk_runs_tenant_idx" on "better_supabase"."bulk_runs" ("tenant_id");
 alter table "better_supabase"."bulk_runs" enable row level security;

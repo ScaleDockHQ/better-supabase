@@ -179,6 +179,8 @@ export interface PurchaseOrderLine extends StockLine {
   readonly taxRateBps?: number;
   /** The tax code of the line; the tax lines group by code and rate. */
   readonly taxCode?: string;
+  /** The columns your schema files add on the lines table, by column name. */
+  readonly fields?: Readonly<Record<string, unknown>>;
 }
 
 /** The tax of a purchase order at one code and rate. */
@@ -199,19 +201,42 @@ export interface PurchaseOrderInput {
    * order without one gets the next number when it is placed.
    */
   readonly number?: string;
-  /** Where the goods arrive. */
-  readonly locationId: string;
+  /**
+   * Where the goods arrive. Leave it out only with
+   * `options.optionalPurchaseLocation`; each receipt then names the location.
+   */
+  readonly locationId?: string;
   /** A `config.recordTypes` record for the supplier, such as a company. */
   readonly supplier?: { readonly type: string; readonly id: string };
   readonly currency: string;
+  /**
+   * What one unit of `currency` is worth in the currency the variants are
+   * costed in, as a decimal string such as `"0.92"`. A receipt converts its
+   * unit costs with it. A draft saved without one keeps the rate it has.
+   */
+  readonly exchangeRate?: string;
   readonly expectedAt?: Temporal.Instant;
+  /** A draft may have none yet; placing it needs at least one. */
   readonly lines: readonly PurchaseOrderLine[];
   readonly note?: string;
+  /** The columns your schema files add on the orders table, by column name. */
+  readonly fields?: Readonly<Record<string, unknown>>;
 }
 
 export interface ReceiptLine extends StockDetail {
+  /**
+   * The order line. Several receipt lines can name the same one, for a delivery
+   * in more than one lot or to more than one location.
+   */
   readonly lineId: string;
   readonly quantity: number;
+  /** Where this line went. Default: the order's location. */
+  readonly locationId?: string;
+  /**
+   * Accepts more than the line still owes, with `options.overReceipt:
+   * "confirm"`.
+   */
+  readonly allowOverReceipt?: boolean;
   /**
    * The member state the goods came from (ISO 3166 alpha-2). With the shipments
    * block's Intrastat lines, a receipt line that names one becomes an arrival
@@ -387,7 +412,8 @@ export interface Inventory<F extends object = Record<never, never>>
   cancelPurchaseOrder(purchaseOrderId: string): AsyncResult<boolean>;
   /**
    * Closes a placed order short with `options.closedStatus`: the supplier sends
-   * nothing more, and what is still on backorder stops counting as incoming.
+   * nothing more, and what is still on backorder stops counting as incoming and
+   * becomes the canceled quantity of its line.
    */
   closePurchaseOrder(purchaseOrderId: string): AsyncResult<boolean>;
   /** The handler for a scheduled job that runs `expireReservations`. */
@@ -475,6 +501,7 @@ function purchaseLines(
       unitCost: line.unitCost.amount.toString(),
       ...(line.taxRateBps === undefined ? {} : { taxRateBps: line.taxRateBps }),
       ...(line.taxCode === undefined ? {} : { taxCode: line.taxCode }),
+      ...(line.fields === undefined ? {} : { fields: line.fields }),
     });
   }
 
@@ -675,7 +702,7 @@ export function createInventory<
       const sent = {
         tenant: organizationId,
         purchase_order: input.id ?? null,
-        location: input.locationId,
+        location: input.locationId ?? null,
         supplier_type: input.supplier?.type ?? null,
         supplier_id: input.supplier?.id ?? null,
         currency: input.currency,
@@ -683,6 +710,10 @@ export function createInventory<
         lines,
         note: input.note ?? null,
         ...(input.number === undefined ? {} : { number: input.number }),
+        ...(input.exchangeRate === undefined
+          ? {}
+          : { exchange_rate: input.exchangeRate }),
+        ...(input.fields === undefined ? {} : { fields: input.fields }),
       };
 
       return idempotentCall({
@@ -729,9 +760,19 @@ export function createInventory<
         {
           purchase_order: purchaseOrderId,
           lines: lines.map(
-            ({ lineId, quantity, country, netMassKg, ...detail }) => ({
+            ({
               lineId,
               quantity,
+              locationId,
+              allowOverReceipt,
+              country,
+              netMassKg,
+              ...detail
+            }) => ({
+              lineId,
+              quantity,
+              ...(locationId === undefined ? {} : { locationId }),
+              ...(allowOverReceipt === undefined ? {} : { allowOverReceipt }),
               ...(country === undefined ? {} : { country }),
               ...(netMassKg === undefined ? {} : { netMassKg }),
               ...detailArg(detail),

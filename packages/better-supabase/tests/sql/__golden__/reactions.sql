@@ -2484,7 +2484,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:1c463a6c4ed101e41ae1c14599f8db562e7771a9a810a1361ff9f2bbf24fd2ba
+-- @bsb-hash sha256:d12690f6cb798ebc8ebeae59a6d0e02c8d902a0bc58a5d5a2aed6f5fc2daa770
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2500,6 +2500,7 @@ alter table "better_supabase"."reactions" add column if not exists "kind" text n
 alter table "better_supabase"."reactions" add column if not exists "emoji" text constraint bsb_reactions_emoji_check check (length("emoji") >= 1 and length("emoji") <= 64 and "emoji" !~ '\s');
 alter table "better_supabase"."reactions" add column if not exists "value" smallint not null default 1 constraint bsb_reactions_value_check check ("value" in (-1, 1));
 alter table "better_supabase"."reactions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "reactions_id_idx" on "better_supabase"."reactions" ("id");
 create unique index if not exists "reactions_actor_idx" on "better_supabase"."reactions" ("subject_type", "subject_id", "actor", "kind", "emoji");
 create index if not exists "reactions_tenant_idx" on "better_supabase"."reactions" ("tenant_id", "subject_type", "subject_id");
 create index if not exists "reactions_user_idx" on "better_supabase"."reactions" ("user_id");
@@ -2531,6 +2532,7 @@ alter table "better_supabase"."custom_emoji" add column if not exists "attachmen
 alter table "better_supabase"."custom_emoji" add column if not exists "url" text constraint bsb_custom_emoji_url_check check ("url" ~ '^https://');
 alter table "better_supabase"."custom_emoji" add column if not exists "created_by" uuid;
 alter table "better_supabase"."custom_emoji" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "custom_emoji_id_idx" on "better_supabase"."custom_emoji" ("id");
 create unique index if not exists "bsb_custom_emoji_shortcode_key" on "better_supabase"."custom_emoji" ("tenant_id", "shortcode");
 alter table "better_supabase"."custom_emoji" enable row level security;
 grant select on "better_supabase"."custom_emoji" to authenticated;

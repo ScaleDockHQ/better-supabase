@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   extraFieldsArg,
   fail,
@@ -295,11 +296,7 @@ as $$
 declare
   v_row ${templates}%rowtype;
 begin
-  select * into v_row from ${templates} x where x.${t("id")} = archive_shift_template.template_id;
-  if not found then
-    ${templateNotFound}
-  end if;
-  ${hideShiftRecord(ctx, "template", "v_row", templateNotFound)}
+  ${loadRecord(`select * into v_row from ${templates} x where x.${t("id")} = archive_shift_template.template_id;`, templateNotFound, hideShiftRecord(ctx, "template", "v_row", templateNotFound))}
   if not ${allowed(`v_row.${t("tenant")}`, write)} then
     ${forbidden("not allowed to plan shifts")}
   end if;
@@ -326,11 +323,7 @@ as $$
 declare
   v_row ${templates}%rowtype;
 begin
-  select * into v_row from ${templates} x where x.${t("id")} = restore_shift_template.template_id;
-  if not found then
-    ${templateNotFound}
-  end if;
-  ${hideShiftRecord(ctx, "template", "v_row", templateNotFound)}
+  ${loadRecord(`select * into v_row from ${templates} x where x.${t("id")} = restore_shift_template.template_id;`, templateNotFound, hideShiftRecord(ctx, "template", "v_row", templateNotFound))}
   if not ${allowed(`v_row.${t("tenant")}`, write)} then
     ${forbidden("not allowed to plan shifts")}
   end if;
@@ -497,11 +490,7 @@ declare
   v_assignment ${assignments}%rowtype;
   v_users jsonb := '[]'::jsonb;${claims}
 begin
-  select * into v_row from ${shifts} x where x.${s("id")} = cancel_shift.shift_id for update;
-  if not found then
-    ${shiftNotFound}
-  end if;
-  ${hideShiftRecord(ctx, "shift", "v_row", shiftNotFound)}
+  ${loadRecord(`select * into v_row from ${shifts} x where x.${s("id")} = cancel_shift.shift_id for update;`, shiftNotFound, hideShiftRecord(ctx, "shift", "v_row", shiftNotFound))}
   if not ${allowed(`v_row.${s("tenant")}`, manage)} then
     ${forbidden("not allowed to cancel shifts")}
   end if;

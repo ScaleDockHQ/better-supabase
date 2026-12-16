@@ -6,6 +6,18 @@
 -- no tills keys and sees nothing, and the Globex owner (…a3) sees none of it.
 -- Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(19);
 
 select is(
@@ -22,27 +34,27 @@ select table_privs_are('better_supabase', 'till_deposits', 'authenticated', arra
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
-select better_supabase.setup_accounting('00000000-0000-4000-8000-000000000001', 'EUR');
-select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000000001', 2026);
+select better_supabase.setup_accounting('00000000-0000-4000-8000-000000f10001', 'EUR');
+select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000f10001', 2026);
 select set_config('t.account', (
   select id::text from better_supabase.accounting_accounts
-  where tenant_id = '00000000-0000-4000-8000-000000000001' and code = '1200'
+  where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = '1200'
 ), true);
 
-select better_supabase.set_accounting_account_role('00000000-0000-4000-8000-000000000001', 'bank', (
+select better_supabase.set_accounting_account_role('00000000-0000-4000-8000-000000f10001', 'bank', (
   select id from better_supabase.accounting_accounts
-  where tenant_id = '00000000-0000-4000-8000-000000000001' and code <> '1200' order by code limit 1));
+  where tenant_id = '00000000-0000-4000-8000-000000f10001' and code <> '1200' order by code limit 1));
 
 select set_config('t.till', better_supabase.create_till(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   jsonb_build_object('name', 'Front counter', 'currency', 'EUR', 'accountId', current_setting('t.account'))) ->> 'id', true);
 select is(
-  (select t ->> 'currency' from (select better_supabase.list_tills('00000000-0000-4000-8000-000000000001') -> 0 t) x),
+  (select t ->> 'currency' from (select better_supabase.list_tills('00000000-0000-4000-8000-000000f10001') -> 0 t) x),
   'EUR',
   'a till keeps its currency'
 );
@@ -105,10 +117,10 @@ select is(
   'a deposit waits for the bank'
 );
 
-select set_config('t.bank', better_supabase.upsert_bank_account('00000000-0000-4000-8000-000000000001', '{"name": "Till bank", "iban": "NL91ABNA0417164300", "currency": "EUR"}') ->> 'id', true);
+select set_config('t.bank', better_supabase.upsert_bank_account('00000000-0000-4000-8000-000000f10001', '{"name": "Till bank", "iban": "NL91ABNA0417164300", "currency": "EUR"}') ->> 'id', true);
 select better_supabase.import_bank_statement(current_setting('t.bank')::uuid,
   '{"transactions": [{"bookedOn": "2026-10-31", "amount": "32000", "currency": "EUR", "description": "Cash deposit"}]}'::jsonb);
-select set_config('t.tx', (select id::text from better_supabase.bank_transactions limit 1), true);
+select set_config('t.tx', (select id::text from better_supabase.bank_transactions where account_id = current_setting('t.bank')::uuid limit 1), true);
 select is(
   (better_supabase.reconcile_till_deposit(current_setting('t.deposit')::uuid, current_setting('t.tx')::uuid) ->> 'status'),
   'reconciled',
@@ -123,7 +135,7 @@ select throws_ok(
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select throws_ok(

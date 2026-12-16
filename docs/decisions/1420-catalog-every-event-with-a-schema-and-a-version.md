@@ -39,6 +39,11 @@ two transaction settings over Postgres and two request headers over the Data API
 `emit_event` reads the headers for the service role only, because a signed-in
 client could otherwise attach its event to another chain.
 
+**The cause stays inside.** The ids name events a reader may not be allowed to
+see. Only the service role reads `outbox_events`, and `webhooks.sink()` publishes
+the event without them, so a delivery's read permission (ADR 1412) still covers
+all that a receiver gets.
+
 **AsyncAPI needs no input.** `cloudEvents.catalog` adds every event to the
 document, and `better-supabase spec emit asyncapi` renders it from the config when
 the project has no API entry.

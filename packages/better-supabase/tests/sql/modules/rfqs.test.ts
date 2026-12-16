@@ -35,8 +35,19 @@ describe("rfqs module", () => {
     expect(sqlOf()).toContain("round(sum(");
   });
 
+  it("refuses to create a purchase order without its checked functions", () => {
+    for (const purchaseOrderFunctions of [false, "unchecked"]) {
+      const sql = sqlOf([...BASE, "catalog", "inventory"], {
+        modules: { inventory: { options: { purchaseOrderFunctions } } },
+      });
+
+      expect(sql).toContain("needs the purchase order functions");
+      expect(sql).not.toContain("upsert_purchase_order");
+    }
+  });
+
   it("refuses to create a purchase order without the inventory block", () => {
-    expect(sqlOf()).toContain("needs the inventory block");
+    expect(sqlOf()).toContain("needs the purchase order functions");
     expect(sqlOf()).not.toContain("upsert_purchase_order");
   });
 

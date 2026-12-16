@@ -16788,7 +16788,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:ec0c106307f3cc7bfc0c99828fc642d00595290cb235a5f0f3c4553193f27933
+-- @bsb-hash sha256:0e948cffddf1f2503eeff5ccbcb1057c38e45f7e74d413af9bbc6ee8485d4607
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16805,6 +16805,7 @@ alter table "better_supabase"."ai_projects" add column if not exists "pinned" bo
 alter table "better_supabase"."ai_projects" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."ai_projects" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ai_projects" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "ai_projects_id_idx" on "better_supabase"."ai_projects" ("id");
 create index if not exists ai_projects_owner_idx on "better_supabase"."ai_projects" ("owner_id", "tenant_id");
 alter table "better_supabase"."ai_projects" enable row level security;
 grant all on "better_supabase"."ai_projects" to service_role;
@@ -16838,6 +16839,7 @@ alter table "better_supabase"."ai_chats" add column if not exists "last_message_
 alter table "better_supabase"."ai_chats" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ai_chats" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."ai_chats" add column if not exists "search_tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "title")) stored;
+create index if not exists "ai_chats_id_idx" on "better_supabase"."ai_chats" ("id");
 create index if not exists ai_chats_owner_idx on "better_supabase"."ai_chats" ("owner_id", "last_message_at" desc, "id" desc);
 create index if not exists ai_chats_tenant_idx on "better_supabase"."ai_chats" ("tenant_id");
 create index if not exists ai_chats_project_idx on "better_supabase"."ai_chats" ("project_id");
@@ -16864,6 +16866,7 @@ alter table "better_supabase"."ai_chat_participants" add column if not exists "e
 alter table "better_supabase"."ai_chat_participants" add column if not exists "role" text not null default 'viewer' constraint bsb_ai_chat_participants_role_check check ("role" in ('viewer', 'editor'));
 alter table "better_supabase"."ai_chat_participants" add column if not exists "added_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."ai_chat_participants" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "ai_chat_participants_id_idx" on "better_supabase"."ai_chat_participants" ("id");
 create unique index if not exists ai_chat_participants_user_key on "better_supabase"."ai_chat_participants" ("chat_id", "user_id") where "kind" = 'user';
 create unique index if not exists ai_chat_participants_team_key on "better_supabase"."ai_chat_participants" ("chat_id", "team_id") where "kind" = 'team';
 create unique index if not exists ai_chat_participants_customer_key on "better_supabase"."ai_chat_participants" ("chat_id", "customer_id") where "kind" = 'customer';
@@ -16950,6 +16953,7 @@ alter table "better_supabase"."ai_runs" add column if not exists "actor_id" text
 alter table "better_supabase"."ai_runs" add column if not exists "agent_id" text constraint bsb_ai_runs_agent_id_check check (length("agent_id") <= 200);
 alter table "better_supabase"."ai_runs" add column if not exists "started_at" timestamptz not null default now();
 alter table "better_supabase"."ai_runs" add column if not exists "ended_at" timestamptz;
+create index if not exists "ai_runs_id_idx" on "better_supabase"."ai_runs" ("id");
 create index if not exists ai_runs_chat_idx on "better_supabase"."ai_runs" ("chat_id", "started_at" desc);
 create index if not exists ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
 create index if not exists ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
@@ -17059,6 +17063,7 @@ alter table "better_supabase"."ai_pending_inputs" add column if not exists "sche
 alter table "better_supabase"."ai_pending_inputs" add column if not exists "answer" jsonb;
 alter table "better_supabase"."ai_pending_inputs" add column if not exists "answered_at" timestamptz;
 alter table "better_supabase"."ai_pending_inputs" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "ai_pending_inputs_id_idx" on "better_supabase"."ai_pending_inputs" ("id");
 create index if not exists ai_pending_inputs_chat_idx on "better_supabase"."ai_pending_inputs" ("chat_id");
 create index if not exists ai_pending_inputs_run_idx on "better_supabase"."ai_pending_inputs" ("run_id");
 create index if not exists ai_pending_inputs_owner_idx on "better_supabase"."ai_pending_inputs" ("owner_id");
@@ -17116,6 +17121,7 @@ alter table "better_supabase"."ai_chat_shares" add column if not exists "leaf_id
 alter table "better_supabase"."ai_chat_shares" add column if not exists "created_by" uuid references auth.users (id) on delete cascade;
 alter table "better_supabase"."ai_chat_shares" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ai_chat_shares" add column if not exists "revoked_at" timestamptz;
+create index if not exists "ai_chat_shares_id_idx" on "better_supabase"."ai_chat_shares" ("id");
 create index if not exists ai_chat_shares_chat_idx on "better_supabase"."ai_chat_shares" ("chat_id");
 create index if not exists ai_chat_shares_created_by_idx on "better_supabase"."ai_chat_shares" ("created_by");
 create unique index if not exists "bsb_ai_chat_shares_token_key" on "better_supabase"."ai_chat_shares" ("token_hash");
@@ -17162,6 +17168,7 @@ alter table "better_supabase"."ai_moderation_events" add column if not exists "c
 alter table "better_supabase"."ai_moderation_events" add column if not exists "score" real;
 alter table "better_supabase"."ai_moderation_events" add column if not exists "action" text constraint bsb_ai_moderation_events_action_check check ("action" in ('allow', 'flag', 'redact', 'block'));
 alter table "better_supabase"."ai_moderation_events" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "ai_moderation_events_id_idx" on "better_supabase"."ai_moderation_events" ("id");
 create index if not exists ai_moderation_events_tenant_idx on "better_supabase"."ai_moderation_events" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists ai_moderation_events_chat_idx on "better_supabase"."ai_moderation_events" ("chat_id");
 create index if not exists ai_moderation_events_user_idx on "better_supabase"."ai_moderation_events" ("user_id");
@@ -17181,6 +17188,7 @@ alter table "better_supabase"."ai_run_steps" add column if not exists "status" t
 alter table "better_supabase"."ai_run_steps" add column if not exists "detail" jsonb not null default '{}' constraint bsb_ai_run_steps_detail_check check (jsonb_typeof("detail") = 'object');
 alter table "better_supabase"."ai_run_steps" add column if not exists "started_at" timestamptz not null default now();
 alter table "better_supabase"."ai_run_steps" add column if not exists "ended_at" timestamptz;
+create index if not exists "ai_run_steps_id_idx" on "better_supabase"."ai_run_steps" ("id");
 create index if not exists ai_run_steps_chat_idx on "better_supabase"."ai_run_steps" ("chat_id");
 create index if not exists ai_run_steps_owner_idx on "better_supabase"."ai_run_steps" ("owner_id");
 create unique index if not exists "bsb_ai_run_steps_key_key" on "better_supabase"."ai_run_steps" ("run_id", "step_key");
@@ -17231,6 +17239,7 @@ alter table "better_supabase"."ai_run_events" add column if not exists "tool" te
 alter table "better_supabase"."ai_run_events" add column if not exists "tool_call_id" text constraint bsb_ai_run_events_tool_call_id_check check (length("tool_call_id") <= 200);
 alter table "better_supabase"."ai_run_events" add column if not exists "payload" jsonb not null default '{}' constraint bsb_ai_run_events_payload_check check (jsonb_typeof("payload") = 'object');
 alter table "better_supabase"."ai_run_events" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "ai_run_events_id_idx" on "better_supabase"."ai_run_events" ("id");
 create unique index if not exists ai_run_events_key_idx on "better_supabase"."ai_run_events" ("run_id", "event_key") where "event_key" is not null;
 create index if not exists ai_run_events_owner_idx on "better_supabase"."ai_run_events" ("owner_id");
 create index if not exists ai_run_events_tenant_idx on "better_supabase"."ai_run_events" ("tenant_id", "created_at" desc);
@@ -17255,6 +17264,7 @@ alter table "better_supabase"."ai_run_handoffs" add column if not exists "to_age
 alter table "better_supabase"."ai_run_handoffs" add column if not exists "reason" text constraint bsb_ai_run_handoffs_reason_check check (length("reason") <= 2000);
 alter table "better_supabase"."ai_run_handoffs" add column if not exists "metadata" jsonb not null default '{}' constraint bsb_ai_run_handoffs_metadata_check check (jsonb_typeof("metadata") = 'object');
 alter table "better_supabase"."ai_run_handoffs" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "ai_run_handoffs_id_idx" on "better_supabase"."ai_run_handoffs" ("id");
 create index if not exists ai_run_handoffs_run_idx on "better_supabase"."ai_run_handoffs" ("run_id", "created_at");
 create index if not exists ai_run_handoffs_owner_idx on "better_supabase"."ai_run_handoffs" ("owner_id");
 create index if not exists ai_run_handoffs_tenant_idx on "better_supabase"."ai_run_handoffs" ("tenant_id", "created_at" desc);
@@ -19715,6 +19725,7 @@ alter table "better_supabase"."ai_sandboxes" add column if not exists "expires_a
 alter table "better_supabase"."ai_sandboxes" add column if not exists "stopped_at" timestamptz;
 alter table "better_supabase"."ai_sandboxes" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ai_sandboxes" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "ai_sandboxes_id_idx" on "better_supabase"."ai_sandboxes" ("id");
 create index if not exists ai_sandboxes_open_idx on "better_supabase"."ai_sandboxes" ("last_used_at") where "status" <> 'stopped';
 create unique index if not exists "bsb_ai_sandboxes_sandbox_key" on "better_supabase"."ai_sandboxes" ("provider", "sandbox_id");
 create index if not exists ai_sandboxes_chat_idx on "better_supabase"."ai_sandboxes" ("chat_id");

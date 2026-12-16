@@ -17,13 +17,16 @@ import {
   MONTHLY_PARTITIONS,
   registerPartitions,
   schemaPreamble,
+  SERVICE_CALLER,
   updatedAt,
 } from "../shared.ts";
+import { deliveryFunctions } from "./webhooks-deliveries.ts";
 import { endpointFunctions } from "./webhooks-endpoints.ts";
 import {
   ADDED_COLUMNS,
   functions,
   hookNames,
+  touched,
   WEBHOOK_STATUSES,
 } from "./webhooks-sql.ts";
 
@@ -82,6 +85,7 @@ const NAMES: BlockSqlNames = {
         disabledAt: "disabled_at",
         disabledReason: "disabled_reason",
         createdBy: "created_by",
+        ownerChangedAt: "owner_changed_at",
         createdAt: "created_at",
         updatedAt: "updated_at",
         recordTables: "record_tables",
@@ -98,6 +102,7 @@ const NAMES: BlockSqlNames = {
         "disabledAt",
         "disabledReason",
         "createdBy",
+        "ownerChangedAt",
         "updatedAt",
         "recordTables",
       ],
@@ -137,6 +142,7 @@ const NAMES: BlockSqlNames = {
         type: "event_type",
         subject: "subject",
         payload: "payload",
+        readPermission: "read_permission",
         status: "status",
         attempt: "attempt",
         availableAt: "available_at",
@@ -154,6 +160,7 @@ const NAMES: BlockSqlNames = {
         "event",
         "run",
         "subject",
+        "readPermission",
         "responseStatus",
         "responseBody",
         "durationMs",
@@ -226,6 +233,16 @@ function added(
     )
     .join("");
 }
+
+/**
+ * `columns` on a table the block owns. On the app's table the block's create
+ * table already turns into the columns it lacks.
+ */
+const ownAdded = (
+  ctx: BlockSqlContext,
+  table: string,
+  columns: readonly (readonly [string, string])[],
+): readonly (readonly [string, string])[] => (ctx.owns(table) ? columns : []);
 
 /**
  * The GIN index on `record_tables`, the record tables an endpoint listens to
@@ -308,6 +325,7 @@ create table if not exists ${n.table("endpoints")} (
       "createdBy",
       "uuid references auth.users (id) on delete set null default auth.uid()",
     ),
+    ...opt("endpoints", "ownerChangedAt", "timestamptz"),
     `${d("createdAt")} timestamptz not null default now()`,
     ...opt("endpoints", "updatedAt", "timestamptz not null default now()"),
   ].join(",\n  ")}
@@ -319,6 +337,7 @@ ${added(n, "endpoints", [
   ["format", formatType],
   ["credentialRef", credentialRefType],
   ["recordTables", "text[] not null default '{}'"],
+  ...ownAdded(ctx, "endpoints", [["ownerChangedAt", "timestamptz"]]),
 ])}${formatDefault(ctx, n)}create index if not exists ${ctx.naming.rename("webhook_endpoints_types_idx")} on ${n.table("endpoints")} using gin (${d("eventTypes")});${recordTablesIndex(ctx, n)}
 ${n.has("endpoints", "tenant") ? `create index if not exists ${ctx.naming.rename("webhook_endpoints_tenant_idx")} on ${n.table("endpoints")} (${d("tenant")});\n` : ""}${n.has("endpoints", "createdBy") ? `create index if not exists ${ctx.naming.rename("webhook_endpoints_created_by_idx")} on ${n.table("endpoints")} (${d("createdBy")});\n` : ""}${n.has("endpoints", "updatedAt") ? `${updatedAt(n.table("endpoints"), d("updatedAt"))}\n` : ""}${lockTable(n.table("endpoints"))}${
     scoped
@@ -374,6 +393,7 @@ create table if not exists ${n.table("deliveries")} (
     `${v("type")} text not null`,
     ...opt("deliveries", "subject", "text"),
     `${v("payload")} jsonb not null default '{}'`,
+    ...opt("deliveries", "readPermission", "text"),
     `${v("status")} text not null default 'pending' check (${v("status")} in (${WEBHOOK_STATUSES.map((status) => `'${status}'`).join(", ")}))`,
     `${v("attempt")} integer not null default 0 check (${v("attempt")} >= 0)`,
     `${v("availableAt")} timestamptz not null default now()`,
@@ -388,7 +408,10 @@ create table if not exists ${n.table("deliveries")} (
     ...(n.partitioned ? [`primary key (${v("id")}, ${v("createdAt")})`] : []),
   ].join(",\n  ")}
 )${n.partitioned ? ` partition by range (${v("createdAt")});\n${defaultPartition(n.table("deliveries"), fallback)}` : ";"}
-${added(n, "deliveries", [["subject", "text"]])}create index if not exists webhook_deliveries_due_idx on ${n.table("deliveries")} (${v("availableAt")}, ${v("leasedUntil")}) where ${v("status")} in (${n.status("pending")}, ${n.status("retrying")}, ${n.status("delivering")});
+${added(n, "deliveries", [
+  ["subject", "text"],
+  ...ownAdded(ctx, "deliveries", [["readPermission", "text"]]),
+])}create index if not exists webhook_deliveries_due_idx on ${n.table("deliveries")} (${v("availableAt")}, ${v("leasedUntil")}) where ${v("status")} in (${n.status("pending")}, ${n.status("retrying")}, ${n.status("delivering")});
 create index if not exists webhook_deliveries_endpoint_idx on ${n.table("deliveries")} (${v("endpoint")}, ${v("createdAt")} desc);
 create index if not exists webhook_deliveries_open_idx on ${n.table("deliveries")} (${v("endpoint")}) where ${v("status")} in (${n.status("pending")}, ${n.status("retrying")});
 create index if not exists webhook_deliveries_finished_idx on ${n.table("deliveries")} (${v("createdAt")}) where ${v("status")} in (${n.status("succeeded")}, ${n.status("canceled")}, ${n.status("dead")});${
@@ -405,7 +428,7 @@ create ${n.partitioned ? "" : "unique "}index if not exists webhook_deliveries_e
 ${lockTable(n.table("deliveries"))}${
     scoped
       ? `
-grant select on ${n.table("deliveries")} to authenticated;${policy(
+grant select (${deliveryColumns(n)}) on ${n.table("deliveries")} to authenticated;${policy(
           "deliveries",
           "bsb_webhook_deliveries_read",
           { command: "select", using: n.member(v("tenant"), "read") },
@@ -414,6 +437,87 @@ grant select on ${n.table("deliveries")} to authenticated;${policy(
   }${n.partitioned ? `\n\n${MONTHLY_PARTITIONS}\n${registerPartitions(n.table("deliveries"))}` : ""}`;
 
   return [endpoints, secrets, deliveries].join("\n");
+}
+
+/**
+ * The deliveries columns a member with the read permission selects: every one
+ * but the payload, which holds the record the event carries and goes out only
+ * through `get_webhook_delivery` to a caller who may read it.
+ */
+function deliveryColumns(n: HookNames): string {
+  return Object.keys(NAMES.tables["deliveries"]?.columns ?? {})
+    .filter((logical) => logical !== "payload" && n.has("deliveries", logical))
+    .map((logical) => n.col("deliveries", logical))
+    .join(", ");
+}
+
+/**
+ * An endpoint gets the events its owner may read, so the owner is whoever last
+ * pointed it: a signed-in caller who creates it, changes its URL, its event
+ * types, its record tables or its owner, or turns it back on, becomes the
+ * owner, and the deliveries still queued for the old owner are dead-lettered.
+ * The service role keeps the owner it sets. The trigger sorts after
+ * `bsb_actor`, so a created-by stamp can't put the old owner back.
+ */
+function ownership(ctx: BlockSqlContext, n: HookNames): string {
+  const trigger = ctx.trigger("webhook_endpoint_owner");
+  const fn = ctx.fn("own_webhook_endpoint");
+
+  if (!n.owned) {
+    return `drop trigger if exists ${trigger} on ${n.table("endpoints")};`;
+  }
+
+  const d = (logical: string) => n.col("endpoints", logical);
+  const v = (logical: string) => n.col("deliveries", logical);
+
+  const pointed = [
+    `new.${d("url")} is distinct from old.${d("url")}`,
+    `new.${d("eventTypes")} is distinct from old.${d("eventTypes")}`,
+    ...(n.has("endpoints", "recordTables")
+      ? [`new.${d("recordTables")} is distinct from old.${d("recordTables")}`]
+      : []),
+    `new.${d("createdBy")} is distinct from old.${d("createdBy")}`,
+    `(new.${d("enabled")} and not old.${d("enabled")})`,
+  ];
+
+  const stamp = [
+    n.has("deliveries", "lastError")
+      ? `, ${v("lastError")} = 'The endpoint changed owner'`
+      : "",
+    n.has("deliveries", "processedAt") ? `, ${v("processedAt")} = now()` : "",
+    touched(n, "deliveries"),
+  ].join("");
+
+  return `
+create or replace function ${fn}()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (${SERVICE_CALLER}) or auth.uid() is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new.${d("createdBy")} := auth.uid();
+    return new;
+  end if;
+  if ${pointed.join("\n    or ")} then
+    new.${d("createdBy")} := auth.uid();
+    new.${d("ownerChangedAt")} := clock_timestamp();
+    update ${n.table("deliveries")} v
+    set ${v("status")} = ${n.status("dead")}, ${v("leasedUntil")} = null${stamp}
+    where v.${v("endpoint")} = new.${d("id")}
+      and v.${v("status")} in (${n.status("pending")}, ${n.status("retrying")}, ${n.status("delivering")});
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function ${fn}() from public, anon, authenticated;
+drop trigger if exists ${trigger} on ${n.table("endpoints")};
+create trigger ${trigger} before insert or update on ${n.table("endpoints")}
+  for each row execute function ${fn}();`;
 }
 
 /** Re-enabling an endpoint clears its failure streak. */
@@ -494,8 +598,9 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   return [
     `${schemaPreamble(ctx)}${tables(ctx, n)}${ctx.owns("endpoints") ? "" : formatDefault(ctx, n)}`,
     reenable(ctx, n),
+    ownership(ctx, n),
     vaultCleanup(ctx, n),
-    functions(ctx, n),
+    functions(ctx, n, deliveryFunctions(ctx, n)),
     endpointFunctions(ctx, n),
   ].join("\n");
 }
@@ -572,7 +677,7 @@ export const WEBHOOKS: BlockSqlDefinition = {
   providerFunctions: ["idsWithFor"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 8,
+  version: 9,
   names: NAMES,
   contract,
   build,

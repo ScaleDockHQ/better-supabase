@@ -144,7 +144,7 @@ describe("startFor", () => {
 
     expect(run.runId).toBe("wrun_new");
     expect(listRuns).toHaveBeenCalledWith({
-      attributes: { "bsb.key": "k1" },
+      attributes: { "bsb.key": "k1", "bsb.tenant": "t1" },
       pagination: { limit: 1 },
     });
     expect(start.mock.calls[0]?.[2]).toEqual({
@@ -323,6 +323,112 @@ describe("run keys", () => {
   });
 });
 
+describe("startOnce on a World with atomic start hooks", () => {
+  const hookWorld = (retention = true) =>
+    ({
+      ...world,
+      capabilities: {
+        atomicStartHook: { active: true },
+        ...(retention ? { hookRetention: { active: true } } : {}),
+      },
+    }) as never;
+
+  it("claims the key with a start hook for the tenant", async () => {
+    const run = await startOnce(user, approve, ["i1"], {
+      key: "k1",
+      world: hookWorld(),
+    });
+
+    expect(run.runId).toBe("wrun_new");
+    expect(listRuns).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attributes: { "bsb.key": "k1", "bsb.tenant": "t1" },
+      }),
+    );
+    expect(start.mock.lastCall?.[2]).toMatchObject({
+      attributes: { "bsb.key": "k1" },
+      experimental_hook: {
+        token: 'bsb:once:["t1","k1"]',
+        experimental_minRetention: 3_600_000,
+      },
+    });
+
+    await startOnce({ ...user, tenant: "t2" }, approve, ["i1"], {
+      key: "k1",
+      world: hookWorld(),
+      keyRetentionMs: 5000,
+    });
+
+    expect(start.mock.lastCall?.[2]).toMatchObject({
+      experimental_hook: {
+        token: 'bsb:once:["t2","k1"]',
+        experimental_minRetention: 5000,
+      },
+    });
+  });
+
+  it("resolves to the run that owns the key", async () => {
+    start.mockRejectedValueOnce(
+      Object.assign(new Error("taken"), {
+        name: "HookConflictError",
+        kind: "start",
+        conflictingRunId: "wrun_first",
+      }),
+    );
+
+    const run = await startOnce(user, approve, ["i1"], {
+      key: "k1",
+      world: hookWorld(),
+    });
+
+    expect(run.runId).toBe("wrun_first");
+  });
+
+  it("finds the run in the World after the hook let the key go", async () => {
+    listRuns.mockResolvedValueOnce({ data: [{ runId: "wrun_done" }] });
+
+    const run = await startOnce(user, approve, ["i1"], {
+      key: "k1",
+      world: hookWorld(),
+    });
+
+    expect(run.runId).toBe("wrun_done");
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("keeps the caller's hook, and sets no retention the World lacks", async () => {
+    await startOnce(user, approve, ["i1"], {
+      key: "k1",
+      world: hookWorld(),
+      hook: { token: "own" },
+    });
+
+    expect(start.mock.lastCall?.[2]).toMatchObject({
+      experimental_hook: { token: "own" },
+    });
+
+    await startOnce(user, approve, ["i1"], {
+      key: "k1",
+      world: hookWorld(false),
+    });
+
+    expect(start.mock.lastCall?.[2]).toMatchObject({
+      experimental_hook: { token: 'bsb:once:["t1","k1"]' },
+    });
+    expect(start.mock.lastCall?.[2]).not.toHaveProperty(
+      "experimental_hook.experimental_minRetention",
+    );
+  });
+
+  it("refuses a retention that is not a positive whole number", () => {
+    for (const keyRetentionMs of [0, -1, 1.5]) {
+      expect(() =>
+        startOnce(user, approve, ["i1"], { key: "k1", keyRetentionMs }),
+      ).toThrow("a keyRetentionMs of 1 or more");
+    }
+  });
+});
+
 interface FakeRow {
   id: string;
   externalId: string;
@@ -493,7 +599,7 @@ describe("startOnce on the run registry", () => {
     ).toThrow("a lease of 1 second or more");
   });
 
-  it("throws a typed error without a registry or run keys", async () => {
+  it("throws a typed error without a registry, run keys or start hooks", async () => {
     await expect(
       startOnce(user, approve, ["i1"], { key: "k1" }),
     ).rejects.toMatchObject({ code: "WORKFLOW_RUN_KEYS_MISSING" });

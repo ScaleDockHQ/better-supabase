@@ -1038,7 +1038,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
--- @bsb-hash sha256:5ff267695be4c16cc615247265aa05abefab2672a757dae80e2ef1aa3665aacb
+-- @bsb-hash sha256:54e1eefa7c02413f5e23a732c2a17b3549ab31beb8d75d80318296dd52b361fb
 -- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1051,6 +1051,7 @@ alter table "better_supabase"."maintenance_state" add column if not exists "last
 alter table "better_supabase"."maintenance_state" add column if not exists "last_result" jsonb;
 alter table "better_supabase"."maintenance_state" add column if not exists "last_error" text;
 alter table "better_supabase"."maintenance_state" add column if not exists "runs" bigint not null default 0;
+create index if not exists "maintenance_state_job_idx" on "better_supabase"."maintenance_state" ("job");
 alter table "better_supabase"."maintenance_state" enable row level security;
 grant all on "better_supabase"."maintenance_state" to service_role;
 
