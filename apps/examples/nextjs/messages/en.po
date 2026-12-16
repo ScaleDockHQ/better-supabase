@@ -5959,6 +5959,11 @@ msgid "Regenerate"
 msgstr "Regenerate"
 
 #: src/features/assistant/components/chat-view.tsx
+msgctxt "assistant.i7a1eq"
+msgid "A cheaper model answered: the AI budget is almost used."
+msgstr "A cheaper model answered: the AI budget is almost used."
+
+#: src/features/assistant/components/chat-view.tsx
 msgctxt "assistant.hMzcSq"
 msgid "Messages"
 msgstr "Messages"

@@ -38,6 +38,7 @@ const {
   STRIPE_PRICE_PRO,
   STRIPE_PRICE_ENTERPRISE,
   DATABASE_URL,
+  AGENT_ORIGIN,
   WHATSAPP_APP_SECRET,
   WHATSAPP_VERIFY_TOKEN,
   SLACK_SIGNING_SECRET,
@@ -125,6 +126,9 @@ export const env = createEnv({
     WHATSAPP_APP_SECRET: v.optional(v.string()),
     WHATSAPP_VERIFY_TOKEN: v.optional(v.string()),
     SLACK_SIGNING_SECRET: v.optional(v.string()),
+    // The origin agents sign their requests for (Web Bot Auth). The agent
+    // checkout route answers 503 without it and a database connection.
+    AGENT_ORIGIN: v.optional(v.pipe(v.string(), v.url())),
     // The eConnect acceptance sandbox, a Peppol access point: the API client,
     // the sandbox party (`0106:…`) and the hook secret. Without them invoices
     // go to a stand-in that accepts everything.
@@ -160,6 +164,7 @@ export const env = createEnv({
     STRIPE_PRICE_PRO,
     STRIPE_PRICE_ENTERPRISE,
     DATABASE_URL,
+    AGENT_ORIGIN,
     WHATSAPP_APP_SECRET,
     WHATSAPP_VERIFY_TOKEN,
     SLACK_SIGNING_SECRET,

@@ -11,6 +11,7 @@ import type {
   AiFeedback,
   AiModel,
   AiModerationEvent,
+  AiNoticeReceipt,
   AiPendingInput,
   AiProject,
   AiProjectInput,
@@ -218,6 +219,18 @@ export function feedbackOf(value: unknown): AiFeedback {
     rating: rating === 1 || rating === -1 ? rating : 0,
     reason: optionalText(row["reason"]),
     comment: optionalText(row["comment"]),
+  };
+}
+
+export function noticeOf(value: unknown): AiNoticeReceipt {
+  const row = recordOf(value, "record_ai_notice");
+
+  return {
+    chatId: textOf(row["chat_id"]),
+    userId: textOf(row["user_id"]),
+    version: textOf(row["version"]),
+    locale: optionalText(row["locale"]),
+    shownAt: instantOf(row["shown_at"]),
   };
 }
 

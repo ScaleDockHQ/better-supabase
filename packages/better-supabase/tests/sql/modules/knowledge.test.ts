@@ -77,10 +77,10 @@ describe("knowledge module", () => {
       sql.indexOf('function "better_supabase"."knowledge_search"'),
     );
 
-    expect(search).toContain("model text default null\n)");
+    expect(search).toContain("ef_search integer default null\n)");
     expect(search).toContain("KNOWLEDGE_MODEL_REQUIRED");
-    expect(search).toContain(
-      "select docs.id from docs where docs.model = knowledge_search.model",
+    expect(search).toMatch(
+      /t\."document_id" in \(select x\."id" from \S+ x where .+ and x\."embedding_model" = knowledge_search\.model\)/s,
     );
     expect(sql).toContain("KNOWLEDGE_MODEL_MISMATCH");
   });

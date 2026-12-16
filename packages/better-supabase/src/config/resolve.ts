@@ -79,6 +79,11 @@ function vectorSearchOf(
           column: entry.column,
           distance: entry.distance ?? "cosine",
           ...(entry.type === undefined ? {} : { type: entry.type }),
+          ...(entry.index === undefined ? {} : { index: entry.index }),
+          ...(entry.dimensions === undefined
+            ? {}
+            : { dimensions: entry.dimensions }),
+          ...(entry.rescore === undefined ? {} : { rescore: entry.rescore }),
           ...(entry.key === undefined ? {} : { key: entry.key }),
           ...(entry.hybrid === undefined ? {} : { hybrid: entry.hybrid }),
           ...(entry.boost === undefined ? {} : { boost: entry.boost }),

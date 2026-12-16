@@ -30,8 +30,9 @@ end;
 $$;
 grant execute on function public.hint_of(regprocedure) to authenticated, service_role;
 
--- The check is the first statement. The three functions that check inside one
--- branch have their own cases below.
+-- The check is the first statement. Three functions that check inside one branch
+-- have their own cases below. A review of generated text and the answer to a
+-- supplier's invoice do too, in ai_transparency and invoice_e_delivery.
 create table public.human_only as
 select p.oid::regprocedure as fn, p.proname::text as name
 from pg_proc p
@@ -39,7 +40,7 @@ join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'better_supabase'
   and p.prosrc like '%ACTOR_APPROVAL_FORBIDDEN%'
   and has_function_privilege('authenticated', p.oid, 'execute')
-  and p.proname not in ('record_consent', 'transition_contract', 'run_subscription_billing');
+  and p.proname not in ('record_consent', 'transition_contract', 'run_subscription_billing', 'create_content_entry', 'update_content_entry', 'create_post', 'update_post', 'record_e_invoice_response');
 grant select on public.human_only to authenticated, service_role;
 
 select cmp_ok((select count(*)::int from public.human_only), '>=', 80, 'the functions with the check are found');

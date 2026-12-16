@@ -30,6 +30,15 @@ await invoices.receiveEInvoices({ organizationId, channel }).orThrow();
 - `syncEInvoices` moves pending deliveries to `delivered` or `rejected`.
   `receiveEInvoices` makes purchase bills of the company that owns the sender's
   participant id; documents it can't match stay `unmatched`.
+- A German buyer takes XRechnung 3.0: `xrechnungFormat` (or `toUbl(invoice,
+  { profile: "xrechnung-3.0" })`) with `xrechnungValidator()`. It needs a buyer
+  reference (the Leitweg-ID), an IBAN, the seller's contact name, phone and
+  email, and the city and postal code of both parties; `toUbl` throws naming
+  what is missing.
+- `respondToEInvoice({ organizationId, invoiceId, channel, answer: { code,
+  reasons, actions } })` answers the seller of a received invoice (Peppol
+  Invoice Response: `UQ`, `CA`, `AP`, `RE`, `PD`). The log keeps the last code
+  as `responseCode`, for sent and received documents.
 - The delivery log is `e_invoice_deliveries`. Docs:
   `https://bettersupabase.com/docs/concepts/e-invoicing`.
 

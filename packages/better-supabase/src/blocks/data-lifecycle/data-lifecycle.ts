@@ -96,7 +96,10 @@ export interface DataExport {
   readonly format: DataExportFormat | undefined;
   readonly status: DataExportStatus;
   readonly bucket: string;
-  /** Object paths, one file per table: `{id}/{schema.table}.ndjson` (or `.csv`). */
+  /**
+   * Object paths, one file per table: `{id}/{schema.table}.ndjson` (or `.csv`),
+   * then the metadata files and `skipped.json` when the exporter wrote them.
+   */
   readonly files: readonly string[];
   readonly error: string | undefined;
   readonly requestedBy: string | undefined;
@@ -117,7 +120,10 @@ export interface OrganizationDeletion {
 
 export interface DataExportDownload {
   readonly export: DataExport;
-  /** One signed URL per file, keyed by the table it holds. */
+  /**
+   * One signed URL per file, keyed by the table it holds. `table` is the file
+   * name for `skipped.json` and the metadata files.
+   */
   readonly files: readonly { readonly table: string; readonly url: string }[];
 }
 

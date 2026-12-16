@@ -36,5 +36,12 @@ export const contentEntryInputSchema: EntitySchema<ContentEntryInput> =
       },
       coverAttachmentId: { kind: "uuid", optional: true, nullable: true },
       translationOf: { kind: "uuid", optional: true },
+      aiOrigin: {
+        kind: "json",
+        optional: true,
+        nullable: true,
+        description:
+          "The model, time and review of text a model wrote: model, generatedAt and reviewed.",
+      },
     },
   });

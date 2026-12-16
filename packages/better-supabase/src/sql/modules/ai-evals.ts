@@ -9,6 +9,13 @@ import {
   serviceGrant,
   sha256HexSql,
 } from "../shared.ts";
+import {
+  CALIBRATIONS,
+  evalMonitorsSql,
+  MONITOR_SCORES,
+  MONITORS,
+  requireCalibrationSql,
+} from "./ai-evals-monitors.ts";
 import { evalPagesSql } from "./ai-evals-pages.ts";
 
 const DATASETS = {
@@ -27,6 +34,7 @@ const ITEMS = {
   metadata: "metadata",
   sourceChat: "source_chat_id",
   sourceMessage: "source_message_id",
+  split: "split",
   createdAt: "created_at",
 } as const;
 
@@ -40,6 +48,7 @@ const RUNS = {
   config: "config",
   scorers: "scorers",
   scorerHash: "scorer_hash",
+  split: "split",
   status: "status",
   summary: "summary",
   createdAt: "created_at",
@@ -74,6 +83,23 @@ const NAMES: BlockSqlNames = {
       app: {},
     },
     results: { name: "eval_results", columns: RESULTS, app: {} },
+    calibrations: {
+      name: "eval_calibrations",
+      columns: CALIBRATIONS,
+      lifecycle: { tenant: "tenant" },
+      app: {},
+    },
+    monitors: {
+      name: "eval_monitors",
+      columns: MONITORS,
+      lifecycle: { tenant: "tenant" },
+      app: {},
+    },
+    monitorScores: {
+      name: "eval_monitor_scores",
+      columns: MONITOR_SCORES,
+      app: {},
+    },
   },
 };
 
@@ -263,8 +289,10 @@ create table if not exists ${items} (
   ${i("metadata")} jsonb not null default '{}'::jsonb check (jsonb_typeof(${i("metadata")}) = 'object'),
   ${i("sourceChat")} text,
   ${i("sourceMessage")} text,
+  ${i("split")} text not null default 'main' check (${i("split")} in ('main', 'holdout')),
   ${i("createdAt")} timestamptz not null default now()
 );
+alter table ${items} add column if not exists ${i("split")} text not null default 'main' check (${i("split")} in ('main', 'holdout'));
 create index if not exists ${sqlIdent(`${itemsName}_dataset_idx`)} on ${items} (${i("dataset")}, ${i("id")});
 create unique index if not exists ${sqlIdent(`bsb_${itemsName}_source_key`)} on ${items} (${i("dataset")}, ${i("sourceChat")}, ${i("sourceMessage")}) where ${i("sourceChat")} is not null;
 ${lockTable(items)}
@@ -279,11 +307,13 @@ create table if not exists ${runs} (
   ${r("config")} jsonb not null default '{}'::jsonb check (jsonb_typeof(${r("config")}) = 'object'),
   ${r("scorers")} jsonb not null default '[]'::jsonb check (jsonb_typeof(${r("scorers")}) = 'array'),
   ${r("scorerHash")} text,
+  ${r("split")} text not null default 'main' check (${r("split")} in ('main', 'holdout')),
   ${r("status")} text not null default 'running' check (${r("status")} in ('running', 'completed', 'failed', 'cancelled')),
   ${r("summary")} jsonb,
   ${r("createdAt")} timestamptz not null default now(),
   ${r("finishedAt")} timestamptz
 );
+alter table ${runs} add column if not exists ${r("split")} text not null default 'main' check (${r("split")} in ('main', 'holdout'));
 create index if not exists ${sqlIdent(`${runsName}_dataset_idx`)} on ${runs} (${r("dataset")}, ${r("createdAt")} desc);
 ${lockTable(runs)}
 
@@ -390,8 +420,8 @@ ${serviceGrant(`${fn("list_eval_datasets")}(${id}, text, integer)`)}
 
 ${evalPagesSql(ctx, { datasetJson, runJson })}
 
--- Adds items, each an object with input and optionally expected and
--- metadata. Returns the number added; a dataset holds at most ${maxItems}.
+-- Adds items, each an object with input and optionally expected, metadata and
+-- split (main or holdout). Returns the number added; a dataset holds at most ${maxItems}.
 create or replace function ${fn("create_eval_items")}(dataset uuid, items jsonb)
 returns integer
 language plpgsql
@@ -411,11 +441,14 @@ begin
   if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where jsonb_typeof(e.value) <> 'object' or not (e.value ? 'input')) then
     ${raise("every item needs an input", "22023", "AI_EVAL_INVALID")}
   end if;
+  if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where coalesce(e.value ->> 'split', 'main') not in ('main', 'holdout')) then
+    ${raise("split must be main or holdout", "22023", "AI_EVAL_INVALID")}
+  end if;
   if (select count(*) from ${items} x where x.${i("dataset")} = create_eval_items.dataset) + jsonb_array_length(create_eval_items.items) > ${maxItems} then
     ${raise(`A dataset holds at most ${maxItems} items`, "54000", "AI_EVAL_DATASET_FULL")}
   end if;
-  insert into ${items} (${i("dataset")}, ${i("input")}, ${i("expected")}, ${i("metadata")})
-  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb)
+  insert into ${items} (${i("dataset")}, ${i("input")}, ${i("expected")}, ${i("metadata")}, ${i("split")})
+  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb), coalesce(e.value ->> 'split', 'main')
   from jsonb_array_elements(create_eval_items.items) e;
   get diagnostics v_count = row_count;
   return v_count;
@@ -425,7 +458,8 @@ ${serviceGrant(`${fn("create_eval_items")}(uuid, jsonb)`)}
 ${feedback}
 
 -- The items of a dataset in id order after the given id. With pending_run,
--- only the items that run has no result for yet, so a job can resume.
+-- only the items of that run's split that it has no result for yet, so a job
+-- can resume.
 create or replace function ${fn("list_eval_items")}(dataset uuid, pending_run uuid default null, after uuid default null, max_rows integer default 100)
 returns jsonb
 language plpgsql
@@ -441,8 +475,11 @@ begin
       select x.* from ${items} x
       where x.${i("dataset")} = list_eval_items.dataset
         and (list_eval_items.after is null or x.${i("id")} > list_eval_items.after)
-        and (list_eval_items.pending_run is null or not exists (
-          select 1 from ${results} y where y.${s("run")} = list_eval_items.pending_run and y.${s("item")} = x.${i("id")}
+        and (list_eval_items.pending_run is null or (
+          x.${i("split")} = (select y.${r("split")} from ${runs} y where y.${r("id")} = list_eval_items.pending_run)
+          and not exists (
+            select 1 from ${results} y where y.${s("run")} = list_eval_items.pending_run and y.${s("item")} = x.${i("id")}
+          )
         ))
       order by x.${i("id")}
       limit ${limit("list_eval_items.max_rows")}
@@ -457,9 +494,12 @@ ${serviceGrant(`${fn("list_eval_items")}(uuid, uuid, uuid, integer)`)}
 -- maxOutputTokens, seed), so a compare can tell runs apart. scorers describes
 -- the scorers the run uses and is kept with it, with a hash compare checks. An
 -- llm_judge scorer needs a judgeModel other than the model under test, since a
--- model never grades itself.
+-- model never grades itself. split is the part of the dataset the run covers.
+-- calibration refuses an llm_judge scorer whose latest calibration is below its
+-- minAgreementBps or has fewer labels than its minItems (20 without one).
 drop function if exists ${fn("create_eval_run")}(uuid, text, integer, text, jsonb);
-create or replace function ${fn("create_eval_run")}(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
+drop function if exists ${fn("create_eval_run")}(uuid, text, integer, text, jsonb, jsonb);
+create or replace function ${fn("create_eval_run")}(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb, split text default 'main', calibration jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -491,13 +531,17 @@ begin
   ) then
     ${raise("The judge model % is the model under test", "22023", "AI_EVAL_JUDGE_INVALID", "create_eval_run.model")}
   end if;
-  insert into ${runs} (${r("dataset")}, ${r("tenant")}, ${r("promptName")}, ${r("promptVersion")}, ${r("model")}, ${r("config")}, ${r("scorers")}, ${r("scorerHash")})
-  values (create_eval_run.dataset, v_dataset.${d("tenant")}, create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, ${sha256HexSql("v_scorers::text")})
+  if coalesce(create_eval_run.split, 'main') not in ('main', 'holdout') then
+    ${raise("split must be main or holdout", "22023", "AI_EVAL_INVALID")}
+  end if;
+  ${requireCalibrationSql(ctx, "v_scorers", `v_dataset.${d("tenant")}`, "create_eval_run.calibration")}
+  insert into ${runs} (${r("dataset")}, ${r("tenant")}, ${r("promptName")}, ${r("promptVersion")}, ${r("model")}, ${r("config")}, ${r("scorers")}, ${r("scorerHash")}, ${r("split")})
+  values (create_eval_run.dataset, v_dataset.${d("tenant")}, create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, ${sha256HexSql("v_scorers::text")}, coalesce(create_eval_run.split, 'main'))
   returning * into v_row;
   return ${runJson("v_row")};
 end;
 $$;
-${serviceGrant(`${fn("create_eval_run")}(uuid, text, integer, text, jsonb, jsonb)`)}
+${serviceGrant(`${fn("create_eval_run")}(uuid, text, integer, text, jsonb, jsonb, text, jsonb)`)}
 
 -- Stores the output and scores of one item in a running run, replacing an
 -- earlier result so a retried job is safe. scores maps a scorer name to
@@ -669,7 +713,7 @@ ${serviceGrant(`${fn("list_eval_results")}(uuid, boolean, uuid, integer)`)}
 -- passed it and the candidate did not, or, with score_drop, when its average
 -- score fell by more than that. It improved on the reverse. Items only one run
 -- has a result for count as missing. Runs compare only under the same sampling
--- (temperature, topP, maxOutputTokens, seed) and the same scorers: a
+-- (temperature, topP, maxOutputTokens, seed), split and scorers: a
 -- difference is refused unless allow_mismatch is true, and mismatches names
 -- each one either way. The model and provider may differ, since that is what
 -- a compare usually tests.
@@ -704,6 +748,8 @@ begin
   from (
     select c.key from unnest(array['temperature', 'topP', 'maxOutputTokens', 'seed']) as c(key)
     where v_base.${r("config")} -> c.key is distinct from v_candidate.${r("config")} -> c.key
+    union all
+    select 'split' where v_base.${r("split")} <> v_candidate.${r("split")}
     union all
     select 'scorers'
     where coalesce(v_base.${r("scorerHash")}, ${sha256HexSql(`v_base.${r("scorers")}::text`)})
@@ -746,20 +792,28 @@ begin
   );
 end;
 $$;
-${serviceGrant(`${fn("compare_eval_runs")}(uuid, uuid, numeric, boolean)`)}`;
+${serviceGrant(`${fn("compare_eval_runs")}(uuid, uuid, numeric, boolean)`)}
+
+${evalMonitorsSql(ctx, textOf)}`;
 }
 
 export const AI_EVALS: BlockSqlDefinition = {
   name: "ai-evals",
   title: "AI evals",
   description:
-    "Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.",
+    "Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.",
   requires: [],
   integrates: ["ai-chat"],
   target: "schema",
-  version: 2,
+  version: 3,
   names: NAMES,
   upgrades: [
+    {
+      from: 2,
+      description:
+        "eval_items and eval_runs gain split (main or holdout). A run covers one split, so create_eval_run leaves held-out items out unless it is asked for them; every stored item and run is main. create_eval_run takes split and calibration (the upgrade drops the six-argument function). eval_calibrations, eval_monitors and eval_monitor_scores are new.",
+      sql: () => "",
+    },
     {
       from: 1,
       description:

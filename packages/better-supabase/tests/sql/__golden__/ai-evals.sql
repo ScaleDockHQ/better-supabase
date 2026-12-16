@@ -1,8 +1,8 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
--- @bsb-block ai-evals@2 managed
--- @bsb-hash sha256:0c485c3eeb6b08bed7788ed97224f5bb8cb463139d7e0b901f1c2e74de7f9f12
--- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.
+-- @bsb-block ai-evals@3 managed
+-- @bsb-hash sha256:6693ce3a846a6d0551f0319e5b76388bf97bf34c21821ecfe7f02c3e77610039
+-- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -31,6 +31,7 @@ create table "better_supabase"."eval_items" (
   "metadata" jsonb not null default '{}'::jsonb constraint bsb_eval_items_metadata_check check (jsonb_typeof("metadata") = 'object'),
   "source_chat_id" text,
   "source_message_id" text,
+  "split" text not null default 'main' constraint bsb_eval_items_split_check check ("split" in ('main', 'holdout')),
   "created_at" timestamptz not null default now()
 );
 create index "eval_items_dataset_idx" on "better_supabase"."eval_items" ("dataset_id", "id");
@@ -49,6 +50,7 @@ create table "better_supabase"."eval_runs" (
   "config" jsonb not null default '{}'::jsonb constraint bsb_eval_runs_config_check check (jsonb_typeof("config") = 'object'),
   "scorers" jsonb not null default '[]'::jsonb constraint bsb_eval_runs_scorers_check check (jsonb_typeof("scorers") = 'array'),
   "scorer_hash" text,
+  "split" text not null default 'main' constraint bsb_eval_runs_split_check check ("split" in ('main', 'holdout')),
   "status" text not null default 'running' constraint bsb_eval_runs_status_check check ("status" in ('running', 'completed', 'failed', 'cancelled')),
   "summary" jsonb,
   "created_at" timestamptz not null default now(),
@@ -519,7 +521,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -542,7 +544,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -565,7 +567,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -588,7 +590,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -611,7 +613,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -634,7 +636,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -672,8 +674,8 @@ $$;
 revoke execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) to service_role;
 
--- Adds items, each an object with input and optionally expected and
--- metadata. Returns the number added; a dataset holds at most 5000.
+-- Adds items, each an object with input and optionally expected, metadata and
+-- split (main or holdout). Returns the number added; a dataset holds at most 5000.
 create or replace function "better_supabase"."create_eval_items"(dataset uuid, items jsonb)
 returns integer
 language plpgsql
@@ -693,11 +695,14 @@ begin
   if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where jsonb_typeof(e.value) <> 'object' or not (e.value ? 'input')) then
     raise exception 'every item needs an input' using errcode = '22023', hint = 'AI_EVAL_INVALID';
   end if;
+  if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where coalesce(e.value ->> 'split', 'main') not in ('main', 'holdout')) then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
   if (select count(*) from "better_supabase"."eval_items" x where x."dataset_id" = create_eval_items.dataset) + jsonb_array_length(create_eval_items.items) > 5000 then
     raise exception 'A dataset holds at most 5000 items' using errcode = '54000', hint = 'AI_EVAL_DATASET_FULL';
   end if;
-  insert into "better_supabase"."eval_items" ("dataset_id", "input", "expected", "metadata")
-  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb)
+  insert into "better_supabase"."eval_items" ("dataset_id", "input", "expected", "metadata", "split")
+  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb), coalesce(e.value ->> 'split', 'main')
   from jsonb_array_elements(create_eval_items.items) e;
   get diagnostics v_count = row_count;
   return v_count;
@@ -721,7 +726,8 @@ revoke execute on function "better_supabase"."create_eval_items_from_feedback"(u
 grant execute on function "better_supabase"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer) to service_role;
 
 -- The items of a dataset in id order after the given id. With pending_run,
--- only the items that run has no result for yet, so a job can resume.
+-- only the items of that run's split that it has no result for yet, so a job
+-- can resume.
 create or replace function "better_supabase"."list_eval_items"(dataset uuid, pending_run uuid default null, after uuid default null, max_rows integer default 100)
 returns jsonb
 language plpgsql
@@ -732,13 +738,16 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'split', p."split", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_items" x
       where x."dataset_id" = list_eval_items.dataset
         and (list_eval_items.after is null or x."id" > list_eval_items.after)
-        and (list_eval_items.pending_run is null or not exists (
-          select 1 from "better_supabase"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+        and (list_eval_items.pending_run is null or (
+          x."split" = (select y."split" from "better_supabase"."eval_runs" y where y."id" = list_eval_items.pending_run)
+          and not exists (
+            select 1 from "better_supabase"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+          )
         ))
       order by x."id"
       limit least(greatest(coalesce(list_eval_items.max_rows, 100), 1), 1000)
@@ -754,9 +763,11 @@ grant execute on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, 
 -- maxOutputTokens, seed), so a compare can tell runs apart. scorers describes
 -- the scorers the run uses and is kept with it, with a hash compare checks. An
 -- llm_judge scorer needs a judgeModel other than the model under test, since a
--- model never grades itself.
+-- model never grades itself. split is the part of the dataset the run covers.
+-- calibration refuses an llm_judge scorer whose latest calibration is below its
+-- minAgreementBps or has fewer labels than its minItems (20 without one).
 
-create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
+create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb, split text default 'main', calibration jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -788,14 +799,38 @@ begin
   ) then
     raise exception 'The judge model % is the model under test', create_eval_run.model using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
   end if;
-  insert into "better_supabase"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash")
-  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'))
+  if coalesce(create_eval_run.split, 'main') not in ('main', 'holdout') then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if create_eval_run.calibration is not null then
+    if jsonb_typeof(create_eval_run.calibration) <> 'object' or jsonb_typeof(create_eval_run.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(v_scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "better_supabase"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."tenant_id" is null or k."tenant_id" = v_dataset."tenant_id")
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (create_eval_run.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((create_eval_run.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "better_supabase"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash", "split")
+  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'), coalesce(create_eval_run.split, 'main'))
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) to service_role;
+revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) to service_role;
 
 -- Stores the output and scores of one item in a running run, replacing an
 -- earlier result so a retried job is safe. scores maps a scorer name to
@@ -894,7 +929,7 @@ begin
       raise exception 'No eval run %', finish_eval_run.run using errcode = 'P0002', hint = 'AI_EVAL_RUN_NOT_FOUND';
     end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."finish_eval_run"(uuid, text) from public, anon, authenticated;
@@ -915,7 +950,7 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_eval_run"(uuid) from public, anon, authenticated;
@@ -932,7 +967,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'split', p."split", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_runs" x where x."dataset_id" = list_eval_runs.dataset
       order by x."created_at" desc limit least(greatest(coalesce(list_eval_runs.max_rows, 100), 1), 1000)
@@ -973,7 +1008,7 @@ grant execute on function "better_supabase"."list_eval_results"(uuid, boolean, u
 -- passed it and the candidate did not, or, with score_drop, when its average
 -- score fell by more than that. It improved on the reverse. Items only one run
 -- has a result for count as missing. Runs compare only under the same sampling
--- (temperature, topP, maxOutputTokens, seed) and the same scorers: a
+-- (temperature, topP, maxOutputTokens, seed), split and scorers: a
 -- difference is refused unless allow_mismatch is true, and mismatches names
 -- each one either way. The model and provider may differ, since that is what
 -- a compare usually tests.
@@ -1008,6 +1043,8 @@ begin
   from (
     select c.key from unnest(array['temperature', 'topP', 'maxOutputTokens', 'seed']) as c(key)
     where v_base."config" -> c.key is distinct from v_candidate."config" -> c.key
+    union all
+    select 'split' where v_base."split" <> v_candidate."split"
     union all
     select 'scorers'
     where coalesce(v_base."scorer_hash", encode(extensions.digest(v_base."scorers"::text, 'sha256'), 'hex'))
@@ -1053,25 +1090,357 @@ $$;
 revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
 grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;
 
+-- How well a scorer agrees with people, one row per check. scorer_hash is the
+-- hash of the whole scorer description, so a changed rubric, threshold or judge
+-- model starts without one.
+create table "better_supabase"."eval_calibrations" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid,
+  "scorer" jsonb not null constraint bsb_eval_calibrations_scorer_check check (jsonb_typeof("scorer") = 'object'),
+  "scorer_hash" text not null,
+  "items" integer not null constraint bsb_eval_calibrations_items_check check ("items" >= 1),
+  "agreed" integer not null constraint bsb_eval_calibrations_check check ("agreed" >= 0 and "agreed" <= "items"),
+  "false_passes" integer not null constraint bsb_eval_calibrations_false_passes_check check ("false_passes" >= 0),
+  "false_fails" integer not null constraint bsb_eval_calibrations_false_fails_check check ("false_fails" >= 0),
+  "agreement_bps" integer not null constraint bsb_eval_calibrations_agreement_bps_check check ("agreement_bps" >= 0 and "agreement_bps" <= 10000),
+  "created_at" timestamptz not null default now()
+);
+create index "eval_calibrations_scorer_idx" on "better_supabase"."eval_calibrations" ("tenant_id", "scorer_hash", "created_at" desc);
+alter table "better_supabase"."eval_calibrations" enable row level security;
+revoke all on "better_supabase"."eval_calibrations" from public, anon, authenticated;
+grant all on "better_supabase"."eval_calibrations" to service_role;
+
+-- A monitor scores sample_bps of the finished ai-chat runs. It keeps no prompt
+-- and no answer: the run holds those, under that chat's own access and
+-- retention.
+create table "better_supabase"."eval_monitors" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid,
+  "name" text not null constraint bsb_eval_monitors_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
+  "agent_id" text,
+  "sample_bps" integer not null constraint bsb_eval_monitors_sample_bps_check check ("sample_bps" >= 1 and "sample_bps" <= 10000),
+  "scorers" jsonb not null constraint bsb_eval_monitors_scorers_check check (jsonb_typeof("scorers") = 'array'),
+  "alert_below_bps" integer constraint bsb_eval_monitors_alert_below_bps_check check ("alert_below_bps" >= 1 and "alert_below_bps" <= 10000),
+  "window_size" integer not null default 100 constraint bsb_eval_monitors_window_size_check check ("window_size" >= 20 and "window_size" <= 1000),
+  "enabled" boolean not null default true,
+  "notified_status" text not null default 'ok' constraint bsb_eval_monitors_notified_status_check check ("notified_status" in ('ok', 'failing')),
+  "created_at" timestamptz not null default now()
+);
+create unique index "bsb_eval_monitors_key" on "better_supabase"."eval_monitors" ((coalesce("tenant_id"::text, '')), "name");
+create index "eval_monitors_tenant_idx" on "better_supabase"."eval_monitors" ("tenant_id");
+alter table "better_supabase"."eval_monitors" enable row level security;
+revoke all on "better_supabase"."eval_monitors" from public, anon, authenticated;
+grant all on "better_supabase"."eval_monitors" to service_role;
+
+create table "better_supabase"."eval_monitor_scores" (
+  "monitor_id" uuid not null references "better_supabase"."eval_monitors" ("id") on delete cascade,
+  "run_id" uuid not null,
+  "scores" jsonb not null default '{}'::jsonb constraint bsb_eval_monitor_scores_scores_check check (jsonb_typeof("scores") = 'object'),
+  "passed" boolean not null,
+  "error" text,
+  "created_at" timestamptz not null default now(),
+  primary key ("monitor_id", "run_id")
+);
+create index "eval_monitor_scores_recent_idx" on "better_supabase"."eval_monitor_scores" ("monitor_id", "created_at" desc);
+alter table "better_supabase"."eval_monitor_scores" enable row level security;
+revoke all on "better_supabase"."eval_monitor_scores" from public, anon, authenticated;
+grant all on "better_supabase"."eval_monitor_scores" to service_role;
+
+-- Stores how a scorer did against human labels. labels is an array of objects
+-- with expected (the person's verdict) and actual (the scorer's).
+create or replace function "better_supabase"."record_eval_calibration"(scorer jsonb, labels jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_calibrations"%rowtype;
+  v_items integer;
+  v_false_passes integer;
+  v_false_fails integer;
+begin
+  if jsonb_typeof(record_eval_calibration.scorer) is distinct from 'object' or jsonb_typeof(record_eval_calibration.labels) is distinct from 'array' then
+    raise exception 'scorer must be a JSON object and labels a JSON array' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(record_eval_calibration.labels) e
+    where jsonb_typeof(e.value -> 'expected') is distinct from 'boolean' or jsonb_typeof(e.value -> 'actual') is distinct from 'boolean'
+  ) or jsonb_array_length(record_eval_calibration.labels) = 0 then
+    raise exception 'every label needs an expected and an actual verdict' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  select count(*),
+    count(*) filter (where e.value -> 'actual' = 'true'::jsonb and e.value -> 'expected' = 'false'::jsonb),
+    count(*) filter (where e.value -> 'actual' = 'false'::jsonb and e.value -> 'expected' = 'true'::jsonb)
+  into v_items, v_false_passes, v_false_fails
+  from jsonb_array_elements(record_eval_calibration.labels) e;
+  insert into "better_supabase"."eval_calibrations" ("tenant_id", "scorer", "scorer_hash", "items", "agreed", "false_passes", "false_fails", "agreement_bps")
+  values (record_eval_calibration.tenant, record_eval_calibration.scorer, encode(extensions.digest(record_eval_calibration.scorer::text, 'sha256'), 'hex'),
+    v_items, v_items - v_false_passes - v_false_fails, v_false_passes, v_false_fails,
+    floor((v_items - v_false_passes - v_false_fails) * 10000.0 / v_items)::integer)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) to service_role;
+
+-- The latest calibration of exactly this scorer that a tenant may use: its own
+-- or the system's. Null when there is none.
+create or replace function "better_supabase"."get_eval_calibration"(scorer jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_calibrations"%rowtype;
+begin
+  select x.* into v_row from "better_supabase"."eval_calibrations" x
+  where x."scorer_hash" = encode(extensions.digest(get_eval_calibration.scorer::text, 'sha256'), 'hex')
+    and (x."tenant_id" is null or x."tenant_id" = get_eval_calibration.tenant)
+  order by x."created_at" desc limit 1;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) to service_role;
+
+-- Creates a monitor for a tenant's runs (every tenant's without one), or
+-- changes the one with that name. A new threshold or scorer keeps its scores.
+create or replace function "better_supabase"."upsert_eval_monitor"(name text, sample_bps integer, scorers jsonb, tenant uuid default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_monitors"%rowtype;
+begin
+  if jsonb_typeof(upsert_eval_monitor.scorers) is distinct from 'array' or jsonb_array_length(upsert_eval_monitor.scorers) = 0 then
+    raise exception 'scorers must be a JSON array with a scorer' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+    where e.value ->> 'kind' = 'llm_judge' and coalesce(e.value ->> 'judgeModel', '') = ''
+  ) then
+    raise exception 'An llm_judge scorer needs a judgeModel' using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
+  end if;
+  if upsert_eval_monitor.calibration is not null then
+    if jsonb_typeof(upsert_eval_monitor.calibration) <> 'object' or jsonb_typeof(upsert_eval_monitor.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "better_supabase"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."tenant_id" is null or k."tenant_id" = upsert_eval_monitor.tenant)
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (upsert_eval_monitor.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((upsert_eval_monitor.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "better_supabase"."eval_monitors" ("tenant_id", "name", "agent_id", "sample_bps", "scorers", "alert_below_bps", "window_size", "enabled")
+  values (upsert_eval_monitor.tenant, upsert_eval_monitor.name, upsert_eval_monitor.agent, upsert_eval_monitor.sample_bps, upsert_eval_monitor.scorers, upsert_eval_monitor.alert_below_bps, coalesce(upsert_eval_monitor.window_size, 100), coalesce(upsert_eval_monitor.enabled, true))
+  on conflict ((coalesce("tenant_id"::text, '')), "name") do update set
+    "agent_id" = excluded."agent_id", "sample_bps" = excluded."sample_bps", "scorers" = excluded."scorers",
+    "alert_below_bps" = excluded."alert_below_bps", "window_size" = excluded."window_size", "enabled" = excluded."enabled"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) to service_role;
+
+create or replace function "better_supabase"."get_eval_monitor"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_monitors"%rowtype;
+begin
+  select x.* into v_row from "better_supabase"."eval_monitors" x where x."id" = get_eval_monitor.monitor;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_monitor"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_monitor"(uuid) to service_role;
+
+-- A tenant's monitors (the system's without one), by name.
+create or replace function "better_supabase"."list_eval_monitors"(tenant uuid default null, max_rows integer default 200)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'tenant_id', p."tenant_id", 'name', p."name", 'agent_id', p."agent_id", 'sample_bps', p."sample_bps", 'scorers', p."scorers", 'alert_below_bps', p."alert_below_bps", 'window_size', p."window_size", 'enabled', p."enabled", 'notified_status', p."notified_status", 'created_at', p."created_at") order by p."name", p."id"), '[]'::jsonb)
+    from (
+      select x.* from "better_supabase"."eval_monitors" x
+      where coalesce(x."tenant_id"::text, '') = coalesce(list_eval_monitors.tenant::text, '')
+      order by x."name", x."id"
+      limit least(greatest(coalesce(list_eval_monitors.max_rows, 200), 1), 1000)
+    ) p
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_eval_monitors"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_eval_monitors"(uuid, integer) to service_role;
+
+-- Needs the ai-chat block with the parent of each message.
+create or replace function "better_supabase"."list_eval_monitor_samples"(monitor uuid, max_rows integer default 50)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  raise exception 'list_eval_monitor_samples needs the ai-chat block' using errcode = '55000', hint = 'AI_EVAL_MONITOR_UNAVAILABLE';
+end;
+$$;
+revoke execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) to service_role;
+
+-- Stores the scores of one run. A retry replaces them. The run passes when
+-- there is no error and every scorer passed.
+create or replace function "better_supabase"."record_eval_monitor_score"(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_scores jsonb := coalesce(record_eval_monitor_score.scores, '{}'::jsonb);
+begin
+  if not exists (select 1 from "better_supabase"."eval_monitors" x where x."id" = record_eval_monitor_score.monitor) then
+    raise exception 'No eval monitor %', record_eval_monitor_score.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  if jsonb_typeof(v_scores) <> 'object' then
+    raise exception 'scores must be a JSON object' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  insert into "better_supabase"."eval_monitor_scores" ("monitor_id", "run_id", "scores", "passed", "error")
+  values (record_eval_monitor_score.monitor, record_eval_monitor_score.run, v_scores,
+    record_eval_monitor_score.error is null and not exists (select 1 from jsonb_each(v_scores) e where (e.value ->> 'passed') is distinct from 'true'),
+    record_eval_monitor_score.error)
+  on conflict ("monitor_id", "run_id") do update set
+    "scores" = excluded."scores", "passed" = excluded."passed", "error" = excluded."error";
+end;
+$$;
+revoke execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) to service_role;
+
+-- The pass rate over a monitor's latest window_size scored runs. A run whose
+-- scoring failed counts as errored and not toward the rate. status is pending
+-- below 20 scores, failing under alert_below_bps and ok otherwise.
+create or replace function "better_supabase"."get_eval_monitor_health"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_monitor "better_supabase"."eval_monitors"%rowtype;
+  v_scored integer;
+  v_passed integer;
+  v_errored integer;
+  v_rate integer;
+begin
+  select x.* into v_monitor from "better_supabase"."eval_monitors" x where x."id" = get_eval_monitor_health.monitor;
+  if not found then
+    raise exception 'No eval monitor %', get_eval_monitor_health.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  select count(*) filter (where w."error" is null), count(*) filter (where w."passed"), count(*) filter (where w."error" is not null)
+  into v_scored, v_passed, v_errored
+  from (
+    select x.* from "better_supabase"."eval_monitor_scores" x where x."monitor_id" = v_monitor."id"
+    order by x."created_at" desc limit v_monitor."window_size"
+  ) w;
+  v_rate := case when v_scored > 0 then floor(v_passed * 10000.0 / v_scored)::integer end;
+  return jsonb_build_object(
+    'scored', v_scored,
+    'passed', v_passed,
+    'errored', v_errored,
+    'pass_rate_bps', v_rate,
+    'status', case
+      when v_scored < 20 then 'pending'
+      when v_monitor."alert_below_bps" is not null and v_rate < v_monitor."alert_below_bps" then 'failing'
+      else 'ok' end,
+    'notified_status', v_monitor."notified_status"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_monitor_health"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_monitor_health"(uuid) to service_role;
+
+-- Records that people were told about a monitor's status, so a job that was
+-- stopped before it could tell them tries again.
+create or replace function "better_supabase"."acknowledge_eval_monitor_status"(monitor uuid, status text)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if acknowledge_eval_monitor_status.status not in ('ok', 'failing') then
+    raise exception 'status must be ok or failing' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  update "better_supabase"."eval_monitors" x set "notified_status" = acknowledge_eval_monitor_status.status
+  where x."id" = acknowledge_eval_monitor_status.monitor;
+  if not found then
+    raise exception 'No eval monitor %', acknowledge_eval_monitor_status.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
--- @bsb-hash sha256:3ea89c222d850b20056cd428219c8dd3d925fb8af110dc27260a4a0b3b81f4d2
+-- @bsb-hash sha256:897a6593f7fe28e47e0970dc6530a04a5c0600f6d6d4131e3fcad3d00556f8be
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-evals', 2, 'managed')
+values ('ai-evals', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
--- @bsb-block ai-evals@2 managed
--- @bsb-hash sha256:c5ed212ac244eaf6818d5e87b864f77d05d274c200a27b8a1bde34d62b8eb2b6
--- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.
+-- @bsb-block ai-evals@3 managed
+-- @bsb-hash sha256:d804517565e1923a61bfa409b1e3023abbf606dcfaaf6180a5cecd5c27f4433b
+-- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -1100,6 +1469,7 @@ create table "better_supabase"."eval_items" (
   "metadata" jsonb not null default '{}'::jsonb constraint bsb_eval_items_metadata_check check (jsonb_typeof("metadata") = 'object'),
   "source_chat_id" text,
   "source_message_id" text,
+  "split" text not null default 'main' constraint bsb_eval_items_split_check check ("split" in ('main', 'holdout')),
   "created_at" timestamptz not null default now()
 );
 create index "eval_items_dataset_idx" on "better_supabase"."eval_items" ("dataset_id", "id");
@@ -1118,6 +1488,7 @@ create table "better_supabase"."eval_runs" (
   "config" jsonb not null default '{}'::jsonb constraint bsb_eval_runs_config_check check (jsonb_typeof("config") = 'object'),
   "scorers" jsonb not null default '[]'::jsonb constraint bsb_eval_runs_scorers_check check (jsonb_typeof("scorers") = 'array'),
   "scorer_hash" text,
+  "split" text not null default 'main' constraint bsb_eval_runs_split_check check ("split" in ('main', 'holdout')),
   "status" text not null default 'running' constraint bsb_eval_runs_status_check check ("status" in ('running', 'completed', 'failed', 'cancelled')),
   "summary" jsonb,
   "created_at" timestamptz not null default now(),
@@ -1588,7 +1959,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -1611,7 +1982,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -1634,7 +2005,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -1657,7 +2028,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -1680,7 +2051,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -1703,7 +2074,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -1741,8 +2112,8 @@ $$;
 revoke execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) to service_role;
 
--- Adds items, each an object with input and optionally expected and
--- metadata. Returns the number added; a dataset holds at most 5000.
+-- Adds items, each an object with input and optionally expected, metadata and
+-- split (main or holdout). Returns the number added; a dataset holds at most 5000.
 create or replace function "better_supabase"."create_eval_items"(dataset uuid, items jsonb)
 returns integer
 language plpgsql
@@ -1762,11 +2133,14 @@ begin
   if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where jsonb_typeof(e.value) <> 'object' or not (e.value ? 'input')) then
     raise exception 'every item needs an input' using errcode = '22023', hint = 'AI_EVAL_INVALID';
   end if;
+  if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where coalesce(e.value ->> 'split', 'main') not in ('main', 'holdout')) then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
   if (select count(*) from "better_supabase"."eval_items" x where x."dataset_id" = create_eval_items.dataset) + jsonb_array_length(create_eval_items.items) > 5000 then
     raise exception 'A dataset holds at most 5000 items' using errcode = '54000', hint = 'AI_EVAL_DATASET_FULL';
   end if;
-  insert into "better_supabase"."eval_items" ("dataset_id", "input", "expected", "metadata")
-  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb)
+  insert into "better_supabase"."eval_items" ("dataset_id", "input", "expected", "metadata", "split")
+  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb), coalesce(e.value ->> 'split', 'main')
   from jsonb_array_elements(create_eval_items.items) e;
   get diagnostics v_count = row_count;
   return v_count;
@@ -1831,7 +2205,8 @@ revoke execute on function "better_supabase"."create_eval_items_from_feedback"(u
 grant execute on function "better_supabase"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer) to service_role;
 
 -- The items of a dataset in id order after the given id. With pending_run,
--- only the items that run has no result for yet, so a job can resume.
+-- only the items of that run's split that it has no result for yet, so a job
+-- can resume.
 create or replace function "better_supabase"."list_eval_items"(dataset uuid, pending_run uuid default null, after uuid default null, max_rows integer default 100)
 returns jsonb
 language plpgsql
@@ -1842,13 +2217,16 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'split', p."split", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_items" x
       where x."dataset_id" = list_eval_items.dataset
         and (list_eval_items.after is null or x."id" > list_eval_items.after)
-        and (list_eval_items.pending_run is null or not exists (
-          select 1 from "better_supabase"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+        and (list_eval_items.pending_run is null or (
+          x."split" = (select y."split" from "better_supabase"."eval_runs" y where y."id" = list_eval_items.pending_run)
+          and not exists (
+            select 1 from "better_supabase"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+          )
         ))
       order by x."id"
       limit least(greatest(coalesce(list_eval_items.max_rows, 100), 1), 1000)
@@ -1864,9 +2242,11 @@ grant execute on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, 
 -- maxOutputTokens, seed), so a compare can tell runs apart. scorers describes
 -- the scorers the run uses and is kept with it, with a hash compare checks. An
 -- llm_judge scorer needs a judgeModel other than the model under test, since a
--- model never grades itself.
+-- model never grades itself. split is the part of the dataset the run covers.
+-- calibration refuses an llm_judge scorer whose latest calibration is below its
+-- minAgreementBps or has fewer labels than its minItems (20 without one).
 
-create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
+create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb, split text default 'main', calibration jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1898,14 +2278,38 @@ begin
   ) then
     raise exception 'The judge model % is the model under test', create_eval_run.model using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
   end if;
-  insert into "better_supabase"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash")
-  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'))
+  if coalesce(create_eval_run.split, 'main') not in ('main', 'holdout') then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if create_eval_run.calibration is not null then
+    if jsonb_typeof(create_eval_run.calibration) <> 'object' or jsonb_typeof(create_eval_run.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(v_scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "better_supabase"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."tenant_id" is null or k."tenant_id" = v_dataset."tenant_id")
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (create_eval_run.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((create_eval_run.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "better_supabase"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash", "split")
+  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'), coalesce(create_eval_run.split, 'main'))
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) to service_role;
+revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) to service_role;
 
 -- Stores the output and scores of one item in a running run, replacing an
 -- earlier result so a retried job is safe. scores maps a scorer name to
@@ -2004,7 +2408,7 @@ begin
       raise exception 'No eval run %', finish_eval_run.run using errcode = 'P0002', hint = 'AI_EVAL_RUN_NOT_FOUND';
     end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."finish_eval_run"(uuid, text) from public, anon, authenticated;
@@ -2025,7 +2429,7 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_eval_run"(uuid) from public, anon, authenticated;
@@ -2042,7 +2446,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'split', p."split", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_runs" x where x."dataset_id" = list_eval_runs.dataset
       order by x."created_at" desc limit least(greatest(coalesce(list_eval_runs.max_rows, 100), 1), 1000)
@@ -2083,7 +2487,7 @@ grant execute on function "better_supabase"."list_eval_results"(uuid, boolean, u
 -- passed it and the candidate did not, or, with score_drop, when its average
 -- score fell by more than that. It improved on the reverse. Items only one run
 -- has a result for count as missing. Runs compare only under the same sampling
--- (temperature, topP, maxOutputTokens, seed) and the same scorers: a
+-- (temperature, topP, maxOutputTokens, seed), split and scorers: a
 -- difference is refused unless allow_mismatch is true, and mismatches names
 -- each one either way. The model and provider may differ, since that is what
 -- a compare usually tests.
@@ -2118,6 +2522,8 @@ begin
   from (
     select c.key from unnest(array['temperature', 'topP', 'maxOutputTokens', 'seed']) as c(key)
     where v_base."config" -> c.key is distinct from v_candidate."config" -> c.key
+    union all
+    select 'split' where v_base."split" <> v_candidate."split"
     union all
     select 'scorers'
     where coalesce(v_base."scorer_hash", encode(extensions.digest(v_base."scorers"::text, 'sha256'), 'hex'))
@@ -2163,25 +2569,391 @@ $$;
 revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
 grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;
 
+-- How well a scorer agrees with people, one row per check. scorer_hash is the
+-- hash of the whole scorer description, so a changed rubric, threshold or judge
+-- model starts without one.
+create table "better_supabase"."eval_calibrations" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid,
+  "scorer" jsonb not null constraint bsb_eval_calibrations_scorer_check check (jsonb_typeof("scorer") = 'object'),
+  "scorer_hash" text not null,
+  "items" integer not null constraint bsb_eval_calibrations_items_check check ("items" >= 1),
+  "agreed" integer not null constraint bsb_eval_calibrations_check check ("agreed" >= 0 and "agreed" <= "items"),
+  "false_passes" integer not null constraint bsb_eval_calibrations_false_passes_check check ("false_passes" >= 0),
+  "false_fails" integer not null constraint bsb_eval_calibrations_false_fails_check check ("false_fails" >= 0),
+  "agreement_bps" integer not null constraint bsb_eval_calibrations_agreement_bps_check check ("agreement_bps" >= 0 and "agreement_bps" <= 10000),
+  "created_at" timestamptz not null default now()
+);
+create index "eval_calibrations_scorer_idx" on "better_supabase"."eval_calibrations" ("tenant_id", "scorer_hash", "created_at" desc);
+alter table "better_supabase"."eval_calibrations" enable row level security;
+revoke all on "better_supabase"."eval_calibrations" from public, anon, authenticated;
+grant all on "better_supabase"."eval_calibrations" to service_role;
+
+-- A monitor scores sample_bps of the finished ai-chat runs. It keeps no prompt
+-- and no answer: the run holds those, under that chat's own access and
+-- retention.
+create table "better_supabase"."eval_monitors" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid,
+  "name" text not null constraint bsb_eval_monitors_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
+  "agent_id" text,
+  "sample_bps" integer not null constraint bsb_eval_monitors_sample_bps_check check ("sample_bps" >= 1 and "sample_bps" <= 10000),
+  "scorers" jsonb not null constraint bsb_eval_monitors_scorers_check check (jsonb_typeof("scorers") = 'array'),
+  "alert_below_bps" integer constraint bsb_eval_monitors_alert_below_bps_check check ("alert_below_bps" >= 1 and "alert_below_bps" <= 10000),
+  "window_size" integer not null default 100 constraint bsb_eval_monitors_window_size_check check ("window_size" >= 20 and "window_size" <= 1000),
+  "enabled" boolean not null default true,
+  "notified_status" text not null default 'ok' constraint bsb_eval_monitors_notified_status_check check ("notified_status" in ('ok', 'failing')),
+  "created_at" timestamptz not null default now()
+);
+create unique index "bsb_eval_monitors_key" on "better_supabase"."eval_monitors" ((coalesce("tenant_id"::text, '')), "name");
+create index "eval_monitors_tenant_idx" on "better_supabase"."eval_monitors" ("tenant_id");
+alter table "better_supabase"."eval_monitors" enable row level security;
+revoke all on "better_supabase"."eval_monitors" from public, anon, authenticated;
+grant all on "better_supabase"."eval_monitors" to service_role;
+
+create table "better_supabase"."eval_monitor_scores" (
+  "monitor_id" uuid not null references "better_supabase"."eval_monitors" ("id") on delete cascade,
+  "run_id" uuid not null,
+  "scores" jsonb not null default '{}'::jsonb constraint bsb_eval_monitor_scores_scores_check check (jsonb_typeof("scores") = 'object'),
+  "passed" boolean not null,
+  "error" text,
+  "created_at" timestamptz not null default now(),
+  primary key ("monitor_id", "run_id")
+);
+create index "eval_monitor_scores_recent_idx" on "better_supabase"."eval_monitor_scores" ("monitor_id", "created_at" desc);
+alter table "better_supabase"."eval_monitor_scores" enable row level security;
+revoke all on "better_supabase"."eval_monitor_scores" from public, anon, authenticated;
+grant all on "better_supabase"."eval_monitor_scores" to service_role;
+
+-- Stores how a scorer did against human labels. labels is an array of objects
+-- with expected (the person's verdict) and actual (the scorer's).
+create or replace function "better_supabase"."record_eval_calibration"(scorer jsonb, labels jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_calibrations"%rowtype;
+  v_items integer;
+  v_false_passes integer;
+  v_false_fails integer;
+begin
+  if jsonb_typeof(record_eval_calibration.scorer) is distinct from 'object' or jsonb_typeof(record_eval_calibration.labels) is distinct from 'array' then
+    raise exception 'scorer must be a JSON object and labels a JSON array' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(record_eval_calibration.labels) e
+    where jsonb_typeof(e.value -> 'expected') is distinct from 'boolean' or jsonb_typeof(e.value -> 'actual') is distinct from 'boolean'
+  ) or jsonb_array_length(record_eval_calibration.labels) = 0 then
+    raise exception 'every label needs an expected and an actual verdict' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  select count(*),
+    count(*) filter (where e.value -> 'actual' = 'true'::jsonb and e.value -> 'expected' = 'false'::jsonb),
+    count(*) filter (where e.value -> 'actual' = 'false'::jsonb and e.value -> 'expected' = 'true'::jsonb)
+  into v_items, v_false_passes, v_false_fails
+  from jsonb_array_elements(record_eval_calibration.labels) e;
+  insert into "better_supabase"."eval_calibrations" ("tenant_id", "scorer", "scorer_hash", "items", "agreed", "false_passes", "false_fails", "agreement_bps")
+  values (record_eval_calibration.tenant, record_eval_calibration.scorer, encode(extensions.digest(record_eval_calibration.scorer::text, 'sha256'), 'hex'),
+    v_items, v_items - v_false_passes - v_false_fails, v_false_passes, v_false_fails,
+    floor((v_items - v_false_passes - v_false_fails) * 10000.0 / v_items)::integer)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) to service_role;
+
+-- The latest calibration of exactly this scorer that a tenant may use: its own
+-- or the system's. Null when there is none.
+create or replace function "better_supabase"."get_eval_calibration"(scorer jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_calibrations"%rowtype;
+begin
+  select x.* into v_row from "better_supabase"."eval_calibrations" x
+  where x."scorer_hash" = encode(extensions.digest(get_eval_calibration.scorer::text, 'sha256'), 'hex')
+    and (x."tenant_id" is null or x."tenant_id" = get_eval_calibration.tenant)
+  order by x."created_at" desc limit 1;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) to service_role;
+
+-- Creates a monitor for a tenant's runs (every tenant's without one), or
+-- changes the one with that name. A new threshold or scorer keeps its scores.
+create or replace function "better_supabase"."upsert_eval_monitor"(name text, sample_bps integer, scorers jsonb, tenant uuid default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_monitors"%rowtype;
+begin
+  if jsonb_typeof(upsert_eval_monitor.scorers) is distinct from 'array' or jsonb_array_length(upsert_eval_monitor.scorers) = 0 then
+    raise exception 'scorers must be a JSON array with a scorer' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+    where e.value ->> 'kind' = 'llm_judge' and coalesce(e.value ->> 'judgeModel', '') = ''
+  ) then
+    raise exception 'An llm_judge scorer needs a judgeModel' using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
+  end if;
+  if upsert_eval_monitor.calibration is not null then
+    if jsonb_typeof(upsert_eval_monitor.calibration) <> 'object' or jsonb_typeof(upsert_eval_monitor.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "better_supabase"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."tenant_id" is null or k."tenant_id" = upsert_eval_monitor.tenant)
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (upsert_eval_monitor.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((upsert_eval_monitor.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "better_supabase"."eval_monitors" ("tenant_id", "name", "agent_id", "sample_bps", "scorers", "alert_below_bps", "window_size", "enabled")
+  values (upsert_eval_monitor.tenant, upsert_eval_monitor.name, upsert_eval_monitor.agent, upsert_eval_monitor.sample_bps, upsert_eval_monitor.scorers, upsert_eval_monitor.alert_below_bps, coalesce(upsert_eval_monitor.window_size, 100), coalesce(upsert_eval_monitor.enabled, true))
+  on conflict ((coalesce("tenant_id"::text, '')), "name") do update set
+    "agent_id" = excluded."agent_id", "sample_bps" = excluded."sample_bps", "scorers" = excluded."scorers",
+    "alert_below_bps" = excluded."alert_below_bps", "window_size" = excluded."window_size", "enabled" = excluded."enabled"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) to service_role;
+
+create or replace function "better_supabase"."get_eval_monitor"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_monitors"%rowtype;
+begin
+  select x.* into v_row from "better_supabase"."eval_monitors" x where x."id" = get_eval_monitor.monitor;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_monitor"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_monitor"(uuid) to service_role;
+
+-- A tenant's monitors (the system's without one), by name.
+create or replace function "better_supabase"."list_eval_monitors"(tenant uuid default null, max_rows integer default 200)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'tenant_id', p."tenant_id", 'name', p."name", 'agent_id', p."agent_id", 'sample_bps', p."sample_bps", 'scorers', p."scorers", 'alert_below_bps', p."alert_below_bps", 'window_size', p."window_size", 'enabled', p."enabled", 'notified_status', p."notified_status", 'created_at', p."created_at") order by p."name", p."id"), '[]'::jsonb)
+    from (
+      select x.* from "better_supabase"."eval_monitors" x
+      where coalesce(x."tenant_id"::text, '') = coalesce(list_eval_monitors.tenant::text, '')
+      order by x."name", x."id"
+      limit least(greatest(coalesce(list_eval_monitors.max_rows, 200), 1), 1000)
+    ) p
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_eval_monitors"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_eval_monitors"(uuid, integer) to service_role;
+
+-- The completed ai-chat runs an enabled monitor still has to score, oldest
+-- first, with the question and the answer. Which runs are in the sample depends
+-- on the monitor and the run alone, so a retry picks the same ones. Runs from
+-- before the monitor, or that ended over 7 days ago, are left out.
+create or replace function "better_supabase"."list_eval_monitor_samples"(monitor uuid, max_rows integer default 50)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_monitor "better_supabase"."eval_monitors"%rowtype;
+begin
+  select x.* into v_monitor from "better_supabase"."eval_monitors" x where x."id" = list_eval_monitor_samples.monitor;
+  if not found then
+    raise exception 'No eval monitor %', list_eval_monitor_samples.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  if not v_monitor."enabled" then
+    return '[]'::jsonb;
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'run_id', p.id, 'model', p.model, 'response_id', p.response_id, 'ended_at', p.ended_at, 'input', p.input, 'output', p.output
+    ) order by p.ended_at, p.id), '[]'::jsonb)
+    from (
+      select x."id" as id, x."model" as model, x."provider_generation_id" as response_id, x."ended_at" as ended_at,
+        (select string_agg(p.value ->> 'text', '' order by p.ordinality) from jsonb_array_elements(case when jsonb_typeof(q."parts") = 'array' then q."parts" else '[]'::jsonb end) with ordinality as p(value, ordinality) where p.value ->> 'type' = 'text') as input, (select string_agg(p.value ->> 'text', '' order by p.ordinality) from jsonb_array_elements(case when jsonb_typeof(a."parts") = 'array' then a."parts" else '[]'::jsonb end) with ordinality as p(value, ordinality) where p.value ->> 'type' = 'text') as output
+      from "better_supabase"."ai_runs" x
+      join "better_supabase"."ai_messages" a on a."chat_id" = x."chat_id" and a."id" = x."assistant_message_id"
+      join "better_supabase"."ai_messages" q on q."chat_id" = a."chat_id" and q."id" = a."parent_id"
+      where x."status" = 'completed'
+        and x."started_at" >= v_monitor."created_at" and x."ended_at" >= now() - interval '7 days'
+        and (v_monitor."tenant_id" is null or x."tenant_id" = v_monitor."tenant_id")
+        and (v_monitor."agent_id" is null or x."agent_id"::text = v_monitor."agent_id")
+        and ('x' || substr(md5(v_monitor."id"::text || ':' || x."id"::text), 1, 7))::bit(28)::integer % 10000 < v_monitor."sample_bps"
+        and (select string_agg(p.value ->> 'text', '' order by p.ordinality) from jsonb_array_elements(case when jsonb_typeof(a."parts") = 'array' then a."parts" else '[]'::jsonb end) with ordinality as p(value, ordinality) where p.value ->> 'type' = 'text') is not null
+        and not exists (select 1 from "better_supabase"."eval_monitor_scores" y where y."monitor_id" = v_monitor."id" and y."run_id" = x."id")
+      order by x."ended_at", x."id"
+      limit least(greatest(coalesce(list_eval_monitor_samples.max_rows, 50), 1), 500)
+    ) p
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) to service_role;
+
+-- Stores the scores of one run. A retry replaces them. The run passes when
+-- there is no error and every scorer passed.
+create or replace function "better_supabase"."record_eval_monitor_score"(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_scores jsonb := coalesce(record_eval_monitor_score.scores, '{}'::jsonb);
+begin
+  if not exists (select 1 from "better_supabase"."eval_monitors" x where x."id" = record_eval_monitor_score.monitor) then
+    raise exception 'No eval monitor %', record_eval_monitor_score.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  if jsonb_typeof(v_scores) <> 'object' then
+    raise exception 'scores must be a JSON object' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  insert into "better_supabase"."eval_monitor_scores" ("monitor_id", "run_id", "scores", "passed", "error")
+  values (record_eval_monitor_score.monitor, record_eval_monitor_score.run, v_scores,
+    record_eval_monitor_score.error is null and not exists (select 1 from jsonb_each(v_scores) e where (e.value ->> 'passed') is distinct from 'true'),
+    record_eval_monitor_score.error)
+  on conflict ("monitor_id", "run_id") do update set
+    "scores" = excluded."scores", "passed" = excluded."passed", "error" = excluded."error";
+end;
+$$;
+revoke execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) to service_role;
+
+-- The pass rate over a monitor's latest window_size scored runs. A run whose
+-- scoring failed counts as errored and not toward the rate. status is pending
+-- below 20 scores, failing under alert_below_bps and ok otherwise.
+create or replace function "better_supabase"."get_eval_monitor_health"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_monitor "better_supabase"."eval_monitors"%rowtype;
+  v_scored integer;
+  v_passed integer;
+  v_errored integer;
+  v_rate integer;
+begin
+  select x.* into v_monitor from "better_supabase"."eval_monitors" x where x."id" = get_eval_monitor_health.monitor;
+  if not found then
+    raise exception 'No eval monitor %', get_eval_monitor_health.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  select count(*) filter (where w."error" is null), count(*) filter (where w."passed"), count(*) filter (where w."error" is not null)
+  into v_scored, v_passed, v_errored
+  from (
+    select x.* from "better_supabase"."eval_monitor_scores" x where x."monitor_id" = v_monitor."id"
+    order by x."created_at" desc limit v_monitor."window_size"
+  ) w;
+  v_rate := case when v_scored > 0 then floor(v_passed * 10000.0 / v_scored)::integer end;
+  return jsonb_build_object(
+    'scored', v_scored,
+    'passed', v_passed,
+    'errored', v_errored,
+    'pass_rate_bps', v_rate,
+    'status', case
+      when v_scored < 20 then 'pending'
+      when v_monitor."alert_below_bps" is not null and v_rate < v_monitor."alert_below_bps" then 'failing'
+      else 'ok' end,
+    'notified_status', v_monitor."notified_status"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_monitor_health"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_monitor_health"(uuid) to service_role;
+
+-- Records that people were told about a monitor's status, so a job that was
+-- stopped before it could tell them tries again.
+create or replace function "better_supabase"."acknowledge_eval_monitor_status"(monitor uuid, status text)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if acknowledge_eval_monitor_status.status not in ('ok', 'failing') then
+    raise exception 'status must be ok or failing' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  update "better_supabase"."eval_monitors" x set "notified_status" = acknowledge_eval_monitor_status.status
+  where x."id" = acknowledge_eval_monitor_status.monitor;
+  if not found then
+    raise exception 'No eval monitor %', acknowledge_eval_monitor_status.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
--- @bsb-hash sha256:3ea89c222d850b20056cd428219c8dd3d925fb8af110dc27260a4a0b3b81f4d2
+-- @bsb-hash sha256:897a6593f7fe28e47e0970dc6530a04a5c0600f6d6d4131e3fcad3d00556f8be
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-evals', 2, 'managed')
+values ('ai-evals', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
--- @bsb-block ai-evals@2 managed
--- @bsb-hash sha256:76971c6e8cdd6a2e38efc07b5ff4fa7660b7e5401e90fbd5a65a9d2a232bd970
--- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.
+-- @bsb-block ai-evals@3 managed
+-- @bsb-hash sha256:5d0570a9a16dc8811999ccb5b0629e559831e7e3ff91ca3b1e150279f7b84da1
+-- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -2215,6 +2987,7 @@ create table "app_private"."eval_items" (
   "metadata" jsonb not null default '{}'::jsonb constraint bsb_eval_items_metadata_check check (jsonb_typeof("metadata") = 'object'),
   "source_chat_id" text,
   "source_message_id" text,
+  "split" text not null default 'main' constraint bsb_eval_items_split_check check ("split" in ('main', 'holdout')),
   "created_at" timestamptz not null default now()
 );
 create index "eval_items_dataset_idx" on "app_private"."eval_items" ("dataset_id", "id");
@@ -2233,6 +3006,7 @@ create table "app_private"."eval_runs" (
   "config" jsonb not null default '{}'::jsonb constraint bsb_eval_runs_config_check check (jsonb_typeof("config") = 'object'),
   "scorers" jsonb not null default '[]'::jsonb constraint bsb_eval_runs_scorers_check check (jsonb_typeof("scorers") = 'array'),
   "scorer_hash" text,
+  "split" text not null default 'main' constraint bsb_eval_runs_split_check check ("split" in ('main', 'holdout')),
   "status" text not null default 'running' constraint bsb_eval_runs_status_check check ("status" in ('running', 'completed', 'failed', 'cancelled')),
   "summary" jsonb,
   "created_at" timestamptz not null default now(),
@@ -2703,7 +3477,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -2726,7 +3500,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -2749,7 +3523,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -2772,7 +3546,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -2795,7 +3569,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "app_private"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -2818,7 +3592,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "app_private"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -2856,8 +3630,8 @@ $$;
 revoke execute on function "app_private"."page_eval_runs"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "app_private"."page_eval_runs"(uuid, jsonb) to service_role;
 
--- Adds items, each an object with input and optionally expected and
--- metadata. Returns the number added; a dataset holds at most 5000.
+-- Adds items, each an object with input and optionally expected, metadata and
+-- split (main or holdout). Returns the number added; a dataset holds at most 5000.
 create or replace function "app_private"."create_eval_items"(dataset uuid, items jsonb)
 returns integer
 language plpgsql
@@ -2877,11 +3651,14 @@ begin
   if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where jsonb_typeof(e.value) <> 'object' or not (e.value ? 'input')) then
     raise exception 'every item needs an input' using errcode = '22023', hint = 'AI_EVAL_INVALID';
   end if;
+  if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where coalesce(e.value ->> 'split', 'main') not in ('main', 'holdout')) then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
   if (select count(*) from "app_private"."eval_items" x where x."dataset_id" = create_eval_items.dataset) + jsonb_array_length(create_eval_items.items) > 5000 then
     raise exception 'A dataset holds at most 5000 items' using errcode = '54000', hint = 'AI_EVAL_DATASET_FULL';
   end if;
-  insert into "app_private"."eval_items" ("dataset_id", "input", "expected", "metadata")
-  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb)
+  insert into "app_private"."eval_items" ("dataset_id", "input", "expected", "metadata", "split")
+  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb), coalesce(e.value ->> 'split', 'main')
   from jsonb_array_elements(create_eval_items.items) e;
   get diagnostics v_count = row_count;
   return v_count;
@@ -2905,7 +3682,8 @@ revoke execute on function "app_private"."create_eval_items_from_feedback"(uuid,
 grant execute on function "app_private"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer) to service_role;
 
 -- The items of a dataset in id order after the given id. With pending_run,
--- only the items that run has no result for yet, so a job can resume.
+-- only the items of that run's split that it has no result for yet, so a job
+-- can resume.
 create or replace function "app_private"."list_eval_items"(dataset uuid, pending_run uuid default null, after uuid default null, max_rows integer default 100)
 returns jsonb
 language plpgsql
@@ -2916,13 +3694,16 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'split', p."split", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
     from (
       select x.* from "app_private"."eval_items" x
       where x."dataset_id" = list_eval_items.dataset
         and (list_eval_items.after is null or x."id" > list_eval_items.after)
-        and (list_eval_items.pending_run is null or not exists (
-          select 1 from "app_private"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+        and (list_eval_items.pending_run is null or (
+          x."split" = (select y."split" from "app_private"."eval_runs" y where y."id" = list_eval_items.pending_run)
+          and not exists (
+            select 1 from "app_private"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+          )
         ))
       order by x."id"
       limit least(greatest(coalesce(list_eval_items.max_rows, 100), 1), 1000)
@@ -2938,9 +3719,11 @@ grant execute on function "app_private"."list_eval_items"(uuid, uuid, uuid, inte
 -- maxOutputTokens, seed), so a compare can tell runs apart. scorers describes
 -- the scorers the run uses and is kept with it, with a hash compare checks. An
 -- llm_judge scorer needs a judgeModel other than the model under test, since a
--- model never grades itself.
+-- model never grades itself. split is the part of the dataset the run covers.
+-- calibration refuses an llm_judge scorer whose latest calibration is below its
+-- minAgreementBps or has fewer labels than its minItems (20 without one).
 
-create or replace function "app_private"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
+create or replace function "app_private"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb, split text default 'main', calibration jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2972,14 +3755,38 @@ begin
   ) then
     raise exception 'The judge model % is the model under test', create_eval_run.model using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
   end if;
-  insert into "app_private"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash")
-  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'))
+  if coalesce(create_eval_run.split, 'main') not in ('main', 'holdout') then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if create_eval_run.calibration is not null then
+    if jsonb_typeof(create_eval_run.calibration) <> 'object' or jsonb_typeof(create_eval_run.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(v_scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "app_private"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."tenant_id" is null or k."tenant_id" = v_dataset."tenant_id")
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (create_eval_run.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((create_eval_run.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "app_private"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash", "split")
+  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'), coalesce(create_eval_run.split, 'main'))
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
-revoke execute on function "app_private"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function "app_private"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) to service_role;
+revoke execute on function "app_private"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) to service_role;
 
 -- Stores the output and scores of one item in a running run, replacing an
 -- earlier result so a retried job is safe. scores maps a scorer name to
@@ -3078,7 +3885,7 @@ begin
       raise exception 'No eval run %', finish_eval_run.run using errcode = 'P0002', hint = 'AI_EVAL_RUN_NOT_FOUND';
     end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "app_private"."finish_eval_run"(uuid, text) from public, anon, authenticated;
@@ -3099,7 +3906,7 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "app_private"."get_eval_run"(uuid) from public, anon, authenticated;
@@ -3116,7 +3923,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'split', p."split", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
     from (
       select x.* from "app_private"."eval_runs" x where x."dataset_id" = list_eval_runs.dataset
       order by x."created_at" desc limit least(greatest(coalesce(list_eval_runs.max_rows, 100), 1), 1000)
@@ -3157,7 +3964,7 @@ grant execute on function "app_private"."list_eval_results"(uuid, boolean, uuid,
 -- passed it and the candidate did not, or, with score_drop, when its average
 -- score fell by more than that. It improved on the reverse. Items only one run
 -- has a result for count as missing. Runs compare only under the same sampling
--- (temperature, topP, maxOutputTokens, seed) and the same scorers: a
+-- (temperature, topP, maxOutputTokens, seed), split and scorers: a
 -- difference is refused unless allow_mismatch is true, and mismatches names
 -- each one either way. The model and provider may differ, since that is what
 -- a compare usually tests.
@@ -3192,6 +3999,8 @@ begin
   from (
     select c.key from unnest(array['temperature', 'topP', 'maxOutputTokens', 'seed']) as c(key)
     where v_base."config" -> c.key is distinct from v_candidate."config" -> c.key
+    union all
+    select 'split' where v_base."split" <> v_candidate."split"
     union all
     select 'scorers'
     where coalesce(v_base."scorer_hash", encode(extensions.digest(v_base."scorers"::text, 'sha256'), 'hex'))
@@ -3237,25 +4046,357 @@ $$;
 revoke execute on function "app_private"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
 grant execute on function "app_private"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;
 
+-- How well a scorer agrees with people, one row per check. scorer_hash is the
+-- hash of the whole scorer description, so a changed rubric, threshold or judge
+-- model starts without one.
+create table "app_private"."eval_calibrations" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid,
+  "scorer" jsonb not null constraint bsb_eval_calibrations_scorer_check check (jsonb_typeof("scorer") = 'object'),
+  "scorer_hash" text not null,
+  "items" integer not null constraint bsb_eval_calibrations_items_check check ("items" >= 1),
+  "agreed" integer not null constraint bsb_eval_calibrations_check check ("agreed" >= 0 and "agreed" <= "items"),
+  "false_passes" integer not null constraint bsb_eval_calibrations_false_passes_check check ("false_passes" >= 0),
+  "false_fails" integer not null constraint bsb_eval_calibrations_false_fails_check check ("false_fails" >= 0),
+  "agreement_bps" integer not null constraint bsb_eval_calibrations_agreement_bps_check check ("agreement_bps" >= 0 and "agreement_bps" <= 10000),
+  "created_at" timestamptz not null default now()
+);
+create index "eval_calibrations_scorer_idx" on "app_private"."eval_calibrations" ("tenant_id", "scorer_hash", "created_at" desc);
+alter table "app_private"."eval_calibrations" enable row level security;
+revoke all on "app_private"."eval_calibrations" from public, anon, authenticated;
+grant all on "app_private"."eval_calibrations" to service_role;
+
+-- A monitor scores sample_bps of the finished ai-chat runs. It keeps no prompt
+-- and no answer: the run holds those, under that chat's own access and
+-- retention.
+create table "app_private"."eval_monitors" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid,
+  "name" text not null constraint bsb_eval_monitors_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
+  "agent_id" text,
+  "sample_bps" integer not null constraint bsb_eval_monitors_sample_bps_check check ("sample_bps" >= 1 and "sample_bps" <= 10000),
+  "scorers" jsonb not null constraint bsb_eval_monitors_scorers_check check (jsonb_typeof("scorers") = 'array'),
+  "alert_below_bps" integer constraint bsb_eval_monitors_alert_below_bps_check check ("alert_below_bps" >= 1 and "alert_below_bps" <= 10000),
+  "window_size" integer not null default 100 constraint bsb_eval_monitors_window_size_check check ("window_size" >= 20 and "window_size" <= 1000),
+  "enabled" boolean not null default true,
+  "notified_status" text not null default 'ok' constraint bsb_eval_monitors_notified_status_check check ("notified_status" in ('ok', 'failing')),
+  "created_at" timestamptz not null default now()
+);
+create unique index "bsb_eval_monitors_key" on "app_private"."eval_monitors" ((coalesce("tenant_id"::text, '')), "name");
+create index "eval_monitors_tenant_idx" on "app_private"."eval_monitors" ("tenant_id");
+alter table "app_private"."eval_monitors" enable row level security;
+revoke all on "app_private"."eval_monitors" from public, anon, authenticated;
+grant all on "app_private"."eval_monitors" to service_role;
+
+create table "app_private"."eval_monitor_scores" (
+  "monitor_id" uuid not null references "app_private"."eval_monitors" ("id") on delete cascade,
+  "run_id" uuid not null,
+  "scores" jsonb not null default '{}'::jsonb constraint bsb_eval_monitor_scores_scores_check check (jsonb_typeof("scores") = 'object'),
+  "passed" boolean not null,
+  "error" text,
+  "created_at" timestamptz not null default now(),
+  primary key ("monitor_id", "run_id")
+);
+create index "eval_monitor_scores_recent_idx" on "app_private"."eval_monitor_scores" ("monitor_id", "created_at" desc);
+alter table "app_private"."eval_monitor_scores" enable row level security;
+revoke all on "app_private"."eval_monitor_scores" from public, anon, authenticated;
+grant all on "app_private"."eval_monitor_scores" to service_role;
+
+-- Stores how a scorer did against human labels. labels is an array of objects
+-- with expected (the person's verdict) and actual (the scorer's).
+create or replace function "app_private"."record_eval_calibration"(scorer jsonb, labels jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."eval_calibrations"%rowtype;
+  v_items integer;
+  v_false_passes integer;
+  v_false_fails integer;
+begin
+  if jsonb_typeof(record_eval_calibration.scorer) is distinct from 'object' or jsonb_typeof(record_eval_calibration.labels) is distinct from 'array' then
+    raise exception 'scorer must be a JSON object and labels a JSON array' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(record_eval_calibration.labels) e
+    where jsonb_typeof(e.value -> 'expected') is distinct from 'boolean' or jsonb_typeof(e.value -> 'actual') is distinct from 'boolean'
+  ) or jsonb_array_length(record_eval_calibration.labels) = 0 then
+    raise exception 'every label needs an expected and an actual verdict' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  select count(*),
+    count(*) filter (where e.value -> 'actual' = 'true'::jsonb and e.value -> 'expected' = 'false'::jsonb),
+    count(*) filter (where e.value -> 'actual' = 'false'::jsonb and e.value -> 'expected' = 'true'::jsonb)
+  into v_items, v_false_passes, v_false_fails
+  from jsonb_array_elements(record_eval_calibration.labels) e;
+  insert into "app_private"."eval_calibrations" ("tenant_id", "scorer", "scorer_hash", "items", "agreed", "false_passes", "false_fails", "agreement_bps")
+  values (record_eval_calibration.tenant, record_eval_calibration.scorer, encode(extensions.digest(record_eval_calibration.scorer::text, 'sha256'), 'hex'),
+    v_items, v_items - v_false_passes - v_false_fails, v_false_passes, v_false_fails,
+    floor((v_items - v_false_passes - v_false_fails) * 10000.0 / v_items)::integer)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."record_eval_calibration"(jsonb, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "app_private"."record_eval_calibration"(jsonb, jsonb, uuid) to service_role;
+
+-- The latest calibration of exactly this scorer that a tenant may use: its own
+-- or the system's. Null when there is none.
+create or replace function "app_private"."get_eval_calibration"(scorer jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."eval_calibrations"%rowtype;
+begin
+  select x.* into v_row from "app_private"."eval_calibrations" x
+  where x."scorer_hash" = encode(extensions.digest(get_eval_calibration.scorer::text, 'sha256'), 'hex')
+    and (x."tenant_id" is null or x."tenant_id" = get_eval_calibration.tenant)
+  order by x."created_at" desc limit 1;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."get_eval_calibration"(jsonb, uuid) from public, anon, authenticated;
+grant execute on function "app_private"."get_eval_calibration"(jsonb, uuid) to service_role;
+
+-- Creates a monitor for a tenant's runs (every tenant's without one), or
+-- changes the one with that name. A new threshold or scorer keeps its scores.
+create or replace function "app_private"."upsert_eval_monitor"(name text, sample_bps integer, scorers jsonb, tenant uuid default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."eval_monitors"%rowtype;
+begin
+  if jsonb_typeof(upsert_eval_monitor.scorers) is distinct from 'array' or jsonb_array_length(upsert_eval_monitor.scorers) = 0 then
+    raise exception 'scorers must be a JSON array with a scorer' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+    where e.value ->> 'kind' = 'llm_judge' and coalesce(e.value ->> 'judgeModel', '') = ''
+  ) then
+    raise exception 'An llm_judge scorer needs a judgeModel' using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
+  end if;
+  if upsert_eval_monitor.calibration is not null then
+    if jsonb_typeof(upsert_eval_monitor.calibration) <> 'object' or jsonb_typeof(upsert_eval_monitor.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "app_private"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."tenant_id" is null or k."tenant_id" = upsert_eval_monitor.tenant)
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (upsert_eval_monitor.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((upsert_eval_monitor.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "app_private"."eval_monitors" ("tenant_id", "name", "agent_id", "sample_bps", "scorers", "alert_below_bps", "window_size", "enabled")
+  values (upsert_eval_monitor.tenant, upsert_eval_monitor.name, upsert_eval_monitor.agent, upsert_eval_monitor.sample_bps, upsert_eval_monitor.scorers, upsert_eval_monitor.alert_below_bps, coalesce(upsert_eval_monitor.window_size, 100), coalesce(upsert_eval_monitor.enabled, true))
+  on conflict ((coalesce("tenant_id"::text, '')), "name") do update set
+    "agent_id" = excluded."agent_id", "sample_bps" = excluded."sample_bps", "scorers" = excluded."scorers",
+    "alert_below_bps" = excluded."alert_below_bps", "window_size" = excluded."window_size", "enabled" = excluded."enabled"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) to service_role;
+
+create or replace function "app_private"."get_eval_monitor"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."eval_monitors"%rowtype;
+begin
+  select x.* into v_row from "app_private"."eval_monitors" x where x."id" = get_eval_monitor.monitor;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."get_eval_monitor"(uuid) from public, anon, authenticated;
+grant execute on function "app_private"."get_eval_monitor"(uuid) to service_role;
+
+-- A tenant's monitors (the system's without one), by name.
+create or replace function "app_private"."list_eval_monitors"(tenant uuid default null, max_rows integer default 200)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'tenant_id', p."tenant_id", 'name', p."name", 'agent_id', p."agent_id", 'sample_bps', p."sample_bps", 'scorers', p."scorers", 'alert_below_bps', p."alert_below_bps", 'window_size', p."window_size", 'enabled', p."enabled", 'notified_status', p."notified_status", 'created_at', p."created_at") order by p."name", p."id"), '[]'::jsonb)
+    from (
+      select x.* from "app_private"."eval_monitors" x
+      where coalesce(x."tenant_id"::text, '') = coalesce(list_eval_monitors.tenant::text, '')
+      order by x."name", x."id"
+      limit least(greatest(coalesce(list_eval_monitors.max_rows, 200), 1), 1000)
+    ) p
+  );
+end;
+$$;
+revoke execute on function "app_private"."list_eval_monitors"(uuid, integer) from public, anon, authenticated;
+grant execute on function "app_private"."list_eval_monitors"(uuid, integer) to service_role;
+
+-- Needs the ai-chat block with the parent of each message.
+create or replace function "app_private"."list_eval_monitor_samples"(monitor uuid, max_rows integer default 50)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  raise exception 'list_eval_monitor_samples needs the ai-chat block' using errcode = '55000', hint = 'AI_EVAL_MONITOR_UNAVAILABLE';
+end;
+$$;
+revoke execute on function "app_private"."list_eval_monitor_samples"(uuid, integer) from public, anon, authenticated;
+grant execute on function "app_private"."list_eval_monitor_samples"(uuid, integer) to service_role;
+
+-- Stores the scores of one run. A retry replaces them. The run passes when
+-- there is no error and every scorer passed.
+create or replace function "app_private"."record_eval_monitor_score"(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_scores jsonb := coalesce(record_eval_monitor_score.scores, '{}'::jsonb);
+begin
+  if not exists (select 1 from "app_private"."eval_monitors" x where x."id" = record_eval_monitor_score.monitor) then
+    raise exception 'No eval monitor %', record_eval_monitor_score.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  if jsonb_typeof(v_scores) <> 'object' then
+    raise exception 'scores must be a JSON object' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  insert into "app_private"."eval_monitor_scores" ("monitor_id", "run_id", "scores", "passed", "error")
+  values (record_eval_monitor_score.monitor, record_eval_monitor_score.run, v_scores,
+    record_eval_monitor_score.error is null and not exists (select 1 from jsonb_each(v_scores) e where (e.value ->> 'passed') is distinct from 'true'),
+    record_eval_monitor_score.error)
+  on conflict ("monitor_id", "run_id") do update set
+    "scores" = excluded."scores", "passed" = excluded."passed", "error" = excluded."error";
+end;
+$$;
+revoke execute on function "app_private"."record_eval_monitor_score"(uuid, uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "app_private"."record_eval_monitor_score"(uuid, uuid, jsonb, text) to service_role;
+
+-- The pass rate over a monitor's latest window_size scored runs. A run whose
+-- scoring failed counts as errored and not toward the rate. status is pending
+-- below 20 scores, failing under alert_below_bps and ok otherwise.
+create or replace function "app_private"."get_eval_monitor_health"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_monitor "app_private"."eval_monitors"%rowtype;
+  v_scored integer;
+  v_passed integer;
+  v_errored integer;
+  v_rate integer;
+begin
+  select x.* into v_monitor from "app_private"."eval_monitors" x where x."id" = get_eval_monitor_health.monitor;
+  if not found then
+    raise exception 'No eval monitor %', get_eval_monitor_health.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  select count(*) filter (where w."error" is null), count(*) filter (where w."passed"), count(*) filter (where w."error" is not null)
+  into v_scored, v_passed, v_errored
+  from (
+    select x.* from "app_private"."eval_monitor_scores" x where x."monitor_id" = v_monitor."id"
+    order by x."created_at" desc limit v_monitor."window_size"
+  ) w;
+  v_rate := case when v_scored > 0 then floor(v_passed * 10000.0 / v_scored)::integer end;
+  return jsonb_build_object(
+    'scored', v_scored,
+    'passed', v_passed,
+    'errored', v_errored,
+    'pass_rate_bps', v_rate,
+    'status', case
+      when v_scored < 20 then 'pending'
+      when v_monitor."alert_below_bps" is not null and v_rate < v_monitor."alert_below_bps" then 'failing'
+      else 'ok' end,
+    'notified_status', v_monitor."notified_status"
+  );
+end;
+$$;
+revoke execute on function "app_private"."get_eval_monitor_health"(uuid) from public, anon, authenticated;
+grant execute on function "app_private"."get_eval_monitor_health"(uuid) to service_role;
+
+-- Records that people were told about a monitor's status, so a job that was
+-- stopped before it could tell them tries again.
+create or replace function "app_private"."acknowledge_eval_monitor_status"(monitor uuid, status text)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if acknowledge_eval_monitor_status.status not in ('ok', 'failing') then
+    raise exception 'status must be ok or failing' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  update "app_private"."eval_monitors" x set "notified_status" = acknowledge_eval_monitor_status.status
+  where x."id" = acknowledge_eval_monitor_status.monitor;
+  if not found then
+    raise exception 'No eval monitor %', acknowledge_eval_monitor_status.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "app_private"."acknowledge_eval_monitor_status"(uuid, text) from public, anon, authenticated;
+grant execute on function "app_private"."acknowledge_eval_monitor_status"(uuid, text) to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
--- @bsb-hash sha256:3ea89c222d850b20056cd428219c8dd3d925fb8af110dc27260a4a0b3b81f4d2
+-- @bsb-hash sha256:897a6593f7fe28e47e0970dc6530a04a5c0600f6d6d4131e3fcad3d00556f8be
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-evals', 2, 'managed')
+values ('ai-evals', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
--- @bsb-block ai-evals@2 managed
--- @bsb-hash sha256:ff24bd7a5fc8c52c432b384272a259dad9e44947a3d535a22ed989be6910a8dc
--- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.
+-- @bsb-block ai-evals@3 managed
+-- @bsb-hash sha256:0f887e4f13b06c025e80348d6ebd127d03f3ce46d497b8a16d30156cc0556fe9
+-- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -3284,6 +4425,7 @@ create table "better_supabase"."eval_items" (
   "metadata" jsonb not null default '{}'::jsonb constraint bsb_eval_items_metadata_check check (jsonb_typeof("metadata") = 'object'),
   "source_chat_id" text,
   "source_message_id" text,
+  "split" text not null default 'main' constraint bsb_eval_items_split_check check ("split" in ('main', 'holdout')),
   "created_at" timestamptz not null default now()
 );
 create index "eval_items_dataset_idx" on "better_supabase"."eval_items" ("dataset_id", "id");
@@ -3302,6 +4444,7 @@ create table "better_supabase"."eval_runs" (
   "config" jsonb not null default '{}'::jsonb constraint bsb_eval_runs_config_check check (jsonb_typeof("config") = 'object'),
   "scorers" jsonb not null default '[]'::jsonb constraint bsb_eval_runs_scorers_check check (jsonb_typeof("scorers") = 'array'),
   "scorer_hash" text,
+  "split" text not null default 'main' constraint bsb_eval_runs_split_check check ("split" in ('main', 'holdout')),
   "status" text not null default 'running' constraint bsb_eval_runs_status_check check ("status" in ('running', 'completed', 'failed', 'cancelled')),
   "summary" jsonb,
   "created_at" timestamptz not null default now(),
@@ -3772,7 +4915,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -3795,7 +4938,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -3818,7 +4961,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -3841,7 +4984,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -3864,7 +5007,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -3887,7 +5030,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -3925,8 +5068,8 @@ $$;
 revoke execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) to service_role;
 
--- Adds items, each an object with input and optionally expected and
--- metadata. Returns the number added; a dataset holds at most 5000.
+-- Adds items, each an object with input and optionally expected, metadata and
+-- split (main or holdout). Returns the number added; a dataset holds at most 5000.
 create or replace function "better_supabase"."create_eval_items"(dataset uuid, items jsonb)
 returns integer
 language plpgsql
@@ -3946,11 +5089,14 @@ begin
   if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where jsonb_typeof(e.value) <> 'object' or not (e.value ? 'input')) then
     raise exception 'every item needs an input' using errcode = '22023', hint = 'AI_EVAL_INVALID';
   end if;
+  if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where coalesce(e.value ->> 'split', 'main') not in ('main', 'holdout')) then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
   if (select count(*) from "better_supabase"."eval_items" x where x."dataset_id" = create_eval_items.dataset) + jsonb_array_length(create_eval_items.items) > 5000 then
     raise exception 'A dataset holds at most 5000 items' using errcode = '54000', hint = 'AI_EVAL_DATASET_FULL';
   end if;
-  insert into "better_supabase"."eval_items" ("dataset_id", "input", "expected", "metadata")
-  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb)
+  insert into "better_supabase"."eval_items" ("dataset_id", "input", "expected", "metadata", "split")
+  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb), coalesce(e.value ->> 'split', 'main')
   from jsonb_array_elements(create_eval_items.items) e;
   get diagnostics v_count = row_count;
   return v_count;
@@ -3974,7 +5120,8 @@ revoke execute on function "better_supabase"."create_eval_items_from_feedback"(u
 grant execute on function "better_supabase"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer) to service_role;
 
 -- The items of a dataset in id order after the given id. With pending_run,
--- only the items that run has no result for yet, so a job can resume.
+-- only the items of that run's split that it has no result for yet, so a job
+-- can resume.
 create or replace function "better_supabase"."list_eval_items"(dataset uuid, pending_run uuid default null, after uuid default null, max_rows integer default 100)
 returns jsonb
 language plpgsql
@@ -3985,13 +5132,16 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'split', p."split", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_items" x
       where x."dataset_id" = list_eval_items.dataset
         and (list_eval_items.after is null or x."id" > list_eval_items.after)
-        and (list_eval_items.pending_run is null or not exists (
-          select 1 from "better_supabase"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+        and (list_eval_items.pending_run is null or (
+          x."split" = (select y."split" from "better_supabase"."eval_runs" y where y."id" = list_eval_items.pending_run)
+          and not exists (
+            select 1 from "better_supabase"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+          )
         ))
       order by x."id"
       limit least(greatest(coalesce(list_eval_items.max_rows, 100), 1), 1000)
@@ -4007,9 +5157,11 @@ grant execute on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, 
 -- maxOutputTokens, seed), so a compare can tell runs apart. scorers describes
 -- the scorers the run uses and is kept with it, with a hash compare checks. An
 -- llm_judge scorer needs a judgeModel other than the model under test, since a
--- model never grades itself.
+-- model never grades itself. split is the part of the dataset the run covers.
+-- calibration refuses an llm_judge scorer whose latest calibration is below its
+-- minAgreementBps or has fewer labels than its minItems (20 without one).
 
-create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
+create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb, split text default 'main', calibration jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4041,14 +5193,38 @@ begin
   ) then
     raise exception 'The judge model % is the model under test', create_eval_run.model using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
   end if;
-  insert into "better_supabase"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash")
-  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'))
+  if coalesce(create_eval_run.split, 'main') not in ('main', 'holdout') then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if create_eval_run.calibration is not null then
+    if jsonb_typeof(create_eval_run.calibration) <> 'object' or jsonb_typeof(create_eval_run.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(v_scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "better_supabase"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."tenant_id" is null or k."tenant_id" = v_dataset."tenant_id")
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (create_eval_run.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((create_eval_run.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "better_supabase"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash", "split")
+  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'), coalesce(create_eval_run.split, 'main'))
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) to service_role;
+revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) to service_role;
 
 -- Stores the output and scores of one item in a running run, replacing an
 -- earlier result so a retried job is safe. scores maps a scorer name to
@@ -4147,7 +5323,7 @@ begin
       raise exception 'No eval run %', finish_eval_run.run using errcode = 'P0002', hint = 'AI_EVAL_RUN_NOT_FOUND';
     end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."finish_eval_run"(uuid, text) from public, anon, authenticated;
@@ -4168,7 +5344,7 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_eval_run"(uuid) from public, anon, authenticated;
@@ -4185,7 +5361,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'split', p."split", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_runs" x where x."dataset_id" = list_eval_runs.dataset
       order by x."created_at" desc limit least(greatest(coalesce(list_eval_runs.max_rows, 100), 1), 1000)
@@ -4226,7 +5402,7 @@ grant execute on function "better_supabase"."list_eval_results"(uuid, boolean, u
 -- passed it and the candidate did not, or, with score_drop, when its average
 -- score fell by more than that. It improved on the reverse. Items only one run
 -- has a result for count as missing. Runs compare only under the same sampling
--- (temperature, topP, maxOutputTokens, seed) and the same scorers: a
+-- (temperature, topP, maxOutputTokens, seed), split and scorers: a
 -- difference is refused unless allow_mismatch is true, and mismatches names
 -- each one either way. The model and provider may differ, since that is what
 -- a compare usually tests.
@@ -4261,6 +5437,8 @@ begin
   from (
     select c.key from unnest(array['temperature', 'topP', 'maxOutputTokens', 'seed']) as c(key)
     where v_base."config" -> c.key is distinct from v_candidate."config" -> c.key
+    union all
+    select 'split' where v_base."split" <> v_candidate."split"
     union all
     select 'scorers'
     where coalesce(v_base."scorer_hash", encode(extensions.digest(v_base."scorers"::text, 'sha256'), 'hex'))
@@ -4305,6 +5483,338 @@ end;
 $$;
 revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
 grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;
+
+-- How well a scorer agrees with people, one row per check. scorer_hash is the
+-- hash of the whole scorer description, so a changed rubric, threshold or judge
+-- model starts without one.
+create table "better_supabase"."eval_calibrations" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid,
+  "scorer" jsonb not null constraint bsb_eval_calibrations_scorer_check check (jsonb_typeof("scorer") = 'object'),
+  "scorer_hash" text not null,
+  "items" integer not null constraint bsb_eval_calibrations_items_check check ("items" >= 1),
+  "agreed" integer not null constraint bsb_eval_calibrations_check check ("agreed" >= 0 and "agreed" <= "items"),
+  "false_passes" integer not null constraint bsb_eval_calibrations_false_passes_check check ("false_passes" >= 0),
+  "false_fails" integer not null constraint bsb_eval_calibrations_false_fails_check check ("false_fails" >= 0),
+  "agreement_bps" integer not null constraint bsb_eval_calibrations_agreement_bps_check check ("agreement_bps" >= 0 and "agreement_bps" <= 10000),
+  "created_at" timestamptz not null default now()
+);
+create index "eval_calibrations_scorer_idx" on "better_supabase"."eval_calibrations" ("tenant_id", "scorer_hash", "created_at" desc);
+alter table "better_supabase"."eval_calibrations" enable row level security;
+revoke all on "better_supabase"."eval_calibrations" from public, anon, authenticated;
+grant all on "better_supabase"."eval_calibrations" to service_role;
+
+-- A monitor scores sample_bps of the finished ai-chat runs. It keeps no prompt
+-- and no answer: the run holds those, under that chat's own access and
+-- retention.
+create table "better_supabase"."eval_monitors" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid,
+  "name" text not null constraint bsb_eval_monitors_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
+  "agent_id" text,
+  "sample_bps" integer not null constraint bsb_eval_monitors_sample_bps_check check ("sample_bps" >= 1 and "sample_bps" <= 10000),
+  "scorers" jsonb not null constraint bsb_eval_monitors_scorers_check check (jsonb_typeof("scorers") = 'array'),
+  "alert_below_bps" integer constraint bsb_eval_monitors_alert_below_bps_check check ("alert_below_bps" >= 1 and "alert_below_bps" <= 10000),
+  "window_size" integer not null default 100 constraint bsb_eval_monitors_window_size_check check ("window_size" >= 20 and "window_size" <= 1000),
+  "enabled" boolean not null default true,
+  "notified_status" text not null default 'ok' constraint bsb_eval_monitors_notified_status_check check ("notified_status" in ('ok', 'failing')),
+  "created_at" timestamptz not null default now()
+);
+create unique index "bsb_eval_monitors_key" on "better_supabase"."eval_monitors" ((coalesce("tenant_id"::text, '')), "name");
+create index "eval_monitors_tenant_idx" on "better_supabase"."eval_monitors" ("tenant_id");
+alter table "better_supabase"."eval_monitors" enable row level security;
+revoke all on "better_supabase"."eval_monitors" from public, anon, authenticated;
+grant all on "better_supabase"."eval_monitors" to service_role;
+
+create table "better_supabase"."eval_monitor_scores" (
+  "monitor_id" uuid not null references "better_supabase"."eval_monitors" ("id") on delete cascade,
+  "run_id" uuid not null,
+  "scores" jsonb not null default '{}'::jsonb constraint bsb_eval_monitor_scores_scores_check check (jsonb_typeof("scores") = 'object'),
+  "passed" boolean not null,
+  "error" text,
+  "created_at" timestamptz not null default now(),
+  primary key ("monitor_id", "run_id")
+);
+create index "eval_monitor_scores_recent_idx" on "better_supabase"."eval_monitor_scores" ("monitor_id", "created_at" desc);
+alter table "better_supabase"."eval_monitor_scores" enable row level security;
+revoke all on "better_supabase"."eval_monitor_scores" from public, anon, authenticated;
+grant all on "better_supabase"."eval_monitor_scores" to service_role;
+
+-- Stores how a scorer did against human labels. labels is an array of objects
+-- with expected (the person's verdict) and actual (the scorer's).
+create or replace function "better_supabase"."record_eval_calibration"(scorer jsonb, labels jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_calibrations"%rowtype;
+  v_items integer;
+  v_false_passes integer;
+  v_false_fails integer;
+begin
+  if jsonb_typeof(record_eval_calibration.scorer) is distinct from 'object' or jsonb_typeof(record_eval_calibration.labels) is distinct from 'array' then
+    raise exception 'scorer must be a JSON object and labels a JSON array' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(record_eval_calibration.labels) e
+    where jsonb_typeof(e.value -> 'expected') is distinct from 'boolean' or jsonb_typeof(e.value -> 'actual') is distinct from 'boolean'
+  ) or jsonb_array_length(record_eval_calibration.labels) = 0 then
+    raise exception 'every label needs an expected and an actual verdict' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  select count(*),
+    count(*) filter (where e.value -> 'actual' = 'true'::jsonb and e.value -> 'expected' = 'false'::jsonb),
+    count(*) filter (where e.value -> 'actual' = 'false'::jsonb and e.value -> 'expected' = 'true'::jsonb)
+  into v_items, v_false_passes, v_false_fails
+  from jsonb_array_elements(record_eval_calibration.labels) e;
+  insert into "better_supabase"."eval_calibrations" ("tenant_id", "scorer", "scorer_hash", "items", "agreed", "false_passes", "false_fails", "agreement_bps")
+  values (record_eval_calibration.tenant, record_eval_calibration.scorer, encode(extensions.digest(record_eval_calibration.scorer::text, 'sha256'), 'hex'),
+    v_items, v_items - v_false_passes - v_false_fails, v_false_passes, v_false_fails,
+    floor((v_items - v_false_passes - v_false_fails) * 10000.0 / v_items)::integer)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) to service_role;
+
+-- The latest calibration of exactly this scorer that a tenant may use: its own
+-- or the system's. Null when there is none.
+create or replace function "better_supabase"."get_eval_calibration"(scorer jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_calibrations"%rowtype;
+begin
+  select x.* into v_row from "better_supabase"."eval_calibrations" x
+  where x."scorer_hash" = encode(extensions.digest(get_eval_calibration.scorer::text, 'sha256'), 'hex')
+    and (x."tenant_id" is null or x."tenant_id" = get_eval_calibration.tenant)
+  order by x."created_at" desc limit 1;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) to service_role;
+
+-- Creates a monitor for a tenant's runs (every tenant's without one), or
+-- changes the one with that name. A new threshold or scorer keeps its scores.
+create or replace function "better_supabase"."upsert_eval_monitor"(name text, sample_bps integer, scorers jsonb, tenant uuid default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_monitors"%rowtype;
+begin
+  if jsonb_typeof(upsert_eval_monitor.scorers) is distinct from 'array' or jsonb_array_length(upsert_eval_monitor.scorers) = 0 then
+    raise exception 'scorers must be a JSON array with a scorer' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+    where e.value ->> 'kind' = 'llm_judge' and coalesce(e.value ->> 'judgeModel', '') = ''
+  ) then
+    raise exception 'An llm_judge scorer needs a judgeModel' using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
+  end if;
+  if upsert_eval_monitor.calibration is not null then
+    if jsonb_typeof(upsert_eval_monitor.calibration) <> 'object' or jsonb_typeof(upsert_eval_monitor.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "better_supabase"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."tenant_id" is null or k."tenant_id" = upsert_eval_monitor.tenant)
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (upsert_eval_monitor.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((upsert_eval_monitor.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "better_supabase"."eval_monitors" ("tenant_id", "name", "agent_id", "sample_bps", "scorers", "alert_below_bps", "window_size", "enabled")
+  values (upsert_eval_monitor.tenant, upsert_eval_monitor.name, upsert_eval_monitor.agent, upsert_eval_monitor.sample_bps, upsert_eval_monitor.scorers, upsert_eval_monitor.alert_below_bps, coalesce(upsert_eval_monitor.window_size, 100), coalesce(upsert_eval_monitor.enabled, true))
+  on conflict ((coalesce("tenant_id"::text, '')), "name") do update set
+    "agent_id" = excluded."agent_id", "sample_bps" = excluded."sample_bps", "scorers" = excluded."scorers",
+    "alert_below_bps" = excluded."alert_below_bps", "window_size" = excluded."window_size", "enabled" = excluded."enabled"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) to service_role;
+
+create or replace function "better_supabase"."get_eval_monitor"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_monitors"%rowtype;
+begin
+  select x.* into v_row from "better_supabase"."eval_monitors" x where x."id" = get_eval_monitor.monitor;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_monitor"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_monitor"(uuid) to service_role;
+
+-- A tenant's monitors (the system's without one), by name.
+create or replace function "better_supabase"."list_eval_monitors"(tenant uuid default null, max_rows integer default 200)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'tenant_id', p."tenant_id", 'name', p."name", 'agent_id', p."agent_id", 'sample_bps', p."sample_bps", 'scorers', p."scorers", 'alert_below_bps', p."alert_below_bps", 'window_size', p."window_size", 'enabled', p."enabled", 'notified_status', p."notified_status", 'created_at', p."created_at") order by p."name", p."id"), '[]'::jsonb)
+    from (
+      select x.* from "better_supabase"."eval_monitors" x
+      where coalesce(x."tenant_id"::text, '') = coalesce(list_eval_monitors.tenant::text, '')
+      order by x."name", x."id"
+      limit least(greatest(coalesce(list_eval_monitors.max_rows, 200), 1), 1000)
+    ) p
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_eval_monitors"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_eval_monitors"(uuid, integer) to service_role;
+
+-- Needs the ai-chat block with the parent of each message.
+create or replace function "better_supabase"."list_eval_monitor_samples"(monitor uuid, max_rows integer default 50)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  raise exception 'list_eval_monitor_samples needs the ai-chat block' using errcode = '55000', hint = 'AI_EVAL_MONITOR_UNAVAILABLE';
+end;
+$$;
+revoke execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) to service_role;
+
+-- Stores the scores of one run. A retry replaces them. The run passes when
+-- there is no error and every scorer passed.
+create or replace function "better_supabase"."record_eval_monitor_score"(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_scores jsonb := coalesce(record_eval_monitor_score.scores, '{}'::jsonb);
+begin
+  if not exists (select 1 from "better_supabase"."eval_monitors" x where x."id" = record_eval_monitor_score.monitor) then
+    raise exception 'No eval monitor %', record_eval_monitor_score.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  if jsonb_typeof(v_scores) <> 'object' then
+    raise exception 'scores must be a JSON object' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  insert into "better_supabase"."eval_monitor_scores" ("monitor_id", "run_id", "scores", "passed", "error")
+  values (record_eval_monitor_score.monitor, record_eval_monitor_score.run, v_scores,
+    record_eval_monitor_score.error is null and not exists (select 1 from jsonb_each(v_scores) e where (e.value ->> 'passed') is distinct from 'true'),
+    record_eval_monitor_score.error)
+  on conflict ("monitor_id", "run_id") do update set
+    "scores" = excluded."scores", "passed" = excluded."passed", "error" = excluded."error";
+end;
+$$;
+revoke execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) to service_role;
+
+-- The pass rate over a monitor's latest window_size scored runs. A run whose
+-- scoring failed counts as errored and not toward the rate. status is pending
+-- below 20 scores, failing under alert_below_bps and ok otherwise.
+create or replace function "better_supabase"."get_eval_monitor_health"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_monitor "better_supabase"."eval_monitors"%rowtype;
+  v_scored integer;
+  v_passed integer;
+  v_errored integer;
+  v_rate integer;
+begin
+  select x.* into v_monitor from "better_supabase"."eval_monitors" x where x."id" = get_eval_monitor_health.monitor;
+  if not found then
+    raise exception 'No eval monitor %', get_eval_monitor_health.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  select count(*) filter (where w."error" is null), count(*) filter (where w."passed"), count(*) filter (where w."error" is not null)
+  into v_scored, v_passed, v_errored
+  from (
+    select x.* from "better_supabase"."eval_monitor_scores" x where x."monitor_id" = v_monitor."id"
+    order by x."created_at" desc limit v_monitor."window_size"
+  ) w;
+  v_rate := case when v_scored > 0 then floor(v_passed * 10000.0 / v_scored)::integer end;
+  return jsonb_build_object(
+    'scored', v_scored,
+    'passed', v_passed,
+    'errored', v_errored,
+    'pass_rate_bps', v_rate,
+    'status', case
+      when v_scored < 20 then 'pending'
+      when v_monitor."alert_below_bps" is not null and v_rate < v_monitor."alert_below_bps" then 'failing'
+      else 'ok' end,
+    'notified_status', v_monitor."notified_status"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_monitor_health"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_monitor_health"(uuid) to service_role;
+
+-- Records that people were told about a monitor's status, so a job that was
+-- stopped before it could tell them tries again.
+create or replace function "better_supabase"."acknowledge_eval_monitor_status"(monitor uuid, status text)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if acknowledge_eval_monitor_status.status not in ('ok', 'failing') then
+    raise exception 'status must be ok or failing' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  update "better_supabase"."eval_monitors" x set "notified_status" = acknowledge_eval_monitor_status.status
+  where x."id" = acknowledge_eval_monitor_status.monitor;
+  if not found then
+    raise exception 'No eval monitor %', acknowledge_eval_monitor_status.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) to service_role;
 
 -- blocks.ai-evals.api: entry points for the Data API.
 create schema if not exists "api";
@@ -4387,14 +5897,14 @@ as $$ select "better_supabase"."list_eval_items"($1, $2, $3, $4) $$;
 revoke execute on function "api"."list_eval_items"(uuid, uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function "api"."list_eval_items"(uuid, uuid, uuid, integer) to service_role;
 
-create or replace function "api"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
+create or replace function "api"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb, split text default 'main', calibration jsonb default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."create_eval_run"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function "api"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) to service_role;
+as $$ select "better_supabase"."create_eval_run"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "api"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) to service_role;
 
 create or replace function "api"."record_eval_result"(run uuid, item uuid, output text default null, scores jsonb default '{}'::jsonb, error text default null, latency_ms integer default null)
 returns jsonb
@@ -4464,25 +5974,110 @@ as $$ select "better_supabase"."compare_eval_runs"($1, $2, $3, $4) $$;
 revoke execute on function "api"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
 grant execute on function "api"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;
 
+create or replace function "api"."record_eval_calibration"(scorer jsonb, labels jsonb, tenant uuid default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_eval_calibration"($1, $2, $3) $$;
+revoke execute on function "api"."record_eval_calibration"(jsonb, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "api"."record_eval_calibration"(jsonb, jsonb, uuid) to service_role;
+
+create or replace function "api"."get_eval_calibration"(scorer jsonb, tenant uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_eval_calibration"($1, $2) $$;
+revoke execute on function "api"."get_eval_calibration"(jsonb, uuid) from public, anon, authenticated;
+grant execute on function "api"."get_eval_calibration"(jsonb, uuid) to service_role;
+
+create or replace function "api"."upsert_eval_monitor"(name text, sample_bps integer, scorers jsonb, tenant uuid default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."upsert_eval_monitor"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+revoke execute on function "api"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) from public, anon, authenticated;
+grant execute on function "api"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) to service_role;
+
+create or replace function "api"."get_eval_monitor"(monitor uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_eval_monitor"($1) $$;
+revoke execute on function "api"."get_eval_monitor"(uuid) from public, anon, authenticated;
+grant execute on function "api"."get_eval_monitor"(uuid) to service_role;
+
+create or replace function "api"."list_eval_monitors"(tenant uuid default null, max_rows integer default 200)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_eval_monitors"($1, $2) $$;
+revoke execute on function "api"."list_eval_monitors"(uuid, integer) from public, anon, authenticated;
+grant execute on function "api"."list_eval_monitors"(uuid, integer) to service_role;
+
+create or replace function "api"."list_eval_monitor_samples"(monitor uuid, max_rows integer default 50)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_eval_monitor_samples"($1, $2) $$;
+revoke execute on function "api"."list_eval_monitor_samples"(uuid, integer) from public, anon, authenticated;
+grant execute on function "api"."list_eval_monitor_samples"(uuid, integer) to service_role;
+
+create or replace function "api"."record_eval_monitor_score"(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_eval_monitor_score"($1, $2, $3, $4) $$;
+revoke execute on function "api"."record_eval_monitor_score"(uuid, uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "api"."record_eval_monitor_score"(uuid, uuid, jsonb, text) to service_role;
+
+create or replace function "api"."get_eval_monitor_health"(monitor uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_eval_monitor_health"($1) $$;
+revoke execute on function "api"."get_eval_monitor_health"(uuid) from public, anon, authenticated;
+grant execute on function "api"."get_eval_monitor_health"(uuid) to service_role;
+
+create or replace function "api"."acknowledge_eval_monitor_status"(monitor uuid, status text)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."acknowledge_eval_monitor_status"($1, $2) $$;
+revoke execute on function "api"."acknowledge_eval_monitor_status"(uuid, text) from public, anon, authenticated;
+grant execute on function "api"."acknowledge_eval_monitor_status"(uuid, text) to service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
--- @bsb-hash sha256:3ea89c222d850b20056cd428219c8dd3d925fb8af110dc27260a4a0b3b81f4d2
+-- @bsb-hash sha256:897a6593f7fe28e47e0970dc6530a04a5c0600f6d6d4131e3fcad3d00556f8be
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-evals', 2, 'managed')
+values ('ai-evals', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
--- @bsb-block ai-evals@2 managed
--- @bsb-hash sha256:6f676e3c391018893680e985b60c99a222fa9c3bd9277c84408a9796f84c70a2
--- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.
+-- @bsb-block ai-evals@3 managed
+-- @bsb-hash sha256:5a299bb4e7c3cd8d84f396ac7cd5927f16b5aa4fcc2b3ce937bdb9656c96b6ad
+-- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -4510,8 +6105,10 @@ alter table "better_supabase"."eval_items" add column if not exists "expected" j
 alter table "better_supabase"."eval_items" add column if not exists "metadata" jsonb not null default '{}'::jsonb constraint bsb_eval_items_metadata_check check (jsonb_typeof("metadata") = 'object');
 alter table "better_supabase"."eval_items" add column if not exists "source_chat_id" text;
 alter table "better_supabase"."eval_items" add column if not exists "source_message_id" text;
+alter table "better_supabase"."eval_items" add column if not exists "split" text not null default 'main' constraint bsb_eval_items_split_check check ("split" in ('main', 'holdout'));
 alter table "better_supabase"."eval_items" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists "eval_items_id_idx" on "better_supabase"."eval_items" ("id");
+alter table "better_supabase"."eval_items" add column if not exists "split" text not null default 'main' constraint bsb_eval_items_split_check1 check ("split" in ('main', 'holdout'));
 create index if not exists "eval_items_dataset_idx" on "better_supabase"."eval_items" ("dataset_id", "id");
 create unique index if not exists "bsb_eval_items_source_key" on "better_supabase"."eval_items" ("dataset_id", "source_chat_id", "source_message_id") where "source_chat_id" is not null;
 alter table "better_supabase"."eval_items" enable row level security;
@@ -4527,11 +6124,13 @@ alter table "better_supabase"."eval_runs" add column if not exists "model" text;
 alter table "better_supabase"."eval_runs" add column if not exists "config" jsonb not null default '{}'::jsonb constraint bsb_eval_runs_config_check check (jsonb_typeof("config") = 'object');
 alter table "better_supabase"."eval_runs" add column if not exists "scorers" jsonb not null default '[]'::jsonb constraint bsb_eval_runs_scorers_check check (jsonb_typeof("scorers") = 'array');
 alter table "better_supabase"."eval_runs" add column if not exists "scorer_hash" text;
+alter table "better_supabase"."eval_runs" add column if not exists "split" text not null default 'main' constraint bsb_eval_runs_split_check check ("split" in ('main', 'holdout'));
 alter table "better_supabase"."eval_runs" add column if not exists "status" text not null default 'running' constraint bsb_eval_runs_status_check check ("status" in ('running', 'completed', 'failed', 'cancelled'));
 alter table "better_supabase"."eval_runs" add column if not exists "summary" jsonb;
 alter table "better_supabase"."eval_runs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."eval_runs" add column if not exists "finished_at" timestamptz;
 create index if not exists "eval_runs_id_idx" on "better_supabase"."eval_runs" ("id");
+alter table "better_supabase"."eval_runs" add column if not exists "split" text not null default 'main' constraint bsb_eval_runs_split_check1 check ("split" in ('main', 'holdout'));
 create index if not exists "eval_runs_dataset_idx" on "better_supabase"."eval_runs" ("dataset_id", "created_at" desc);
 alter table "better_supabase"."eval_runs" enable row level security;
 grant all on "better_supabase"."eval_runs" to service_role;
@@ -4994,7 +6593,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -5017,7 +6616,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -5040,7 +6639,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -5063,7 +6662,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -5086,7 +6685,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -5109,7 +6708,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -5147,8 +6746,8 @@ $$;
 revoke execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) to service_role;
 
--- Adds items, each an object with input and optionally expected and
--- metadata. Returns the number added; a dataset holds at most 5000.
+-- Adds items, each an object with input and optionally expected, metadata and
+-- split (main or holdout). Returns the number added; a dataset holds at most 5000.
 create or replace function "better_supabase"."create_eval_items"(dataset uuid, items jsonb)
 returns integer
 language plpgsql
@@ -5168,11 +6767,14 @@ begin
   if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where jsonb_typeof(e.value) <> 'object' or not (e.value ? 'input')) then
     raise exception 'every item needs an input' using errcode = '22023', hint = 'AI_EVAL_INVALID';
   end if;
+  if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where coalesce(e.value ->> 'split', 'main') not in ('main', 'holdout')) then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
   if (select count(*) from "better_supabase"."eval_items" x where x."dataset_id" = create_eval_items.dataset) + jsonb_array_length(create_eval_items.items) > 5000 then
     raise exception 'A dataset holds at most 5000 items' using errcode = '54000', hint = 'AI_EVAL_DATASET_FULL';
   end if;
-  insert into "better_supabase"."eval_items" ("dataset_id", "input", "expected", "metadata")
-  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb)
+  insert into "better_supabase"."eval_items" ("dataset_id", "input", "expected", "metadata", "split")
+  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb), coalesce(e.value ->> 'split', 'main')
   from jsonb_array_elements(create_eval_items.items) e;
   get diagnostics v_count = row_count;
   return v_count;
@@ -5196,7 +6798,8 @@ revoke execute on function "better_supabase"."create_eval_items_from_feedback"(u
 grant execute on function "better_supabase"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer) to service_role;
 
 -- The items of a dataset in id order after the given id. With pending_run,
--- only the items that run has no result for yet, so a job can resume.
+-- only the items of that run's split that it has no result for yet, so a job
+-- can resume.
 create or replace function "better_supabase"."list_eval_items"(dataset uuid, pending_run uuid default null, after uuid default null, max_rows integer default 100)
 returns jsonb
 language plpgsql
@@ -5207,13 +6810,16 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'split', p."split", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_items" x
       where x."dataset_id" = list_eval_items.dataset
         and (list_eval_items.after is null or x."id" > list_eval_items.after)
-        and (list_eval_items.pending_run is null or not exists (
-          select 1 from "better_supabase"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+        and (list_eval_items.pending_run is null or (
+          x."split" = (select y."split" from "better_supabase"."eval_runs" y where y."id" = list_eval_items.pending_run)
+          and not exists (
+            select 1 from "better_supabase"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+          )
         ))
       order by x."id"
       limit least(greatest(coalesce(list_eval_items.max_rows, 100), 1), 1000)
@@ -5229,9 +6835,11 @@ grant execute on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, 
 -- maxOutputTokens, seed), so a compare can tell runs apart. scorers describes
 -- the scorers the run uses and is kept with it, with a hash compare checks. An
 -- llm_judge scorer needs a judgeModel other than the model under test, since a
--- model never grades itself.
+-- model never grades itself. split is the part of the dataset the run covers.
+-- calibration refuses an llm_judge scorer whose latest calibration is below its
+-- minAgreementBps or has fewer labels than its minItems (20 without one).
 
-create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
+create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb, split text default 'main', calibration jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -5263,14 +6871,38 @@ begin
   ) then
     raise exception 'The judge model % is the model under test', create_eval_run.model using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
   end if;
-  insert into "better_supabase"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash")
-  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'))
+  if coalesce(create_eval_run.split, 'main') not in ('main', 'holdout') then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if create_eval_run.calibration is not null then
+    if jsonb_typeof(create_eval_run.calibration) <> 'object' or jsonb_typeof(create_eval_run.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(v_scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "better_supabase"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."tenant_id" is null or k."tenant_id" = v_dataset."tenant_id")
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (create_eval_run.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((create_eval_run.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "better_supabase"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash", "split")
+  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'), coalesce(create_eval_run.split, 'main'))
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) to service_role;
+revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) to service_role;
 
 -- Stores the output and scores of one item in a running run, replacing an
 -- earlier result so a retried job is safe. scores maps a scorer name to
@@ -5369,7 +7001,7 @@ begin
       raise exception 'No eval run %', finish_eval_run.run using errcode = 'P0002', hint = 'AI_EVAL_RUN_NOT_FOUND';
     end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."finish_eval_run"(uuid, text) from public, anon, authenticated;
@@ -5390,7 +7022,7 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_eval_run"(uuid) from public, anon, authenticated;
@@ -5407,7 +7039,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'split', p."split", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_runs" x where x."dataset_id" = list_eval_runs.dataset
       order by x."created_at" desc limit least(greatest(coalesce(list_eval_runs.max_rows, 100), 1), 1000)
@@ -5448,7 +7080,7 @@ grant execute on function "better_supabase"."list_eval_results"(uuid, boolean, u
 -- passed it and the candidate did not, or, with score_drop, when its average
 -- score fell by more than that. It improved on the reverse. Items only one run
 -- has a result for count as missing. Runs compare only under the same sampling
--- (temperature, topP, maxOutputTokens, seed) and the same scorers: a
+-- (temperature, topP, maxOutputTokens, seed), split and scorers: a
 -- difference is refused unless allow_mismatch is true, and mismatches names
 -- each one either way. The model and provider may differ, since that is what
 -- a compare usually tests.
@@ -5483,6 +7115,8 @@ begin
   from (
     select c.key from unnest(array['temperature', 'topP', 'maxOutputTokens', 'seed']) as c(key)
     where v_base."config" -> c.key is distinct from v_candidate."config" -> c.key
+    union all
+    select 'split' where v_base."split" <> v_candidate."split"
     union all
     select 'scorers'
     where coalesce(v_base."scorer_hash", encode(extensions.digest(v_base."scorers"::text, 'sha256'), 'hex'))
@@ -5528,25 +7162,352 @@ $$;
 revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
 grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;
 
+-- How well a scorer agrees with people, one row per check. scorer_hash is the
+-- hash of the whole scorer description, so a changed rubric, threshold or judge
+-- model starts without one.
+-- better_supabase.eval_calibrations is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."eval_calibrations" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."eval_calibrations" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."eval_calibrations" add column if not exists "scorer" jsonb constraint bsb_eval_calibrations_scorer_check check (jsonb_typeof("scorer") = 'object');
+alter table "better_supabase"."eval_calibrations" add column if not exists "scorer_hash" text;
+alter table "better_supabase"."eval_calibrations" add column if not exists "items" integer constraint bsb_eval_calibrations_items_check check ("items" >= 1);
+alter table "better_supabase"."eval_calibrations" add column if not exists "agreed" integer constraint bsb_eval_calibrations_check check ("agreed" >= 0 and "agreed" <= "items");
+alter table "better_supabase"."eval_calibrations" add column if not exists "false_passes" integer constraint bsb_eval_calibrations_false_passes_check check ("false_passes" >= 0);
+alter table "better_supabase"."eval_calibrations" add column if not exists "false_fails" integer constraint bsb_eval_calibrations_false_fails_check check ("false_fails" >= 0);
+alter table "better_supabase"."eval_calibrations" add column if not exists "agreement_bps" integer constraint bsb_eval_calibrations_agreement_bps_check check ("agreement_bps" >= 0 and "agreement_bps" <= 10000);
+alter table "better_supabase"."eval_calibrations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_calibrations_id_idx" on "better_supabase"."eval_calibrations" ("id");
+create index if not exists "eval_calibrations_scorer_idx" on "better_supabase"."eval_calibrations" ("tenant_id", "scorer_hash", "created_at" desc);
+alter table "better_supabase"."eval_calibrations" enable row level security;
+grant all on "better_supabase"."eval_calibrations" to service_role;
+
+-- A monitor scores sample_bps of the finished ai-chat runs. It keeps no prompt
+-- and no answer: the run holds those, under that chat's own access and
+-- retention.
+-- better_supabase.eval_monitors is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."eval_monitors" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."eval_monitors" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."eval_monitors" add column if not exists "name" text constraint bsb_eval_monitors_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$');
+alter table "better_supabase"."eval_monitors" add column if not exists "agent_id" text;
+alter table "better_supabase"."eval_monitors" add column if not exists "sample_bps" integer constraint bsb_eval_monitors_sample_bps_check check ("sample_bps" >= 1 and "sample_bps" <= 10000);
+alter table "better_supabase"."eval_monitors" add column if not exists "scorers" jsonb constraint bsb_eval_monitors_scorers_check check (jsonb_typeof("scorers") = 'array');
+alter table "better_supabase"."eval_monitors" add column if not exists "alert_below_bps" integer constraint bsb_eval_monitors_alert_below_bps_check check ("alert_below_bps" >= 1 and "alert_below_bps" <= 10000);
+alter table "better_supabase"."eval_monitors" add column if not exists "window_size" integer not null default 100 constraint bsb_eval_monitors_window_size_check check ("window_size" >= 20 and "window_size" <= 1000);
+alter table "better_supabase"."eval_monitors" add column if not exists "enabled" boolean not null default true;
+alter table "better_supabase"."eval_monitors" add column if not exists "notified_status" text not null default 'ok' constraint bsb_eval_monitors_notified_status_check check ("notified_status" in ('ok', 'failing'));
+alter table "better_supabase"."eval_monitors" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_monitors_id_idx" on "better_supabase"."eval_monitors" ("id");
+create unique index if not exists "bsb_eval_monitors_key" on "better_supabase"."eval_monitors" ((coalesce("tenant_id"::text, '')), "name");
+create index if not exists "eval_monitors_tenant_idx" on "better_supabase"."eval_monitors" ("tenant_id");
+alter table "better_supabase"."eval_monitors" enable row level security;
+grant all on "better_supabase"."eval_monitors" to service_role;
+
+-- better_supabase.eval_monitor_scores is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."eval_monitor_scores" add column if not exists "monitor_id" uuid references "better_supabase"."eval_monitors" ("id") on delete cascade;
+alter table "better_supabase"."eval_monitor_scores" add column if not exists "run_id" uuid;
+alter table "better_supabase"."eval_monitor_scores" add column if not exists "scores" jsonb not null default '{}'::jsonb constraint bsb_eval_monitor_scores_scores_check check (jsonb_typeof("scores") = 'object');
+alter table "better_supabase"."eval_monitor_scores" add column if not exists "passed" boolean;
+alter table "better_supabase"."eval_monitor_scores" add column if not exists "error" text;
+alter table "better_supabase"."eval_monitor_scores" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_monitor_scores_recent_idx" on "better_supabase"."eval_monitor_scores" ("monitor_id", "created_at" desc);
+alter table "better_supabase"."eval_monitor_scores" enable row level security;
+grant all on "better_supabase"."eval_monitor_scores" to service_role;
+
+-- Stores how a scorer did against human labels. labels is an array of objects
+-- with expected (the person's verdict) and actual (the scorer's).
+create or replace function "better_supabase"."record_eval_calibration"(scorer jsonb, labels jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_calibrations"%rowtype;
+  v_items integer;
+  v_false_passes integer;
+  v_false_fails integer;
+begin
+  if jsonb_typeof(record_eval_calibration.scorer) is distinct from 'object' or jsonb_typeof(record_eval_calibration.labels) is distinct from 'array' then
+    raise exception 'scorer must be a JSON object and labels a JSON array' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(record_eval_calibration.labels) e
+    where jsonb_typeof(e.value -> 'expected') is distinct from 'boolean' or jsonb_typeof(e.value -> 'actual') is distinct from 'boolean'
+  ) or jsonb_array_length(record_eval_calibration.labels) = 0 then
+    raise exception 'every label needs an expected and an actual verdict' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  select count(*),
+    count(*) filter (where e.value -> 'actual' = 'true'::jsonb and e.value -> 'expected' = 'false'::jsonb),
+    count(*) filter (where e.value -> 'actual' = 'false'::jsonb and e.value -> 'expected' = 'true'::jsonb)
+  into v_items, v_false_passes, v_false_fails
+  from jsonb_array_elements(record_eval_calibration.labels) e;
+  insert into "better_supabase"."eval_calibrations" ("tenant_id", "scorer", "scorer_hash", "items", "agreed", "false_passes", "false_fails", "agreement_bps")
+  values (record_eval_calibration.tenant, record_eval_calibration.scorer, encode(extensions.digest(record_eval_calibration.scorer::text, 'sha256'), 'hex'),
+    v_items, v_items - v_false_passes - v_false_fails, v_false_passes, v_false_fails,
+    floor((v_items - v_false_passes - v_false_fails) * 10000.0 / v_items)::integer)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) to service_role;
+
+-- The latest calibration of exactly this scorer that a tenant may use: its own
+-- or the system's. Null when there is none.
+create or replace function "better_supabase"."get_eval_calibration"(scorer jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_calibrations"%rowtype;
+begin
+  select x.* into v_row from "better_supabase"."eval_calibrations" x
+  where x."scorer_hash" = encode(extensions.digest(get_eval_calibration.scorer::text, 'sha256'), 'hex')
+    and (x."tenant_id" is null or x."tenant_id" = get_eval_calibration.tenant)
+  order by x."created_at" desc limit 1;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) to service_role;
+
+-- Creates a monitor for a tenant's runs (every tenant's without one), or
+-- changes the one with that name. A new threshold or scorer keeps its scores.
+create or replace function "better_supabase"."upsert_eval_monitor"(name text, sample_bps integer, scorers jsonb, tenant uuid default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_monitors"%rowtype;
+begin
+  if jsonb_typeof(upsert_eval_monitor.scorers) is distinct from 'array' or jsonb_array_length(upsert_eval_monitor.scorers) = 0 then
+    raise exception 'scorers must be a JSON array with a scorer' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+    where e.value ->> 'kind' = 'llm_judge' and coalesce(e.value ->> 'judgeModel', '') = ''
+  ) then
+    raise exception 'An llm_judge scorer needs a judgeModel' using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
+  end if;
+  if upsert_eval_monitor.calibration is not null then
+    if jsonb_typeof(upsert_eval_monitor.calibration) <> 'object' or jsonb_typeof(upsert_eval_monitor.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "better_supabase"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."tenant_id" is null or k."tenant_id" = upsert_eval_monitor.tenant)
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (upsert_eval_monitor.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((upsert_eval_monitor.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "better_supabase"."eval_monitors" ("tenant_id", "name", "agent_id", "sample_bps", "scorers", "alert_below_bps", "window_size", "enabled")
+  values (upsert_eval_monitor.tenant, upsert_eval_monitor.name, upsert_eval_monitor.agent, upsert_eval_monitor.sample_bps, upsert_eval_monitor.scorers, upsert_eval_monitor.alert_below_bps, coalesce(upsert_eval_monitor.window_size, 100), coalesce(upsert_eval_monitor.enabled, true))
+  on conflict ((coalesce("tenant_id"::text, '')), "name") do update set
+    "agent_id" = excluded."agent_id", "sample_bps" = excluded."sample_bps", "scorers" = excluded."scorers",
+    "alert_below_bps" = excluded."alert_below_bps", "window_size" = excluded."window_size", "enabled" = excluded."enabled"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) to service_role;
+
+create or replace function "better_supabase"."get_eval_monitor"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_monitors"%rowtype;
+begin
+  select x.* into v_row from "better_supabase"."eval_monitors" x where x."id" = get_eval_monitor.monitor;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_monitor"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_monitor"(uuid) to service_role;
+
+-- A tenant's monitors (the system's without one), by name.
+create or replace function "better_supabase"."list_eval_monitors"(tenant uuid default null, max_rows integer default 200)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'tenant_id', p."tenant_id", 'name', p."name", 'agent_id', p."agent_id", 'sample_bps', p."sample_bps", 'scorers', p."scorers", 'alert_below_bps', p."alert_below_bps", 'window_size', p."window_size", 'enabled', p."enabled", 'notified_status', p."notified_status", 'created_at', p."created_at") order by p."name", p."id"), '[]'::jsonb)
+    from (
+      select x.* from "better_supabase"."eval_monitors" x
+      where coalesce(x."tenant_id"::text, '') = coalesce(list_eval_monitors.tenant::text, '')
+      order by x."name", x."id"
+      limit least(greatest(coalesce(list_eval_monitors.max_rows, 200), 1), 1000)
+    ) p
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_eval_monitors"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_eval_monitors"(uuid, integer) to service_role;
+
+-- Needs the ai-chat block with the parent of each message.
+create or replace function "better_supabase"."list_eval_monitor_samples"(monitor uuid, max_rows integer default 50)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  raise exception 'list_eval_monitor_samples needs the ai-chat block' using errcode = '55000', hint = 'AI_EVAL_MONITOR_UNAVAILABLE';
+end;
+$$;
+revoke execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) to service_role;
+
+-- Stores the scores of one run. A retry replaces them. The run passes when
+-- there is no error and every scorer passed.
+create or replace function "better_supabase"."record_eval_monitor_score"(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_scores jsonb := coalesce(record_eval_monitor_score.scores, '{}'::jsonb);
+begin
+  if not exists (select 1 from "better_supabase"."eval_monitors" x where x."id" = record_eval_monitor_score.monitor) then
+    raise exception 'No eval monitor %', record_eval_monitor_score.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  if jsonb_typeof(v_scores) <> 'object' then
+    raise exception 'scores must be a JSON object' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  insert into "better_supabase"."eval_monitor_scores" ("monitor_id", "run_id", "scores", "passed", "error")
+  values (record_eval_monitor_score.monitor, record_eval_monitor_score.run, v_scores,
+    record_eval_monitor_score.error is null and not exists (select 1 from jsonb_each(v_scores) e where (e.value ->> 'passed') is distinct from 'true'),
+    record_eval_monitor_score.error)
+  on conflict ("monitor_id", "run_id") do update set
+    "scores" = excluded."scores", "passed" = excluded."passed", "error" = excluded."error";
+end;
+$$;
+revoke execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) to service_role;
+
+-- The pass rate over a monitor's latest window_size scored runs. A run whose
+-- scoring failed counts as errored and not toward the rate. status is pending
+-- below 20 scores, failing under alert_below_bps and ok otherwise.
+create or replace function "better_supabase"."get_eval_monitor_health"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_monitor "better_supabase"."eval_monitors"%rowtype;
+  v_scored integer;
+  v_passed integer;
+  v_errored integer;
+  v_rate integer;
+begin
+  select x.* into v_monitor from "better_supabase"."eval_monitors" x where x."id" = get_eval_monitor_health.monitor;
+  if not found then
+    raise exception 'No eval monitor %', get_eval_monitor_health.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  select count(*) filter (where w."error" is null), count(*) filter (where w."passed"), count(*) filter (where w."error" is not null)
+  into v_scored, v_passed, v_errored
+  from (
+    select x.* from "better_supabase"."eval_monitor_scores" x where x."monitor_id" = v_monitor."id"
+    order by x."created_at" desc limit v_monitor."window_size"
+  ) w;
+  v_rate := case when v_scored > 0 then floor(v_passed * 10000.0 / v_scored)::integer end;
+  return jsonb_build_object(
+    'scored', v_scored,
+    'passed', v_passed,
+    'errored', v_errored,
+    'pass_rate_bps', v_rate,
+    'status', case
+      when v_scored < 20 then 'pending'
+      when v_monitor."alert_below_bps" is not null and v_rate < v_monitor."alert_below_bps" then 'failing'
+      else 'ok' end,
+    'notified_status', v_monitor."notified_status"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_monitor_health"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_monitor_health"(uuid) to service_role;
+
+-- Records that people were told about a monitor's status, so a job that was
+-- stopped before it could tell them tries again.
+create or replace function "better_supabase"."acknowledge_eval_monitor_status"(monitor uuid, status text)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if acknowledge_eval_monitor_status.status not in ('ok', 'failing') then
+    raise exception 'status must be ok or failing' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  update "better_supabase"."eval_monitors" x set "notified_status" = acknowledge_eval_monitor_status.status
+  where x."id" = acknowledge_eval_monitor_status.monitor;
+  if not found then
+    raise exception 'No eval monitor %', acknowledge_eval_monitor_status.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
--- @bsb-hash sha256:3ea89c222d850b20056cd428219c8dd3d925fb8af110dc27260a4a0b3b81f4d2
+-- @bsb-hash sha256:897a6593f7fe28e47e0970dc6530a04a5c0600f6d6d4131e3fcad3d00556f8be
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-evals', 2, 'managed')
+values ('ai-evals', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
--- @bsb-block ai-evals@2 managed
--- @bsb-hash sha256:bd67901d277e8c595159053122736791fd9c29b5cc1c74e25dabb62675ffeb27
--- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.
+-- @bsb-block ai-evals@3 managed
+-- @bsb-hash sha256:80d57f91fb42432dfdd2b810c216fde731ba4a8921dee1939e4d1e80d6e4403c
+-- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -5575,6 +7536,7 @@ create table "better_supabase"."eval_items" (
   "metadata" jsonb not null default '{}'::jsonb constraint bsb_eval_items_metadata_check check (jsonb_typeof("metadata") = 'object'),
   "source_chat_id" text,
   "source_message_id" text,
+  "split" text not null default 'main' constraint bsb_eval_items_split_check check ("split" in ('main', 'holdout')),
   "created_at" timestamptz not null default now()
 );
 create index "eval_items_dataset_idx" on "better_supabase"."eval_items" ("dataset_id", "id");
@@ -5593,6 +7555,7 @@ create table "better_supabase"."eval_runs" (
   "config" jsonb not null default '{}'::jsonb constraint bsb_eval_runs_config_check check (jsonb_typeof("config") = 'object'),
   "scorers" jsonb not null default '[]'::jsonb constraint bsb_eval_runs_scorers_check check (jsonb_typeof("scorers") = 'array'),
   "scorer_hash" text,
+  "split" text not null default 'main' constraint bsb_eval_runs_split_check check ("split" in ('main', 'holdout')),
   "status" text not null default 'running' constraint bsb_eval_runs_status_check check ("status" in ('running', 'completed', 'failed', 'cancelled')),
   "summary" jsonb,
   "created_at" timestamptz not null default now(),
@@ -6063,7 +8026,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."org_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -6086,7 +8049,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."org_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -6109,7 +8072,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."org_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -6132,7 +8095,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."org_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -6155,7 +8118,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."org_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -6178,7 +8141,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."org_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'split', x."split", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."org_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -6216,8 +8179,8 @@ $$;
 revoke execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) to service_role;
 
--- Adds items, each an object with input and optionally expected and
--- metadata. Returns the number added; a dataset holds at most 5000.
+-- Adds items, each an object with input and optionally expected, metadata and
+-- split (main or holdout). Returns the number added; a dataset holds at most 5000.
 create or replace function "better_supabase"."create_eval_items"(dataset uuid, items jsonb)
 returns integer
 language plpgsql
@@ -6237,11 +8200,14 @@ begin
   if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where jsonb_typeof(e.value) <> 'object' or not (e.value ? 'input')) then
     raise exception 'every item needs an input' using errcode = '22023', hint = 'AI_EVAL_INVALID';
   end if;
+  if exists (select 1 from jsonb_array_elements(create_eval_items.items) e where coalesce(e.value ->> 'split', 'main') not in ('main', 'holdout')) then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
   if (select count(*) from "better_supabase"."eval_items" x where x."dataset_id" = create_eval_items.dataset) + jsonb_array_length(create_eval_items.items) > 5000 then
     raise exception 'A dataset holds at most 5000 items' using errcode = '54000', hint = 'AI_EVAL_DATASET_FULL';
   end if;
-  insert into "better_supabase"."eval_items" ("dataset_id", "input", "expected", "metadata")
-  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb)
+  insert into "better_supabase"."eval_items" ("dataset_id", "input", "expected", "metadata", "split")
+  select create_eval_items.dataset, e.value -> 'input', e.value -> 'expected', coalesce(e.value -> 'metadata', '{}'::jsonb), coalesce(e.value ->> 'split', 'main')
   from jsonb_array_elements(create_eval_items.items) e;
   get diagnostics v_count = row_count;
   return v_count;
@@ -6265,7 +8231,8 @@ revoke execute on function "better_supabase"."create_eval_items_from_feedback"(u
 grant execute on function "better_supabase"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer) to service_role;
 
 -- The items of a dataset in id order after the given id. With pending_run,
--- only the items that run has no result for yet, so a job can resume.
+-- only the items of that run's split that it has no result for yet, so a job
+-- can resume.
 create or replace function "better_supabase"."list_eval_items"(dataset uuid, pending_run uuid default null, after uuid default null, max_rows integer default 100)
 returns jsonb
 language plpgsql
@@ -6276,13 +8243,16 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'input', p."input", 'expected', p."expected", 'metadata', p."metadata", 'source_chat_id', p."source_chat_id", 'source_message_id', p."source_message_id", 'split', p."split", 'created_at', p."created_at") order by p."id"), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_items" x
       where x."dataset_id" = list_eval_items.dataset
         and (list_eval_items.after is null or x."id" > list_eval_items.after)
-        and (list_eval_items.pending_run is null or not exists (
-          select 1 from "better_supabase"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+        and (list_eval_items.pending_run is null or (
+          x."split" = (select y."split" from "better_supabase"."eval_runs" y where y."id" = list_eval_items.pending_run)
+          and not exists (
+            select 1 from "better_supabase"."eval_results" y where y."run_id" = list_eval_items.pending_run and y."item_id" = x."id"
+          )
         ))
       order by x."id"
       limit least(greatest(coalesce(list_eval_items.max_rows, 100), 1), 1000)
@@ -6298,9 +8268,11 @@ grant execute on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, 
 -- maxOutputTokens, seed), so a compare can tell runs apart. scorers describes
 -- the scorers the run uses and is kept with it, with a hash compare checks. An
 -- llm_judge scorer needs a judgeModel other than the model under test, since a
--- model never grades itself.
+-- model never grades itself. split is the part of the dataset the run covers.
+-- calibration refuses an llm_judge scorer whose latest calibration is below its
+-- minAgreementBps or has fewer labels than its minItems (20 without one).
 
-create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
+create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb, split text default 'main', calibration jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6332,14 +8304,38 @@ begin
   ) then
     raise exception 'The judge model % is the model under test', create_eval_run.model using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
   end if;
-  insert into "better_supabase"."eval_runs" ("dataset_id", "org_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash")
-  values (create_eval_run.dataset, v_dataset."org_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'))
+  if coalesce(create_eval_run.split, 'main') not in ('main', 'holdout') then
+    raise exception 'split must be main or holdout' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if create_eval_run.calibration is not null then
+    if jsonb_typeof(create_eval_run.calibration) <> 'object' or jsonb_typeof(create_eval_run.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(v_scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "better_supabase"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."org_id" is null or k."org_id" = v_dataset."org_id")
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (create_eval_run.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((create_eval_run.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "better_supabase"."eval_runs" ("dataset_id", "org_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash", "split")
+  values (create_eval_run.dataset, v_dataset."org_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'), coalesce(create_eval_run.split, 'main'))
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."org_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."org_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) to service_role;
+revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) to service_role;
 
 -- Stores the output and scores of one item in a running run, replacing an
 -- earlier result so a retried job is safe. scores maps a scorer name to
@@ -6438,7 +8434,7 @@ begin
       raise exception 'No eval run %', finish_eval_run.run using errcode = 'P0002', hint = 'AI_EVAL_RUN_NOT_FOUND';
     end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."org_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."org_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."finish_eval_run"(uuid, text) from public, anon, authenticated;
@@ -6459,7 +8455,7 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."org_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."org_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_eval_run"(uuid) from public, anon, authenticated;
@@ -6476,7 +8472,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."org_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."org_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'split', p."split", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_runs" x where x."dataset_id" = list_eval_runs.dataset
       order by x."created_at" desc limit least(greatest(coalesce(list_eval_runs.max_rows, 100), 1), 1000)
@@ -6517,7 +8513,7 @@ grant execute on function "better_supabase"."list_eval_results"(uuid, boolean, u
 -- passed it and the candidate did not, or, with score_drop, when its average
 -- score fell by more than that. It improved on the reverse. Items only one run
 -- has a result for count as missing. Runs compare only under the same sampling
--- (temperature, topP, maxOutputTokens, seed) and the same scorers: a
+-- (temperature, topP, maxOutputTokens, seed), split and scorers: a
 -- difference is refused unless allow_mismatch is true, and mismatches names
 -- each one either way. The model and provider may differ, since that is what
 -- a compare usually tests.
@@ -6552,6 +8548,8 @@ begin
   from (
     select c.key from unnest(array['temperature', 'topP', 'maxOutputTokens', 'seed']) as c(key)
     where v_base."config" -> c.key is distinct from v_candidate."config" -> c.key
+    union all
+    select 'split' where v_base."split" <> v_candidate."split"
     union all
     select 'scorers'
     where coalesce(v_base."scorer_hash", encode(extensions.digest(v_base."scorers"::text, 'sha256'), 'hex'))
@@ -6597,16 +8595,348 @@ $$;
 revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
 grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;
 
+-- How well a scorer agrees with people, one row per check. scorer_hash is the
+-- hash of the whole scorer description, so a changed rubric, threshold or judge
+-- model starts without one.
+create table "better_supabase"."eval_calibrations" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid,
+  "scorer" jsonb not null constraint bsb_eval_calibrations_scorer_check check (jsonb_typeof("scorer") = 'object'),
+  "scorer_hash" text not null,
+  "items" integer not null constraint bsb_eval_calibrations_items_check check ("items" >= 1),
+  "agreed" integer not null constraint bsb_eval_calibrations_check check ("agreed" >= 0 and "agreed" <= "items"),
+  "false_passes" integer not null constraint bsb_eval_calibrations_false_passes_check check ("false_passes" >= 0),
+  "false_fails" integer not null constraint bsb_eval_calibrations_false_fails_check check ("false_fails" >= 0),
+  "agreement_bps" integer not null constraint bsb_eval_calibrations_agreement_bps_check check ("agreement_bps" >= 0 and "agreement_bps" <= 10000),
+  "created_at" timestamptz not null default now()
+);
+create index "eval_calibrations_scorer_idx" on "better_supabase"."eval_calibrations" ("org_id", "scorer_hash", "created_at" desc);
+alter table "better_supabase"."eval_calibrations" enable row level security;
+revoke all on "better_supabase"."eval_calibrations" from public, anon, authenticated;
+grant all on "better_supabase"."eval_calibrations" to service_role;
+
+-- A monitor scores sample_bps of the finished ai-chat runs. It keeps no prompt
+-- and no answer: the run holds those, under that chat's own access and
+-- retention.
+create table "better_supabase"."eval_monitors" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid,
+  "name" text not null constraint bsb_eval_monitors_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
+  "agent_id" text,
+  "sample_bps" integer not null constraint bsb_eval_monitors_sample_bps_check check ("sample_bps" >= 1 and "sample_bps" <= 10000),
+  "scorers" jsonb not null constraint bsb_eval_monitors_scorers_check check (jsonb_typeof("scorers") = 'array'),
+  "alert_below_bps" integer constraint bsb_eval_monitors_alert_below_bps_check check ("alert_below_bps" >= 1 and "alert_below_bps" <= 10000),
+  "window_size" integer not null default 100 constraint bsb_eval_monitors_window_size_check check ("window_size" >= 20 and "window_size" <= 1000),
+  "enabled" boolean not null default true,
+  "notified_status" text not null default 'ok' constraint bsb_eval_monitors_notified_status_check check ("notified_status" in ('ok', 'failing')),
+  "created_at" timestamptz not null default now()
+);
+create unique index "bsb_eval_monitors_key" on "better_supabase"."eval_monitors" ((coalesce("org_id"::text, '')), "name");
+create index "eval_monitors_tenant_idx" on "better_supabase"."eval_monitors" ("org_id");
+alter table "better_supabase"."eval_monitors" enable row level security;
+revoke all on "better_supabase"."eval_monitors" from public, anon, authenticated;
+grant all on "better_supabase"."eval_monitors" to service_role;
+
+create table "better_supabase"."eval_monitor_scores" (
+  "monitor_id" uuid not null references "better_supabase"."eval_monitors" ("id") on delete cascade,
+  "run_id" uuid not null,
+  "scores" jsonb not null default '{}'::jsonb constraint bsb_eval_monitor_scores_scores_check check (jsonb_typeof("scores") = 'object'),
+  "passed" boolean not null,
+  "error" text,
+  "created_at" timestamptz not null default now(),
+  primary key ("monitor_id", "run_id")
+);
+create index "eval_monitor_scores_recent_idx" on "better_supabase"."eval_monitor_scores" ("monitor_id", "created_at" desc);
+alter table "better_supabase"."eval_monitor_scores" enable row level security;
+revoke all on "better_supabase"."eval_monitor_scores" from public, anon, authenticated;
+grant all on "better_supabase"."eval_monitor_scores" to service_role;
+
+-- Stores how a scorer did against human labels. labels is an array of objects
+-- with expected (the person's verdict) and actual (the scorer's).
+create or replace function "better_supabase"."record_eval_calibration"(scorer jsonb, labels jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_calibrations"%rowtype;
+  v_items integer;
+  v_false_passes integer;
+  v_false_fails integer;
+begin
+  if jsonb_typeof(record_eval_calibration.scorer) is distinct from 'object' or jsonb_typeof(record_eval_calibration.labels) is distinct from 'array' then
+    raise exception 'scorer must be a JSON object and labels a JSON array' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(record_eval_calibration.labels) e
+    where jsonb_typeof(e.value -> 'expected') is distinct from 'boolean' or jsonb_typeof(e.value -> 'actual') is distinct from 'boolean'
+  ) or jsonb_array_length(record_eval_calibration.labels) = 0 then
+    raise exception 'every label needs an expected and an actual verdict' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  select count(*),
+    count(*) filter (where e.value -> 'actual' = 'true'::jsonb and e.value -> 'expected' = 'false'::jsonb),
+    count(*) filter (where e.value -> 'actual' = 'false'::jsonb and e.value -> 'expected' = 'true'::jsonb)
+  into v_items, v_false_passes, v_false_fails
+  from jsonb_array_elements(record_eval_calibration.labels) e;
+  insert into "better_supabase"."eval_calibrations" ("org_id", "scorer", "scorer_hash", "items", "agreed", "false_passes", "false_fails", "agreement_bps")
+  values (record_eval_calibration.tenant, record_eval_calibration.scorer, encode(extensions.digest(record_eval_calibration.scorer::text, 'sha256'), 'hex'),
+    v_items, v_items - v_false_passes - v_false_fails, v_false_passes, v_false_fails,
+    floor((v_items - v_false_passes - v_false_fails) * 10000.0 / v_items)::integer)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) to service_role;
+
+-- The latest calibration of exactly this scorer that a tenant may use: its own
+-- or the system's. Null when there is none.
+create or replace function "better_supabase"."get_eval_calibration"(scorer jsonb, tenant uuid default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_calibrations"%rowtype;
+begin
+  select x.* into v_row from "better_supabase"."eval_calibrations" x
+  where x."scorer_hash" = encode(extensions.digest(get_eval_calibration.scorer::text, 'sha256'), 'hex')
+    and (x."org_id" is null or x."org_id" = get_eval_calibration.tenant)
+  order by x."created_at" desc limit 1;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) to service_role;
+
+-- Creates a monitor for a tenant's runs (every tenant's without one), or
+-- changes the one with that name. A new threshold or scorer keeps its scores.
+create or replace function "better_supabase"."upsert_eval_monitor"(name text, sample_bps integer, scorers jsonb, tenant uuid default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_monitors"%rowtype;
+begin
+  if jsonb_typeof(upsert_eval_monitor.scorers) is distinct from 'array' or jsonb_array_length(upsert_eval_monitor.scorers) = 0 then
+    raise exception 'scorers must be a JSON array with a scorer' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+    where e.value ->> 'kind' = 'llm_judge' and coalesce(e.value ->> 'judgeModel', '') = ''
+  ) then
+    raise exception 'An llm_judge scorer needs a judgeModel' using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
+  end if;
+  if upsert_eval_monitor.calibration is not null then
+    if jsonb_typeof(upsert_eval_monitor.calibration) <> 'object' or jsonb_typeof(upsert_eval_monitor.calibration -> 'minAgreementBps') is distinct from 'number' then
+      raise exception 'calibration needs a minAgreementBps' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(upsert_eval_monitor.scorers) e
+      where e.value ->> 'kind' = 'llm_judge' and not exists (
+        select 1 from (
+          select k."agreement_bps" as agreement, k."items" as labelled
+          from "better_supabase"."eval_calibrations" k
+          where k."scorer_hash" = encode(extensions.digest(e.value::text, 'sha256'), 'hex')
+            and (k."org_id" is null or k."org_id" = upsert_eval_monitor.tenant)
+          order by k."created_at" desc limit 1
+        ) latest
+        where latest.agreement >= (upsert_eval_monitor.calibration ->> 'minAgreementBps')::numeric
+          and latest.labelled >= coalesce((upsert_eval_monitor.calibration ->> 'minItems')::numeric, 20)
+      )
+    ) then
+      raise exception 'An llm_judge scorer has no calibration that meets the requirement' using errcode = '22023', hint = 'AI_EVAL_JUDGE_UNCALIBRATED';
+    end if;
+  end if;
+  insert into "better_supabase"."eval_monitors" ("org_id", "name", "agent_id", "sample_bps", "scorers", "alert_below_bps", "window_size", "enabled")
+  values (upsert_eval_monitor.tenant, upsert_eval_monitor.name, upsert_eval_monitor.agent, upsert_eval_monitor.sample_bps, upsert_eval_monitor.scorers, upsert_eval_monitor.alert_below_bps, coalesce(upsert_eval_monitor.window_size, 100), coalesce(upsert_eval_monitor.enabled, true))
+  on conflict ((coalesce("org_id"::text, '')), "name") do update set
+    "agent_id" = excluded."agent_id", "sample_bps" = excluded."sample_bps", "scorers" = excluded."scorers",
+    "alert_below_bps" = excluded."alert_below_bps", "window_size" = excluded."window_size", "enabled" = excluded."enabled"
+  returning * into v_row;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) to service_role;
+
+create or replace function "better_supabase"."get_eval_monitor"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."eval_monitors"%rowtype;
+begin
+  select x.* into v_row from "better_supabase"."eval_monitors" x where x."id" = get_eval_monitor.monitor;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_monitor"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_monitor"(uuid) to service_role;
+
+-- A tenant's monitors (the system's without one), by name.
+create or replace function "better_supabase"."list_eval_monitors"(tenant uuid default null, max_rows integer default 200)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'tenant_id', p."org_id", 'name', p."name", 'agent_id', p."agent_id", 'sample_bps', p."sample_bps", 'scorers', p."scorers", 'alert_below_bps', p."alert_below_bps", 'window_size', p."window_size", 'enabled', p."enabled", 'notified_status', p."notified_status", 'created_at', p."created_at") order by p."name", p."id"), '[]'::jsonb)
+    from (
+      select x.* from "better_supabase"."eval_monitors" x
+      where coalesce(x."org_id"::text, '') = coalesce(list_eval_monitors.tenant::text, '')
+      order by x."name", x."id"
+      limit least(greatest(coalesce(list_eval_monitors.max_rows, 200), 1), 1000)
+    ) p
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_eval_monitors"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_eval_monitors"(uuid, integer) to service_role;
+
+-- Needs the ai-chat block with the parent of each message.
+create or replace function "better_supabase"."list_eval_monitor_samples"(monitor uuid, max_rows integer default 50)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  raise exception 'list_eval_monitor_samples needs the ai-chat block' using errcode = '55000', hint = 'AI_EVAL_MONITOR_UNAVAILABLE';
+end;
+$$;
+revoke execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) to service_role;
+
+-- Stores the scores of one run. A retry replaces them. The run passes when
+-- there is no error and every scorer passed.
+create or replace function "better_supabase"."record_eval_monitor_score"(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_scores jsonb := coalesce(record_eval_monitor_score.scores, '{}'::jsonb);
+begin
+  if not exists (select 1 from "better_supabase"."eval_monitors" x where x."id" = record_eval_monitor_score.monitor) then
+    raise exception 'No eval monitor %', record_eval_monitor_score.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  if jsonb_typeof(v_scores) <> 'object' then
+    raise exception 'scores must be a JSON object' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  insert into "better_supabase"."eval_monitor_scores" ("monitor_id", "run_id", "scores", "passed", "error")
+  values (record_eval_monitor_score.monitor, record_eval_monitor_score.run, v_scores,
+    record_eval_monitor_score.error is null and not exists (select 1 from jsonb_each(v_scores) e where (e.value ->> 'passed') is distinct from 'true'),
+    record_eval_monitor_score.error)
+  on conflict ("monitor_id", "run_id") do update set
+    "scores" = excluded."scores", "passed" = excluded."passed", "error" = excluded."error";
+end;
+$$;
+revoke execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) to service_role;
+
+-- The pass rate over a monitor's latest window_size scored runs. A run whose
+-- scoring failed counts as errored and not toward the rate. status is pending
+-- below 20 scores, failing under alert_below_bps and ok otherwise.
+create or replace function "better_supabase"."get_eval_monitor_health"(monitor uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_monitor "better_supabase"."eval_monitors"%rowtype;
+  v_scored integer;
+  v_passed integer;
+  v_errored integer;
+  v_rate integer;
+begin
+  select x.* into v_monitor from "better_supabase"."eval_monitors" x where x."id" = get_eval_monitor_health.monitor;
+  if not found then
+    raise exception 'No eval monitor %', get_eval_monitor_health.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+  select count(*) filter (where w."error" is null), count(*) filter (where w."passed"), count(*) filter (where w."error" is not null)
+  into v_scored, v_passed, v_errored
+  from (
+    select x.* from "better_supabase"."eval_monitor_scores" x where x."monitor_id" = v_monitor."id"
+    order by x."created_at" desc limit v_monitor."window_size"
+  ) w;
+  v_rate := case when v_scored > 0 then floor(v_passed * 10000.0 / v_scored)::integer end;
+  return jsonb_build_object(
+    'scored', v_scored,
+    'passed', v_passed,
+    'errored', v_errored,
+    'pass_rate_bps', v_rate,
+    'status', case
+      when v_scored < 20 then 'pending'
+      when v_monitor."alert_below_bps" is not null and v_rate < v_monitor."alert_below_bps" then 'failing'
+      else 'ok' end,
+    'notified_status', v_monitor."notified_status"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."get_eval_monitor_health"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_eval_monitor_health"(uuid) to service_role;
+
+-- Records that people were told about a monitor's status, so a job that was
+-- stopped before it could tell them tries again.
+create or replace function "better_supabase"."acknowledge_eval_monitor_status"(monitor uuid, status text)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if acknowledge_eval_monitor_status.status not in ('ok', 'failing') then
+    raise exception 'status must be ok or failing' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  update "better_supabase"."eval_monitors" x set "notified_status" = acknowledge_eval_monitor_status.status
+  where x."id" = acknowledge_eval_monitor_status.monitor;
+  if not found then
+    raise exception 'No eval monitor %', acknowledge_eval_monitor_status.monitor using errcode = 'P0002', hint = 'AI_EVAL_MONITOR_NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) to service_role;
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
--- @bsb-hash sha256:3ea89c222d850b20056cd428219c8dd3d925fb8af110dc27260a4a0b3b81f4d2
+-- @bsb-hash sha256:897a6593f7fe28e47e0970dc6530a04a5c0600f6d6d4131e3fcad3d00556f8be
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-evals', 2, 'managed')
+values ('ai-evals', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

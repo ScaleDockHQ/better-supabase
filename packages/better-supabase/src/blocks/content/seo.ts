@@ -1,6 +1,7 @@
 import type { PublishedContentEntry } from "./content.ts";
 import type { JsonLd } from "./json-ld.ts";
 
+import { SCHEMA_ORG_TRAINED_ALGORITHMIC_MEDIA } from "../ai-origin.ts";
 import { nodeId, SCHEMA_ORG } from "./json-ld.ts";
 
 /** The most URLs a sitemap file may list (sitemaps.org protocol 0.9). */
@@ -239,7 +240,10 @@ export interface ArticleJsonLdOptions {
   readonly type?: "Article" | "BlogPosting" | "NewsArticle";
 }
 
-/** Schema.org `Article` structured data for a published entry. */
+/**
+ * Schema.org `Article` structured data for a published entry. An entry with an
+ * `aiOrigin` gets the `digitalSourceType` of text a trained model made.
+ */
 export function articleJsonLd(
   entry: PublishedContentEntry,
   options: ArticleJsonLdOptions,
@@ -251,6 +255,9 @@ export function articleJsonLd(
     headline: entry.title,
     ...(entry.summary === undefined ? {} : { description: entry.summary }),
     inLanguage: entry.locale,
+    ...(entry.aiOrigin === undefined
+      ? {}
+      : { digitalSourceType: SCHEMA_ORG_TRAINED_ALGORITHMIC_MEDIA }),
     mainEntityOfPage: { "@type": "WebPage", "@id": absolute(options.url) },
     datePublished: entry.publishedAt.toString(),
     dateModified: entry.updatedAt.toString(),

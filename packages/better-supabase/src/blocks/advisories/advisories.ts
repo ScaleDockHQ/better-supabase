@@ -49,6 +49,7 @@ import { parseCycloneDx } from "./cyclonedx.ts";
 import { publicVulnerabilityFeed, vulnerabilityFeedOf } from "./feed.ts";
 import { advisoryListSurface, vulnerabilityListSurface } from "./lists.ts";
 import { renderOpenVex } from "./openvex.ts";
+import { parseSpdx } from "./spdx.ts";
 import {
   ADVISORY_STATUSES,
   VEX_JUSTIFICATIONS,
@@ -197,6 +198,9 @@ export interface OpenVexOptions {
   readonly id?: string;
 }
 
+/** What `importSbom` reads. */
+export type SbomFormat = "cyclonedx" | "spdx-3.0";
+
 export interface Advisories {
   /** Needs `advisories.write`. Pass `id` to change a product. */
   saveProduct(input: {
@@ -216,12 +220,15 @@ export interface Advisories {
   }): AsyncResult<ProductVersion>;
   versions(productId: string): AsyncResult<ProductVersion[]>;
   /**
-   * Replaces a version's components with a CycloneDX 1.4 to 1.7 JSON BOM. A
-   * component's `group` is prefixed to its name. Needs `advisories.write`.
+   * Replaces a version's components with a bill of materials: CycloneDX 1.4 to
+   * 1.7 JSON (the default), or SPDX 3.0 JSON-LD with `format: "spdx-3.0"`. A
+   * CycloneDX component's `group` is prefixed to its name. Needs
+   * `advisories.write`.
    */
   importSbom(input: {
     versionId: string;
     bom: unknown;
+    format?: SbomFormat;
   }): AsyncResult<ProductVersion>;
   components(
     input: { versionId: string } & { readonly limit?: number },
@@ -794,9 +801,10 @@ export function createAdvisories(options: AdvisoriesOptions): Advisories {
           (value) => recordsOf(value, "list_product_versions").map(versionOf),
         ),
       ),
-    importSbom: ({ versionId, bom }) =>
+    importSbom: ({ versionId, bom, format = "cyclonedx" }) =>
       AsyncResult.from(async () => {
-        const parsed = parseCycloneDx(bom);
+        const parsed =
+          format === "spdx-3.0" ? parseSpdx(bom) : parseCycloneDx(bom);
 
         if (!parsed.ok) {
           return parsed;
@@ -825,7 +833,10 @@ export function createAdvisories(options: AdvisoriesOptions): Advisories {
                 }),
               ),
               serial_number: parsed.data.serialNumber ?? null,
-              spec_version: parsed.data.specVersion,
+              spec_version:
+                format === "spdx-3.0"
+                  ? `SPDX-${parsed.data.specVersion}`
+                  : parsed.data.specVersion,
             },
             versionOf,
           ),

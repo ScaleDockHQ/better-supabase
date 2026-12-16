@@ -1,6 +1,6 @@
 ---
 title: AI evals
-description: Datasets of test cases, runs against a prompt version and a model, scorers, a regression compare and a promptfoo export.
+description: Datasets of test cases, runs against a prompt version and a model, judges checked against people, and monitors that score production answers.
 ---
 
 The `ai-evals` block stores the test cases for a prompt, runs them against a
@@ -12,12 +12,15 @@ answer, so any AI SDK, gateway or provider works.
 better-supabase add ai-evals
 ```
 
-| Table           | Holds                                                                                  |
-| --------------- | -------------------------------------------------------------------------------------- |
-| `eval_datasets` | The tenant (or none), name and description                                             |
-| `eval_items`    | The input, the expected output, metadata and the ai-chat chat and message it came from |
-| `eval_runs`     | The dataset, prompt name and version, model, scorers, status and summary               |
-| `eval_results`  | One row per run and item: output, scores, pass flag, error and latency                 |
+| Table                 | Holds                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| `eval_datasets`       | The tenant (or none), name and description                                             |
+| `eval_items`          | The input, the expected output, metadata and the ai-chat chat and message it came from |
+| `eval_runs`           | The dataset, prompt name and version, model, scorers, status and summary               |
+| `eval_results`        | One row per run and item: output, scores, pass flag, error and latency                 |
+| `eval_calibrations`   | How often a scorer agreed with people, per scorer description                          |
+| `eval_monitors`       | The tenant, agent, sample rate, scorers and threshold of a production monitor          |
+| `eval_monitor_scores` | One row per monitor and run: scores and pass flag, without the text                    |
 
 Inputs and outputs can hold user content, so only the service role reads or
 writes the tables. Create the block with a service transport. `prompt_name` and
@@ -32,18 +35,27 @@ block, but the block keeps them as plain values and does not require it.
 
 ```ts
 const dataset = await evals.datasets
-  .create("support.reply", { organizationId })
+  .create({ name: "support.reply", organizationId })
   .orThrow();
 
 await evals.items
-  .add(dataset.id, [
-    {
-      input: { question: "Where is my order?" },
-      expected: "Track it under Orders.",
-    },
-  ])
+  .add({
+    datasetId: dataset.id,
+    items: [
+      {
+        input: { question: "Where is my order?" },
+        expected: "Track it under Orders.",
+      },
+      { input: { question: "Can I return it?" }, split: "holdout" },
+    ],
+  })
   .orThrow();
 ```
+
+`split` is `main` (the default) or `holdout`. A run covers `main` unless you
+create it with `split: "holdout"`, and the promptfoo export does the same. Tune
+the prompt on `main`, and run `holdout` before a big decision only, because a
+score on cases the prompt was tuned on says little about new ones.
 
 With the `ai-chat` block installed, `items.addFromFeedback({ datasetId })` copies
 rated replies into the dataset. The user message before the reply is the input,
@@ -82,7 +94,8 @@ import {
 } from "better-supabase/blocks/ai-evals";
 
 const run = await evals.runs
-  .create(dataset.id, {
+  .create({
+    datasetId: dataset.id,
     promptName: "support.reply",
     promptVersion: 3,
     model: "openai/gpt-4.1-mini",
@@ -146,9 +159,104 @@ judge that throws gives a failed score with the message as its reason.
 it. A model never grades itself: `runs.create`, `exportPromptfoo` and
 `create_eval_run` refuse an `llm_judge` scorer without a `judgeModel` or one
 whose judge is the model under test, with the hint `AI_EVAL_JUDGE_INVALID`.
-Pick a judge from another model family, and check it against human labels
-before a ship decision rests on it. `judgeProblem(model, scorers)` runs the same
-check without the block.
+Pick a judge from another model family. `judgeProblem(model, scorers)` runs the
+same check without the block.
+
+## Check a judge against people
+
+A judge's score means something once you know how often people agree with it. Have
+a person grade 20 to 50 answers, then measure the judge on them:
+
+```ts
+const report = await evals.calibrations
+  .measure({
+    scorer: politeJudge,
+    organizationId,
+    answers: [
+      { input: question, output: answer, passed: true },
+      { input: other, output: rudeAnswer, passed: false },
+    ],
+  })
+  .orThrow();
+
+report.calibration.agreementBps; // 8500 is 85 percent
+report.calibration.falsePasses; // passed by the judge, failed by a person
+report.disagreements; // the answers and the judge's reasons
+```
+
+Read every disagreement. Most come from a vague rubric, so fix the rubric and
+measure again. Include answers a person failed: a judge that passes everything
+agrees with a set that holds good answers only. The block stores the counts and
+not the answers.
+
+```ts
+await evals.runs.create({
+  datasetId: dataset.id,
+  promptName: "support.reply",
+  promptVersion: 4,
+  model: "openai/gpt-4.1-mini",
+  scorers: [politeJudge],
+  requireCalibration: { minAgreementBps: 8500, minItems: 30 },
+});
+```
+
+With `requireCalibration` the database refuses an `llm_judge` scorer whose latest
+calibration is lower or rests on fewer labels (20 without `minItems`), with the
+hint `AI_EVAL_JUDGE_UNCALIBRATED`. A calibration belongs to the whole scorer
+description: another rubric, threshold or judge model needs a new one. It can't
+see that a provider changed a model behind the same name, so measure again on a
+schedule when you depend on one.
+
+## Score production answers
+
+A monitor scores a sample of the finished `ai-chat` runs, so you see when
+answers get worse on questions your dataset does not have. It needs the
+[ai-chat](/docs/blocks/ai-chat) block.
+
+```ts title="app/api/evals/tick/route.ts"
+import { createEvalMonitorJob } from "better-supabase/blocks/ai-evals";
+import { traceEvaluations } from "better-supabase/otel";
+
+const scoreAnswers = createEvalMonitorJob({
+  evals,
+  monitors: [
+    {
+      name: "support.polite",
+      organizationId,
+      agentId: "support",
+      sampleBps: 500,
+      alertBelowBps: 8000,
+      scorers: [politeJudge],
+    },
+  ],
+  onScore: traceEvaluations(),
+  onStatusChange: ({ monitor, health }) =>
+    notifyTeam(`${monitor.name} is ${health.status}`),
+});
+
+await scoreAnswers();
+```
+
+Call the job from a cron. Each call stores the monitors you declared, scores up to
+`maxRuns` runs per monitor (50) and returns the health of each one.
+
+- `sampleBps` is the share of runs in basis points: 500 is 5 percent. Each scored
+  run costs one call per judge. Which runs are in the sample depends on the monitor
+  and the run, so a retry scores the same ones.
+- Runs count when they started after the monitor was created and ended in the
+  last 7 days. A monitor without an `organizationId` reads every organization's
+  runs, so only trusted server code can create it.
+- The pass rate covers the latest `windowSize` runs (100), and `status` is
+  `pending` until 20 have a verdict. A run the judge could not grade counts as
+  `errored` and leaves the rate alone. So does an answer of the judge's own model.
+- `onStatusChange` runs when a monitor starts to fail and when it recovers. The
+  status is recorded after it returns, so a crash in between calls it again.
+
+The sample sends real questions and answers to the judge's provider. Check that
+your agreement with that provider covers it. The tables keep no text: the run has
+it, and `onScore` gets the judge's reasons. `traceEvaluations()` writes each
+verdict as a `gen_ai.evaluation.result` event on an `evaluate` span, with the id
+of the response it judged.
 
 ## Compare runs
 
@@ -166,10 +274,9 @@ if (diff.regressions.length > 0) {
 in pass rate, the items that regressed or improved with both scores and
 outputs, and counts of unchanged and missing items.
 
-Two runs compare like for like only with the same sampling and the same
-scorers. `compare` refuses runs whose `temperature`, `topP`, `maxOutputTokens`
-or `seed` differ, or whose scorers differ, with the hint
-`AI_EVAL_RUN_MISMATCH`. The model and the provider may differ, since that is
+Two runs compare like for like only with the same sampling, split and scorers.
+`compare` refuses runs whose `temperature`, `topP`, `maxOutputTokens`, `seed`,
+`split` or scorers differ, with the hint `AI_EVAL_RUN_MISMATCH`. The model and the provider may differ, since that is
 what a compare usually tests. Pass `allowMismatch: true` to compare anyway, and
 the result's `mismatches` names each difference.
 
@@ -189,18 +296,27 @@ refuses.
 
 ## Functions
 
-| Function                                                                        | Who     |
-| ------------------------------------------------------------------------------- | ------- |
-| `create_eval_dataset(name, tenant, description)`                                | service |
-| `get_eval_dataset(dataset)`                                                     | service |
-| `list_eval_datasets(tenant, after, max_rows)`                                   | service |
-| `create_eval_items(dataset, items)`                                             | service |
-| `create_eval_items_from_feedback(dataset, rating, since)`                       | service |
-| `list_eval_items(dataset, after, pending_for, limit)`                           | service |
-| `create_eval_run(dataset, prompt_name, prompt_version, model, scorers, config)` | service |
-| `record_eval_result(run, item, output, scores, error, latency_ms)`              | service |
-| `finish_eval_run(run, status)`                                                  | service |
-| `compare_eval_runs(base, candidate, score_drop, allow_mismatch)`                | service |
+| Function                                                                                            | Who     |
+| --------------------------------------------------------------------------------------------------- | ------- |
+| `create_eval_dataset(name, tenant, description)`                                                    | service |
+| `get_eval_dataset(dataset)`                                                                         | service |
+| `list_eval_datasets(tenant, after, max_rows)`                                                       | service |
+| `create_eval_items(dataset, items)`                                                                 | service |
+| `create_eval_items_from_feedback(dataset, rating, since)`                                           | service |
+| `list_eval_items(dataset, pending_run, after, max_rows)`                                            | service |
+| `create_eval_run(dataset, prompt_name, prompt_version, model, scorers, config, split, calibration)` | service |
+| `record_eval_result(run, item, output, scores, error, latency_ms)`                                  | service |
+| `finish_eval_run(run, status)`                                                                      | service |
+| `compare_eval_runs(base, candidate, score_drop, allow_mismatch)`                                    | service |
+| `record_eval_calibration(scorer, labels, tenant)`                                                   | service |
+| `get_eval_calibration(scorer, tenant)`                                                              | service |
+| `upsert_eval_monitor(name, sample_bps, scorers, tenant, ...)`                                       | service |
+| `get_eval_monitor(monitor)`                                                                         | service |
+| `list_eval_monitors(tenant, max_rows)`                                                              | service |
+| `list_eval_monitor_samples(monitor, max_rows)`                                                      | service |
+| `record_eval_monitor_score(monitor, run, scores, error)`                                            | service |
+| `get_eval_monitor_health(monitor)`                                                                  | service |
+| `acknowledge_eval_monitor_status(monitor, status)`                                                  | service |
 
 ## Check the caller
 

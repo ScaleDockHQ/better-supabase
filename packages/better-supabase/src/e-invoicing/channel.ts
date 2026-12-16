@@ -1,6 +1,11 @@
 import type { Invoice } from "../blocks/invoices/invoices.ts";
 import type { Result } from "../core/result.ts";
 import type { EInvoiceEndpoint } from "./party.ts";
+import type {
+  InvoiceResponseAnswer,
+  InvoiceResponseCode,
+  InvoiceResponseDocument,
+} from "./response-codes.ts";
 import type { EInvoiceValidation } from "./validate.ts";
 
 import { portOf } from "../core/block-helpers.ts";
@@ -127,6 +132,8 @@ export type EInvoiceWebhookEvent =
       readonly messageId: string;
       readonly state: EInvoiceNetworkState;
       readonly reason?: string;
+      /** The buyer's response code, when an invoice response reported it. */
+      readonly responseCode?: InvoiceResponseCode;
     }
   | {
       /** A document arrived for `receiver`; fetch it with `receive`. */
@@ -158,6 +165,17 @@ export interface EInvoiceReceived extends EInvoiceDocument {
   readonly sender?: EInvoiceEndpoint;
 }
 
+/** What `respond` gets next to the buyer's answer. */
+export interface EInvoiceRespondContext extends EInvoiceContext {
+  /** The channel's id of the received document the answer is about. */
+  readonly messageId: string;
+  /**
+   * The answer as a UBL document (`toInvoiceResponse`), for an access point
+   * that takes the document instead of the code and its reasons.
+   */
+  readonly document?: InvoiceResponseDocument;
+}
+
 /**
  * Sends UBL documents over a network such as Peppol, through an access point
  * the app picks. `econnectChannel` from `better-supabase/e-invoicing/econnect`
@@ -185,6 +203,14 @@ export interface EInvoiceChannel {
     endpoint: EInvoiceEndpoint,
     context: EInvoiceContext,
   ): Promise<boolean>;
+  /**
+   * Sends the seller of a received document the app's invoice response: under
+   * query, accepted, rejected with reasons, or paid.
+   */
+  respond?(
+    answer: InvoiceResponseAnswer,
+    context: EInvoiceRespondContext,
+  ): Promise<void>;
   /** Checks a document with the access point's own validator. */
   validate?(
     document: EInvoiceDocument,

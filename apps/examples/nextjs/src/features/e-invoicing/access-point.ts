@@ -17,6 +17,7 @@ const standIn: EInvoiceChannel = eInvoiceChannelOf({
   apiVersion: 1,
   key: "example",
   send: () => Promise.resolve({ messageId: crypto.randomUUID() }),
+  respond: () => Promise.resolve(),
 });
 
 /** The sandbox party every call acts for, when one is set. */

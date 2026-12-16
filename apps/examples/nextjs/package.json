@@ -32,6 +32,7 @@
     "@dnd-kit/sortable": "catalog:",
     "@dnd-kit/utilities": "catalog:",
     "@json-render/react": "catalog:",
+    "@opentelemetry/api": "catalog:",
     "@shadcn/react": "catalog:",
     "@streamdown/code": "catalog:",
     "@supabase/server": "catalog:",

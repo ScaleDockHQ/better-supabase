@@ -31,14 +31,18 @@ export function embeddingOf(
   }
 
   for (const key of Object.keys(value)) {
-    if (!["content", "dimensions", "type", "schedule", "batch"].includes(key)) {
+    if (
+      !["content", "dimensions", "type", "index", "schedule", "batch"].includes(
+        key,
+      )
+    ) {
       throw new TypeError(
-        `${at}.${key} is not an option; use content, dimensions, type, schedule or batch`,
+        `${at}.${key} is not an option; use content, dimensions, type, index, schedule or batch`,
       );
     }
   }
 
-  const { content, dimensions, type, schedule, batch } = value;
+  const { content, dimensions, type, index, schedule, batch } = value;
 
   if (
     !Array.isArray(content) ||
@@ -82,6 +86,10 @@ export function embeddingOf(
     throw new TypeError(`${at}.type must be "vector" or "halfvec"`);
   }
 
+  if (index !== undefined && index !== "full" && index !== "binary") {
+    throw new TypeError(`${at}.index must be "full" or "binary"`);
+  }
+
   const kind = type ?? "halfvec";
   const max = MAX_DIMENSIONS[kind];
 
@@ -119,6 +127,7 @@ export function embeddingOf(
     content: names,
     dimensions,
     ...(type === undefined ? {} : { type }),
+    ...(index === undefined ? {} : { index }),
     ...(schedule === undefined ? {} : { schedule }),
     ...(batch === undefined ? {} : { batch }),
   };

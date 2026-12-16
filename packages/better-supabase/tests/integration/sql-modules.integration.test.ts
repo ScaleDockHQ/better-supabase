@@ -5621,10 +5621,67 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       });
     } finally {
       await pool.query(`drop table if exists public.${name} cascade;
-        drop function if exists public.search_${name}(extensions.vector, integer, jsonb, text);
-        drop function if exists public.search_${name}_scores(extensions.vector, integer, jsonb, text);
-        drop function if exists public.search_${name}(extensions.vector, integer);
-        drop function if exists public.search_${name}_scores(extensions.vector, integer);`);
+        drop function if exists public.search_${name}(extensions.vector, integer, jsonb, text, integer);
+        drop function if exists public.search_${name}_scores(extensions.vector, integer, jsonb, text, integer);
+        drop function if exists public.search_${name}(extensions.vector, integer, integer);
+        drop function if exists public.search_${name}_scores(extensions.vector, integer, integer);`);
+    }
+  });
+
+  it("finds the same rows through a bit index", async () => {
+    const name = `bsb_bit_vectors_${RUN}`;
+
+    const module = renderBlocks(["vector-search"], {
+      rerunnable: true,
+      vectorSearch: [
+        {
+          table: name,
+          column: "embedding",
+          distance: "cosine",
+          index: "binary",
+          dimensions: 8,
+          rescore: 10,
+        },
+      ],
+    }).find((entry) => entry.module === "vector-search");
+
+    const client = await pool.connect();
+
+    try {
+      // Eight bits tie often, so the graph decides which rows are candidates:
+      // 10 x 5 candidates cover all 50 rows and leave the order to the vectors.
+      await client.query(`
+        set enable_seqscan = off;
+        create extension if not exists vector with schema extensions;
+        create table public.${name} (id int primary key, embedding extensions.vector(8));
+        insert into public.${name}
+        select i, ('[' || (select string_agg((sin(i * d) + cos(i + d))::text, ',') from generate_series(1, 8) d) || ']')::extensions.vector
+        from generate_series(1, 50) i;
+        create index on public.${name} using hnsw ((extensions.binary_quantize(embedding)::bit(8)) extensions.bit_hamming_ops);
+      `);
+      await client.query(module!.contents);
+
+      const { rows } = await client.query<{
+        found: number[];
+        exact: number[];
+      }>(`
+        select (select array_agg(s.id order by s.id) from public.search_${name}(q.embedding, 5, 1000) s) as found,
+          (select array_agg(e.id order by e.id) from (
+            select id from public.${name} t order by t.embedding operator(extensions.<=>) q.embedding limit 5) e) as exact
+        from public.${name} q where q.id = 7
+      `);
+
+      const { rows: setting } = await client.query<{ value: string }>(
+        "select current_setting('hnsw.ef_search') as value",
+      );
+
+      expect(rows[0]?.found).toEqual(rows[0]?.exact);
+      expect(setting).toEqual([{ value: "40" }]);
+    } finally {
+      await client.query(`reset enable_seqscan;
+        drop table if exists public.${name} cascade;
+        drop function if exists public.search_${name}_scores(extensions.vector, integer, integer);`);
+      client.release();
     }
   });
 
@@ -5756,8 +5813,8 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     } finally {
       await pool.query(`drop table if exists public.${name} cascade`);
       await pool.query(
-        `drop function if exists public.search_${name}(extensions.vector, integer);
-         drop function if exists public.search_${name}_scores(extensions.vector, integer)`,
+        `drop function if exists public.search_${name}(extensions.vector, integer, integer);
+         drop function if exists public.search_${name}_scores(extensions.vector, integer, integer)`,
       );
     }
   });
@@ -5872,8 +5929,8 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     } finally {
       await pool.query(`drop table if exists public.${name} cascade`);
       await pool.query(
-        `drop function if exists public.search_${name}(extensions.halfvec, integer, jsonb, text);
-         drop function if exists public.search_${name}_scores(extensions.halfvec, integer, jsonb, text)`,
+        `drop function if exists public.search_${name}(extensions.halfvec, integer, jsonb, text, integer);
+         drop function if exists public.search_${name}_scores(extensions.halfvec, integer, jsonb, text, integer)`,
       );
     }
   });
@@ -5945,8 +6002,8 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         `drop table if exists public.${name} cascade; drop table if exists public.${folders} cascade`,
       );
       await pool.query(
-        `drop function if exists public.search_${name}(extensions.vector, integer, jsonb, text);
-         drop function if exists public.search_${name}_scores(extensions.vector, integer, jsonb, text)`,
+        `drop function if exists public.search_${name}(extensions.vector, integer, jsonb, text, integer);
+         drop function if exists public.search_${name}_scores(extensions.vector, integer, jsonb, text, integer)`,
       );
     }
   });
