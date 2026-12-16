@@ -1,5 +1,50 @@
 # better-supabase
 
+## 0.113.0
+
+### Minor Changes
+
+- [#1449](https://github.com/ScaleDockHQ/better-supabase/pull/1449) [`d540533`](https://github.com/ScaleDockHQ/better-supabase/commit/d540533d9eea25fe3e9c76b3bfe2b533f2a4a7a6) Thanks [@martijn00](https://github.com/martijn00)! - Four helpers work in more apps.
+  
+  - `startOnce` no longer needs the `workflows` block on the Vercel, Postgres and Local Worlds: it claims the key with an atomic start hook, held for `keyRetentionMs`.
+  - `problem429` takes the decision of any rate limiter or billing service: `{ retryAfter, kind, detail, code, policy, quota, window }`.
+  - `explainPermissionTool` and `registerExplainPermission` take `tenant`, so a call can name the tenant to explain in, plus `self` and `description`. An `explain` function gets the tenant and the call's context as its third argument. `registerExplainPermission` also takes `outputSchema` and `meta`.
+  - `doctor` no longer reports an empty `columns` (BS427) for a block whose tables come from `@bsb block-table` tags.
+  
+  `startFor` and `startOnce` now look an existing run up by the key and the tenant on a World without run keys, so two tenants with the same key no longer get each other's run.
+
+- [#1449](https://github.com/ScaleDockHQ/better-supabase/pull/1449) [`9ecb450`](https://github.com/ScaleDockHQ/better-supabase/commit/9ecb450aa56adf3e53c39fdaa1985b7458aab361) Thanks [@martijn00](https://github.com/martijn00)! - The inventory block's purchase order functions fit tables and checks an app already has:
+  
+  - `purchaseOrderFunctions: "unchecked"` renders them under `_unchecked` names, without a permission check and for the service role only, so your own `security definer` function can call them after its own check.
+  - `purchaseSupplier` covers a supplier column without a type, such as a `uuid`, and `optionalPurchaseLocation` an order without a location.
+  - `overReceipt: "confirm"` accepts more than was ordered on a receipt line with `allowOverReceipt`. With any `overReceipt` a received order takes another delivery.
+  - `permissions` takes a key per step (`purchaseCreate`, `purchaseUpdate`, `purchasePlace`, `purchaseReceive`, `purchaseCancel`, `purchaseClose`), and `columns.purchaseOrders` takes `receivedAt`, `closedAt` and `cancelledAt`.
+  - `savePurchaseOrder` takes `exchangeRate` and `fields`, and a draft can have no lines. Placing an empty order fails with `INVENTORY_PURCHASE_ORDER_EMPTY`.
+  - A receipt line takes its own `locationId`, and one order line can come in on several receipt lines. A receipt in another currency than the variant's costing converts its cost at the order's exchange rate.
+  - Closing an order short now records what was still owed as the canceled quantity of its lines.
+  
+  Awarding an RFQ into a purchase order is now refused when `purchaseOrderFunctions` leaves those functions out. It called a function that wasn't there.
+  
+  `upsert_purchase_order` has a new `exchange_rate` argument. The generated SQL drops the old signature, so declare any grant of your own on it again.
+
+- [#1454](https://github.com/ScaleDockHQ/better-supabase/pull/1454) [`e785d8a`](https://github.com/ScaleDockHQ/better-supabase/commit/e785d8aa152a0f0cf91e195f49217eea23ebf83d) Thanks [@mick340](https://github.com/mick340)! - The webhooks block moves to version 9. An endpoint's owner is now whoever last pointed it: a signed-in caller who creates it, changes its URL, event types, record tables or owner, or turns it back on becomes the owner, the deliveries queued for the old owner are dead-lettered, and `redeliver_webhook` refuses one queued before the change (`WEBHOOK_DELIVERY_OWNER_CHANGED`). Each delivery stores its event's read permission in `read_permission`, members read every delivery column but `payload`, and `get_webhook_delivery` returns `payload` only to a caller who holds that permission. On adopted tables the block adds `owner_changed_at` to the endpoints table and `read_permission` to the deliveries table; drop `payload` from the deliveries table's `expose` entry and set `read_permission` in your own triggers that queue deliveries.
+  
+  A block's whole-table grant no longer widens a table that `expose` lists: every module leaves the grants of an exposed table to the `grants` module, so a column list such as `select(*, -cost_rate_cents)` on `time_entries` holds. Run `better-supabase upgrade` and apply the new migration.
+
+### Patch Changes
+
+- [#1456](https://github.com/ScaleDockHQ/better-supabase/pull/1456) [`1cc445a`](https://github.com/ScaleDockHQ/better-supabase/commit/1cc445afb092b40896d40419755f6d2adffed9d5) Thanks [@martijn00](https://github.com/martijn00)! - Block SQL fixes found by property tests over the block options:
+  
+  - The `partners` and `projects` blocks turn on row level security and revoke client access on their tables (`partners`, `partner_members`, `partner_scopes`, `project_updates`, `project_initiatives`, `project_links`), as every other block table does. Reads and writes go through their functions, as before.
+  - `audit`, `impersonation`, `partners`, `record-shares` and `read-sets` create their schema when you move them out of `better_supabase` with `schema`. Before, the SQL created tables in a schema that did not exist.
+  - A block over your own tables indexes each key and foreign key column it adds when no index on the table starts with it.
+  - `subject_views`, `subject_user_state` (share-links) and `reminder_deliveries` no longer grant `select` to `authenticated`, and `tags` grants it only in tenant scope. No policy of the block read them, and no tenant scope bounded a policy your app adds. If your app reads one of these tables through its own policy, grant `select` in your schema too.
+  - `audit` with `eventRoles: []` and `notifications` with `priorities: []` now fail with a message that names the option. Before, they wrote SQL that does not parse.
+
+- [#1456](https://github.com/ScaleDockHQ/better-supabase/pull/1456) [`3183d74`](https://github.com/ScaleDockHQ/better-supabase/commit/3183d742eca6b9b0d44339c3885ad695b39e79e8) Thanks [@martijn00](https://github.com/martijn00)! - Doctor's BS229 no longer tells you to move `create index concurrently` into a migration of its own. The Supabase CLI 3.5 runs a concurrent build on its own, outside the migration's transaction, so the finding now asks for `concurrently` in any migration, also one pg-delta wrote. An index inside a migration's own `begin` and `commit` gets its own message: move the build after the `commit`.
+
+- [#1456](https://github.com/ScaleDockHQ/better-supabase/pull/1456) [`fc905df`](https://github.com/ScaleDockHQ/better-supabase/commit/fc905df83129bd4ae4e98397a6cc68b7ea41cad9) Thanks [@martijn00](https://github.com/martijn00)! - `offboard_with_work` releases only the shift assignments in the employee's own organization. It released the person's upcoming shifts in every organization the caller could reach, so offboarding someone from one organization also took them off their shifts in another.
+
 ## 0.112.0
 
 ### Minor Changes
