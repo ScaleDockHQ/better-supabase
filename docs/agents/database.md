@@ -47,7 +47,18 @@ history and the schema; it runs only for an environment whose
 `DEVELOP_DATABASE_URL` or `PRODUCTION_DATABASE_URL` secret is set.
 `supabase-latest.yml` builds and tests against the newest Supabase packages,
 and its `next` job against supabase-js on the `next` dist-tag; that job may fail
-without turning the run red.
+without turning the run red. Both move the whole workspace: with the new version
+only in the library, the examples compile against two `SupabaseClient` classes
+and fail with TS2589 and "Property 'supabaseUrl' is protected". Since 2026-05-11
+`next` has been 3.0.0-next.29, which predates 2.120 and lacks `purgeCache`, the
+bucket lifecycle and versioning methods, `replication_ready`, `recoveryCodes`
+and `tracePropagation`. The library calls them, so it can't typecheck against that
+release, and the job stops after a notice until a newer pre-release is out.
+
+A module template that changes only a function body needs a migration in
+`tests/validation-declarative` and `tests/validation-lienlink` too. Their
+`functions.test.ts` compares the bodies on every pull request; the sync itself
+needs Docker and runs in `nightly.yml`.
 
 ### After merging main into a branch
 

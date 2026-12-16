@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../src/config/blocks.ts";
 
-import { adoptedColumnProblems } from "../../src/cli/adopted-columns.ts";
+import {
+  adoptedColumnProblems,
+  adoptedTables,
+  primeAdoption,
+} from "../../src/cli/adopted-columns.ts";
+import { hasFacts } from "../../src/cli/schema-reader/index.ts";
+import { SQL_MODULES } from "../../src/sql/index.ts";
 import { modulePermissionKeys } from "../../src/sql/introspect.ts";
 import { adoptedTablesOf } from "../helpers/facts.ts";
 
@@ -62,5 +68,46 @@ describe("blocks.<name>.on entries that inherit from config.recordTypes", () => 
 
   it("still needs a table for a type config.recordTypes doesn't register", async () => {
     await expect(adoptedTablesOf(MODULES)).rejects.toThrow(/needs a table/u);
+  });
+});
+
+const OWNED: AnyBlocksConfig = {
+  profiles: { tables: { profiles: "public.profiles" } },
+  trash: {},
+};
+
+const text = (name: string): string => SQL_MODULES[name]?.sql ?? "";
+
+// The other tests of this file use only tags, so none has read these modules.
+describe("primeAdoption", () => {
+  it("reads no module SQL while the blocks own every table", async () => {
+    await primeAdoption(OWNED, { "public.customers": "app" });
+
+    expect(hasFacts(text("profiles"))).toBe(false);
+    expect(hasFacts(text("trash"))).toBe(false);
+    expect(adoptedTables(OWNED, { "public.customers": "app" })).toStrictEqual(
+      [],
+    );
+  });
+
+  it("reads the defaults of the modules over the app's tables only", async () => {
+    const own = { "public.profiles": "app" };
+
+    await primeAdoption(OWNED, own);
+
+    expect(hasFacts(text("profiles"))).toBe(true);
+    expect(adoptedTables(OWNED, own).map((table) => table.table)).toContain(
+      "profiles",
+    );
+  });
+
+  it("leaves a refused config to the render that reports it", async () => {
+    await expect(
+      primeAdoption(
+        { tags: { on: ["ghost"] } },
+        {},
+        { deal: { table: "public.deals", idType: "uuid" } },
+      ),
+    ).resolves.toBeUndefined();
   });
 });

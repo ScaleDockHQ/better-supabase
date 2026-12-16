@@ -398,6 +398,10 @@ function run(profile: Profile): Run {
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   writeFileSync(join(work, "snapshot.json"), JSON.stringify(snapshot(profile)));
+  // Without its own project, `gen` finds this repository's `supabase` folder and
+  // reads all of its schema files, which grow with every block.
+  mkdirSync(join(work, "supabase"));
+  writeFileSync(join(work, "supabase/config.toml"), 'project_id = "bench"\n');
   writeConfig(profile, false);
   writeFileSync(join(work, "consumer.ts"), consumer(profile));
   writeTsconfig(false);
