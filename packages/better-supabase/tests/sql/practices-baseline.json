@@ -405,7 +405,7 @@
     "row-triggers": 6
   },
   "invoices": {
-    "security-definer-functions": 450,
+    "security-definer-functions": 468,
     "row-triggers": 42,
     "fractional-number-column": 2,
     "table-without-created-at": 1

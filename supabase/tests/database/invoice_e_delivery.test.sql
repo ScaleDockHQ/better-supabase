@@ -1,7 +1,7 @@
 -- Participant ids and the e-invoice delivery log. Ann (…a1) owns Acme (…0001);
 -- Carl (…a3) owns Globex (…0002).
 begin;
-select plan(35);
+select plan(70);
 
 select set_config(
   'request.jwt.claims',
@@ -205,6 +205,214 @@ select throws_ok(
   '42501',
   'Only the user may do this, not an agent or client acting for them',
   'an agent may not accept a supplier''s invoice'
+);
+reset role;
+
+-- An open support session that may write.
+insert into better_supabase.support_sessions (
+  id, admin_id, target_id, reason, read_only, expires_at
+) values (
+  '00000000-0000-4000-8000-0000000005e2',
+  '00000000-0000-4000-8000-0000000000a2',
+  '00000000-0000-4000-8000-0000000000a1',
+  'ticket',
+  false,
+  now() + interval '1 hour'
+);
+
+-- The decision on a supplier's invoice, by every path, for everyone who may hold
+-- Ann's rights. in-2 is a received draft bill.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}', true);
+set local role authenticated;
+select set_config('test.bill', better_supabase.create_invoice(
+  '00000000-0000-4000-8000-000000000001',
+  '{"title": "Steel", "currency": "EUR", "direction": "purchase"}',
+  '[{"description": "Beams", "quantity": 1, "unitAmount": "9000", "taxRateBps": 2100}]'
+) ->> 'id', true);
+select set_config('test.in', better_supabase.record_e_invoice_delivery('00000000-0000-4000-8000-000000000001', 'inbound', 'ap', 'in-2', null, 'received', current_setting('test.bill')::uuid) -> 'delivery' ->> 'id', true);
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"*","act":{"kind":"agent","sub":"agent-1","read_only":false},"app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}', true);
+set local role authenticated;
+select throws_ok(
+  format($$select better_supabase.set_e_invoice_delivery_state(%L::uuid, 'approved')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'an agent may not approve a received invoice by its state'
+);
+select throws_ok(
+  format($$select better_supabase.set_e_invoice_delivery_state(%L::uuid, 'rejected')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'an agent may not reject one by its state'
+);
+select throws_ok(
+  format($$select better_supabase.accept_e_invoice(%L::uuid)$$, current_setting('test.in')),
+  '42501', 'Only the user may decide this, not an agent or client acting for them',
+  'an agent may not accept one with its bill'
+);
+select throws_ok(
+  format($$select better_supabase.reserve_e_invoice_response(%L::uuid, 'AP')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'an agent may not reserve an answer that accepts'
+);
+select throws_ok(
+  format($$select better_supabase.record_e_invoice_response(%L::uuid, 'RE')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'an agent may not record an answer that rejects'
+);
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"*","client_id":"oauth-client","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}', true);
+set local role authenticated;
+select throws_ok(
+  format($$select better_supabase.set_e_invoice_delivery_state(%L::uuid, 'approved')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'an OAuth client may not approve a received invoice by its state'
+);
+select throws_ok(
+  format($$select better_supabase.set_e_invoice_delivery_state(%L::uuid, 'rejected')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'an OAuth client may not reject one by its state'
+);
+select throws_ok(
+  format($$select better_supabase.accept_e_invoice(%L::uuid)$$, current_setting('test.in')),
+  '42501', 'Only the user may decide this, not an agent or client acting for them',
+  'an OAuth client may not accept one with its bill'
+);
+select throws_ok(
+  format($$select better_supabase.reserve_e_invoice_response(%L::uuid, 'AP')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'an OAuth client may not reserve an answer that accepts'
+);
+select throws_ok(
+  format($$select better_supabase.record_e_invoice_response(%L::uuid, 'RE')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'an OAuth client may not record an answer that rejects'
+);
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"*","act":{"kind":"support","sub":"00000000-0000-4000-8000-0000000000a2","session_id":"00000000-0000-4000-8000-0000000005e2","read_only":false},"app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}', true);
+set local role authenticated;
+select throws_ok(
+  format($$select better_supabase.set_e_invoice_delivery_state(%L::uuid, 'approved')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'a support session may not approve a received invoice by its state'
+);
+select throws_ok(
+  format($$select better_supabase.set_e_invoice_delivery_state(%L::uuid, 'rejected')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'a support session may not reject one by its state'
+);
+select throws_ok(
+  format($$select better_supabase.accept_e_invoice(%L::uuid)$$, current_setting('test.in')),
+  '42501', 'Only the user may decide this, not an agent or client acting for them',
+  'a support session may not accept one with its bill'
+);
+select throws_ok(
+  format($$select better_supabase.reserve_e_invoice_response(%L::uuid, 'AP')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'a support session may not reserve an answer that accepts'
+);
+select throws_ok(
+  format($$select better_supabase.record_e_invoice_response(%L::uuid, 'RE')$$, current_setting('test.in')),
+  '42501', 'Only the user may do this, not an agent or client acting for them',
+  'a support session may not record an answer that rejects'
+);
+reset role;
+select is(
+  (select d.state || ':' || i.status::text from better_supabase.e_invoice_deliveries d join better_supabase.invoices i on i.id = d.invoice_id
+    where d.id = current_setting('test.in')::uuid),
+  'received:draft',
+  'nothing moved, and no bill was issued'
+);
+
+-- One answer at a time, the same id for a retry.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}', true);
+set local role authenticated;
+select set_config('test.response', better_supabase.reserve_e_invoice_response(current_setting('test.in')::uuid, 'UQ') ->> 'responseId', true);
+select isnt(current_setting('test.response'), '', 'a person reserves an answer');
+select throws_ok(
+  format($$select better_supabase.reserve_e_invoice_response(%L::uuid, 'AP')$$, current_setting('test.in')),
+  'PT409', 'the answer UQ is being sent to the seller', 'another answer waits while one is being sent'
+);
+select throws_ok(
+  format($$select better_supabase.reserve_e_invoice_response(%L::uuid, 'UQ', true)$$, current_setting('test.in')),
+  'PT409', 'the answer UQ is being sent to the seller', 'and so does the same one'
+);
+select throws_ok(
+  format($$select better_supabase.record_e_invoice_response(%L::uuid, 'RE')$$, current_setting('test.in')),
+  'PT409', 'the answer UQ is being sent to the seller', 'another answer is not recorded meanwhile'
+);
+select lives_ok(
+  format($$select better_supabase.release_e_invoice_response(%L::uuid, gen_random_uuid())$$, current_setting('test.in')),
+  'a release with another id does nothing'
+);
+select throws_ok(
+  format($$select better_supabase.reserve_e_invoice_response(%L::uuid, 'UQ')$$, current_setting('test.in')),
+  'PT409', null, 'so the answer is still reserved'
+);
+select lives_ok(
+  format($$select better_supabase.release_e_invoice_response(%L::uuid, %L::uuid)$$, current_setting('test.in'), current_setting('test.response')),
+  'a failed send releases it'
+);
+select throws_ok(
+  format($$select better_supabase.reserve_e_invoice_response(%L::uuid, 'AP')$$, current_setting('test.in')),
+  'PT409', 'the answer UQ failed to send but may have reached the seller; send it again, or replace it when you know it did not',
+  'another answer could contradict the one that may have arrived'
+);
+select is(
+  better_supabase.reserve_e_invoice_response(current_setting('test.in')::uuid, 'UQ') ->> 'responseId',
+  current_setting('test.response'),
+  'a retry sends the same answer with the same id'
+);
+select is(
+  better_supabase.record_e_invoice_response(current_setting('test.in')::uuid, 'UQ') ->> 'changed',
+  'true',
+  'the sent answer is recorded'
+);
+select is(
+  better_supabase.reserve_e_invoice_response(current_setting('test.in')::uuid, 'UQ') ->> 'reserved',
+  'false',
+  'an answer already given is not sent again'
+);
+select set_config('test.response', better_supabase.reserve_e_invoice_response(current_setting('test.in')::uuid, 'RE') ->> 'responseId', true);
+select throws_ok(
+  format($$select better_supabase.accept_e_invoice(%L::uuid)$$, current_setting('test.in')),
+  'PT409', null, 'a bill is not accepted while its rejection is being sent'
+);
+select lives_ok(
+  format($$select better_supabase.release_e_invoice_response(%L::uuid, %L::uuid)$$, current_setting('test.in'), current_setting('test.response')),
+  'the rejection failed to send'
+);
+select isnt(
+  better_supabase.reserve_e_invoice_response(current_setting('test.in')::uuid, 'AP', true) ->> 'responseId',
+  current_setting('test.response'),
+  'a person who knows it did not arrive replaces it'
+);
+reset role;
+update better_supabase.e_invoice_deliveries set pending_response_at = now() - interval '6 minutes' where id = current_setting('test.in')::uuid;
+set local role authenticated;
+select is(
+  better_supabase.reserve_e_invoice_response(current_setting('test.in')::uuid, 'AP') ->> 'reserved',
+  'true',
+  'a reservation nobody finished runs out'
+);
+select throws_ok(
+  format($$select better_supabase.reserve_e_invoice_response(%L::uuid, 'PD')$$, current_setting('test.ready')),
+  '22023', null, 'a document that was sent is not answered'
+);
+select results_eq(
+  format($$select r -> 'invoice' ->> 'status', r -> 'delivery' ->> 'state' from better_supabase.accept_e_invoice(%L::uuid) r$$, current_setting('test.in')),
+  $$values ('issued', 'approved')$$,
+  'a person accepts it: the bill is issued and the document approved'
+);
+select throws_ok(
+  $$select better_supabase.accept_e_invoice(gen_random_uuid())$$, 'P0002', null, 'an unknown delivery is not accepted'
+);
+reset role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+set local role service_role;
+select set_config('test.in3', better_supabase.record_e_invoice_delivery('00000000-0000-4000-8000-000000000001', 'inbound', 'ap', 'in-3', null, 'received', current_setting('test.bill')::uuid) -> 'delivery' ->> 'id', true);
+select is(
+  better_supabase.set_e_invoice_delivery_state(current_setting('test.in3')::uuid, 'rejected') ->> 'state',
+  'rejected',
+  'the service role records a decision made elsewhere'
 );
 reset role;
 
