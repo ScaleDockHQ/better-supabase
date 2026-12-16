@@ -7678,10 +7678,6 @@ packages:
   '@supabase/phoenix@0.4.5':
     resolution: {integrity: sha512-aAn9H9ovVyeApKy11OWOrrOGq8DV68yWeH4ud2lN9fzn4aO8Zb5GLL9m1pUg9nLqIcT+ZDfAcsZe0E/nqdv2lw==}
 
-  '@supabase/postgrest-js@2.120.0':
-    resolution: {integrity: sha512-ApkAXcTuDEFqbOqHt0hjxvK/+bp7uUJ11xoDJeeoVpMmGy//O9+ubeFQIboo0aV8q32QU6IhChNB8g2WGVrMBw==}
-    engines: {node: '>=22.0.0'}
-
   '@supabase/postgrest-js@2.120.1':
     resolution: {integrity: sha512-gNnww2GGW1afU7EYnsKjtXaVJCQmQ6Rx759JtuBxRcvEpCU4YLGWzk4TBIVI69VxmHkPrJXlPmTzdc/iYwb/fQ==}
     engines: {node: '>=22.0.0'}
@@ -21426,10 +21422,6 @@ snapshots:
       plpgsql-parser: 18.6.18
 
   '@supabase/phoenix@0.4.5': {}
-
-  '@supabase/postgrest-js@2.120.0':
-    dependencies:
-      tslib: 2.8.1
 
   '@supabase/postgrest-js@2.120.1':
     dependencies:
