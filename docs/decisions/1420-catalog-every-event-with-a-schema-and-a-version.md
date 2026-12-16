@@ -6,7 +6,7 @@
 
 ## Context
 
-The blocks record 1,146 event types. Their data was typed in TypeScript only, so
+The blocks record 1,148 event types. Their data was typed in TypeScript only, so
 a receiver outside the app had no schema, an AsyncAPI document listed the events
 the app wrote down by hand, and nothing noticed a payload that changed. An
 outbox row also did not say which event caused it, so a chain of automations
@@ -50,7 +50,7 @@ the project has no API entry.
 
 ## Alternatives considered
 
-- Writing the schemas by hand, or in Zod. 1,146 of them would drift from the
+- Writing the schemas by hand, or in Zod. 1,148 of them would drift from the
   types the blocks already use.
 - Deriving them from the SQL payloads. The SQL names the keys but not their
   types. A test already compares its keys with the TypeScript maps.
