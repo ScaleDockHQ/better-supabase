@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:56f17f2d0a0f86f6e1ee18d1e1930c324361457f7ff72e2bcad966cdef79a282
+-- @bsb-hash sha256:a5a26ecc12747aa13ed5b5471b71d2076507cf37edc978a5c8adf9be620e4ad2
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2818,7 +2818,9 @@ revoke execute on function "better_supabase"."get_shared_ai_chat"(text) from pub
 grant execute on function "better_supabase"."get_shared_ai_chat"(text) to anon, authenticated, service_role;
 
 -- Records that the caller was shown a version of the AI notice in a chat they
--- can read. The first time stands: a second call returns the same receipt.
+-- can read. The first time stands: a second call returns the same receipt. Only
+-- a person sees a notice, so an agent acting for them leaves no receipt.
+-- @bsb-human-only
 create or replace function "better_supabase"."record_ai_notice"(chat uuid, version text, locale text default null)
 returns jsonb
 language plpgsql
@@ -2829,6 +2831,9 @@ as $$
 declare
   v_row "better_supabase"."ai_notice_receipts";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4101,7 +4106,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:ea965c9c58ca7f318050666794a96a26e00a8f6435b9ece829f1bba2d5d1c52a
+-- @bsb-hash sha256:1c2cab39e9a8da41fccffa9364bc828b560191489c98aaca0deb941e678a8fa2
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6876,7 +6881,9 @@ revoke execute on function "better_supabase"."rate_ai_message"(uuid, text, integ
 grant execute on function "better_supabase"."rate_ai_message"(uuid, text, integer, text, text) to authenticated, service_role;
 
 -- Records that the caller was shown a version of the AI notice in a chat they
--- can read. The first time stands: a second call returns the same receipt.
+-- can read. The first time stands: a second call returns the same receipt. Only
+-- a person sees a notice, so an agent acting for them leaves no receipt.
+-- @bsb-human-only
 create or replace function "better_supabase"."record_ai_notice"(chat uuid, version text, locale text default null)
 returns jsonb
 language plpgsql
@@ -6887,6 +6894,9 @@ as $$
 declare
   v_row "better_supabase"."ai_notice_receipts";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8163,7 +8173,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:29194f67547d7bd35093174663b1eeb9893879af2384780b0cbc25dbca1bbc79
+-- @bsb-hash sha256:72b4431c99eefa83ea708a9aae312323071fd2d1d352fa006e304d5c44028608
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10985,7 +10995,9 @@ revoke execute on function "app_private"."get_shared_ai_chat"(text) from public;
 grant execute on function "app_private"."get_shared_ai_chat"(text) to anon, authenticated, service_role;
 
 -- Records that the caller was shown a version of the AI notice in a chat they
--- can read. The first time stands: a second call returns the same receipt.
+-- can read. The first time stands: a second call returns the same receipt. Only
+-- a person sees a notice, so an agent acting for them leaves no receipt.
+-- @bsb-human-only
 create or replace function "app_private"."record_ai_notice"(chat uuid, version text, locale text default null)
 returns jsonb
 language plpgsql
@@ -10996,6 +11008,9 @@ as $$
 declare
   v_row "app_private"."ai_notice_receipts";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -12268,7 +12283,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:3cc8550baef543174f57dce7671daefb6170f7472e8b1ad7518e032e0ea27c7f
+-- @bsb-hash sha256:8a9d2c9b04a00a695483895698a5d21a10853cb849a1772164776d43d17e95dd
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15085,7 +15100,9 @@ revoke execute on function "better_supabase"."get_shared_ai_chat"(text) from pub
 grant execute on function "better_supabase"."get_shared_ai_chat"(text) to anon, authenticated, service_role;
 
 -- Records that the caller was shown a version of the AI notice in a chat they
--- can read. The first time stands: a second call returns the same receipt.
+-- can read. The first time stands: a second call returns the same receipt. Only
+-- a person sees a notice, so an agent acting for them leaves no receipt.
+-- @bsb-human-only
 create or replace function "better_supabase"."record_ai_notice"(chat uuid, version text, locale text default null)
 returns jsonb
 language plpgsql
@@ -15096,6 +15113,9 @@ as $$
 declare
   v_row "better_supabase"."ai_notice_receipts";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -17087,7 +17107,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:347d11a872b3439f80c428a89495b6ce08c63311c01ca72df1364e3014da8be2
+-- @bsb-hash sha256:f3e9954757179df634b02886e3e6050ce4402cf122e9e005cb06ce1801e0abab
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19862,7 +19882,9 @@ revoke execute on function "better_supabase"."get_shared_ai_chat"(text) from pub
 grant execute on function "better_supabase"."get_shared_ai_chat"(text) to anon, authenticated, service_role;
 
 -- Records that the caller was shown a version of the AI notice in a chat they
--- can read. The first time stands: a second call returns the same receipt.
+-- can read. The first time stands: a second call returns the same receipt. Only
+-- a person sees a notice, so an agent acting for them leaves no receipt.
+-- @bsb-human-only
 create or replace function "better_supabase"."record_ai_notice"(chat uuid, version text, locale text default null)
 returns jsonb
 language plpgsql
@@ -19873,6 +19895,9 @@ as $$
 declare
   v_row "better_supabase"."ai_notice_receipts";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -21144,7 +21169,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:70deec4423627afa49a1be356057eefc1f0892144034aad66f5871e53e0f5611
+-- @bsb-hash sha256:5935956cb7b4ccf9c1e699871dc9ef343769d25dc672f1ba4c1038a863b5ceb9
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23961,7 +23986,9 @@ revoke execute on function "better_supabase"."get_shared_ai_chat"(text) from pub
 grant execute on function "better_supabase"."get_shared_ai_chat"(text) to anon, authenticated, service_role;
 
 -- Records that the caller was shown a version of the AI notice in a chat they
--- can read. The first time stands: a second call returns the same receipt.
+-- can read. The first time stands: a second call returns the same receipt. Only
+-- a person sees a notice, so an agent acting for them leaves no receipt.
+-- @bsb-human-only
 create or replace function "better_supabase"."record_ai_notice"(chat uuid, version text, locale text default null)
 returns jsonb
 language plpgsql
@@ -23972,6 +23999,9 @@ as $$
 declare
   v_row "better_supabase"."ai_notice_receipts";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

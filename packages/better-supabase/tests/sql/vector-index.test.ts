@@ -4,6 +4,8 @@ import type { VectorIndexTarget } from "../../src/sql/vector-index.ts";
 
 import {
   efSearchSql,
+  EXACT_SET_SIZE,
+  nearestHitsSql,
   nearestSql,
   vectorIndexOptions,
   vectorIndexSql,
@@ -103,6 +105,39 @@ describe("nearestSql", () => {
     expect(sql.indexOf("<~>")).toBeLessThan(
       sql.lastIndexOf('order by n.stored_vector operator("extensions".<=>) q'),
     );
+  });
+});
+
+describe("nearestHitsSql", () => {
+  it("uses the index for a large set only, and compares every row when it finds too few", () => {
+    const [indexed, exact] = nearestHitsSql(full, query).split(
+      "vector_hits as materialized",
+    );
+
+    expect(EXACT_SET_SIZE).toBe(10_000);
+    expect(indexed).toContain(
+      'select count(*) from (select 1 from "app"."chunks" t where true limit 10001) s) > 10000',
+    );
+    expect(exact).toContain(
+      "select * from index_hits where (select count(*) from index_hits) >= k",
+    );
+    // `+ 0` keeps the index out of the exact search.
+    expect(exact).toContain(
+      'order by (t."embedding" operator("extensions".<=>) q) + 0',
+    );
+    expect(exact).toContain("where (select count(*) from index_hits) < k");
+  });
+
+  it("takes a known size, and another filter for the exact search", () => {
+    const sql = nearestHitsSql(binary, {
+      ...query,
+      setSize: "v_size",
+      exactWhere: "t.doc = any(v_docs)",
+    });
+
+    expect(sql).toContain("and v_size > 10000");
+    expect(sql.match(/t\.doc = any\(v_docs\)/gu)).toHaveLength(1);
+    expect(sql).toContain("<~>");
   });
 });
 

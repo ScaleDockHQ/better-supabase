@@ -246,6 +246,7 @@ Call the job from a cron. Each call stores the monitors you declared, scores up 
 - Runs count when they started after the monitor was created and ended in the
   last 7 days. A monitor without an `organizationId` reads every organization's
   runs, so only trusted server code can create it.
+- Runs of a temporary chat are never in the sample.
 - The pass rate covers the latest `windowSize` runs (100), and `status` is
   `pending` until 20 have a verdict. A run the judge could not grade counts as
   `errored` and leaves the rate alone. So does an answer of the judge's own model.
@@ -254,7 +255,9 @@ Call the job from a cron. Each call stores the monitors you declared, scores up 
 
 The sample sends real questions and answers to the judge's provider. Check that
 your agreement with that provider covers it. The tables keep no text: the run has
-it, and `onScore` gets the judge's reasons. `traceEvaluations()` writes each
+it, and `onScore` gets the judge's reasons. When a judge fails, the table keeps
+`<scorer>: scorer_failed`, and only `onScore` gets the message, because a
+provider's error can quote the answer. `traceEvaluations()` writes each
 verdict as a `gen_ai.evaluation.result` event on an `evaluate` span, with the id
 of the response it judged.
 

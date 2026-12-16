@@ -405,6 +405,13 @@ code, or one that contradicts an approval or a rejection, changes nothing. A
 channel with webhooks does this for you. The log has one code per delivery, so
 keep the responses you read, with their time, to show the whole story.
 
+Anybody on the network can send a response, so `applyInvoiceResponse` compares
+it with the invoice first: the sender has to be the buyer's participant id, and
+the document the number of the invoice you sent. A mismatch, and a response to
+an invoice you received, fails with `E_INVOICE_RESPONSE_MISMATCH` and changes
+nothing. An MLR comes from an access point, so only its document is compared.
+Pass what `parseApplicationResponse` returns, not fields you fill in yourself.
+
 `peppolTimeline(events)` turns the delivery states and the responses you kept
 into the steps an invoice screen shows: `received`, `in_process`,
 `under_query`, `accepted`, `conditionally_accepted`, `rejected` (with its
@@ -418,7 +425,16 @@ import {
 } from "better-supabase/e-invoicing";
 
 const response = await parseApplicationResponse(xml);
-await invoices.applyInvoiceResponse({ channel: "ap", messageId, response });
+
+const applied = await invoices.applyInvoiceResponse({
+  channel: "ap",
+  messageId, // of the invoice you sent
+  response, // its `sender` and `documentId` have to match that invoice
+});
+
+if (!applied.ok && applied.error.hint === "E_INVOICE_RESPONSE_MISMATCH") {
+  // Not from the buyer, or about another invoice. Keep it for a person to read.
+}
 
 const { steps, current } = peppolTimeline([
   { source: "delivery", state: "delivered", at: deliveredAt },
@@ -438,6 +454,11 @@ seller of a purchase bill that arrived over the network. It sends the answer
 with `channel.respond` and records the code on the received delivery. An answer
 already given sends nothing. Accept or reject the bill in your books first:
 `acceptEInvoice` issues it, and the response tells the seller.
+
+An answer can't be taken back, so the database checks the caller and reserves
+the answer before anything is sent. `AP`, `CA`, `RE` and `PD` decide on the
+bill, so they need a person: an agent, an OAuth client or a support session that
+acts for one gets `ACTOR_APPROVAL_FORBIDDEN`.
 
 ```ts
 await invoices.acceptEInvoice({ organizationId, invoiceId }).orThrow();
@@ -468,6 +489,15 @@ await invoices.respondToEInvoice({
 `INVOICE_RESPONSE_ACTIONS` lists what you can ask the seller to do. An answer
 the profile refuses is `E_INVOICE_RESPONSE_INVALID`, and a channel without
 `respond` `E_INVOICE_CHANNEL_UNSUPPORTED`.
+
+While an answer is being sent, another call fails with
+`E_INVOICE_RESPONSE_PENDING`, so two people can't send the seller two answers.
+When a send fails, the seller may still have received it. Call
+`respondToEInvoice` again with the same answer: the channel gets the same
+`context.responseId`, which the access point uses to drop a repeat. A different
+answer stays refused until you pass `replaceUnsent: true`, which you should do
+only when you know that the first one did not arrive. A process that stops in
+the middle of a send holds the reservation for five minutes.
 
 Some access points take the UBL document. `toInvoiceResponse` writes it, and
 `respondToEInvoice` hands it to the channel as `context.document`:
@@ -551,7 +581,9 @@ parse stays in the log as `unmatched` with the reason, and
 nothing.
 
 The bill is a draft. `acceptEInvoice({ organizationId, invoiceId })` accepts it
-in one step: it issues the bill and moves its received document to `approved`.
+in one transaction: it issues the bill and moves its received document to
+`approved`, or does neither. It needs a person, as every other way to approve or
+reject a received document does.
 A bill that did not arrive over the network is `E_INVOICE_DELIVERY_NOT_FOUND`,
 and one that was already approved or rejected is `E_INVOICE_STATE_INVALID`. To
 turn a document into a bill without a channel, read it with `fromUbl` and call

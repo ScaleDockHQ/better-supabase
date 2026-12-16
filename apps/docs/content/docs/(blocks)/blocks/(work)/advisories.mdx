@@ -76,6 +76,8 @@ URL, CPE, supplier, hashes and licenses. These rules decide what is stored:
   license. A license of `NONE` or `NOASSERTION` is left out.
 - Files, snippets and other relationships are ignored, also the dependencies
   between packages.
+- A package with more than 200 licenses, or an expression of more than 4,096
+  characters or 16 levels, refuses the document.
 - A package without a package URL is stored, but it does not match a
   vulnerability. Many SPDX documents leave the package URL out, so check the
   output of your SBOM tool.
@@ -85,6 +87,10 @@ URL, CPE, supplier, hashes and licenses. These rules decide what is stored:
 SPDX 2.x has another structure and SPDX 3.1 is a preview, so both are refused.
 `parseSpdx` and `parseCycloneDx` read a document without storing it. They
 check what they read, not the whole document against its schema.
+
+A route that takes an SBOM has to limit the body itself, because the parser gets
+the whole text. The Next.js example stops at 4 MB with a 413
+(`src/app/api/advisories/sbom/route.ts`).
 
 ## Vulnerabilities and enrichment
 

@@ -34,7 +34,54 @@ describe("contentWriter", () => {
       retries: 2,
       note: null,
     });
-    expect(full(value)).toBe(value);
+    expect(full(value)).toEqual(value);
+  });
+
+  it("redacts a number and a key as well as a text", () => {
+    const kept = JSON.stringify(
+      redacted({ card: 4_111_111_111_111_111, [MAIL]: 1, ids: [123_456_782] }),
+    );
+
+    expect(kept).not.toContain("4111111111111111");
+    expect(kept).not.toContain("123456782");
+    expect(kept).not.toContain(MAIL);
+  });
+
+  it("keeps no file bytes of a tool result, in either setting", () => {
+    const BYTES = "c2VjcmV0";
+
+    const messages = [
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "c1",
+            output: {
+              type: "content",
+              value: [
+                { type: "media", data: BYTES, mediaType: "image/png" },
+                { type: "image", data: BYTES, mimeType: "image/png" },
+                { type: "text", text: `data:image/png;base64,${BYTES}` },
+                { type: "raw", file: new Uint8Array([1, 2, 3]) },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+
+    for (const write of [full, redacted]) {
+      const written = inputMessages(messages, write);
+
+      expect(written).not.toContain(BYTES);
+      expect(JSON.parse(written)[0].parts[0].response.value).toEqual([
+        { type: "media", mediaType: "image/png" },
+        { type: "image", mimeType: "image/png" },
+        { type: "text", text: "[file]" },
+        { type: "raw", file: "[file]" },
+      ]);
+    }
   });
 });
 

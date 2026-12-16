@@ -1,6 +1,6 @@
 -- better-supabase module: vector-search
 -- @bsb-block vector-search@2 managed
--- @bsb-hash sha256:5860c835df68bbd2b4c985e950f9cbbed1c03c585d5dd8853c8560e600843362
+-- @bsb-hash sha256:d82774673c0cf97275cc6409a3c6087fd3a9577a8710d2daff1abce8a16f9ec8
 -- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,9 +8,10 @@
 create extension if not exists vector with schema extensions;
 
 -- Functions for the tables in `vectorSearch` (better-supabase.config.ts); `upgrade` rewrites them.
--- They are security invoker, so RLS (a tenant policy, say) filters inside the
--- index scan. hnsw.iterative_scan keeps scanning until k visible rows are found
--- (pgvector 0.8+) instead of returning fewer.
+-- They are security invoker, so RLS (a tenant policy, say) filters the rows. A
+-- caller who can read up to 10,000 of them gets an exact search. More go through
+-- the index: hnsw.iterative_scan keeps scanning until k visible rows are found
+-- (pgvector 0.8+), and when it gives up early every visible row is compared.
 
 -- config.vectorSearch
 -- notes.embedding (cosine)
@@ -31,10 +32,38 @@ begin
   if ef_search is not null then
     perform set_config('hnsw.ef_search', least(greatest(ef_search, 1), 1000)::text, true);
   end if;
-  return query select t.* from "public"."notes" t
-  where t."embedding" is not null
-  order by t."embedding" operator(extensions.<=>) query
-  limit least(greatest(k, 1), 1000);
+  return query select t.* from (
+  with index_hits as materialized (
+    select t."id" as id, t."embedding" operator(extensions.<=>) query as distance
+    from "public"."notes" t
+    where t."embedding" is not null
+      and (select count(*) from (select 1 from "public"."notes" t where t."embedding" is not null limit 10001) s) > 10000
+    order by t."embedding" operator(extensions.<=>) query
+    limit least(greatest(k, 1), 1000)
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= least(greatest(k, 1), 1000)
+    union all
+    select * from (
+      select t."id" as id, t."embedding" operator(extensions.<=>) query as distance
+      from "public"."notes" t
+      where t."embedding" is not null
+      order by (t."embedding" operator(extensions.<=>) query) + 0
+      limit least(greatest(k, 1), 1000)
+    ) e where (select count(*) from index_hits) < least(greatest(k, 1), 1000)
+  ),
+  vector_ranked as (
+    select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
+  ),
+  fused as (
+    select v.id, 1 - v.distance as score from vector_ranked v
+  )
+  select f.id, f.score::double precision as score, row_number() over (order by f.score::double precision desc) as ord from fused f
+  order by ord
+  limit least(greatest(k, 1), 1000)
+  ) r
+  join "public"."notes" t on t."id" = r.id
+  order by r.ord;
   if ef_search is not null then
     perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
   end if;
@@ -64,12 +93,24 @@ begin
     perform set_config('hnsw.ef_search', least(greatest(ef_search, 1), 1000)::text, true);
   end if;
   return query select to_jsonb(r.id), case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then r.score else 1.0::double precision / r.ord end, r.ord from (
-  with vector_hits as materialized (
+  with index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) query as distance
     from "public"."notes" t
     where t."embedding" is not null
+      and (select count(*) from (select 1 from "public"."notes" t where t."embedding" is not null limit 10001) s) > 10000
     order by t."embedding" operator(extensions.<=>) query
     limit least(greatest(k, 1), 1000)
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= least(greatest(k, 1), 1000)
+    union all
+    select * from (
+      select t."id" as id, t."embedding" operator(extensions.<=>) query as distance
+      from "public"."notes" t
+      where t."embedding" is not null
+      order by (t."embedding" operator(extensions.<=>) query) + 0
+      limit least(greatest(k, 1), 1000)
+    ) e where (select count(*) from index_hits) < least(greatest(k, 1), 1000)
   ),
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h

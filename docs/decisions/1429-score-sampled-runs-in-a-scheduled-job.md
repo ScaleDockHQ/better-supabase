@@ -18,7 +18,9 @@ request and stores the verdicts. The sample is a hash of the monitor and the run
 so a retry picks the same runs and two monitors pick different ones.
 
 The monitor stores no question, answer or reason. The run holds the text under
-the chat's own access and retention, and a judge's reason can quote it.
+the chat's own access and retention, and a judge's reason can quote it. So can a
+provider's error, so a failed judge is stored as a fixed code. Temporary chats are
+not sampled.
 
 A judge that fails, or that wrote the answer itself, counts as errored and not as
 failed. An outage at the judge's provider then can't look like a worse prompt.
