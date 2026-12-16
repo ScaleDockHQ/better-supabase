@@ -772,6 +772,9 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1412](1412-webhook-authority-follows-who-points-the-endpoint.md) | Pointing an endpoint makes the caller its owner, and a delivery's payload needs the permission its event was published with | accepted | 2026-12-15 |
 | [1420](1420-catalog-every-event-with-a-schema-and-a-version.md) | Event schemas are generated from the blocks' TypeScript event maps, and each outbox row carries its version and cause | accepted | 2026-12-15 |
 | [1421](1421-name-status-events-after-the-record.md) | A state machine records `<record>.status_changed` instead of `status.changed` | accepted | 2026-12-15 |
+| [1422](1422-record-every-conversion-in-document-links.md) | document-links is the one store of where a document came from; old lineage is copied into it | accepted | 2026-12-16 |
+| [1423](1423-trace-only-documents-the-caller-can-read.md) | Trace only documents the caller can read | accepted | 2026-12-16 |
+| [1424](1424-test-a-business-flow-in-one-transaction.md) | Test a business flow in one transaction | accepted | 2026-12-16 |
 
 ## Archive
 
