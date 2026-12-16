@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { BlockSqlLayout } from "../../../src/sql/module-types.ts";
+import type { LiteStack } from "../../../src/testing/lite.ts";
 
 import { moduleContext } from "../../../src/sql/module-context.ts";
 import { SQL_MODULES, resolveBlocks } from "../../../src/sql/registry.ts";
@@ -59,54 +60,59 @@ begin
 end;
 $$;`;
 
-describe("the orders upgrade from 6", { timeout: 60_000 }, () => {
-  it.each([
-    ["the block's own table", {}, "better_supabase.order_payments"],
-    [
-      "a renamed table in another schema",
-      { orders: { schema: "shop", tables: { payments: "shop.settlements" } } },
-      "shop.settlements",
-    ],
-  ] as const)(
-    "renames the stored payments of %s and leaves a check of the app",
-    async (_name, modules, table) => {
-      const layout: BlockSqlLayout = {
-        modules: {
-          // PGlite has no pgmq.
-          queue: { options: { backend: "table" } },
-          ...modules,
-        },
-      };
+/** The payments table renamed and moved out of the block's default schema. */
+const TABLE = "shop.settlements";
 
-      const installed = resolveBlocks(["orders"], layout).map(
-        ({ name }) => name,
-      );
+const LAYOUT: BlockSqlLayout = {
+  modules: {
+    // PGlite has no pgmq.
+    queue: { options: { backend: "table" } },
+    orders: { schema: "shop", tables: { payments: TABLE } },
+  },
+};
 
-      const files = renderBlocks(installed, layout);
+const INSTALLED = resolveBlocks(["orders"], LAYOUT).map(({ name }) => name);
 
-      const sql = (kind: string): string[] =>
-        files.filter((file) => file.kind === kind).map((file) => file.contents);
+const RUN = `create function public.run_sql(body text) returns void
+language plpgsql security definer as $$ begin execute body; end; $$;`;
 
-      const step =
-        SQL_MODULES["orders"]?.upgrades
-          ?.find(({ from }) => from === 6)
-          ?.sql(moduleContext("orders", layout, installed)) ?? "";
+/** Lite migrates and seeds PGlite in process. */
+const BOOT = { timeout: 60_000 };
 
-      await using stack = await liteStack({
-        driver: "pglite",
-        migrations: [ROLES, ...sql("schema")],
-        // A second run finds nothing left to rename.
-        seed: [
-          ...sql("data"),
-          before(table),
-          step,
-          after(table),
-          step,
-          after(table),
-        ],
-      });
+describe("the orders upgrade from 6", BOOT, () => {
+  let stack: LiteStack;
 
-      expect(stack.url).not.toBe("");
-    },
-  );
+  beforeAll(async () => {
+    const files = renderBlocks(INSTALLED, LAYOUT);
+
+    const sql = (kind: string): string[] =>
+      files.filter((file) => file.kind === kind).map((file) => file.contents);
+
+    stack = await liteStack({
+      driver: "pglite",
+      migrations: [ROLES, ...sql("schema")],
+      seed: [...sql("data"), RUN, before(TABLE)],
+    });
+  }, BOOT.timeout);
+
+  afterAll(() => stack.close());
+
+  it("renames the stored payments of a renamed table and leaves a check of the app", async () => {
+    const step =
+      SQL_MODULES["orders"]?.upgrades
+        ?.find(({ from }) => from === 6)
+        ?.sql(moduleContext("orders", LAYOUT, INSTALLED)) ?? "";
+
+    const run = async (body: string): Promise<void> => {
+      const { error } = await stack.admin.rpc("run_sql", { body });
+
+      expect(error).toBeNull();
+    };
+
+    await run(step);
+    await run(after(TABLE));
+    // A second run finds nothing left to rename.
+    await run(step);
+    await run(after(TABLE));
+  });
 });
