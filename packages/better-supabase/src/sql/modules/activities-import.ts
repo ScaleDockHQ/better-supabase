@@ -95,7 +95,7 @@ begin
   else
     perform ${fn("update_activity")}(v_id, ${attrs} || jsonb_build_object('doneAt', v_done, 'outcome', nullif(v_data ->> 'outcome', '')), v_subjects);
   end if;
-  if ${castOrNull("v_data ->> 'createdAt'", "timestamptz")} is not null then
+  if (${castOrNull("v_data ->> 'createdAt'", "timestamptz")}) is not null then
     update ${t} x set ${e("createdAt")} = (v_data ->> 'createdAt')::timestamptz
     where x.${e("id")} = v_id and x.${e("createdAt")} is distinct from (v_data ->> 'createdAt')::timestamptz;
   end if;

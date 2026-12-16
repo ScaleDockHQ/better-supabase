@@ -3297,6 +3297,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "quotes",
         "outbox",
         "audit",
+        "state-machine",
         "imports"
       ],
       "modes": [
@@ -5702,7 +5703,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "outbox",
-        "audit"
+        "audit",
+        "invoices",
+        "housekeeping"
       ],
       "modes": [
         "managed",
@@ -7707,6 +7710,42 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "enrollments",
         "shipments",
         "seeds"
+      ]
+    },
+    {
+      "name": "vehicle-dealer",
+      "title": "Vehicle dealer",
+      "description": "SaaS plus vehicles in assets with a trading lifecycle from purchase to delivery, showroom, lot and storage locations, storage rentals billed every month, quotes to invoices, buyers and sellers as parties, and photos and papers as attachments.",
+      "group": "verticals",
+      "groupTitle": "Verticals",
+      "blocks": [
+        "updated-at",
+        "audit",
+        "memberships",
+        "invitations",
+        "entitlements",
+        "permissions",
+        "organizations",
+        "profiles",
+        "outbox",
+        "notifications",
+        "api-keys",
+        "settings",
+        "billing",
+        "attachments",
+        "onboarding",
+        "teams",
+        "state-machine",
+        "subjects",
+        "relations",
+        "contacts",
+        "quotes",
+        "invoices",
+        "ledger",
+        "assets",
+        "enrollments",
+        "seeds",
+        "rentals"
       ]
     },
     {

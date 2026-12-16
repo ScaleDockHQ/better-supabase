@@ -144,3 +144,33 @@ export const SAAS: readonly string[] = ["saas"];
 
 /** `SAAS` and `relations`, which the presets with declared conversions install. */
 export const SAAS_LINKED: readonly string[] = [...SAAS, "relations"];
+
+/**
+ * A dealer's vehicles: assets with a trading lifecycle from purchase to
+ * delivery. A reservation or a sale before delivery can be cancelled back to
+ * for sale, and storage is billed every month through invoices.
+ */
+export const VEHICLE_TRADING: NonNullable<Preset["instances"]> = {
+  assets: {
+    options: {
+      statuses: [
+        "purchased",
+        "preparing",
+        "for_sale",
+        "reserved",
+        "sold",
+        "delivered",
+      ],
+      lifecycle: {
+        initial: "purchased",
+        transitions: {
+          purchased: ["preparing", "for_sale", "active"],
+          preparing: ["for_sale"],
+          for_sale: ["preparing", "reserved", "sold"],
+          reserved: ["for_sale", "sold"],
+          sold: ["for_sale", "delivered"],
+        },
+      },
+    },
+  },
+};

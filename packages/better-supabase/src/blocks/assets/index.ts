@@ -66,6 +66,7 @@ export type {
 } from "./events.ts";
 
 export type {
+  AssetLifecycleOption,
   AssetOwnerAccessOption,
   AssetOwnerOption,
   AssetsSqlOptions,

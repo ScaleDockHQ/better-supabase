@@ -366,6 +366,7 @@ describe.skipIf(!live)("metrics", () => {
           [tenant],
         ),
       ).toMatchObject({ pending: false });
+      await s.asRole(owner);
       expect(await s.hint("better_supabase.metrics_backfill()")).toMatch(
         /permission denied/u,
       );

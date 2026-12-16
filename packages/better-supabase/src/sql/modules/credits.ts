@@ -110,7 +110,7 @@ const NAMES: BlockSqlNames = {
         amount: "amount",
         remaining: "remaining",
         expiresAt: "expires_at",
-        periodStart: "period_start",
+        periodStart: "period_starts_at",
         status: "status",
         reason: "reason",
         referenceType: "reference_type",

@@ -13,7 +13,7 @@
     "tenant-table-without-tenant-index": 1
   },
   "activities": {
-    "security-definer-functions": 49,
+    "security-definer-functions": 61,
     "row-triggers": 6,
     "table-without-created-at": 1
   },
@@ -246,7 +246,7 @@
     "row-triggers": 6
   },
   "deals": {
-    "security-definer-functions": 84,
+    "security-definer-functions": 96,
     "row-triggers": 12,
     "fractional-number-column": 1,
     "table-without-created-at": 2
@@ -588,7 +588,7 @@
     "security-definer-functions": 9
   },
   "pipelines": {
-    "security-definer-functions": 62,
+    "security-definer-functions": 92,
     "row-triggers": 19,
     "table-without-created-at": 1
   },
@@ -678,7 +678,7 @@
     "table-without-created-at": 3
   },
   "rentals": {
-    "security-definer-functions": 108,
+    "security-definer-functions": 123,
     "row-triggers": 12,
     "fractional-number-column": 5
   },

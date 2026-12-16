@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:184308ad5039efe17c9619d6ce0e8c3f231d405231a54e5301253c10686c01ae
+-- @bsb-hash sha256:f4760c8fb20a64f2fc67cbc98b43ffbafffe0743baf7040effbdfe913b9b4ac4
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -37,7 +37,7 @@ create table "better_supabase"."credit_grants" (
   "amount" numeric not null constraint bsb_credit_grants_amount_check check ("amount" > 0),
   "remaining" numeric not null constraint bsb_credit_grants_remaining_check check ("remaining" >= 0),
   "expires_at" timestamptz,
-  "period_start" timestamptz,
+  "period_starts_at" timestamptz,
   "status" text not null default 'active' constraint bsb_credit_grants_status_check check ("status" in ('active', 'exhausted', 'expired', 'revoked')),
   "reason" text constraint bsb_credit_grants_reason_check check ("reason" is null or length("reason") <= 2000),
   "reference_type" text constraint bsb_credit_grants_reference_type_check check ("reference_type" is null or length("reference_type") <= 100),
@@ -46,13 +46,13 @@ create table "better_supabase"."credit_grants" (
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
   constraint bsb_credit_grants_check check ("remaining" <= "amount"),
-  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_start" is not null)),
+  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_starts_at" is not null)),
   constraint bsb_credit_grants_check2 check ("kind" <> 'adjustment' or "reason" is not null)
 );
 create index "credit_grants_spend_idx" on "better_supabase"."credit_grants" ("tenant_id", "expires_at") where "status" = 'active';
 create index "credit_grants_tenant_idx" on "better_supabase"."credit_grants" ("tenant_id", "created_at" desc);
 create index "credit_grants_expiry_idx" on "better_supabase"."credit_grants" ("expires_at") where "status" = 'active' and "expires_at" is not null;
-create unique index "credit_grants_period_key" on "better_supabase"."credit_grants" ("tenant_id", "period_start") where "kind" = 'allowance';
+create unique index "credit_grants_period_key" on "better_supabase"."credit_grants" ("tenant_id", "period_starts_at") where "kind" = 'allowance';
 create unique index "credit_grants_request_key" on "better_supabase"."credit_grants" ("tenant_id", "request_key") where "request_key" is not null;
 alter table "better_supabase"."credit_grants" enable row level security;
 revoke all on "better_supabase"."credit_grants" from public, anon, authenticated;
@@ -174,7 +174,7 @@ as $$
     lateral "better_supabase"."usage_window"(credit_pending_allowance.tenant, al.period) win
   where not exists (
     select 1 from "better_supabase"."credit_grants" x
-    where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_start" = win.starts_at
+    where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_starts_at" = win.starts_at
   )
 $$;
 revoke execute on function "better_supabase"."credit_pending_allowance"(uuid) from public, anon, authenticated;
@@ -224,7 +224,7 @@ begin
         using credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount;
     end if;
   end;
-  insert into "better_supabase"."credit_grants" ("tenant_id", "kind", "amount", "remaining", "expires_at", "period_start", "reason",
+  insert into "better_supabase"."credit_grants" ("tenant_id", "kind", "amount", "remaining", "expires_at", "period_starts_at", "reason",
     "reference_type", "reference_id", "request_key", "created_by")
   values (credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount, credit_grant_add.amount, credit_grant_add.expires_at,
     credit_grant_add.period_start, credit_grant_add.reason, credit_grant_add.reference_type, credit_grant_add.reference_id,
@@ -506,7 +506,7 @@ begin
       'period', v_allowance.period,
       'remaining', coalesce(v_pending.amount, (
         select sum(x."remaining") from "better_supabase"."credit_grants" x
-        where x."tenant_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_start" = v_window.starts_at
+        where x."tenant_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_starts_at" = v_window.starts_at
           and x."status" in ('active', 'exhausted')
       ), 0)::text) end,
     'grants', coalesce((
@@ -690,7 +690,7 @@ begin
     select * into v_grant from "better_supabase"."credit_grants" x where x."tenant_id" = grant_credits.tenant and x."request_key" = v_key;
     if found then
       return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(grant_credits.tenant)::text);
     end if;
@@ -713,7 +713,7 @@ begin
     nullif(item ->> 'referenceType', ''), nullif(item ->> 'referenceId', ''), v_key);
   select * into v_grant from "better_supabase"."credit_grants" x where x."id" = v_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(grant_credits.tenant)::text);
 exception
@@ -793,7 +793,7 @@ begin
   perform "better_supabase"."credit_grant_close"(v_grant."id", 'revoked', nullif(trim(revoke_credit_grant.reason), ''));
   select * into v_grant from "better_supabase"."credit_grants" x where x."id" = revoke_credit_grant.grant_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(v_grant."tenant_id")::text);
 end;
@@ -847,7 +847,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'kind', x."kind", 'amount', x."amount"::text,
-      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_start", 'status', x."status",
+      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_starts_at", 'status', x."status",
       'reason', x."reason", 'referenceType', x."reference_type", 'referenceId', x."reference_id", 'createdBy', x."created_by",
       'createdAt', x."created_at") order by x."created_at" desc, x."id")
     from "better_supabase"."credit_grants" x
@@ -1158,7 +1158,10 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."credit_usage_consume"() from public, anon, authenticated;
-create trigger "bsb_credit_usage_consume" after insert or update of "value" on "better_supabase"."usage_counters"
+-- No column list: a trigger on a column blocks the usage block from changing that column's type.
+-- The function returns early when the value did not grow.
+
+create trigger "bsb_credit_usage_consume" after insert or update on "better_supabase"."usage_counters"
   for each row execute function "better_supabase"."credit_usage_consume"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -1237,7 +1240,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:4bf55d9f5738caaeb62f76f39fa1183150e417ca358588a009c0771744529b1e
+-- @bsb-hash sha256:defce8599c11bdf4df3e2b67b68f3c446aff14825e6ee62537f7237a1a7ac0f7
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1273,7 +1276,7 @@ create table "better_supabase"."credit_grants" (
   "amount" numeric not null constraint bsb_credit_grants_amount_check check ("amount" > 0),
   "remaining" numeric not null constraint bsb_credit_grants_remaining_check check ("remaining" >= 0),
   "expires_at" timestamptz,
-  "period_start" timestamptz,
+  "period_starts_at" timestamptz,
   "status" text not null default 'active' constraint bsb_credit_grants_status_check check ("status" in ('active', 'exhausted', 'expired', 'revoked')),
   "reason" text constraint bsb_credit_grants_reason_check check ("reason" is null or length("reason") <= 2000),
   "reference_type" text constraint bsb_credit_grants_reference_type_check check ("reference_type" is null or length("reference_type") <= 100),
@@ -1282,13 +1285,13 @@ create table "better_supabase"."credit_grants" (
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
   constraint bsb_credit_grants_check check ("remaining" <= "amount"),
-  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_start" is not null)),
+  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_starts_at" is not null)),
   constraint bsb_credit_grants_check2 check ("kind" <> 'adjustment' or "reason" is not null)
 );
 create index "credit_grants_spend_idx" on "better_supabase"."credit_grants" ("tenant_id", "expires_at") where "status" = 'active';
 create index "credit_grants_tenant_idx" on "better_supabase"."credit_grants" ("tenant_id", "created_at" desc);
 create index "credit_grants_expiry_idx" on "better_supabase"."credit_grants" ("expires_at") where "status" = 'active' and "expires_at" is not null;
-create unique index "credit_grants_period_key" on "better_supabase"."credit_grants" ("tenant_id", "period_start") where "kind" = 'allowance';
+create unique index "credit_grants_period_key" on "better_supabase"."credit_grants" ("tenant_id", "period_starts_at") where "kind" = 'allowance';
 create unique index "credit_grants_request_key" on "better_supabase"."credit_grants" ("tenant_id", "request_key") where "request_key" is not null;
 alter table "better_supabase"."credit_grants" enable row level security;
 revoke all on "better_supabase"."credit_grants" from public, anon, authenticated;
@@ -1433,7 +1436,7 @@ as $$
     lateral "better_supabase"."usage_window"(credit_pending_allowance.tenant, al.period) win
   where not exists (
     select 1 from "better_supabase"."credit_grants" x
-    where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_start" = win.starts_at
+    where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_starts_at" = win.starts_at
   )
 $$;
 revoke execute on function "better_supabase"."credit_pending_allowance"(uuid) from public, anon, authenticated;
@@ -1483,7 +1486,7 @@ begin
         using credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount;
     end if;
   end;
-  insert into "better_supabase"."credit_grants" ("tenant_id", "kind", "amount", "remaining", "expires_at", "period_start", "reason",
+  insert into "better_supabase"."credit_grants" ("tenant_id", "kind", "amount", "remaining", "expires_at", "period_starts_at", "reason",
     "reference_type", "reference_id", "request_key", "created_by")
   values (credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount, credit_grant_add.amount, credit_grant_add.expires_at,
     credit_grant_add.period_start, credit_grant_add.reason, credit_grant_add.reference_type, credit_grant_add.reference_id,
@@ -1812,7 +1815,7 @@ begin
       'period', v_allowance.period,
       'remaining', coalesce(v_pending.amount, (
         select sum(x."remaining") from "better_supabase"."credit_grants" x
-        where x."tenant_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_start" = v_window.starts_at
+        where x."tenant_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_starts_at" = v_window.starts_at
           and x."status" in ('active', 'exhausted')
       ), 0)::text) end,
     'grants', coalesce((
@@ -1996,7 +1999,7 @@ begin
     select * into v_grant from "better_supabase"."credit_grants" x where x."tenant_id" = grant_credits.tenant and x."request_key" = v_key;
     if found then
       return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(grant_credits.tenant)::text);
     end if;
@@ -2019,7 +2022,7 @@ begin
     nullif(item ->> 'referenceType', ''), nullif(item ->> 'referenceId', ''), v_key);
   select * into v_grant from "better_supabase"."credit_grants" x where x."id" = v_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(grant_credits.tenant)::text);
 exception
@@ -2099,7 +2102,7 @@ begin
   perform "better_supabase"."credit_grant_close"(v_grant."id", 'revoked', nullif(trim(revoke_credit_grant.reason), ''));
   select * into v_grant from "better_supabase"."credit_grants" x where x."id" = revoke_credit_grant.grant_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(v_grant."tenant_id")::text);
 end;
@@ -2153,7 +2156,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'kind', x."kind", 'amount', x."amount"::text,
-      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_start", 'status', x."status",
+      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_starts_at", 'status', x."status",
       'reason', x."reason", 'referenceType', x."reference_type", 'referenceId', x."reference_id", 'createdBy', x."created_by",
       'createdAt', x."created_at") order by x."created_at" desc, x."id")
     from "better_supabase"."credit_grants" x
@@ -2524,7 +2527,10 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."credit_usage_consume"() from public, anon, authenticated;
-create trigger "bsb_credit_usage_consume" after insert or update of "value" on "better_supabase"."usage_counters"
+-- No column list: a trigger on a column blocks the usage block from changing that column's type.
+-- The function returns early when the value did not grow.
+
+create trigger "bsb_credit_usage_consume" after insert or update on "better_supabase"."usage_counters"
   for each row execute function "better_supabase"."credit_usage_consume"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -2610,7 +2616,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:4252503a4f94ca39809cc8d1c1414ec0285a144d9b823909adf9ea035f112118
+-- @bsb-hash sha256:6225ecfe8ade2b6201c872c8f58cd80b1bf6af643102de3862f5dac950f68e71
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2651,7 +2657,7 @@ create table "app_private"."credit_grants" (
   "amount" numeric not null constraint bsb_credit_grants_amount_check check ("amount" > 0),
   "remaining" numeric not null constraint bsb_credit_grants_remaining_check check ("remaining" >= 0),
   "expires_at" timestamptz,
-  "period_start" timestamptz,
+  "period_starts_at" timestamptz,
   "status" text not null default 'active' constraint bsb_credit_grants_status_check check ("status" in ('active', 'exhausted', 'expired', 'revoked')),
   "reason" text constraint bsb_credit_grants_reason_check check ("reason" is null or length("reason") <= 2000),
   "reference_type" text constraint bsb_credit_grants_reference_type_check check ("reference_type" is null or length("reference_type") <= 100),
@@ -2660,13 +2666,13 @@ create table "app_private"."credit_grants" (
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
   constraint bsb_credit_grants_check check ("remaining" <= "amount"),
-  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_start" is not null)),
+  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_starts_at" is not null)),
   constraint bsb_credit_grants_check2 check ("kind" <> 'adjustment' or "reason" is not null)
 );
 create index "credit_grants_spend_idx" on "app_private"."credit_grants" ("tenant_id", "expires_at") where "status" = 'active';
 create index "credit_grants_tenant_idx" on "app_private"."credit_grants" ("tenant_id", "created_at" desc);
 create index "credit_grants_expiry_idx" on "app_private"."credit_grants" ("expires_at") where "status" = 'active' and "expires_at" is not null;
-create unique index "credit_grants_period_key" on "app_private"."credit_grants" ("tenant_id", "period_start") where "kind" = 'allowance';
+create unique index "credit_grants_period_key" on "app_private"."credit_grants" ("tenant_id", "period_starts_at") where "kind" = 'allowance';
 create unique index "credit_grants_request_key" on "app_private"."credit_grants" ("tenant_id", "request_key") where "request_key" is not null;
 alter table "app_private"."credit_grants" enable row level security;
 revoke all on "app_private"."credit_grants" from public, anon, authenticated;
@@ -2788,7 +2794,7 @@ as $$
     lateral "better_supabase"."usage_window"(credit_pending_allowance.tenant, al.period) win
   where not exists (
     select 1 from "app_private"."credit_grants" x
-    where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_start" = win.starts_at
+    where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_starts_at" = win.starts_at
   )
 $$;
 revoke execute on function "app_private"."credit_pending_allowance"(uuid) from public, anon, authenticated;
@@ -2838,7 +2844,7 @@ begin
         using credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount;
     end if;
   end;
-  insert into "app_private"."credit_grants" ("tenant_id", "kind", "amount", "remaining", "expires_at", "period_start", "reason",
+  insert into "app_private"."credit_grants" ("tenant_id", "kind", "amount", "remaining", "expires_at", "period_starts_at", "reason",
     "reference_type", "reference_id", "request_key", "created_by")
   values (credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount, credit_grant_add.amount, credit_grant_add.expires_at,
     credit_grant_add.period_start, credit_grant_add.reason, credit_grant_add.reference_type, credit_grant_add.reference_id,
@@ -3120,7 +3126,7 @@ begin
       'period', v_allowance.period,
       'remaining', coalesce(v_pending.amount, (
         select sum(x."remaining") from "app_private"."credit_grants" x
-        where x."tenant_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_start" = v_window.starts_at
+        where x."tenant_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_starts_at" = v_window.starts_at
           and x."status" in ('active', 'exhausted')
       ), 0)::text) end,
     'grants', coalesce((
@@ -3304,7 +3310,7 @@ begin
     select * into v_grant from "app_private"."credit_grants" x where x."tenant_id" = grant_credits.tenant and x."request_key" = v_key;
     if found then
       return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "app_private"."credit_available"(grant_credits.tenant)::text);
     end if;
@@ -3327,7 +3333,7 @@ begin
     nullif(item ->> 'referenceType', ''), nullif(item ->> 'referenceId', ''), v_key);
   select * into v_grant from "app_private"."credit_grants" x where x."id" = v_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "app_private"."credit_available"(grant_credits.tenant)::text);
 exception
@@ -3407,7 +3413,7 @@ begin
   perform "app_private"."credit_grant_close"(v_grant."id", 'revoked', nullif(trim(revoke_credit_grant.reason), ''));
   select * into v_grant from "app_private"."credit_grants" x where x."id" = revoke_credit_grant.grant_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "app_private"."credit_available"(v_grant."tenant_id")::text);
 end;
@@ -3461,7 +3467,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'kind', x."kind", 'amount', x."amount"::text,
-      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_start", 'status', x."status",
+      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_starts_at", 'status', x."status",
       'reason', x."reason", 'referenceType', x."reference_type", 'referenceId', x."reference_id", 'createdBy', x."created_by",
       'createdAt', x."created_at") order by x."created_at" desc, x."id")
     from "app_private"."credit_grants" x
@@ -3772,7 +3778,10 @@ begin
 end;
 $$;
 revoke execute on function "app_private"."credit_usage_consume"() from public, anon, authenticated;
-create trigger "bsb_credit_usage_consume" after insert or update of "value" on "better_supabase"."usage_counters"
+-- No column list: a trigger on a column blocks the usage block from changing that column's type.
+-- The function returns early when the value did not grow.
+
+create trigger "bsb_credit_usage_consume" after insert or update on "better_supabase"."usage_counters"
   for each row execute function "app_private"."credit_usage_consume"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -3851,7 +3860,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:90d22d273df10b724f2da2b20cdb5b3f7f97ec5141d6a439a7b5f237a4ab24c2
+-- @bsb-hash sha256:d7e8652838131d012210e387bfe1e1d746d29c37f4904afb4fc05985b583a691
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3887,7 +3896,7 @@ create table "better_supabase"."credit_grants" (
   "amount" numeric not null constraint bsb_credit_grants_amount_check check ("amount" > 0),
   "remaining" numeric not null constraint bsb_credit_grants_remaining_check check ("remaining" >= 0),
   "expires_at" timestamptz,
-  "period_start" timestamptz,
+  "period_starts_at" timestamptz,
   "status" text not null default 'active' constraint bsb_credit_grants_status_check check ("status" in ('active', 'exhausted', 'expired', 'revoked')),
   "reason" text constraint bsb_credit_grants_reason_check check ("reason" is null or length("reason") <= 2000),
   "reference_type" text constraint bsb_credit_grants_reference_type_check check ("reference_type" is null or length("reference_type") <= 100),
@@ -3896,13 +3905,13 @@ create table "better_supabase"."credit_grants" (
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
   constraint bsb_credit_grants_check check ("remaining" <= "amount"),
-  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_start" is not null)),
+  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_starts_at" is not null)),
   constraint bsb_credit_grants_check2 check ("kind" <> 'adjustment' or "reason" is not null)
 );
 create index "credit_grants_spend_idx" on "better_supabase"."credit_grants" ("tenant_id", "expires_at") where "status" = 'active';
 create index "credit_grants_tenant_idx" on "better_supabase"."credit_grants" ("tenant_id", "created_at" desc);
 create index "credit_grants_expiry_idx" on "better_supabase"."credit_grants" ("expires_at") where "status" = 'active' and "expires_at" is not null;
-create unique index "credit_grants_period_key" on "better_supabase"."credit_grants" ("tenant_id", "period_start") where "kind" = 'allowance';
+create unique index "credit_grants_period_key" on "better_supabase"."credit_grants" ("tenant_id", "period_starts_at") where "kind" = 'allowance';
 create unique index "credit_grants_request_key" on "better_supabase"."credit_grants" ("tenant_id", "request_key") where "request_key" is not null;
 alter table "better_supabase"."credit_grants" enable row level security;
 revoke all on "better_supabase"."credit_grants" from public, anon, authenticated;
@@ -4024,7 +4033,7 @@ as $$
     lateral "better_supabase"."usage_window"(credit_pending_allowance.tenant, al.period) win
   where not exists (
     select 1 from "better_supabase"."credit_grants" x
-    where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_start" = win.starts_at
+    where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_starts_at" = win.starts_at
   )
 $$;
 revoke execute on function "better_supabase"."credit_pending_allowance"(uuid) from public, anon, authenticated;
@@ -4074,7 +4083,7 @@ begin
         using credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount;
     end if;
   end;
-  insert into "better_supabase"."credit_grants" ("tenant_id", "kind", "amount", "remaining", "expires_at", "period_start", "reason",
+  insert into "better_supabase"."credit_grants" ("tenant_id", "kind", "amount", "remaining", "expires_at", "period_starts_at", "reason",
     "reference_type", "reference_id", "request_key", "created_by")
   values (credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount, credit_grant_add.amount, credit_grant_add.expires_at,
     credit_grant_add.period_start, credit_grant_add.reason, credit_grant_add.reference_type, credit_grant_add.reference_id,
@@ -4356,7 +4365,7 @@ begin
       'period', v_allowance.period,
       'remaining', coalesce(v_pending.amount, (
         select sum(x."remaining") from "better_supabase"."credit_grants" x
-        where x."tenant_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_start" = v_window.starts_at
+        where x."tenant_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_starts_at" = v_window.starts_at
           and x."status" in ('active', 'exhausted')
       ), 0)::text) end,
     'grants', coalesce((
@@ -4540,7 +4549,7 @@ begin
     select * into v_grant from "better_supabase"."credit_grants" x where x."tenant_id" = grant_credits.tenant and x."request_key" = v_key;
     if found then
       return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(grant_credits.tenant)::text);
     end if;
@@ -4563,7 +4572,7 @@ begin
     nullif(item ->> 'referenceType', ''), nullif(item ->> 'referenceId', ''), v_key);
   select * into v_grant from "better_supabase"."credit_grants" x where x."id" = v_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(grant_credits.tenant)::text);
 exception
@@ -4643,7 +4652,7 @@ begin
   perform "better_supabase"."credit_grant_close"(v_grant."id", 'revoked', nullif(trim(revoke_credit_grant.reason), ''));
   select * into v_grant from "better_supabase"."credit_grants" x where x."id" = revoke_credit_grant.grant_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(v_grant."tenant_id")::text);
 end;
@@ -4697,7 +4706,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'kind', x."kind", 'amount', x."amount"::text,
-      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_start", 'status', x."status",
+      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_starts_at", 'status', x."status",
       'reason', x."reason", 'referenceType', x."reference_type", 'referenceId', x."reference_id", 'createdBy', x."created_by",
       'createdAt', x."created_at") order by x."created_at" desc, x."id")
     from "better_supabase"."credit_grants" x
@@ -5008,7 +5017,10 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."credit_usage_consume"() from public, anon, authenticated;
-create trigger "bsb_credit_usage_consume" after insert or update of "value" on "better_supabase"."usage_counters"
+-- No column list: a trigger on a column blocks the usage block from changing that column's type.
+-- The function returns early when the value did not grow.
+
+create trigger "bsb_credit_usage_consume" after insert or update on "better_supabase"."usage_counters"
   for each row execute function "better_supabase"."credit_usage_consume"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -5241,7 +5253,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:d955ca1f4b8e623b5f5fb090e9fab58bd2fe05a2d1db56fd8ac93f86d40d63ed
+-- @bsb-hash sha256:d3076a6de115afbbdc2b91686b797462b98838c7f47774dae54d1293c69b1a3a
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5276,7 +5288,7 @@ alter table "better_supabase"."credit_grants" add column if not exists "kind" te
 alter table "better_supabase"."credit_grants" add column if not exists "amount" numeric constraint bsb_credit_grants_amount_check check ("amount" > 0);
 alter table "better_supabase"."credit_grants" add column if not exists "remaining" numeric constraint bsb_credit_grants_remaining_check check ("remaining" >= 0);
 alter table "better_supabase"."credit_grants" add column if not exists "expires_at" timestamptz;
-alter table "better_supabase"."credit_grants" add column if not exists "period_start" timestamptz;
+alter table "better_supabase"."credit_grants" add column if not exists "period_starts_at" timestamptz;
 alter table "better_supabase"."credit_grants" add column if not exists "status" text not null default 'active' constraint bsb_credit_grants_status_check check ("status" in ('active', 'exhausted', 'expired', 'revoked'));
 alter table "better_supabase"."credit_grants" add column if not exists "reason" text constraint bsb_credit_grants_reason_check check ("reason" is null or length("reason") <= 2000);
 alter table "better_supabase"."credit_grants" add column if not exists "reference_type" text constraint bsb_credit_grants_reference_type_check check ("reference_type" is null or length("reference_type") <= 100);
@@ -5288,7 +5300,7 @@ create index if not exists "credit_grants_id_idx" on "better_supabase"."credit_g
 create index if not exists "credit_grants_spend_idx" on "better_supabase"."credit_grants" ("tenant_id", "expires_at") where "status" = 'active';
 create index if not exists "credit_grants_tenant_idx" on "better_supabase"."credit_grants" ("tenant_id", "created_at" desc);
 create index if not exists "credit_grants_expiry_idx" on "better_supabase"."credit_grants" ("expires_at") where "status" = 'active' and "expires_at" is not null;
-create unique index if not exists "credit_grants_period_key" on "better_supabase"."credit_grants" ("tenant_id", "period_start") where "kind" = 'allowance';
+create unique index if not exists "credit_grants_period_key" on "better_supabase"."credit_grants" ("tenant_id", "period_starts_at") where "kind" = 'allowance';
 create unique index if not exists "credit_grants_request_key" on "better_supabase"."credit_grants" ("tenant_id", "request_key") where "request_key" is not null;
 alter table "better_supabase"."credit_grants" enable row level security;
 grant select on "better_supabase"."credit_grants" to authenticated;
@@ -5405,7 +5417,7 @@ as $$
     lateral "better_supabase"."usage_window"(credit_pending_allowance.tenant, al.period) win
   where not exists (
     select 1 from "better_supabase"."credit_grants" x
-    where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_start" = win.starts_at
+    where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_starts_at" = win.starts_at
   )
 $$;
 revoke execute on function "better_supabase"."credit_pending_allowance"(uuid) from public, anon, authenticated;
@@ -5455,7 +5467,7 @@ begin
         using credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount;
     end if;
   end;
-  insert into "better_supabase"."credit_grants" ("tenant_id", "kind", "amount", "remaining", "expires_at", "period_start", "reason",
+  insert into "better_supabase"."credit_grants" ("tenant_id", "kind", "amount", "remaining", "expires_at", "period_starts_at", "reason",
     "reference_type", "reference_id", "request_key", "created_by")
   values (credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount, credit_grant_add.amount, credit_grant_add.expires_at,
     credit_grant_add.period_start, credit_grant_add.reason, credit_grant_add.reference_type, credit_grant_add.reference_id,
@@ -5737,7 +5749,7 @@ begin
       'period', v_allowance.period,
       'remaining', coalesce(v_pending.amount, (
         select sum(x."remaining") from "better_supabase"."credit_grants" x
-        where x."tenant_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_start" = v_window.starts_at
+        where x."tenant_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_starts_at" = v_window.starts_at
           and x."status" in ('active', 'exhausted')
       ), 0)::text) end,
     'grants', coalesce((
@@ -5921,7 +5933,7 @@ begin
     select * into v_grant from "better_supabase"."credit_grants" x where x."tenant_id" = grant_credits.tenant and x."request_key" = v_key;
     if found then
       return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(grant_credits.tenant)::text);
     end if;
@@ -5944,7 +5956,7 @@ begin
     nullif(item ->> 'referenceType', ''), nullif(item ->> 'referenceId', ''), v_key);
   select * into v_grant from "better_supabase"."credit_grants" x where x."id" = v_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(grant_credits.tenant)::text);
 exception
@@ -6024,7 +6036,7 @@ begin
   perform "better_supabase"."credit_grant_close"(v_grant."id", 'revoked', nullif(trim(revoke_credit_grant.reason), ''));
   select * into v_grant from "better_supabase"."credit_grants" x where x."id" = revoke_credit_grant.grant_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."tenant_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(v_grant."tenant_id")::text);
 end;
@@ -6078,7 +6090,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'kind', x."kind", 'amount', x."amount"::text,
-      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_start", 'status', x."status",
+      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_starts_at", 'status', x."status",
       'reason', x."reason", 'referenceType', x."reference_type", 'referenceId', x."reference_id", 'createdBy', x."created_by",
       'createdAt', x."created_at") order by x."created_at" desc, x."id")
     from "better_supabase"."credit_grants" x
@@ -6389,7 +6401,10 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."credit_usage_consume"() from public, anon, authenticated;
-create trigger "bsb_credit_usage_consume" after insert or update of "value" on "better_supabase"."usage_counters"
+-- No column list: a trigger on a column blocks the usage block from changing that column's type.
+-- The function returns early when the value did not grow.
+
+create trigger "bsb_credit_usage_consume" after insert or update on "better_supabase"."usage_counters"
   for each row execute function "better_supabase"."credit_usage_consume"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -6468,7 +6483,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:dec2da0fa5815ea57aad97a0cf40021d08cdc1859520c5540dd68feacf3ffd66
+-- @bsb-hash sha256:81f536288974dff46c404ba427f95d4aefd5ae273b46866f62b389107a20e901
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6504,7 +6519,7 @@ create table "better_supabase"."credit_grants" (
   "amount" numeric not null constraint bsb_credit_grants_amount_check check ("amount" > 0),
   "remaining" numeric not null constraint bsb_credit_grants_remaining_check check ("remaining" >= 0),
   "expires_at" timestamptz,
-  "period_start" timestamptz,
+  "period_starts_at" timestamptz,
   "status" text not null default 'active' constraint bsb_credit_grants_status_check check ("status" in ('active', 'exhausted', 'expired', 'revoked')),
   "reason" text constraint bsb_credit_grants_reason_check check ("reason" is null or length("reason") <= 2000),
   "reference_type" text constraint bsb_credit_grants_reference_type_check check ("reference_type" is null or length("reference_type") <= 100),
@@ -6513,13 +6528,13 @@ create table "better_supabase"."credit_grants" (
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
   constraint bsb_credit_grants_check check ("remaining" <= "amount"),
-  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_start" is not null)),
+  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_starts_at" is not null)),
   constraint bsb_credit_grants_check2 check ("kind" <> 'adjustment' or "reason" is not null)
 );
 create index "credit_grants_spend_idx" on "better_supabase"."credit_grants" ("org_id", "expires_at") where "status" = 'active';
 create index "credit_grants_tenant_idx" on "better_supabase"."credit_grants" ("org_id", "created_at" desc);
 create index "credit_grants_expiry_idx" on "better_supabase"."credit_grants" ("expires_at") where "status" = 'active' and "expires_at" is not null;
-create unique index "credit_grants_period_key" on "better_supabase"."credit_grants" ("org_id", "period_start") where "kind" = 'allowance';
+create unique index "credit_grants_period_key" on "better_supabase"."credit_grants" ("org_id", "period_starts_at") where "kind" = 'allowance';
 create unique index "credit_grants_request_key" on "better_supabase"."credit_grants" ("org_id", "request_key") where "request_key" is not null;
 alter table "better_supabase"."credit_grants" enable row level security;
 revoke all on "better_supabase"."credit_grants" from public, anon, authenticated;
@@ -6641,7 +6656,7 @@ as $$
     lateral "better_supabase"."usage_window"(credit_pending_allowance.tenant, al.period) win
   where not exists (
     select 1 from "better_supabase"."credit_grants" x
-    where x."org_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_start" = win.starts_at
+    where x."org_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_starts_at" = win.starts_at
   )
 $$;
 revoke execute on function "better_supabase"."credit_pending_allowance"(uuid) from public, anon, authenticated;
@@ -6691,7 +6706,7 @@ begin
         using credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount;
     end if;
   end;
-  insert into "better_supabase"."credit_grants" ("org_id", "kind", "amount", "remaining", "expires_at", "period_start", "reason",
+  insert into "better_supabase"."credit_grants" ("org_id", "kind", "amount", "remaining", "expires_at", "period_starts_at", "reason",
     "reference_type", "reference_id", "request_key", "created_by")
   values (credit_grant_add.tenant, credit_grant_add.kind, credit_grant_add.amount, credit_grant_add.amount, credit_grant_add.expires_at,
     credit_grant_add.period_start, credit_grant_add.reason, credit_grant_add.reference_type, credit_grant_add.reference_id,
@@ -6973,7 +6988,7 @@ begin
       'period', v_allowance.period,
       'remaining', coalesce(v_pending.amount, (
         select sum(x."remaining") from "better_supabase"."credit_grants" x
-        where x."org_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_start" = v_window.starts_at
+        where x."org_id" = credit_balance.tenant and x."kind" = 'allowance' and x."period_starts_at" = v_window.starts_at
           and x."status" in ('active', 'exhausted')
       ), 0)::text) end,
     'grants', coalesce((
@@ -7157,7 +7172,7 @@ begin
     select * into v_grant from "better_supabase"."credit_grants" x where x."org_id" = grant_credits.tenant and x."request_key" = v_key;
     if found then
       return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."org_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(grant_credits.tenant)::text);
     end if;
@@ -7180,7 +7195,7 @@ begin
     nullif(item ->> 'referenceType', ''), nullif(item ->> 'referenceId', ''), v_key);
   select * into v_grant from "better_supabase"."credit_grants" x where x."id" = v_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."org_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(grant_credits.tenant)::text);
 exception
@@ -7260,7 +7275,7 @@ begin
   perform "better_supabase"."credit_grant_close"(v_grant."id", 'revoked', nullif(trim(revoke_credit_grant.reason), ''));
   select * into v_grant from "better_supabase"."credit_grants" x where x."id" = revoke_credit_grant.grant_id;
   return jsonb_build_object('grant', jsonb_build_object('id', v_grant."id", 'organizationId', v_grant."org_id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_start", 'status', v_grant."status",
+      'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'periodStart', v_grant."period_starts_at", 'status', v_grant."status",
       'reason', v_grant."reason", 'referenceType', v_grant."reference_type", 'referenceId', v_grant."reference_id", 'createdBy', v_grant."created_by",
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(v_grant."org_id")::text);
 end;
@@ -7314,7 +7329,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'kind', x."kind", 'amount', x."amount"::text,
-      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_start", 'status', x."status",
+      'remaining', x."remaining"::text, 'expiresAt', x."expires_at", 'periodStart', x."period_starts_at", 'status', x."status",
       'reason', x."reason", 'referenceType', x."reference_type", 'referenceId', x."reference_id", 'createdBy', x."created_by",
       'createdAt', x."created_at") order by x."created_at" desc, x."id")
     from "better_supabase"."credit_grants" x
@@ -7625,7 +7640,10 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."credit_usage_consume"() from public, anon, authenticated;
-create trigger "bsb_credit_usage_consume" after insert or update of "value" on "better_supabase"."usage_counters"
+-- No column list: a trigger on a column blocks the usage block from changing that column's type.
+-- The function returns early when the value did not grow.
+
+create trigger "bsb_credit_usage_consume" after insert or update on "better_supabase"."usage_counters"
   for each row execute function "better_supabase"."credit_usage_consume"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one

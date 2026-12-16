@@ -871,7 +871,7 @@ export interface BlockNameRegistry {
     readonly actions: "read" | "manage" | "grant";
     readonly hooks: "before_credit_grant_create" | "after_credit_grant_create" | "before_credit_account_consume" | "after_credit_account_consume";
     readonly entities: {
-      readonly "credit_grant": "id" | "tenant_id" | "kind" | "amount" | "remaining" | "expires_at" | "period_start" | "status" | "reason" | "reference_type" | "reference_id" | "request_key" | "created_by" | "created_at";
+      readonly "credit_grant": "id" | "tenant_id" | "kind" | "amount" | "remaining" | "expires_at" | "period_starts_at" | "status" | "reason" | "reference_type" | "reference_id" | "request_key" | "created_by" | "created_at";
       readonly "credit_account": "tenant_id" | "low_threshold" | "low_notified_at" | "updated_at";
       readonly "credit_transaction": "id" | "tenant_id" | "kind" | "amount" | "uncovered" | "grant_id" | "meter" | "quantity" | "slices" | "balance_after" | "reason" | "request_key" | "actor_id" | "created_at";
       readonly "credit_rate": "meter" | "credits" | "per" | "unit" | "label" | "updated_at";
@@ -2364,16 +2364,17 @@ export interface BlockNameRegistry {
   };
   readonly "rentals": {
     readonly tables: {
-      readonly "rates": "id" | "tenant" | "asset" | "assetKind" | "name" | "unit" | "price" | "currency" | "minUnits" | "seasonFrom" | "seasonTo" | "includedUsage" | "usageUnit" | "overagePrice" | "latePrice" | "graceMinutes" | "fuelPrice" | "deposit" | "turnoverMinutes" | "active" | "createdAt" | "updatedAt";
-      readonly "rentals": "id" | "tenant" | "asset" | "kind" | "partyType" | "partyId" | "title" | "status" | "startsAt" | "endsAt" | "turnoverMinutes" | "blockedUntil" | "rate" | "unit" | "units" | "unitPrice" | "currency" | "includedUsage" | "usageUnit" | "overagePrice" | "latePrice" | "graceMinutes" | "fuelPrice" | "deposit" | "checkedOutAt" | "outMeter" | "outFuel" | "outNotes" | "returnedAt" | "inMeter" | "inFuel" | "inNotes" | "closedAt" | "cancelledAt" | "cancelReason" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
-      readonly "lines": "id" | "tenant" | "rental" | "kind" | "description" | "quantity" | "unitPrice" | "amount" | "currency" | "transaction" | "createdBy" | "createdAt";
+      readonly "rates": "id" | "tenant" | "asset" | "assetKind" | "name" | "unit" | "price" | "currency" | "minUnits" | "seasonFrom" | "seasonTo" | "includedUsage" | "usageUnit" | "overagePrice" | "latePrice" | "graceMinutes" | "fuelPrice" | "deposit" | "turnoverMinutes" | "billingInterval" | "active" | "createdAt" | "updatedAt";
+      readonly "rentals": "id" | "tenant" | "asset" | "kind" | "partyType" | "partyId" | "title" | "status" | "startsAt" | "endsAt" | "turnoverMinutes" | "blockedUntil" | "rate" | "unit" | "units" | "unitPrice" | "currency" | "includedUsage" | "usageUnit" | "overagePrice" | "latePrice" | "graceMinutes" | "fuelPrice" | "deposit" | "billingInterval" | "billingAnchor" | "billedThrough" | "checkedOutAt" | "outMeter" | "outFuel" | "outNotes" | "returnedAt" | "inMeter" | "inFuel" | "inNotes" | "closedAt" | "cancelledAt" | "cancelReason" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "lines": "id" | "tenant" | "rental" | "kind" | "description" | "quantity" | "unitPrice" | "amount" | "currency" | "transaction" | "invoice" | "createdBy" | "createdAt";
+      readonly "periods": "id" | "tenant" | "rental" | "periodStart" | "periodEnd" | "days" | "nominalDays" | "amount" | "currency" | "invoice" | "createdBy" | "createdAt";
     };
-    readonly functions: "add_rental_line" | "block_rental_asset" | "cancel_rental" | "check_in_rental" | "check_out_rental" | "close_rental" | "confirm_rental" | "create_rental" | "extend_rental" | "get_rental" | "list_available_rental_assets" | "list_rental_lines" | "list_rental_rates" | "list_rentals" | "quote_rental" | "record_rental_payment" | "rental_price" | "save_rental_rate";
+    readonly functions: "add_rental_line" | "block_rental_asset" | "cancel_rental" | "check_in_rental" | "check_out_rental" | "close_rental" | "confirm_rental" | "create_rental" | "extend_rental" | "get_rental" | "list_available_rental_assets" | "list_rental_lines" | "list_rental_periods" | "list_rental_rates" | "list_rentals" | "quote_rental" | "record_rental_payment" | "rental_price" | "run_rental_billing" | "save_rental_rate";
     readonly actions: "read" | "manage";
-    readonly hooks: never;
+    readonly hooks: "before_rental_bill" | "after_rental_bill";
     readonly entities: {
-      readonly "rental": "id" | "tenant_id" | "asset_id" | "kind" | "party_type" | "party_id" | "title" | "status" | "starts_at" | "ends_at" | "turnover_minutes" | "blocked_until" | "rate_id" | "unit" | "units" | "unit_price" | "currency" | "included_usage" | "usage_unit" | "overage_price" | "late_price" | "grace_minutes" | "fuel_price" | "deposit" | "checked_out_at" | "out_meter" | "out_fuel" | "out_notes" | "returned_at" | "in_meter" | "in_fuel" | "in_notes" | "closed_at" | "cancelled_at" | "cancel_reason" | "metadata" | "created_by" | "created_at" | "updated_at";
-      readonly "rental_rate": "id" | "tenant_id" | "asset_id" | "asset_kind" | "name" | "unit" | "price" | "currency" | "min_units" | "season_from" | "season_to" | "included_usage" | "usage_unit" | "overage_price" | "late_price" | "grace_minutes" | "fuel_price" | "deposit" | "turnover_minutes" | "active" | "created_at" | "updated_at";
+      readonly "rental": "id" | "tenant_id" | "asset_id" | "kind" | "party_type" | "party_id" | "title" | "status" | "starts_at" | "ends_at" | "turnover_minutes" | "blocked_until" | "rate_id" | "unit" | "units" | "unit_price" | "currency" | "included_usage" | "usage_unit" | "overage_price" | "late_price" | "grace_minutes" | "fuel_price" | "deposit" | "billing_interval" | "billing_anchor" | "billed_until" | "checked_out_at" | "out_meter" | "out_fuel" | "out_notes" | "returned_at" | "in_meter" | "in_fuel" | "in_notes" | "closed_at" | "cancelled_at" | "cancel_reason" | "metadata" | "created_by" | "created_at" | "updated_at";
+      readonly "rental_rate": "id" | "tenant_id" | "asset_id" | "asset_kind" | "name" | "unit" | "price" | "currency" | "min_units" | "season_from" | "season_to" | "included_usage" | "usage_unit" | "overage_price" | "late_price" | "grace_minutes" | "fuel_price" | "deposit" | "turnover_minutes" | "billing_interval" | "active" | "created_at" | "updated_at";
     };
     readonly primary: "rental";
   };

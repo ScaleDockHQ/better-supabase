@@ -1,5 +1,8 @@
 import type { BlockSqlContext } from "../context.ts";
 
+/** How a rental bills: once when it closes, or every day, week or month. */
+export const BILLING_INTERVALS = ["on_close", "day", "week", "month"] as const;
+
 /**
  * `options.timeZone`: the IANA zone a rental's days, weeks, months and seasons
  * are counted in. Default `UTC`.

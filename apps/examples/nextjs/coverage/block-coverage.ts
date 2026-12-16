@@ -313,6 +313,7 @@ export const PRESET_TOURS: Readonly<Record<string, readonly string[]>> = {
   contracts: ["/documents", "/approvals", "/crm/deals"],
   "customer-success": ["/customers", "/inbox", "/metrics"],
   logistics: ["/field/shipments", "/warehouse", "/field/dispatch"],
+  "vehicle-dealer": ["/assets", "/crm/quotes", "/finance"],
   pos: ["/tills", "/shop/orders", "/shop/inventory"],
   fitness: ["/calendar/availability", "/shop", "/courses"],
   nonprofit: ["/funding", "/forms", "/crm/contacts"],

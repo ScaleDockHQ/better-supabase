@@ -1057,6 +1057,7 @@ export default defineConfig({
     // Plans billed every period to the organization's own customers.
     "subscriptions",
     "stored-value",
+    "credits",
     // Letterheads and print formats, submit, cancel and amend, and copy-to links.
     "print-formats",
     "document-lifecycle",

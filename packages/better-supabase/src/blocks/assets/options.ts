@@ -52,6 +52,21 @@ export type AssetOwnerAccessOption = {
   readonly update?: boolean;
 };
 
+/**
+ * `blocks.assets.options.lifecycle`: the status moves an asset may make, kept
+ * by the state-machine block.
+ */
+export type AssetLifecycleOption = {
+  /** The status a new asset starts in. Default `active`. */
+  readonly initial?: string;
+  /**
+   * The statuses each status may move to, such as `{ for_sale: ["reserved",
+   * "sold"] }`. The block's own moves stay allowed: `active` and `maintenance`
+   * to each other, and any status to `retired`.
+   */
+  readonly transitions: Readonly<Record<string, readonly string[]>>;
+};
+
 /** `blocks.assets.options`. */
 export type AssetsSqlOptions = {
   /**
@@ -79,6 +94,13 @@ export type AssetsSqlOptions = {
    * flow. Only `retired` ends an asset's service.
    */
   readonly statuses?: readonly string[];
+  /**
+   * Status moves checked by the state-machine block, which this installs: a
+   * move outside them fails with `STATE_TRANSITION_INVALID`, and each move
+   * writes a history row and records `status.changed` for the `asset` subject.
+   * Every status it names is a built-in one or in `statuses`.
+   */
+  readonly lifecycle?: AssetLifecycleOption;
 };
 
 export const assetsSqlOptions: BlockOptionsSchema<AssetsSqlOptions> =
@@ -87,4 +109,5 @@ export const assetsSqlOptions: BlockOptionsSchema<AssetsSqlOptions> =
     owner: option.unknown<AssetOwnerOption>(),
     ownerAccess: option.unknown<AssetOwnerAccessOption>(),
     statuses: option.strings(),
+    lifecycle: option.unknown<AssetLifecycleOption>(),
   });

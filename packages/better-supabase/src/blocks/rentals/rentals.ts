@@ -56,6 +56,12 @@ export type RentalKind = "rental" | "block";
 /** The unit a rate prices: a night counts nights slept, the rest started units. */
 export type RentalUnit = "hour" | "day" | "night" | "week" | "month";
 
+/**
+ * How a rental bills: once when it closes (`on_close`), or every day, week or
+ * month through the invoices block.
+ */
+export type RentalBillingInterval = "on_close" | "day" | "week" | "month";
+
 /** What a rental line charges for. */
 export type RentalLineKind =
   | "base"
@@ -121,6 +127,8 @@ export interface RentalRate {
   readonly deposit: Money;
   /** Minutes the asset stays off rent after a rental, for cleaning or transport. */
   readonly turnoverMinutes: number;
+  /** How a rental at this rate bills. */
+  readonly billingInterval: RentalBillingInterval;
   readonly active: boolean;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
@@ -147,6 +155,11 @@ export interface RentalRateInput {
   readonly fuelPrice?: Money;
   readonly deposit?: Money;
   readonly turnoverMinutes?: number;
+  /**
+   * Default `on_close`. `day`, `week` or `month` drafts an invoice for each
+   * elapsed period through the invoices block.
+   */
+  readonly billingInterval?: RentalBillingInterval;
   readonly active?: boolean;
 }
 
@@ -163,6 +176,8 @@ export interface RentalQuote {
   readonly includedUsage?: number;
   readonly usageUnit?: string;
   readonly deposit: Money;
+  /** How a rental at the rate bills. */
+  readonly billingInterval: RentalBillingInterval;
   /** Whether no rental or block holds the asset then, turnover included. */
   readonly available: boolean;
 }
@@ -220,6 +235,14 @@ export interface Rental<F extends object = Record<never, never>> {
   readonly graceMinutes: number;
   readonly fuelPrice?: Money;
   readonly deposit?: Money;
+  /** How the rental bills. Always `on_close` on a block. */
+  readonly billingInterval: RentalBillingInterval;
+  /** The day billing periods count from; absent counts from the start day. */
+  readonly billingAnchor?: Temporal.PlainDate;
+  /** The end of the last period billed. */
+  readonly billedThrough?: Temporal.Instant;
+  /** What the billed periods charged. */
+  readonly billedAmount?: Money;
   /** The deposit on the rental's deposit account now. */
   readonly depositHeld?: Money;
   /** Every line, posted or not. */
@@ -260,6 +283,13 @@ export interface RentalInput<F extends object = Record<never, never>> {
   readonly turnoverMinutes?: number;
   /** A quote holds nothing until `confirm`. */
   readonly quote?: boolean;
+  /** Default: the rate's. */
+  readonly billingInterval?: RentalBillingInterval;
+  /**
+   * The day billing periods count from, on or before the start day, such as the
+   * 1st of the month to bill calendar months. Default: the start day.
+   */
+  readonly billingAnchor?: Temporal.PlainDate;
   /** Default: the asset's name and "rental". */
   readonly title?: string;
   readonly metadata?: Readonly<Record<string, unknown>>;
@@ -291,6 +321,8 @@ export interface RentalLine {
   readonly amount: Money;
   /** Set once the line posted on the ledger. */
   readonly transactionId?: string;
+  /** Set once the line went on an invoice, for a rental billed every period. */
+  readonly invoiceId?: string;
   readonly createdBy?: string;
   readonly createdAt: Temporal.Instant;
 }
@@ -316,6 +348,51 @@ export interface RentalPayment {
   readonly rentalId: string;
   readonly amount: Money;
   readonly balanceDue: Money;
+}
+
+/** A period a rental billed every day, week or month has invoiced. */
+export interface RentalPeriod {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly rentalId: string;
+  readonly periodStart: Temporal.Instant;
+  readonly periodEnd: Temporal.Instant;
+  /** The started days the rental held the asset in the period. */
+  readonly days: number;
+  /** The period's own days. */
+  readonly nominalDays: number;
+  readonly amount: Money;
+  /** Absent when the period charged nothing. */
+  readonly invoiceId?: string;
+  readonly createdBy?: string;
+  readonly createdAt: Temporal.Instant;
+}
+
+/** One period of a bill. */
+export interface RentalBilledPeriod {
+  readonly periodStart: Temporal.Instant;
+  readonly periodEnd: Temporal.Instant;
+  readonly days: number;
+  readonly nominalDays: number;
+  readonly amount: Money;
+}
+
+/** What one rental billed in a run. */
+export interface RentalBill {
+  readonly rentalId: string;
+  /** Absent in a pro forma run, and when nothing was charged. */
+  readonly invoiceId?: string;
+  /** The periods and the other charges on the invoice. */
+  readonly amount: Money;
+  readonly billedThrough?: Temporal.Instant;
+  readonly periods: readonly RentalBilledPeriod[];
+}
+
+/** The outcome of `bill`. */
+export interface RentalBillingRun {
+  readonly proForma: boolean;
+  readonly asOf: Temporal.PlainDate;
+  readonly invoices: readonly RentalBill[];
 }
 
 export interface Rentals<F extends object = Record<never, never>> {
@@ -414,6 +491,21 @@ export interface Rentals<F extends object = Record<never, never>> {
   rentalCount(options?: CountOptions): AsyncResult<Count>;
   /** A rental's charges, oldest first. */
   lines(rentalId: string): AsyncResult<readonly RentalLine[]>;
+  /**
+   * Drafts an invoice for each rental billed every day, week or month that is
+   * on the road or returned: the periods that ended by the start of `asOf`
+   * (today by default) and the charges added since its last invoice. A period
+   * bills once. `proForma` shows the run and changes nothing; `rentalId` limits
+   * it to one rental. Needs `rentals.manage` and the invoices block's create
+   * permission.
+   */
+  bill(options?: {
+    readonly asOf?: Temporal.PlainDate;
+    readonly proForma?: boolean;
+    readonly rentalId?: string;
+  }): AsyncResult<RentalBillingRun>;
+  /** The periods a rental has invoiced, oldest first. */
+  periods(rentalId: string): AsyncResult<readonly RentalPeriod[]>;
 }
 
 function optional<K extends string, V>(
@@ -424,6 +516,27 @@ function optional<K extends string, V>(
   return (value === undefined ? {} : { [key]: value }) as {
     readonly [P in K]?: V;
   };
+}
+
+const BILLING_INTERVALS: readonly RentalBillingInterval[] = [
+  "on_close",
+  "day",
+  "week",
+  "month",
+];
+
+function billingIntervalOf(value: unknown): RentalBillingInterval {
+  return BILLING_INTERVALS.find((interval) => interval === value) ?? "on_close";
+}
+
+function requiredPlainDate(value: unknown): Temporal.PlainDate {
+  const date = optionalPlainDateOf(value);
+
+  if (date === undefined) {
+    throw new TypeError("run_rental_billing returned no asOf date");
+  }
+
+  return date;
 }
 
 function optionalInstant(
@@ -472,6 +585,7 @@ function rateOf(value: unknown, fn: string): RentalRate {
     fuelPrice: moneyOf(row["fuelPrice"], currency, "fuelPrice"),
     deposit: moneyOf(row["deposit"], currency, "deposit"),
     turnoverMinutes: Number(row["turnoverMinutes"]),
+    billingInterval: billingIntervalOf(row["billingInterval"]),
     active: row["active"] === true,
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
     updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
@@ -509,6 +623,7 @@ function rentalOf(value: unknown, fn: string): Rental {
     turnoverMinutes: Number(row["turnoverMinutes"]),
     blockedUntil: requiredInstant(row["blockedUntil"], "blockedUntil"),
     graceMinutes: Number(row["graceMinutes"]),
+    billingInterval: billingIntervalOf(row["billingInterval"]),
     metadata: metadataOf(row["metadata"]),
     fields: isRecord(row["fields"]) ? row["fields"] : {},
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
@@ -530,6 +645,12 @@ function rentalOf(value: unknown, fn: string): Rental {
     ...optional("latePrice", priced("latePrice")),
     ...optional("fuelPrice", priced("fuelPrice")),
     ...optional("deposit", priced("deposit")),
+    ...optional("billingAnchor", optionalPlainDateOf(row["billingAnchor"])),
+    ...optional(
+      "billedThrough",
+      optionalInstant(row["billedThrough"], "billedThrough"),
+    ),
+    ...optional("billedAmount", priced("billedAmount")),
     ...optional("depositHeld", priced("depositHeld")),
     ...optional("total", priced("total")),
     ...optional("balanceDue", priced("balanceDue")),
@@ -570,7 +691,58 @@ function lineOf(value: unknown, fn: string): RentalLine {
     amount: moneyOf(row["amount"], currency, "amount"),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
     ...optional("transactionId", optionalText(row["transactionId"])),
+    ...optional("invoiceId", optionalText(row["invoiceId"])),
     ...optional("createdBy", optionalText(row["createdBy"])),
+  };
+}
+
+function periodOf(value: unknown, fn: string): RentalPeriod {
+  const row = recordOf(value, fn);
+
+  return {
+    id: textOf(row["id"]),
+    organizationId: textOf(row["organizationId"]),
+    rentalId: textOf(row["rentalId"]),
+    periodStart: requiredInstant(row["periodStart"], "periodStart"),
+    periodEnd: requiredInstant(row["periodEnd"], "periodEnd"),
+    days: Number(row["days"]),
+    nominalDays: Number(row["nominalDays"]),
+    amount: moneyOf(row["amount"], row["currency"], "amount"),
+    createdAt: requiredInstant(row["createdAt"], "createdAt"),
+    ...optional("invoiceId", optionalText(row["invoiceId"])),
+    ...optional("createdBy", optionalText(row["createdBy"])),
+  };
+}
+
+function billOf(value: unknown): RentalBill {
+  const row = recordOf(value, "run_rental_billing");
+  const currency = row["currency"];
+
+  return {
+    rentalId: textOf(row["rentalId"]),
+    amount: moneyOf(row["amount"], currency, "amount"),
+    periods: recordsOf(row["periods"], "run_rental_billing").map((period) => ({
+      periodStart: requiredInstant(period["periodStart"], "periodStart"),
+      periodEnd: requiredInstant(period["periodEnd"], "periodEnd"),
+      days: Number(period["days"]),
+      nominalDays: Number(period["nominalDays"]),
+      amount: moneyOf(period["amount"], currency, "amount"),
+    })),
+    ...optional("invoiceId", optionalText(row["invoiceId"])),
+    ...optional(
+      "billedThrough",
+      optionalInstant(row["billedThrough"], "billedThrough"),
+    ),
+  };
+}
+
+function billingRunOf(value: unknown): RentalBillingRun {
+  const row = recordOf(value, "run_rental_billing");
+
+  return {
+    proForma: row["proForma"] === true,
+    asOf: requiredPlainDate(row["asOf"]),
+    invoices: recordsOf(row["invoices"], "run_rental_billing").map(billOf),
   };
 }
 
@@ -587,6 +759,7 @@ function quoteOf(value: unknown): RentalQuote {
     unitPrice: moneyOf(row["unitPrice"], currency, "unitPrice"),
     amount: moneyOf(row["amount"], currency, "amount"),
     deposit: moneyOf(row["deposit"], currency, "deposit"),
+    billingInterval: billingIntervalOf(row["billingInterval"]),
     available: row["available"] === true,
     ...optional("includedUsage", optionalNumber(row["includedUsage"])),
     ...optional("usageUnit", optionalText(row["usageUnit"])),
@@ -678,6 +851,7 @@ export function createRentals<
                 optionalAmountText(input.deposit) ?? undefined,
               ),
               ...optional("turnoverMinutes", input.turnoverMinutes),
+              ...optional("billingInterval", input.billingInterval),
               ...optional("active", input.active),
             },
           },
@@ -767,6 +941,8 @@ export function createRentals<
                   ),
                   ...optional("turnoverMinutes", input.turnoverMinutes),
                   ...optional("quote", input.quote),
+                  ...optional("billingInterval", input.billingInterval),
+                  ...optional("billingAnchor", input.billingAnchor?.toString()),
                   ...optional("title", input.title),
                   ...optional("metadata", input.metadata),
                 },
@@ -928,6 +1104,25 @@ export function createRentals<
       call("list_rental_lines", { rental_id: rentalId }, (value) =>
         recordsOf(value, "list_rental_lines").map((row) =>
           lineOf(row, "list_rental_lines"),
+        ),
+      ),
+    bill: (run = {}) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "run_rental_billing",
+          {
+            tenant: organizationId,
+            as_of: run.asOf?.toString() ?? null,
+            pro_forma: run.proForma ?? false,
+            only_rental: run.rentalId ?? null,
+          },
+          billingRunOf,
+        ),
+      ),
+    periods: (rentalId) =>
+      call("list_rental_periods", { rental_id: rentalId }, (value) =>
+        recordsOf(value, "list_rental_periods").map((row) =>
+          periodOf(row, "list_rental_periods"),
         ),
       ),
   };

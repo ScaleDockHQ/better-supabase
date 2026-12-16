@@ -413,7 +413,7 @@ Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, nigh
 - Client: `rentalsBlock` from `better-supabase/blocks/rentals`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `assets`, `ledger`
-- Works with: `outbox`, `audit`
+- Works with: `outbox`, `audit`, `invoices`, `housekeeping`
 - Entities: `rental`, `rental_rate`
 - Tables: `rentals`, `rental_rates`
 - Permission keys: `rentals.read`, `rentals.manage`

@@ -1,6 +1,6 @@
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:d86f595a40a2cace347080c83303431052996d630f23242016ac7c4e163fab2f
+-- @bsb-hash sha256:b9fe32d558b4f609962c25b7b9fbd9d055d06e303568e5aa29b76af3b88fc6e5
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1412,7 +1412,7 @@ begin
   else
     perform "better_supabase"."update_activity"(v_id, jsonb_strip_nulls(jsonb_build_object('type', v_type, 'title', v_title, 'body', v_data ->> 'body', 'outcome', nullif(v_data ->> 'outcome', ''), 'ownerId', v_owner, 'dueAt', case when pg_input_is_valid(coalesce(v_data ->> 'dueAt', ''), 'timestamptz') then (v_data ->> 'dueAt')::timestamptz end, 'doneAt', v_done, 'durationSeconds', case when pg_input_is_valid(coalesce(v_data ->> 'durationSeconds', ''), 'integer') then (v_data ->> 'durationSeconds')::integer end)) || jsonb_build_object('doneAt', v_done, 'outcome', nullif(v_data ->> 'outcome', '')), v_subjects);
   end if;
-  if case when pg_input_is_valid(coalesce(v_data ->> 'createdAt', ''), 'timestamptz') then (v_data ->> 'createdAt')::timestamptz end is not null then
+  if (case when pg_input_is_valid(coalesce(v_data ->> 'createdAt', ''), 'timestamptz') then (v_data ->> 'createdAt')::timestamptz end) is not null then
     update "better_supabase"."activities" x set "created_at" = (v_data ->> 'createdAt')::timestamptz
     where x."id" = v_id and x."created_at" is distinct from (v_data ->> 'createdAt')::timestamptz;
   end if;

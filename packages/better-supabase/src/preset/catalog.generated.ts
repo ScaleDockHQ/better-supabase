@@ -5890,6 +5890,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "quotes",
         "outbox",
         "audit",
+        "state-machine",
         "imports"
       ],
       "manifest": "assets",
@@ -5897,6 +5898,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "tenant"
       ],
       "contributes": [
+        "state-machine",
         "accounting",
         "imports"
       ],
@@ -13176,11 +13178,16 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "outbox",
-        "audit"
+        "audit",
+        "invoices",
+        "housekeeping"
       ],
       "manifest": "rentals",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "housekeeping"
       ],
       "entities": {
         "specs": {
@@ -13233,6 +13240,9 @@ export const PRESET_CATALOG: PresetCatalog = {
               "graceMinutes": "grace_minutes",
               "fuelPrice": "fuel_price",
               "deposit": "deposit",
+              "billingInterval": "billing_interval",
+              "billingAnchor": "billing_anchor",
+              "billedThrough": "billed_until",
               "checkedOutAt": "checked_out_at",
               "outMeter": "out_meter",
               "outFuel": "out_fuel",
@@ -13272,6 +13282,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "fuelPrice": "fuel_price",
               "deposit": "deposit",
               "turnoverMinutes": "turnover_minutes",
+              "billingInterval": "billing_interval",
               "active": "active",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
@@ -14974,7 +14985,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "amount": "amount",
               "remaining": "remaining",
               "expiresAt": "expires_at",
-              "periodStart": "period_start",
+              "periodStart": "period_starts_at",
               "status": "status",
               "reason": "reason",
               "referenceType": "reference_type",
@@ -20231,6 +20242,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AssetInput"
         },
         {
+          "name": "AssetLifecycleOption"
+        },
+        {
           "name": "AssetLineRef"
         },
         {
@@ -22444,6 +22458,18 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "RentalBill"
+        },
+        {
+          "name": "RentalBilledPeriod"
+        },
+        {
+          "name": "RentalBillingInterval"
+        },
+        {
+          "name": "RentalBillingRun"
+        },
+        {
           "name": "RentalEventData"
         },
         {
@@ -22452,6 +22478,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         {
           "name": "RentalInput",
           "fields": true
+        },
+        {
+          "name": "RentalInvoicedEventData"
         },
         {
           "name": "RentalKind"
@@ -22479,6 +22508,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "RentalPaymentInput"
+        },
+        {
+          "name": "RentalPeriod"
         },
         {
           "name": "RentalQuote"
@@ -22550,6 +22582,20 @@ export const PRESET_CATALOG: PresetCatalog = {
               },
               "quote": {
                 "kind": "boolean",
+                "optional": true
+              },
+              "billingInterval": {
+                "kind": "enum",
+                "values": [
+                  "on_close",
+                  "day",
+                  "week",
+                  "month"
+                ],
+                "optional": true
+              },
+              "billingAnchor": {
+                "kind": "plainDate",
                 "optional": true
               },
               "title": {
@@ -22641,6 +22687,19 @@ export const PRESET_CATALOG: PresetCatalog = {
                 },
                 "quote": {
                   "type": "boolean"
+                },
+                "billingInterval": {
+                  "type": "string",
+                  "enum": [
+                    "on_close",
+                    "day",
+                    "week",
+                    "month"
+                  ]
+                },
+                "billingAnchor": {
+                  "type": "string",
+                  "format": "date"
                 },
                 "title": {
                   "type": "string",
@@ -22746,6 +22805,16 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "integer",
                 "optional": true,
                 "minimum": 0
+              },
+              "billingInterval": {
+                "kind": "enum",
+                "values": [
+                  "on_close",
+                  "day",
+                  "week",
+                  "month"
+                ],
+                "optional": true
               },
               "active": {
                 "kind": "boolean",
@@ -22916,6 +22985,15 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "type": "integer",
                   "minimum": 0
                 },
+                "billingInterval": {
+                  "type": "string",
+                  "enum": [
+                    "on_close",
+                    "day",
+                    "week",
+                    "month"
+                  ]
+                },
                 "active": {
                   "type": "boolean"
                 }
@@ -22943,6 +23021,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "rental.cancelled",
           "rental.line_added",
           "rental.paid",
+          "rental.invoiced",
           "rental_rate.created",
           "rental_rate.updated"
         ]

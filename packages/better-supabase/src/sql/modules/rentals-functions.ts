@@ -10,7 +10,6 @@ import {
 import {
   conflict,
   extraFieldsArg,
-  extraFieldsJson,
   fail,
   SERVICE_CALLER,
   writeExtraColumns,
@@ -18,6 +17,8 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { moduleOperations } from "./permissions-model.ts";
+import { billingIntervalCheck } from "./rentals-billing.ts";
+import { rentalRows } from "./rentals-rows.ts";
 import { rentalTimeZone, unitsFor } from "./rentals-units.ts";
 
 /** The keys the rental reads return next to the extra columns. */
@@ -41,9 +42,8 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
   const t = (column: string): string => ctx.col("rates", column);
   const r = (column: string): string => ctx.col("rentals", column);
   const n = (column: string): string => ctx.col("lines", column);
+  const invoiced = ctx.installed("invoices");
   const as = (column: string): string => assets.col("assets", column);
-  const la = (column: string): string => ledger.col("accounts", column);
-  const lb = (column: string): string => ledger.col("balances", column);
   const lt = (column: string): string => ledger.col("transactions", column);
   const fn = (name: string): string => ctx.fn(name);
   const assetTable = assets.table("assets");
@@ -79,14 +79,22 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
   const statusInvalid = (message: string): string =>
     conflict("RENTAL_STATUS_INVALID", message);
 
-  // Ledger accounts, debit positive: the renter's receivable, the deposit the
-  // renter paid (a liability, so negative while held), and shared income
-  // and cash accounts per currency.
-  const receivableCode = (id: string): string =>
-    `'rentals.receivable:' || ${id}::text`;
+  const {
+    receivableCode,
+    depositCode,
+    balanceDue,
+    depositHeld,
+    rentalJson,
+    rateJson,
+    lineJson,
+  } = rentalRows(ctx, extras);
 
-  const depositCode = (id: string): string =>
-    `'rentals.deposit:' || ${id}::text`;
+  const billingInvalid = billingIntervalCheck(ctx);
+
+  // A line still to post on the ledger: not posted, not invoiced, and not the
+  // base rent of a rental billed every period.
+  const unposted = (line: string, row: string): string =>
+    `${line}.${n("transaction")} is null and ${line}.${n("invoice")} is null and (${line}.${n("kind")} <> 'base' or ${row}.${r("billingInterval")} = 'on_close')`;
 
   const ownAccount = (
     row: string,
@@ -118,16 +126,6 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
     `${ledger.fn("ledger_account_for")}(${row}.${r("tenant")}, 'rental_${kind}', 'rentals.${kind}:' || ${row}.${r("currency")}, '${name} ' || ${row}.${r("currency")},
       ${row}.${r("currency")}::text, 0::smallint, null, null, null, true, ${read}, 'rentals', null)`;
 
-  const balanceOf = (row: string, code: string): string =>
-    `coalesce((select y.${lb("balance")} from ${ledger.table("accounts")} x join ${ledger.table("balances")} y on y.${lb("account")} = x.${la("id")}
-      where x.${la("tenant")} = ${row}.${r("tenant")} and x.${la("code")} = ${code}), 0)`;
-
-  const balanceDue = (row: string): string =>
-    balanceOf(row, receivableCode(`${row}.${r("id")}`));
-
-  const depositHeld = (row: string): string =>
-    `(-${balanceOf(row, depositCode(`${row}.${r("id")}`))})`;
-
   const post = (
     row: string,
     kind: keyof typeof MEMO,
@@ -143,37 +141,6 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
         'rentals', ${row}.${r("id")}::text, '${memo}', ${key}, null,
         jsonb_build_object(${rentalKey}, ${row}.${r("id")}),
         ${MEMO[kind]}, memo_params => '{}'::jsonb)`;
-
-  const linesTotal = (row: string): string =>
-    `coalesce((select sum(y.${n("amount")}) from ${lines} y where y.${n("rental")} = ${row}.${r("id")}), 0)`;
-
-  const rentalJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'assetId', ${row}.${r("asset")}, 'kind', ${row}.${r("kind")},
-      'partyType', ${row}.${r("partyType")}, 'partyId', ${row}.${r("partyId")}, 'title', ${row}.${r("title")}, 'status', ${row}.${r("status")},
-      'startsAt', ${row}.${r("startsAt")}, 'endsAt', ${row}.${r("endsAt")}, 'turnoverMinutes', ${row}.${r("turnoverMinutes")}, 'blockedUntil', ${row}.${r("blockedUntil")},
-      'rateId', ${row}.${r("rate")}, 'unit', ${row}.${r("unit")}, 'units', ${row}.${r("units")}, 'unitPrice', ${row}.${r("unitPrice")}::text, 'currency', ${row}.${r("currency")},
-      'includedUsage', ${row}.${r("includedUsage")}::text, 'usageUnit', ${row}.${r("usageUnit")}, 'overagePrice', ${row}.${r("overagePrice")}::text,
-      'latePrice', ${row}.${r("latePrice")}::text, 'graceMinutes', ${row}.${r("graceMinutes")}, 'fuelPrice', ${row}.${r("fuelPrice")}::text,
-      'deposit', ${row}.${r("deposit")}::text, 'depositHeld', case when ${row}.${r("currency")} is null then '0' else ${depositHeld(row)}::text end,
-      'total', ${linesTotal(row)}::text, 'balanceDue', case when ${row}.${r("currency")} is null then '0' else ${balanceDue(row)}::text end,
-      'checkedOutAt', ${row}.${r("checkedOutAt")}, 'outMeter', ${row}.${r("outMeter")}::text, 'outFuel', ${row}.${r("outFuel")}, 'outNotes', ${row}.${r("outNotes")},
-      'returnedAt', ${row}.${r("returnedAt")}, 'inMeter', ${row}.${r("inMeter")}::text, 'inFuel', ${row}.${r("inFuel")}, 'inNotes', ${row}.${r("inNotes")},
-      'closedAt', ${row}.${r("closedAt")}, 'cancelledAt', ${row}.${r("cancelledAt")}, 'cancelReason', ${row}.${r("cancelReason")},
-      'metadata', ${row}.${r("metadata")}, 'createdBy', ${row}.${r("createdBy")}, 'createdAt', ${row}.${r("createdAt")}, 'updatedAt', ${row}.${r("updatedAt")}${extraFieldsJson(row, extras)})`;
-
-  const rateJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${t("id")}, 'organizationId', ${row}.${t("tenant")}, 'assetId', ${row}.${t("asset")}, 'assetKind', ${row}.${t("assetKind")},
-      'name', ${row}.${t("name")}, 'unit', ${row}.${t("unit")}, 'price', ${row}.${t("price")}::text, 'currency', ${row}.${t("currency")}, 'minUnits', ${row}.${t("minUnits")},
-      'seasonFrom', ${row}.${t("seasonFrom")}, 'seasonTo', ${row}.${t("seasonTo")}, 'includedUsage', ${row}.${t("includedUsage")}::text, 'usageUnit', ${row}.${t("usageUnit")},
-      'overagePrice', ${row}.${t("overagePrice")}::text, 'latePrice', ${row}.${t("latePrice")}::text, 'graceMinutes', ${row}.${t("graceMinutes")},
-      'fuelPrice', ${row}.${t("fuelPrice")}::text, 'deposit', ${row}.${t("deposit")}::text, 'turnoverMinutes', ${row}.${t("turnoverMinutes")},
-      'active', ${row}.${t("active")}, 'createdAt', ${row}.${t("createdAt")}, 'updatedAt', ${row}.${t("updatedAt")})`;
-
-  const lineJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${n("id")}, 'organizationId', ${row}.${n("tenant")}, 'rentalId', ${row}.${n("rental")}, 'kind', ${row}.${n("kind")},
-      'description', ${row}.${n("description")}, 'quantity', ${row}.${n("quantity")}::text, 'unitPrice', ${row}.${n("unitPrice")}::text,
-      'amount', ${row}.${n("amount")}::text, 'currency', ${row}.${n("currency")}, 'transactionId', ${row}.${n("transaction")},
-      'createdBy', ${row}.${n("createdBy")}, 'createdAt', ${row}.${n("createdAt")})`;
 
   const rentalRecord = (type: string, row: string, summary: string): string =>
     ctx.record({
@@ -316,6 +283,7 @@ begin
   if not ${can("save_rental_rate.tenant", manage)} then
     ${forbidden("not allowed to manage rentals")}
   end if;
+  ${billingInvalid("v_item ->> 'billingInterval'")}
   if v_asset is not null and not exists (
     select 1 from ${assetTable} a where a.${as("id")} = v_asset and a.${as("tenant")} = save_rental_rate.tenant
   ) then
@@ -355,6 +323,7 @@ begin
       ${t("fuelPrice")} = coalesce((v_item ->> 'fuelPrice')::bigint, x.${t("fuelPrice")}),
       ${t("deposit")} = coalesce((v_item ->> 'deposit')::bigint, x.${t("deposit")}),
       ${t("turnoverMinutes")} = coalesce((v_item ->> 'turnoverMinutes')::integer, x.${t("turnoverMinutes")}),
+      ${t("billingInterval")} = coalesce(v_item ->> 'billingInterval', x.${t("billingInterval")}),
       ${t("active")} = coalesce((v_item ->> 'active')::boolean, x.${t("active")}),
       ${t("updatedAt")} = now()
     where x.${t("id")} = v_row.${t("id")}
@@ -445,7 +414,8 @@ begin
     'unitPrice', v_rate.${t("price")}::text, 'amount', (v_units * v_rate.${t("price")})::text, 'currency', v_rate.${t("currency")},
     'includedUsage', (v_rate.${t("includedUsage")} * v_units)::text, 'usageUnit', v_rate.${t("usageUnit")},
     'overagePrice', v_rate.${t("overagePrice")}::text, 'latePrice', v_rate.${t("latePrice")}::text, 'graceMinutes', v_rate.${t("graceMinutes")},
-    'fuelPrice', v_rate.${t("fuelPrice")}::text, 'deposit', v_rate.${t("deposit")}::text, 'turnoverMinutes', v_rate.${t("turnoverMinutes")});
+    'fuelPrice', v_rate.${t("fuelPrice")}::text, 'deposit', v_rate.${t("deposit")}::text, 'turnoverMinutes', v_rate.${t("turnoverMinutes")},
+    'billingInterval', v_rate.${t("billingInterval")});
 end;
 $$;
 revoke execute on function ${fn("rental_price")}(${idType}, uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated;
@@ -536,6 +506,8 @@ declare
   v_line ${lines}%rowtype;
   v_turnover integer;
   v_price bigint;
+  v_billing text;
+  v_anchor date;
 begin
   if not ${can("create_rental.tenant", manage)} then
     ${forbidden("not allowed to manage rentals")}
@@ -561,6 +533,17 @@ begin
   if v_price < 0 or v_turnover < 0 or coalesce((v_options ->> 'deposit')::bigint, 0) < 0 then
     ${invalid("RENTAL_TERMS_INVALID", "prices, deposits and turnover are zero or more")}
   end if;
+  v_billing := coalesce(nullif(v_options ->> 'billingInterval', ''), v_quote ->> 'billingInterval', 'on_close');
+  ${billingInvalid("v_billing")}
+  begin
+    v_anchor := nullif(v_options ->> 'billingAnchor', '')::date;
+  exception
+    when invalid_datetime_format or datetime_field_overflow then
+      ${invalid("RENTAL_TERMS_INVALID", "billingAnchor is a date")}
+  end;
+  if v_anchor is not null and (v_billing = 'on_close' or v_anchor > (create_rental.starts_at at time zone ${zone})::date) then
+    ${invalid("RENTAL_TERMS_INVALID", "billingAnchor is a day on or before the start of a rental billed every period")}
+  end if;
   ${lockAsset("create_rental.asset_id")}
   if not coalesce((v_options ->> 'quote')::boolean, false) and ${overlaps(
     "create_rental.asset_id",
@@ -573,7 +556,7 @@ begin
   insert into ${rentals} (${r("tenant")}, ${r("asset")}, ${r("kind")}, ${r("partyType")}, ${r("partyId")}, ${r("title")}, ${r("status")},
     ${r("startsAt")}, ${r("endsAt")}, ${r("turnoverMinutes")}, ${r("blockedUntil")}, ${r("rate")}, ${r("unit")}, ${r("units")}, ${r("unitPrice")},
     ${r("currency")}, ${r("includedUsage")}, ${r("usageUnit")}, ${r("overagePrice")}, ${r("latePrice")}, ${r("graceMinutes")}, ${r("fuelPrice")},
-    ${r("deposit")}, ${r("metadata")}, ${r("createdBy")})
+    ${r("deposit")}, ${r("billingInterval")}, ${r("billingAnchor")}, ${r("metadata")}, ${r("createdBy")})
   values (create_rental.tenant, create_rental.asset_id, 'rental', create_rental.party_type, create_rental.party_id,
     coalesce(nullif(trim(v_options ->> 'title'), ''), left(v_asset, 190) || ' rental'),
     case when coalesce((v_options ->> 'quote')::boolean, false) then 'quote' else 'reserved' end,
@@ -581,7 +564,7 @@ begin
     (v_quote ->> 'rateId')::uuid, v_quote ->> 'unit', (v_quote ->> 'units')::integer, v_price, v_quote ->> 'currency',
     (v_quote ->> 'includedUsage')::numeric, v_quote ->> 'usageUnit', (v_quote ->> 'overagePrice')::bigint, (v_quote ->> 'latePrice')::bigint,
     (v_quote ->> 'graceMinutes')::integer, (v_quote ->> 'fuelPrice')::bigint,
-    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint),
+    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint), v_billing, v_anchor,
     coalesce(v_options -> 'metadata', '{}'::jsonb), auth.uid())
   returning * into v_row;${writeExtraColumns(rentals, extras, "create_rental.fields", `x.${r("id")} = v_row.${r("id")}`, "v_row")}
   ${rentalRecord("rental.created", "v_row", "created a rental")}
@@ -674,6 +657,9 @@ begin${getRental("extend_rental.rental_id", manage, true)}
   end if;
   if extend_rental.ends_at is null or extend_rental.ends_at <= v_row.${r("startsAt")} then
     ${invalid("RENTAL_PERIOD_INVALID", "a rental ends after it starts")}
+  end if;
+  if extend_rental.ends_at < v_row.${r("billedThrough")} then
+    ${invalid("RENTAL_PERIOD_INVALID", "a rental can't end before the periods it has billed")}
   end if;
   ${lockAsset(`v_row.${r("asset")}`)}
   if v_row.${r("status")} <> 'quote' and ${overlaps(
@@ -869,15 +855,24 @@ declare
 begin${getRental("close_rental.rental_id", manage, true)}${onlyRental}
   if v_row.${r("status")} <> 'returned' then
     ${statusInvalid("only a returned rental can be closed")}
-  end if;
+  end if;${
+    invoiced
+      ? `
+  -- A rental billed every period invoices the rest of its rent and its other
+  -- charges, so none of them posts on the rental's receivable.
+  if v_row.${r("billingInterval")} <> 'on_close' then
+    perform ${fn("rental_bill")}(v_row.${r("id")}, v_row.${r("endsAt")}, true);
+  end if;`
+      : ""
+  }
   select coalesce(sum(y.${n("amount")}), 0) into v_total from ${lines} y
-    where y.${n("rental")} = v_row.${r("id")} and y.${n("transaction")} is null;
+    where y.${n("rental")} = v_row.${r("id")} and ${unposted("y", "v_row")};
   if v_total < 0 then
     ${invalid("RENTAL_LINE_INVALID", "the discounts are more than the charges")}
   end if;
   if v_total > 0 then
     v_tx := ${post("v_row", "rental.charge", receivableAccount("v_row"), sharedAccount("v_row", "income", "Rental income"), "v_total", "Rental charges", `'rentals.charge:' || v_row.${r("id")}::text`)};
-    update ${lines} y set ${n("transaction")} = v_tx where y.${n("rental")} = v_row.${r("id")} and y.${n("transaction")} is null;
+    update ${lines} y set ${n("transaction")} = v_tx where y.${n("rental")} = v_row.${r("id")} and ${unposted("y", "v_row")};
   end if;
   v_held := ${depositHeld("v_row")};
   if v_held > 0 then

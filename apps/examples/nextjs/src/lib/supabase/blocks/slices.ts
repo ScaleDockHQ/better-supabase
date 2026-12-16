@@ -506,6 +506,13 @@ export const storedValueConfig = {
   options: {},
 } as const satisfies GeneratedBlock;
 
+/** The `credits` instance's config slice. */
+export const creditsConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
 /** The `reports` instance's config slice. */
 export const reportsConfig = {
   schema: "better_supabase",

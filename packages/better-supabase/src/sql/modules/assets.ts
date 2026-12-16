@@ -7,7 +7,8 @@ import type {
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
-import { sqlIdent } from "../../core/template.ts";
+import { isRecord } from "../../core/guards.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
 import {
   accountingContributions,
   accountingSourcesSql,
@@ -32,6 +33,11 @@ import {
   hasCoordinates,
 } from "./assets-functions.ts";
 import { assetImportSql, assetImportTargets } from "./assets-import.ts";
+import {
+  assetLifecycle,
+  assetLifecycleMachine,
+  assetLifecycleTrigger,
+} from "./assets-lifecycle.ts";
 import { lineLinks, ownershipCheck } from "./assets-links.ts";
 import { meterImportTargets, meterReadingsSql } from "./assets-meters.ts";
 import { assetOwner, ownerColumn, ownsAsset } from "./assets-owner-option.ts";
@@ -129,7 +135,7 @@ const EVENTS: BlockSqlEvents<AssetsEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
-  options: ["postgis", "owner", "ownerAccess", "statuses"],
+  options: ["postgis", "owner", "ownerAccess", "statuses", "lifecycle"],
   entities: {
     asset: {
       table: "assets",
@@ -521,7 +527,7 @@ create table if not exists ${assets} (
   ${s("id")} uuid primary key default gen_random_uuid(),
   ${s("tenant")} ${idType} not null,${column("assets", "location", (location) => `${location} uuid${located ? ` references ${locations} (${l("id")}) on delete set null` : ""}`)}${column("assets", "kind", (kind) => `${kind} text not null check (${kind} ~ '^[a-z][a-z0-9_]{0,62}$')`)}
   ${s("name")} text not null check (length(${s("name")}) between 1 and 200),${ctx.has("assets", "tag") ? "\n  -- The asset tag, unique per organization." : ""}${column("assets", "tag", (tag) => `${tag} text check (${tag} is null or length(${tag}) between 1 and 100)`)}${column("assets", "serial", (serial) => `${serial} text check (${serial} is null or length(${serial}) <= 200)`)}${column("assets", "make", (make) => `${make} text`)}${column("assets", "model", (model) => `${model} text`)}${column("assets", "modelYear", (year) => `${year} integer`)}${column("assets", "ownership", (ownership) => `${ownership} text ${ownershipCheck(ownership)}`)}${column("assets", "product", (product) => `${product} uuid`)}${ctx.has("assets", "parent") ? "\n  -- The asset this one is part of or fitted to, such as a tractor's loader." : ""}${column("assets", "parent", (parent) => `${parent} uuid references ${assets} (${s("id")}) on delete set null`)}
-  ${s("status")} text not null default 'active' check (${s("status")} in (${statusValues})),${
+  ${s("status")} text not null default ${sqlString(assetLifecycle(ctx)?.initial ?? "active")} check (${s("status")} in (${statusValues})),${
     pair
       ? `
   -- member (a user id) or a subject type such as party, with its id.
@@ -620,7 +626,7 @@ ${vehiclesSql(ctx)}
 ${depreciationFunctions(ctx)}
 ${assetImportSql(ctx)}
 ${accountingSourcesSql(ctx, assetAccountingSources(ctx))}
-${assetsSubjectMerge(ctx)}`;
+${assetsSubjectMerge(ctx)}${assetLifecycleTrigger(ctx)}`;
 }
 
 // A location's parent is in the same organization and never one of its own
@@ -849,6 +855,11 @@ export const ASSETS: BlockSqlDefinition = {
   description:
     "A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.",
   requires: ["memberships", "permissions"],
+  // A lifecycle runs on the state-machine block, which then installs first.
+  dependencies: (layout) =>
+    isRecord(layout.modules?.["assets"]?.options?.["lifecycle"])
+      ? ["memberships", "permissions", "state-machine"]
+      : ["memberships", "permissions"],
   integrates: [
     "accounting",
     "bookings",
@@ -881,6 +892,7 @@ export const ASSETS: BlockSqlDefinition = {
     },
   ],
   contributes: {
+    "state-machine": assetLifecycleMachine,
     accounting: (own) =>
       accountingContributions(own, assetAccountingSources(own)),
     imports: (own) => [

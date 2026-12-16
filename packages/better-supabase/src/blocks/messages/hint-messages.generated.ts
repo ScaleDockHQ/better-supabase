@@ -1782,6 +1782,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "REMINDER_TIME_ZONE_INVALID": "Tzid must be an IANA time zone, such as Europe/Amsterdam.",
   "RENTALS_FORBIDDEN": "Not allowed to manage rentals.",
   "RENTAL_ASSET_INVALID": "The asset is unknown, retired or not in this organization.",
+  "RENTAL_BILLING_UNSUPPORTED": "Billing every period needs the invoices block.",
   "RENTAL_HANDOVER_INVALID": "A handover has a valid time, a numeric meter and a fuel level from 0 to 100.",
   "RENTAL_INVALID": "From and to are timestamps.",
   "RENTAL_LINE_INVALID": "A charge is an extra, cleaning, damage, fee or discount.",

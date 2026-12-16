@@ -63,6 +63,7 @@ Each file lists the blocks of one category with their client, entities, permissi
 | `contracts` | Verticals | SaaS plus a contract lifecycle with renewals and obligations, counterparties as parties, signatures on a frozen version and reminders. |
 | `customer-success` | Verticals | SaaS plus accounts as parties, health scores from rules and metrics, NPS forms, playbooks as enrollments and activities. |
 | `logistics` | Verticals | SaaS plus shippers as parties, orders, shipments with carrier labels and tracking, and depots and vehicles in assets. |
+| `vehicle-dealer` | Verticals | SaaS plus vehicles in assets with a trading lifecycle from purchase to delivery, showroom, lot and storage locations, storage rentals billed every month, quotes to invoices, buyers and sellers as parties, and photos and papers as attachments. |
 | `pos` | Verticals | SaaS plus a menu in the catalog, orders with a kitchen board, inventory, table bookings, promotions, loyalty points on the ledger, and till sessions with cash counts. |
 | `fitness` | Verticals | SaaS plus class schedules, bookings, and passes with check-in and class credits, signed with signing keys, plus reminders. |
 | `nonprofit` | Verticals | SaaS plus donors as parties, gifts and pledges on the ledger, numbered tax receipts, campaign targets and saved views for segments. |

@@ -5927,6 +5927,10 @@
     "message": "tzid must be an IANA time zone, such as Europe/Amsterdam"
   },
   {
+    "code": "RENTAL_BILLING_UNSUPPORTED",
+    "message": "billing every period needs the invoices block"
+  },
+  {
     "code": "RENTAL_NOT_FOUND",
     "message": "no such rental you can read"
   },
@@ -5937,6 +5941,10 @@
   {
     "code": "RENTAL_RATE_NOT_FOUND",
     "message": "no such rental rate"
+  },
+  {
+    "code": "RENTAL_TERMS_INVALID",
+    "message": "billingInterval is on_close, day, week or month"
   },
   {
     "code": "REPORT_ENTITY_FORBIDDEN",

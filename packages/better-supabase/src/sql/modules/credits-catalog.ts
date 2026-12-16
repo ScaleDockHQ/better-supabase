@@ -296,8 +296,10 @@ begin
 end;
 $$;
 revoke execute on function ${fn("credit_usage_consume")}() from public, anon, authenticated;
+-- No column list: a trigger on a column blocks the usage block from changing that column's type.
+-- The function returns early when the value did not grow.
 drop trigger if exists ${trigger} on ${counters};
-create trigger ${trigger} after insert or update of ${c("value")} on ${counters}
+create trigger ${trigger} after insert or update on ${counters}
   for each row execute function ${fn("credit_usage_consume")}();
 `;
 }

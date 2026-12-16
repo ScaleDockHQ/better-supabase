@@ -57,6 +57,7 @@ import { paymentsBlock } from "better-supabase/blocks/payments";
 import { connectionsBlock } from "better-supabase/blocks/connections";
 import { subscriptionsBlock } from "better-supabase/blocks/subscriptions";
 import { storedValueBlock } from "better-supabase/blocks/stored-value";
+import { creditsBlock } from "better-supabase/blocks/credits";
 import { reportsBlock } from "better-supabase/blocks/reports";
 import { syncBlock } from "better-supabase/blocks/sync";
 import { fieldAccessBlock } from "better-supabase/blocks/field-access";
@@ -250,6 +251,7 @@ export const blockSet = defineBlocks(blockConfig, {
   connections: connectionsBlock,
   subscriptions: subscriptionsBlock,
   storedValue: storedValueBlock,
+  credits: creditsBlock,
   reports: reportsBlock,
   sync: syncBlock,
   fieldAccess: fieldAccessBlock,

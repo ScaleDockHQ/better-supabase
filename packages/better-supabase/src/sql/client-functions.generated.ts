@@ -152,7 +152,7 @@ export const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   "referrals": "attribute_referral create_referral_code list_referral_codes list_referrals qualify_referral void_referral",
   "relations": "ancestors converted_into descendants link relation_rollup relations_by_kind relations_of unlink",
   "reminders": "delete_reminder get_my_reminder list_my_reminders list_reminder_schedule mark_reminder_sent page_my_reminders upsert_reminder",
-  "rentals": "add_rental_line block_rental_asset cancel_rental check_in_rental check_out_rental close_rental confirm_rental create_rental extend_rental get_rental list_available_rental_assets list_rental_lines list_rental_rates list_rentals quote_rental record_rental_payment save_rental_rate",
+  "rentals": "add_rental_line block_rental_asset cancel_rental check_in_rental check_out_rental close_rental confirm_rental create_rental extend_rental get_rental list_available_rental_assets list_rental_lines list_rental_periods list_rental_rates list_rentals quote_rental record_rental_payment run_rental_billing save_rental_rate",
   "reports": "check_report_definition complete_report_export delete_report delete_report_dashboard fail_report_export get_report get_report_dashboard get_report_export list_report_dashboards list_reports report_entities request_report_export run_report run_report_dashboard run_report_export run_saved_report save_report save_report_dashboard",
   "reviews": "delete_review get_review list_reviews my_review page_reviews publish_review reject_review reply_to_review review_queue review_summary submit_review",
   "rfqs": "award_rfq cancel_rfq close_rfq compare_rfq create_rfq decline_rfq_supplier get_rfq invite_rfq_supplier list_rfqs open_rfq record_rfq_quote update_rfq withdraw_rfq_quote",

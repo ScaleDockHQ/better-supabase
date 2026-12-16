@@ -1,6 +1,6 @@
 ---
 title: Rentals
-description: Rent assets by the hour, day, night, week or month, hold them against overlap with a turnover buffer, hand them over with meter and fuel readings, and charge the return on the ledger.
+description: Rent assets by the hour, day, night, week or month, hold them against overlap with a turnover buffer, hand them over with meter and fuel readings, and charge the return on the ledger or invoice the rental every day, week or month.
 ---
 
 `rentals` rents assets from the [assets](/docs/blocks/assets) block to
@@ -9,7 +9,9 @@ from a dealer, or short-stay units from a property manager. Rates price the
 period, a reservation holds the asset against overlap, check-out and
 check-in record the meter and fuel, and the return adds late, usage, fuel and
 damage charges. When the rental closes, its charges post on the
-[ledger](/docs/blocks/ledger) and the deposit pays what it can of them.
+[ledger](/docs/blocks/ledger) and the deposit pays what it can of them. A
+long rental, such as a car stored in a garage, can instead draft an invoice
+every day, week or month through the [invoices](/docs/blocks/invoices) block.
 
 ```bash
 better-supabase add rentals
@@ -22,7 +24,8 @@ import { money } from "better-supabase/commerce";
 
 The module requires `tenant`, `access`, `subjects`, `assets` and `ledger`.
 With `outbox` it records the `rental.*` and `rental_rate.*` events, and with
-`audit` every change is audited. Amounts are bigint minor units
+`audit` every change is audited. With `invoices` a rental can be billed every
+period. Amounts are bigint minor units
 ([ADR 0037](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0037-money-on-the-wire.md)).
 
 Use [leases](/docs/blocks/leases) for long-term lets with rent posted every
@@ -34,11 +37,12 @@ night.
 
 ## Tables
 
-| Table          | Holds                                                                                                                                  |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `rental_rates` | A price per unit of time for one asset or an asset kind, with a season, a minimum stay, a usage allowance, late, usage and fuel prices |
-| `rentals`      | The asset, the renter, the period, the prices copied from the rate, the deposit, and the check-out and check-in readings               |
-| `rental_lines` | The charges of a rental: base rent, extras, late return, usage, fuel, damage, cleaning, fees and discounts                             |
+| Table            | Holds                                                                                                                                  |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `rental_rates`   | A price per unit of time for one asset or an asset kind, with a season, a minimum stay, a usage allowance, late, usage and fuel prices |
+| `rentals`        | The asset, the renter, the period, the prices copied from the rate, the deposit, and the check-out and check-in readings               |
+| `rental_lines`   | The charges of a rental: base rent, extras, late return, usage, fuel, damage, cleaning, fees and discounts                             |
+| `rental_periods` | The periods a rental billed every day, week or month has invoiced, with the days held and the amount                                   |
 
 Members with `rentals.read` read every rate, rental and line of the
 organization, and the default `member` role holds it. Writes go through the
@@ -249,6 +253,92 @@ charges a cancellation fee at once.
 | `get(rentalId)`                  | the rental                                           |
 | `list({ status, assetId, ... })` | rentals and blocks, latest start first               |
 | `lines(rentalId)`                | the rental's charges, oldest first                   |
+| `bill({ asOf, proForma })`       | the invoices a billing run drafted, per rental       |
+| `periods(rentalId)`              | the periods a rental has billed, oldest first        |
+
+## Bill every day, week or month
+
+A rental bills when it closes by default. A rental or a rate with
+`billingInterval` set to `day`, `week` or `month` instead drafts an invoice
+for each period that has ended, through the [invoices](/docs/blocks/invoices)
+block, which suits storage, a long hire or a car parked for months. The rate
+sets the default and `create` overrides it.
+
+```ts
+await rentals
+  .saveRate({
+    assetKind: "storage_spot",
+    name: "Storage per month",
+    unit: "month",
+    price: money(15_000n, "EUR"),
+    billingInterval: "month",
+  })
+  .orThrow();
+
+const stored = await rentals
+  .create({
+    assetId: spotId,
+    party: { type: "company", id: customerId },
+    startsAt: Temporal.Instant.from("2027-01-15T08:00:00Z"),
+    endsAt: Temporal.Instant.from("2027-12-31T23:00:00Z"),
+    billingAnchor: Temporal.PlainDate.from("2027-01-01"),
+  })
+  .orThrow();
+
+const run = await rentals
+  .bill({ asOf: Temporal.PlainDate.from("2027-03-01") })
+  .orThrow();
+```
+
+Periods count from `billingAnchor`, a day on or before the start such as the
+1st of the month, or from the start day without it. Days, weeks of 7 days and
+calendar months are counted on the wall clock of `options.timeZone`, and the
+first and last period are cut to the rental. A whole period at a rate of the
+same unit costs the rate's price, and part of one the share of its days: 17 of
+31 days in January cost 17/31 of the monthly price. A day or night rate
+charges the days in the period, an hour rate 24 hours a day, a week rate a
+seventh of its price a day and a month rate billed by the day or week 12/365
+of its price a day.
+
+`bill` drafts one invoice per rental on the road or returned, with a line per
+period that ended by the start of `asOf` (today by default) and the charges
+added since its last invoice, such as extras and damage. The invoice goes to
+the renter as its company, or as its contact when the renter's type is the
+invoices block's `contact` type. Each period is stored in `rental_periods` and
+the rental's `billedThrough` moves to its end, so a period bills once and a
+second run finds nothing. `proForma: true` runs the same steps, rolls them back
+and returns what a run would invoice, and `rentalId` limits the run to one
+rental. `bill` needs `rentals.manage` and the invoices block's permission to
+create an invoice, and an agent can only run it pro forma. `periods(rentalId)`
+lists what a rental has billed.
+
+The periods never bill more than the base charge, and the period that ends
+with the rental bills what the base charge has left, so the invoices add up to
+what the rental would charge on close. `close` bills the rest of the periods
+and the charges still open on a last invoice, and posts nothing on the
+rental's receivable, so the deposit goes back to the renter unless a charge
+posted there. `extend` can't end a rental before the end of the periods it has
+billed. The invoices are drafts; issue them with the invoices block.
+
+When the `housekeeping` module is installed too, the
+[maintenance](/docs/extending/maintenance) dispatcher calls
+`bill_due_rentals()` every hour and bills every organization's rentals as of
+today. Without it, or to run the job on its own schedule, use pg_cron:
+
+```sql
+select cron.schedule('bill-due-rentals', '15 * * * *', 'select better_supabase.bill_due_rentals()');
+```
+
+Without the invoices block, a rate or rental with a `billingInterval` other
+than `on_close` fails with `RENTAL_BILLING_UNSUPPORTED`, and `bill` invoices
+nothing.
+
+### Hooks
+
+`bill` and `close` call the SQL hooks `before_rental_bill(rental_id uuid)` and
+`after_rental_bill(rental_id uuid, invoice_id uuid)` around each rental they
+bill, when your schema defines them; `invoice_id` is null when nothing was
+charged.
 
 ## A calendar
 
@@ -276,28 +366,29 @@ record.
 
 ## Errors
 
-| Hint                      | Cause                                                                       |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `RENTALS_FORBIDDEN`       | the caller lacks `rentals.read` or `rentals.manage`                         |
-| `RENTAL_ASSET_INVALID`    | the asset is unknown, retired or not in the organization                    |
-| `RENTAL_PARTY_INVALID`    | the renter isn't a record of the organization in `config.recordTypes`       |
-| `RENTAL_PERIOD_INVALID`   | the rental doesn't end after it starts                                      |
-| `RENTAL_RATE_INVALID`     | the rate has no asset or kind, or an invalid unit, price, date or amount    |
-| `RENTAL_RATE_NOT_FOUND`   | no active rate prices the asset for the period, or no rate with this id     |
-| `RENTAL_TERMS_INVALID`    | a price, deposit, turnover or fee is negative, or in another currency       |
-| `RENTAL_OVERLAP`          | another rental or block holds the asset in the period                       |
-| `RENTAL_STATUS_INVALID`   | the rental isn't in a status that allows the change, or it is a block       |
-| `RENTAL_HANDOVER_INVALID` | a handover's time, meter, fuel level or damage is invalid                   |
-| `RENTAL_LINE_INVALID`     | a line has no description, a bad kind or quantity, or discounts are too big |
-| `RENTAL_PAYMENT_INVALID`  | the payment isn't above zero                                                |
-| `RENTAL_INVALID`          | a list filter or cursor is invalid                                          |
-| `RENTAL_NOT_FOUND`        | no rental with this id that the caller can read                             |
+| Hint                         | Cause                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| `RENTALS_FORBIDDEN`          | the caller lacks `rentals.read` or `rentals.manage`                         |
+| `RENTAL_ASSET_INVALID`       | the asset is unknown, retired or not in the organization                    |
+| `RENTAL_PARTY_INVALID`       | the renter isn't a record of the organization in `config.recordTypes`       |
+| `RENTAL_PERIOD_INVALID`      | the rental doesn't end after it starts, or ends before its billed periods   |
+| `RENTAL_RATE_INVALID`        | the rate has no asset or kind, or an invalid unit, price, date or amount    |
+| `RENTAL_RATE_NOT_FOUND`      | no active rate prices the asset for the period, or no rate with this id     |
+| `RENTAL_TERMS_INVALID`       | a price, deposit, turnover, fee, billing interval or anchor is invalid      |
+| `RENTAL_BILLING_UNSUPPORTED` | billing every period needs the invoices block                               |
+| `RENTAL_OVERLAP`             | another rental or block holds the asset in the period                       |
+| `RENTAL_STATUS_INVALID`      | the rental isn't in a status that allows the change, or it is a block       |
+| `RENTAL_HANDOVER_INVALID`    | a handover's time, meter, fuel level or damage is invalid                   |
+| `RENTAL_LINE_INVALID`        | a line has no description, a bad kind or quantity, or discounts are too big |
+| `RENTAL_PAYMENT_INVALID`     | the payment isn't above zero                                                |
+| `RENTAL_INVALID`             | a list filter or cursor is invalid                                          |
+| `RENTAL_NOT_FOUND`           | no rental with this id that the caller can read                             |
 
 ## Events
 
 `rental.created`, `rental.confirmed`, `rental.extended`,
 `rental.started`, `rental.returned`, `rental.closed`,
-`rental.cancelled`, `rental.line_added`, `rental.paid`,
+`rental.cancelled`, `rental.line_added`, `rental.paid`, `rental.invoiced`,
 `rental_rate.created` and `rental_rate.updated`. The
 [events page](/docs/extending/events) lists their payloads.
 

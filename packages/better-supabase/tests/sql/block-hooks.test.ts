@@ -380,6 +380,7 @@ const REQUIRED: Readonly<Record<string, readonly string[]>> = {
     "before_sequence_enroll",
     "after_sequence_enroll",
   ],
+  rentals: ["before_rental_bill", "after_rental_bill"],
 };
 
 /** Modules that call their hooks only for configured items. */
@@ -395,6 +396,7 @@ const OPTIONS: Readonly<Record<string, Record<string, unknown>>> = {
 /** Modules whose hooks only render next to another module. */
 const WITH: Readonly<Record<string, readonly string[]>> = {
   comments: ["tasks"],
+  rentals: ["invoices"],
 };
 
 /** The `config.recordTypes` entries the entries above name. */
