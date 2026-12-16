@@ -82,6 +82,8 @@ const NO_FIELDS: readonly string[] = [
   "content",
   // The block is itself the app's extra fields.
   "custom-fields",
+  // A record's data is the jsonb its object's runtime fields define.
+  "custom-objects",
   // Renditions and usage rights are fixed records; app data goes on the
   // drive files.
   "dam",

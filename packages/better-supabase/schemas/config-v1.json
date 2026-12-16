@@ -2289,6 +2289,7 @@
               "created-by",
               "credentials",
               "custom-fields",
+              "custom-objects",
               "dam",
               "data-lifecycle",
               "deadlines",
@@ -2510,6 +2511,7 @@
                   "created-by",
                   "credentials",
                   "custom-fields",
+                  "custom-objects",
                   "dam",
                   "data-lifecycle",
                   "deadlines",
@@ -2825,6 +2827,9 @@
             },
             "custom-fields": {
               "$ref": "#/$defs/blocks/custom-fields"
+            },
+            "custom-objects": {
+              "$ref": "#/$defs/blocks/custom-objects"
             },
             "dam": {
               "$ref": "#/$defs/blocks/dam"
@@ -6546,6 +6551,29 @@
               },
               "packs": {},
               "scopes": {}
+            }
+          }
+        }
+      },
+      "custom-objects": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxObjects": {
+                "type": "number",
+                "default": 50
+              },
+              "maxFields": {
+                "type": "number",
+                "default": 200
+              },
+              "objectScope": {
+                "type": "string"
+              }
             }
           }
         }

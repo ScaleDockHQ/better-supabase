@@ -14900,6 +14900,115 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "payments.manage"
         }
       }
+    },
+    {
+      "name": "custom-objects",
+      "title": "Custom objects",
+      "category": "database",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "subjects",
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "manifest": "custom-objects",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "custom_object": {
+            "table": "objects",
+            "singular": "custom_object",
+            "keyed": true,
+            "primary": true
+          },
+          "custom_object_field": {
+            "table": "fields",
+            "singular": "custom_object_field"
+          },
+          "custom_object_record": {
+            "table": "records",
+            "singular": "custom_object_record",
+            "subject": {
+              "title": "title",
+              "deletedAt": "archivedAt",
+              "permissions": {
+                "read": "read",
+                "write": "write"
+              },
+              "search": {
+                "title": "title",
+                "body": []
+              }
+            }
+          }
+        },
+        "tables": {
+          "objects": {
+            "name": "custom_objects",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "key": "key",
+              "singularLabel": "singular_label",
+              "pluralLabel": "plural_label",
+              "icon": "icon",
+              "titleField": "title_field",
+              "version": "version",
+              "archivedAt": "archived_at",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "fields": {
+            "name": "custom_object_fields",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "object": "object_id",
+              "key": "key",
+              "label": "label",
+              "type": "type",
+              "settings": "settings",
+              "target": "target",
+              "required": "required",
+              "unique": "is_unique",
+              "indexed": "indexed",
+              "position": "position",
+              "archivedAt": "archived_at",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "records": {
+            "name": "custom_object_records",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "object": "object_id",
+              "objectKey": "object_key",
+              "data": "data",
+              "title": "title",
+              "createdBy": "created_by",
+              "updatedBy": "updated_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at",
+              "archivedAt": "archived_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "custom_objects.read",
+          "write": "custom_objects.write",
+          "manage": "custom_objects.manage"
+        }
+      }
     }
   ],
   "manifests": [
@@ -23080,6 +23189,124 @@ export const PRESET_CATALOG: PresetCatalog = {
         "connection": {
           "read": "connections.read",
           "manage": "connections.manage"
+        }
+      }
+    },
+    {
+      "name": "custom-objects",
+      "sql": [
+        "custom-objects"
+      ],
+      "category": "database",
+      "client": {
+        "export": "customObjectsBlock",
+        "subpath": "better-supabase/blocks/custom-objects"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "CustomObject"
+        },
+        {
+          "name": "CustomObjectChanges"
+        },
+        {
+          "name": "CustomObjectData"
+        },
+        {
+          "name": "CustomObjectDataOf"
+        },
+        {
+          "name": "CustomObjectEventData"
+        },
+        {
+          "name": "CustomObjectField"
+        },
+        {
+          "name": "CustomObjectFieldChanges"
+        },
+        {
+          "name": "CustomObjectFieldConfig"
+        },
+        {
+          "name": "CustomObjectFieldInput"
+        },
+        {
+          "name": "CustomObjectFieldType"
+        },
+        {
+          "name": "CustomObjectFilter"
+        },
+        {
+          "name": "CustomObjectFilterOp"
+        },
+        {
+          "name": "CustomObjectInput"
+        },
+        {
+          "name": "CustomObjectOption"
+        },
+        {
+          "name": "CustomObjectRecord"
+        },
+        {
+          "name": "CustomObjectRecordEventData"
+        },
+        {
+          "name": "CustomObjectRecordPage"
+        },
+        {
+          "name": "CustomObjectRecordsQuery"
+        },
+        {
+          "name": "CustomObjects"
+        },
+        {
+          "name": "CustomObjectSchemas"
+        },
+        {
+          "name": "CustomObjectsEvents"
+        },
+        {
+          "name": "CustomObjectsOptions"
+        },
+        {
+          "name": "CustomObjectSqlInput"
+        },
+        {
+          "name": "CustomObjectsSqlOptions"
+        }
+      ],
+      "events": {
+        "type": "CustomObjectsEvents",
+        "types": [
+          "custom_object.created",
+          "custom_object.updated",
+          "custom_object.archived",
+          "custom_object.restored",
+          "custom_object_record.created",
+          "custom_object_record.updated",
+          "custom_object_record.deleted"
+        ]
+      },
+      "entityPermissions": {
+        "custom_object": {
+          "read": "custom_objects.read",
+          "manage": "custom_objects.manage"
+        },
+        "custom_object_record": {
+          "read": "custom_objects.read",
+          "create": "custom_objects.write",
+          "update": "custom_objects.write",
+          "delete": "custom_objects.write"
+        }
+      },
+      "entityLists": {
+        "custom_object_record": {
+          "search": [
+            "title"
+          ]
         }
       }
     },

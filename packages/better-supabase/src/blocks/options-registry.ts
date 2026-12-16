@@ -35,6 +35,7 @@ import type { ContractsSqlOptions } from "./contracts/options.ts";
 import type { CreatedBySqlOptions } from "./created-by/options.ts";
 import type { CredentialsSqlOptions } from "./credentials/options.ts";
 import type { CustomFieldsSqlOptions } from "./custom-fields/options.ts";
+import type { CustomObjectsSqlOptions } from "./custom-objects/options.ts";
 import type { DataLifecycleSqlOptions } from "./data-lifecycle/options.ts";
 import type { DealsSqlOptions } from "./deals/options.ts";
 import type { DispatchSqlOptions } from "./dispatch/options.ts";
@@ -188,6 +189,7 @@ import { contractsSqlOptions } from "./contracts/options.ts";
 import { createdBySqlOptions } from "./created-by/options.ts";
 import { credentialsSqlOptions } from "./credentials/options.ts";
 import { customFieldsSqlOptions } from "./custom-fields/options.ts";
+import { customObjectsSqlOptions } from "./custom-objects/options.ts";
 import { dataLifecycleSqlOptions } from "./data-lifecycle/options.ts";
 import { dealsSqlOptions } from "./deals/options.ts";
 import { dispatchSqlOptions } from "./dispatch/options.ts";
@@ -363,6 +365,7 @@ export interface BlockOptionsRegistry {
   readonly "created-by": CreatedBySqlOptions;
   readonly credentials: CredentialsSqlOptions;
   readonly "custom-fields": CustomFieldsSqlOptions;
+  readonly "custom-objects": CustomObjectsSqlOptions;
   readonly flags: FlagsSqlOptions;
   readonly "data-lifecycle": DataLifecycleSqlOptions;
   readonly deals: DealsSqlOptions;
@@ -583,6 +586,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "created-by": createdBySqlOptions,
   credentials: credentialsSqlOptions,
   "custom-fields": customFieldsSqlOptions,
+  "custom-objects": customObjectsSqlOptions,
   "data-lifecycle": dataLifecycleSqlOptions,
   deals: dealsSqlOptions,
   dispatch: dispatchSqlOptions,

@@ -1705,6 +1705,11 @@
       "types": "./dist/blocks/connections/index.d.ts",
       "default": "./dist/blocks/connections/index.js"
     },
+    "./blocks/custom-objects": {
+      "@better-supabase/source": "./src/blocks/custom-objects/index.ts",
+      "types": "./dist/blocks/custom-objects/index.d.ts",
+      "default": "./dist/blocks/custom-objects/index.js"
+    },
     "./blocks/stored-value": {
       "@better-supabase/source": "./src/blocks/stored-value/index.ts",
       "types": "./dist/blocks/stored-value/index.d.ts",
@@ -3052,6 +3057,10 @@
       "./blocks/connections": {
         "types": "./dist/blocks/connections/index.d.ts",
         "default": "./dist/blocks/connections/index.js"
+      },
+      "./blocks/custom-objects": {
+        "types": "./dist/blocks/custom-objects/index.d.ts",
+        "default": "./dist/blocks/custom-objects/index.js"
       },
       "./blocks/stored-value": {
         "types": "./dist/blocks/stored-value/index.d.ts",

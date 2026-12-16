@@ -152,3 +152,18 @@ Duplicate detection and merge across record types: matching rules per type on no
 - Tables: `duplicate_candidates`, `duplicate_merges`
 - Permission keys: `duplicates.read`, `duplicates.manage`, `duplicates.merge`
 - Events (`DuplicatesEvents`): `duplicate_candidate.rejected`, `duplicate_merge.created`, `subject.merged`
+
+## custom-objects
+
+Entity types a tenant defines at runtime, with typed fields (text, number, money, dates, selects, relations, users, email, url), and their records in one jsonb table: Postgres checks every write against the fields, keeps unique and indexed values in side tables, lists with filters, sorts and keyset pages, and registers records as subjects.
+
+- Title: Custom objects
+- Docs: https://bettersupabase.com/docs/blocks/custom-objects
+- Client: `customObjectsBlock` from `better-supabase/blocks/custom-objects`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `subjects`, `outbox`, `audit`, `data-lifecycle`
+- Entities: `custom_object`, `custom_object_field`, `custom_object_record`
+- Tables: `custom_objects`, `custom_object_fields`, `custom_object_records`
+- Permission keys: `custom_objects.read`, `custom_objects.write`, `custom_objects.manage`
+- Events (`CustomObjectsEvents`): `custom_object.archived`, `custom_object.created`, `custom_object.restored`, `custom_object.updated`, `custom_object_record.created`, `custom_object_record.deleted`, `custom_object_record.updated`
