@@ -17,7 +17,7 @@ import {
   depreciationJson,
   depreciationPatch,
 } from "./assets-depreciation.ts";
-import { lineLinks } from "./assets-links.ts";
+import { bookingResourceLink, lineLinks, taskLink } from "./assets-links.ts";
 import {
   assetOwner,
   assetOwnerAccess,
@@ -178,15 +178,13 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
   const open = (row: string): string =>
     archives ? ` and ${row}.${l("archivedAt")} is null` : "";
 
-  const bookings =
-    ctx.installed("bookings") && ctx.of("bookings").manages
-      ? ctx.of("bookings")
-      : undefined;
-
-  const tasks =
-    ctx.installed("tasks") && ctx.of("tasks").manages
-      ? ctx.of("tasks")
-      : undefined;
+  const bookingLink = bookingResourceLink(ctx);
+  const bookings = bookingLink?.own;
+  const itemLink = taskLink(ctx);
+  const tasks = itemLink?.own;
+  // The link columns; read only where their target is installed.
+  const bookingColumn = bookingLink?.column ?? "";
+  const itemColumn = itemLink?.column ?? "";
 
   const salesLines = lineLinks(ctx);
 
@@ -373,17 +371,17 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
   const links = (asset: string): string => {
     const parts = [
       bookings
-        ? `'bookingResources', coalesce((select jsonb_agg(jsonb_build_object('id', y.${bookings.col("resources", "id")}, 'name', y.${bookings.col("resources", "name")}) order by y.${bookings.col("resources", "name")}) from ${bookings.table("resources")} y where y.asset_id = ${asset}), '[]'::jsonb)`
+        ? `'bookingResources', coalesce((select jsonb_agg(jsonb_build_object('id', y.${bookings.col("resources", "id")}, 'name', y.${bookings.col("resources", "name")}) order by y.${bookings.col("resources", "name")}) from ${bookings.table("resources")} y where y.${bookingColumn} = ${asset}), '[]'::jsonb)`
         : `'bookingResources', '[]'::jsonb`,
       tasks
-        ? `'tasks', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'title', z.title) order by z.created_at desc) from (select y.${tasks.col("items", "id")} as id, y.${tasks.col("items", "title")} as title, y.${tasks.col("items", "createdAt")} as created_at from ${tasks.table("items")} y where y.asset_id = ${asset} and y.${tasks.col("items", "closedAt")} is null order by y.${tasks.col("items", "createdAt")} desc limit 50) z), '[]'::jsonb)`
+        ? `'tasks', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'title', z.title) order by z.created_at desc) from (select y.${tasks.col("items", "id")} as id, y.${tasks.col("items", "title")} as title, y.${tasks.col("items", "createdAt")} as created_at from ${tasks.table("items")} y where y.${itemColumn} = ${asset} and y.${tasks.col("items", "closedAt")} is null order by y.${tasks.col("items", "createdAt")} desc limit 50) z), '[]'::jsonb)`
         : `'tasks', '[]'::jsonb`,
       ...LINE_KEYS.map((key) => {
         const line = salesLines.find((item) => item.key === key);
 
         return line === undefined
           ? `'${key}', '[]'::jsonb`
-          : `'${key}', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'documentId', z.document)) from (select y.${line.id} as id, y.${line.document} as document from ${line.table} y where y.asset_id = ${asset} order by y.${line.id} limit 50) z), '[]'::jsonb)`;
+          : `'${key}', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'documentId', z.document)) from (select y.${line.id} as id, y.${line.document} as document from ${line.table} y where y.${line.column} = ${asset} order by y.${line.id} limit 50) z), '[]'::jsonb)`;
       }),
     ];
 
@@ -408,17 +406,17 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
   const linkWrites = [
     ...salesLines.map(
       (line) => `if set_asset_link.target_type = '${line.type}' then
-    update ${line.table} y set asset_id = set_asset_link.asset_id where y.${line.id} = set_asset_link.target_id;
+    update ${line.table} y set ${line.column} = set_asset_link.asset_id where y.${line.id} = set_asset_link.target_id;
   end if;`,
     ),
     bookings
       ? `if set_asset_link.target_type = 'booking_resource' then
-    update ${bookings.table("resources")} y set asset_id = set_asset_link.asset_id where y.${bookings.col("resources", "id")} = set_asset_link.target_id;
+    update ${bookings.table("resources")} y set ${bookingColumn} = set_asset_link.asset_id where y.${bookings.col("resources", "id")} = set_asset_link.target_id;
   end if;`
       : "",
     tasks
       ? `if set_asset_link.target_type in ('task') then
-    update ${tasks.table("items")} y set asset_id = set_asset_link.asset_id where y.${tasks.col("items", "id")} = set_asset_link.target_id;
+    update ${tasks.table("items")} y set ${itemColumn} = set_asset_link.asset_id where y.${tasks.col("items", "id")} = set_asset_link.target_id;
   end if;`
       : "",
   ].filter((part) => part !== "");

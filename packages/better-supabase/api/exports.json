@@ -8722,6 +8722,7 @@
       "AssetInput",
       "AssetLineRef",
       "AssetLinks",
+      "AssetLinksOption",
       "AssetLinkTarget",
       "AssetListOptions",
       "AssetLocation",

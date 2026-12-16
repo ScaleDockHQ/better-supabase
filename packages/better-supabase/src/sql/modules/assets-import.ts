@@ -9,7 +9,12 @@ const plain = (qualified: string): string => qualified.replaceAll('"', "");
 export function assetImportSql(ctx: BlockSqlContext): string {
   const assets = ctx.table("assets");
   const s = (column: string): string => ctx.col("assets", column);
-  const identifiers = `${ctx.schema}.${ctx.tableName("identifiers").name}`;
+  const identified = ctx.hasTable("identifiers");
+
+  const identifiers = identified
+    ? `${ctx.schema}.${ctx.tableName("identifiers").name}`
+    : "";
+
   const i = (column: string): string => ctx.col("identifiers", column);
   const qualify = (name: string): string => ctx.fnName(name);
   const fn = (name: string): string => ctx.fn(name);
@@ -19,8 +24,7 @@ export function assetImportSql(ctx: BlockSqlContext): string {
       ? `, ${s(logical)} = coalesce(${expr}, x.${s(logical)})`
       : "";
 
-  return `
-create table if not exists ${identifiers} (
+  const identifierTable = `create table if not exists ${identifiers} (
   "id" uuid primary key default gen_random_uuid(),
   ${i("tenant")} ${ctx.idType} not null,
   ${i("asset")} uuid not null references ${assets} (${s("id")}) on delete cascade,
@@ -32,7 +36,46 @@ create index if not exists ${ctx.naming.rename("asset_identifiers_asset_idx")} o
 ${lockTable(identifiers)}
 create unique index if not exists ${ctx.naming.rename("asset_identifiers_key")} on ${identifiers} (${i("tenant")}, ${i("type")}, ${i("value")});
 
-create or replace function ${fn("import_asset")}(run uuid, item jsonb, subject_id text)
+`;
+
+  const identifierFunctions = `create or replace function ${fn("import_asset_identifier")}(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_data jsonb := ${qualify("import_asset_identifier")}.item -> 'data';
+  v_asset uuid := nullif(coalesce(${qualify("import_asset_identifier")}.item -> 'resolved' ->> 'asset', v_data ->> 'assetId'), '')::uuid;
+  v_id uuid;
+  v_updated timestamptz;
+begin
+  if v_asset is null or nullif(btrim(v_data ->> 'type'), '') is null or nullif(btrim(v_data ->> 'value'), '') is null then
+    ${fail("IMPORT_ITEM_INVALID", "an identifier needs an asset, a type and a value", "22023")}
+  end if;
+  insert into ${identifiers} (${i("tenant")}, ${i("asset")}, ${i("type")}, ${i("value")})
+  values ((${qualify("import_asset_identifier")}.item ->> 'tenant')::${ctx.idType}, v_asset, btrim(v_data ->> 'type'), btrim(v_data ->> 'value'))
+  on conflict (${i("tenant")}, ${i("type")}, ${i("value")}) do update set ${i("asset")} = excluded.${i("asset")}, ${i("updatedAt")} = now()
+  returning "id", "updated_at" into v_id, v_updated;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated);
+end;
+$$;
+${serviceGrant(`${fn("import_asset_identifier")}(uuid, jsonb, text)`)}
+
+create or replace function ${fn("asset_identifier_updated_at")}(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x.${i("updatedAt")} from ${identifiers} x where x.${i("id")} = better_supabase.try_column_type(${qualify("asset_identifier_updated_at")}.subject_id, (null::${identifiers}).${i("id")})
+$$;
+${serviceGrant(`${fn("asset_identifier_updated_at")}(text)`)}
+`;
+
+  return `
+${identified ? identifierTable : ""}create or replace function ${fn("import_asset")}(run uuid, item jsonb, subject_id text)
 returns jsonb
 language plpgsql
 security definer
@@ -72,41 +115,7 @@ as $$
 $$;
 ${serviceGrant(`${fn("asset_updated_at")}(text)`)}
 
-create or replace function ${fn("import_asset_identifier")}(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_data jsonb := ${qualify("import_asset_identifier")}.item -> 'data';
-  v_asset uuid := nullif(coalesce(${qualify("import_asset_identifier")}.item -> 'resolved' ->> 'asset', v_data ->> 'assetId'), '')::uuid;
-  v_id uuid;
-  v_updated timestamptz;
-begin
-  if v_asset is null or nullif(btrim(v_data ->> 'type'), '') is null or nullif(btrim(v_data ->> 'value'), '') is null then
-    ${fail("IMPORT_ITEM_INVALID", "an identifier needs an asset, a type and a value", "22023")}
-  end if;
-  insert into ${identifiers} (${i("tenant")}, ${i("asset")}, ${i("type")}, ${i("value")})
-  values ((${qualify("import_asset_identifier")}.item ->> 'tenant')::${ctx.idType}, v_asset, btrim(v_data ->> 'type'), btrim(v_data ->> 'value'))
-  on conflict (${i("tenant")}, ${i("type")}, ${i("value")}) do update set ${i("asset")} = excluded.${i("asset")}, ${i("updatedAt")} = now()
-  returning "id", "updated_at" into v_id, v_updated;
-  return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated);
-end;
-$$;
-${serviceGrant(`${fn("import_asset_identifier")}(uuid, jsonb, text)`)}
-
-create or replace function ${fn("asset_identifier_updated_at")}(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select x.${i("updatedAt")} from ${identifiers} x where x.${i("id")} = better_supabase.try_column_type(${qualify("asset_identifier_updated_at")}.subject_id, (null::${identifiers}).${i("id")})
-$$;
-${serviceGrant(`${fn("asset_identifier_updated_at")}(text)`)}
-`;
+${identified ? identifierFunctions : ""}`;
 }
 
 /** Asset import targets. */
@@ -124,12 +133,16 @@ export function assetImportTargets(
       write: plain(own.fn("import_asset")),
       updatedAt: plain(own.fn("asset_updated_at")),
     },
-    {
-      entity: "asset_identifier",
-      subjectType: "asset_identifier",
-      write: plain(own.fn("import_asset_identifier")),
-      updatedAt: plain(own.fn("asset_identifier_updated_at")),
-      refs: { asset: "asset" },
-    },
+    ...(own.hasTable("identifiers") ? [identifierTarget(own)] : []),
   ];
+}
+
+function identifierTarget(own: BlockSqlContext): ImportTargetContribution {
+  return {
+    entity: "asset_identifier",
+    subjectType: "asset_identifier",
+    write: plain(own.fn("import_asset_identifier")),
+    updatedAt: plain(own.fn("asset_identifier_updated_at")),
+    refs: { asset: "asset" },
+  };
 }
