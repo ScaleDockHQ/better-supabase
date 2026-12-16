@@ -19,18 +19,10 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { moduleOperations } from "./permissions-model.ts";
-import { rentalTimeZone, unitsFor } from "./rentals-units.ts";
+import { RENTAL_MEMO, rentalTimeZone, unitsFor } from "./rentals-units.ts";
 
 /** The keys the rental reads return next to the extra columns. */
 export const RENTAL_RESERVED = ["fields"] as const;
-
-/** The memo key of each ledger transaction kind a rental posts. */
-const MEMO = {
-  "rental.charge": "memo_key => 'rental.charge'",
-  "rental.deposit": "memo_key => 'rental.deposit'",
-  "rental.deposit_applied": "memo_key => 'rental.deposit_applied'",
-  "rental.deposit_refund": "memo_key => 'rental.deposit_refund'",
-} as const;
 
 /** The rentals module's functions. */
 export function rentalsFunctions(ctx: BlockSqlContext): string {
@@ -149,7 +141,7 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
 
   const post = (
     row: string,
-    kind: keyof typeof MEMO,
+    kind: keyof typeof RENTAL_MEMO,
     debit: string,
     credit: string,
     amount: string,
@@ -161,7 +153,7 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
           jsonb_build_object('account', ${credit}, 'amount', -(${amount}))),
         'rentals', ${row}.${r("id")}::text, '${memo}', ${key}, null,
         jsonb_build_object(${rentalKey}, ${row}.${r("id")}),
-        ${MEMO[kind]}, memo_params => '{}'::jsonb)`;
+        ${RENTAL_MEMO[kind]}, memo_params => '{}'::jsonb)`;
 
   const linesTotal = (row: string): string =>
     `coalesce((select sum(y.${n("amount")}) from ${lines} y where y.${n("rental")} = ${row}.${r("id")}), 0)`;

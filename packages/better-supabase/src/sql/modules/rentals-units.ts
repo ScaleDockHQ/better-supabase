@@ -43,3 +43,11 @@ export const unitsFor = (
     when 'month' then greatest(1, ${months} + (case when ${start} + make_interval(months => ${months}) < ${end} then 1 else 0 end))
     else greatest(1, ceil(${wall} / 86400.0)) end)::integer`;
 };
+
+/** The memo key of each ledger transaction kind a rental posts. */
+export const RENTAL_MEMO = {
+  "rental.charge": "memo_key => 'rental.charge'",
+  "rental.deposit": "memo_key => 'rental.deposit'",
+  "rental.deposit_applied": "memo_key => 'rental.deposit_applied'",
+  "rental.deposit_refund": "memo_key => 'rental.deposit_refund'",
+} as const;

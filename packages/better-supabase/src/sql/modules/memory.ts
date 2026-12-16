@@ -14,7 +14,7 @@ import {
   revokeTable,
 } from "../shared.ts";
 import { nearestHitsSql, vectorIndexSql } from "../vector-index.ts";
-import { textSearchConfig } from "./knowledge.ts";
+import { textSearchConfig } from "./knowledge-text-search.ts";
 import { DOCUMENTS, memoryDocumentsSql } from "./memory-documents.ts";
 import { capSql, memoryLimits, purgeSql, SHARED } from "./memory-limits.ts";
 import { memoryPagesSql } from "./memory-pages.ts";

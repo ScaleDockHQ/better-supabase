@@ -34,6 +34,7 @@ import { autoEmbedSql } from "./knowledge-embed.ts";
 import { knowledgeDocumentPage } from "./knowledge-pages.ts";
 import { QUALITY_TABLES, qualitySql } from "./knowledge-quality.ts";
 import { knowledgeRecallSql } from "./knowledge-recall.ts";
+import { textSearchConfig } from "./knowledge-text-search.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -135,21 +136,7 @@ const NAMES: BlockSqlNames = {
   },
 };
 
-const REGCONFIG = /^[a-z_]+$/;
 const QUEUE = /^[a-z_][a-z0-9_]{0,46}$/;
-
-/** `blocks.<name>.options.textSearch`: the text search configuration. */
-export function textSearchConfig(ctx: BlockSqlContext): string {
-  const config = ctx.text("textSearch", "simple");
-
-  if (!REGCONFIG.test(config)) {
-    throw new TypeError(
-      `blocks.${ctx.module}.options.textSearch must be a text search configuration name, such as "english"`,
-    );
-  }
-
-  return config;
-}
 
 type Columns<T> = { readonly [K in keyof T]: string };
 
