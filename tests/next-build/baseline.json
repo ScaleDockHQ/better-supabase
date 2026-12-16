@@ -1087,7 +1087,7 @@
   "/[locale]/(app)/settings/profile/page": {
     "raw": 1327359,
     "gzip": 424639,
-    "brotli": 368746
+    "brotli": 369686
   },
   "/[locale]/(app)/settings/roles/[roleId]/page": {
     "raw": 1330769,

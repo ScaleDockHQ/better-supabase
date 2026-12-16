@@ -48,14 +48,25 @@ export function setHolder(
     : "";
 }
 
-/** Whether the caller can read the asset row `row`. */
-export function readsAsset(ctx: BlockSqlContext, row: string): string {
+/**
+ * Whether the caller reads the asset row `row` other than as its owner: the
+ * service role, the module's `read` key in the asset's organization, or the
+ * member it is assigned to.
+ */
+export function readsAssetAsMember(ctx: BlockSqlContext, row: string): string {
   const read = ctx.permission("read", moduleOperations("assets").read);
   const allowed = `(${SERVICE_CALLER} or ${ctx.can("tenant", `${row}.${ctx.col("assets", "tenant")}`, read)})`;
 
+  return `(${allowed} or (${holder(ctx, row, "assigneeType")} = 'member' and coalesce(${holder(ctx, row, "assigneeId")} = auth.uid()::text, false)))`;
+}
+
+/** Whether the caller can read the asset row `row`. */
+export function readsAsset(ctx: BlockSqlContext, row: string): string {
   const owns = ownsAsset(ctx, row);
 
-  return `(${allowed} or (${holder(ctx, row, "assigneeType")} = 'member' and coalesce(${holder(ctx, row, "assigneeId")} = auth.uid()::text, false))${owns === "false" ? "" : ` or ${owns}`})`;
+  return owns === "false"
+    ? readsAssetAsMember(ctx, row)
+    : `(${readsAssetAsMember(ctx, row)} or ${owns})`;
 }
 
 /** A column of the asset row `row`, or `null` when the app maps it away. */

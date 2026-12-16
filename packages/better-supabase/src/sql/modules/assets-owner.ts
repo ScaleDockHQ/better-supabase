@@ -7,13 +7,20 @@ import { tryColumnType } from "../column-type.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, pageSize, triggerGrant, userGrant } from "../shared.ts";
 import { ASSET_OWNERSHIPS, ownershipCheck } from "./assets-links.ts";
-import { assetOwner, ownerNameOf } from "./assets-owner-option.ts";
+import {
+  assetOwner,
+  ownerNameOf,
+  ownerReadsOwnPeriods,
+  ownsPeriod,
+} from "./assets-owner-option.ts";
 import {
   assetColumn,
   assetStatus,
   holder,
+  holdsPair,
   isRetired,
   readsAsset,
+  readsAssetAsMember,
 } from "./assets-shape.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -49,6 +56,13 @@ export function ownershipTablesSql(ctx: BlockSqlContext): string {
     sqlIdent(`${ctx.tableName("ownerships").name}_${suffix}`);
 
   const named = ctx.has("ownerships", "ownerName");
+  const read = ctx.permission("read", moduleOperations("assets").read);
+
+  // The asset rows y the caller reads other than as its owner, as the assets
+  // table's own policy states them.
+  const memberReads = holdsPair(ctx)
+    ? `(${ctx.scope.check(`y.${s("tenant")}`, read)} or (y.${s("assigneeType")} = 'member' and y.${s("assigneeId")} = (select auth.uid())::text))`
+    : ctx.scope.check(`y.${s("tenant")}`, read);
 
   const nameColumn = (name: string): string =>
     `${name} text check (${name} is null or length(${name}) <= 400)`;
@@ -142,7 +156,10 @@ ${renderPolicy(
     name: sqlIdent(`${ctx.tableName("ownerships").name}_read`),
     command: "select",
     roles: ["authenticated"],
-    using: `${o("asset")} in (select y.${s("id")} from ${assets} y)`,
+    using: ownerReadsOwnPeriods(ctx)
+      ? `${o("asset")} in (select y.${s("id")} from ${assets} y where ${memberReads})
+    or (${ownsPeriod(ctx, o("owner"))} and ${o("asset")} in (select y.${s("id")} from ${assets} y))`
+      : `${o("asset")} in (select y.${s("id")} from ${assets} y)`,
   }),
   { target: ownerships },
 )}
@@ -411,6 +428,10 @@ export function ownershipReadsSql(
   const fromAssignments =
     owner === undefined && ctx.has("assignments", "ownership");
 
+  // With ownerAccess.history "own", a caller who reads the asset only as its
+  // owner reads only the periods in which it was the owner.
+  const ownPeriods = ownerReadsOwnPeriods(ctx);
+
   const unsupported = fail(
     "ASSETS_OWNERSHIP_UNSUPPORTED",
     "this assets table keeps no ownership history",
@@ -446,7 +467,12 @@ export function ownershipReadsSql(
   return coalesce((
     select jsonb_agg(${periodJson("z")} order by z.started_at desc, z.id)
     from (
-      select p.* from ${periods} p where p.asset = v_row.${s("id")}
+      select p.* from ${periods} p where p.asset = v_row.${s("id")}${
+        ownPeriods
+          ? `
+        and (${readsAssetAsMember(ctx, "v_row")} or ${ownsPeriod(ctx, "p.owner_id")})`
+          : ""
+      }
       order by p.started_at desc, p.id
       limit ${pageSize("asset_ownership_history.page_size", 50, 500)}
     ) z
@@ -474,7 +500,12 @@ export function ownershipReadsSql(
           and y.${owner === undefined ? g("assignedAt") : ctx.col("ownerships", "startedAt")} <= v_at
           and (y.${owner === undefined ? g("releasedAt") : ctx.col("ownerships", "endedAt")} is null or y.${owner === undefined ? g("releasedAt") : ctx.col("ownerships", "endedAt")} > v_at)
       )
-        and ${readsAsset(ctx, "x")}
+        and ${readsAsset(ctx, "x")}${
+          ownPeriods
+            ? `
+        and (${readsAssetAsMember(ctx, "x")} or ${ownsPeriod(ctx, "p.owner_id")})`
+            : ""
+        }
       order by p.started_at desc, x.${s("id")}
       limit ${pageSize("assets_owned_by.page_size", 50, 500)}
     ) z
