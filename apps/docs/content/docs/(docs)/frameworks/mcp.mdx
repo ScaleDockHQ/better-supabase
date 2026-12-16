@@ -430,7 +430,7 @@ Register the views by `ui://` URI and link a tool to one with `ui`:
 import { createMcp, defineTool } from "better-supabase/mcp";
 import { bookingPickerView, invoiceView } from "better-supabase/mcp/views";
 
-export const mcp = createMcp(betterSupabase, {
+export const bsb = createMcp(betterSupabase, {
   name: "acme",
   version: "1.0.0",
   authorizer,
