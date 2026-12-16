@@ -5,7 +5,6 @@ import { fillTemplate } from "../../core/access-sql.ts";
 import { sqlString } from "../../core/template.ts";
 import {
   batchFunction,
-  conflict,
   dropExpiredPartitions,
   fail,
   notDistinct,
@@ -45,6 +44,16 @@ export interface HookNames {
   readonly has: (table: string, logical: string) => boolean;
   /** A member check on `tenant` (a SQL expression) for a module action. */
   readonly can: (tenant: string, action: EndpointAction) => string;
+  /**
+   * A member check on `tenant` for `permission`, a SQL expression that holds a
+   * permission key.
+   */
+  readonly canWith: (tenant: string, permission: string) => string;
+  /**
+   * The endpoints table records its owner and when the owner last changed, so
+   * whoever points an endpoint becomes its owner.
+   */
+  readonly owned: boolean;
   /**
    * `create_webhook_endpoint` takes `createdBy` from the service role, which
    * has no `auth.uid()` to default it to.
@@ -189,6 +198,11 @@ function userMay(
  * `blocks.webhooks.columns` maps them, so existing adopters keep working
  * without the columns.
  */
+const SECURED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  endpoints: ["ownerChangedAt"],
+  deliveries: ["readPermission"],
+};
+
 export const ADDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   endpoints: ["permissions", "batch", "signing", "format", "credentialRef"],
   deliveries: ["subject"],
@@ -200,7 +214,7 @@ export function hookNames(
 ): HookNames {
   const fields = endpointFieldsOf(ctx);
 
-  const has = (table: string, logical: string) =>
+  const declared = (table: string, logical: string): boolean =>
     ctx.has(table, logical) &&
     (table !== "endpoints" ||
       logical !== "recordTables" ||
@@ -209,6 +223,16 @@ export function hookNames(
       (!ADDED_COLUMNS[table]?.includes(logical) &&
         logical !== "recordTables") ||
       typeof ctx.config.columns[table]?.[logical] === "string");
+
+  // The block adds these to an app's table that lacks them: without them a
+  // member who repoints an endpoint, or reads a delivery, gets what only its
+  // owner or the event's readers may read. Mapping one to null leaves it out.
+  const has = (table: string, logical: string): boolean =>
+    SECURED_COLUMNS[table]?.includes(logical) === true
+      ? ctx.config.columns[table]?.[logical] !== null &&
+        (ctx.has(table, logical) || !ctx.owns(table)) &&
+        (logical !== "ownerChangedAt" || declared("endpoints", "createdBy"))
+      : declared(table, logical);
 
   const storage = ctx.text("secretStorage", "vault");
 
@@ -247,6 +271,9 @@ export function hookNames(
     has,
     can: (tenant, action) =>
       access ? ctx.can("tenant", tenant, keyOf(action)) : "false",
+    canWith: (tenant, permission) =>
+      access ? ctx.can("tenant", tenant, permission) : "false",
+    owned: has("endpoints", "createdBy") && has("endpoints", "ownerChangedAt"),
     member: (tenant, action) =>
       access
         ? `${tenant} in (select ${ctx.scope.ids(ctx.permission(action, permissions[action]))})`
@@ -315,7 +342,7 @@ export function hidden(n: HookNames, tenant: string, missing: string): string {
   end if;`;
 }
 
-function endpointTenant(n: HookNames, id: string): string {
+export function endpointTenant(n: HookNames, id: string): string {
   return n.has("endpoints", "tenant")
     ? `select d.${n.col("endpoints", "tenant")}, d.${n.col("endpoints", "enabled")} into v_tenant, v_enabled
   from ${n.table("endpoints")} d where d.${n.col("endpoints", "id")} = ${id};`
@@ -378,6 +405,10 @@ function publish(ctx: BlockSqlContext, n: HookNames): string {
 
   if (n.has("deliveries", "subject")) {
     columns.push([v("subject"), "publish_webhook_event.subject"]);
+  }
+
+  if (n.has("deliveries", "readPermission")) {
+    columns.push([v("readPermission"), "v_permission"]);
   }
 
   const tenant = n.has("endpoints", "tenant")
@@ -875,112 +906,6 @@ $$;
 ${grants(fn, "uuid, jsonb", false)}`;
 }
 
-function redeliver(ctx: BlockSqlContext, n: HookNames): string {
-  const fn = ctx.fn("redeliver_webhook");
-  const v = (logical: string) => n.col("deliveries", logical);
-
-  const resets = [
-    `${v("status")} = ${n.status("pending")}`,
-    `${v("attempt")} = 0`,
-    `${v("availableAt")} = now()`,
-    `${v("leasedUntil")} = null`,
-    ...(n.has("deliveries", "processedAt")
-      ? [`${v("processedAt")} = null`]
-      : []),
-    ...(n.has("deliveries", "lastError") ? [`${v("lastError")} = null`] : []),
-    ...(n.has("deliveries", "updatedAt") ? [`${v("updatedAt")} = now()`] : []),
-  ];
-
-  return `
--- Queues a finished delivery again, e.g. after the receiver fixed a bug.
-create or replace function ${fn}(delivery uuid)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
-${VARIABLES}
-declare
-  v_endpoint uuid;
-  v_status text;
-  v_tenant ${ctx.idType};
-  v_enabled boolean;
-begin
-  select v.${v("endpoint")}, v.${v("status")} into v_endpoint, v_status
-  from ${n.table("deliveries")} v where v.${v("id")} = redeliver_webhook.delivery;
-  if not found then
-    ${fail("WEBHOOK_DELIVERY_NOT_FOUND", "Webhook delivery not found", "P0002")}
-  end if;
-  ${endpointTenant(n, "v_endpoint")}
-  ${hidden(n, "v_tenant", fail("WEBHOOK_DELIVERY_NOT_FOUND", "Webhook delivery not found", "P0002"))}
-  ${guard(n, "v_tenant", "manage")}
-  if v_status in (${n.status("pending")}, ${n.status("delivering")}) then
-    ${conflict("WEBHOOK_DELIVERY_IN_PROGRESS", "The delivery is still in progress")}
-  end if;
-  if not v_enabled then
-    ${fail("WEBHOOK_ENDPOINT_DISABLED", "Webhook endpoint is disabled", "55000")}
-  end if;
-  update ${n.table("deliveries")} v
-  set ${resets.join(", ")}
-  where v.${v("id")} = redeliver_webhook.delivery;
-  return redeliver_webhook.delivery;
-end;
-$$;
-${grants(fn, "uuid", true)}`;
-}
-
-function getDelivery(ctx: BlockSqlContext, n: HookNames): string {
-  const fn = ctx.fn("get_webhook_delivery");
-  const v = (logical: string) => n.col("deliveries", logical);
-
-  const optional = (logical: string, key: string): string[] =>
-    n.has("deliveries", logical) ? [`'${key}', v.${v(logical)}`] : [];
-
-  const fields = [
-    `'id', v.${v("id")}`,
-    `'endpointId', v.${v("endpoint")}`,
-    `'type', v.${v("type")}`,
-    `'status', v.${v("status")}`,
-    `'attempt', v.${v("attempt")}`,
-    ...optional("responseStatus", "responseStatus"),
-    ...optional("durationMs", "durationMs"),
-    ...optional("lastError", "lastError"),
-    ...optional("processedAt", "processedAt"),
-    `'createdAt', v.${v("createdAt")}`,
-  ];
-
-  return `
--- One delivery as the caller may read it (a member with the read permission, or
--- the service), or null; the job source of dispatch_webhook and redeliver_webhook.
-create or replace function ${fn}(delivery uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-${VARIABLES}
-declare
-  v_endpoint uuid;
-  v_tenant ${ctx.idType};
-  v_enabled boolean;
-begin
-  select v.${v("endpoint")} into v_endpoint
-  from ${n.table("deliveries")} v where v.${v("id")} = get_webhook_delivery.delivery;
-  if not found then
-    return null;
-  end if;
-  ${endpointTenant(n, "v_endpoint")}
-  ${hidden(n, "v_tenant", "return null;")}
-  return (
-    select jsonb_build_object(${fields.join(", ")})
-    from ${n.table("deliveries")} v where v.${v("id")} = get_webhook_delivery.delivery
-  );
-end;
-$$;
-${grants(fn, "uuid", true)}`;
-}
-
 function purge(ctx: BlockSqlContext, n: HookNames): string {
   const fn = ctx.fn("purge_webhook_deliveries");
   const v = (logical: string) => n.col("deliveries", logical);
@@ -1154,14 +1079,21 @@ $$;
 ${grants(read, "uuid", false)}`;
 }
 
-export function functions(ctx: BlockSqlContext, n: HookNames): string {
+/**
+ * The module's queue functions, with `deliveries` (redeliver and read one
+ * delivery) in their place after completing one.
+ */
+export function functions(
+  ctx: BlockSqlContext,
+  n: HookNames,
+  deliveries: string,
+): string {
   return [
     publish(ctx, n),
     dispatch(ctx, n),
     claim(ctx, n),
     complete(ctx, n),
-    redeliver(ctx, n),
-    getDelivery(ctx, n),
+    deliveries,
     purge(ctx, n),
     secrets(ctx, n),
   ].join("\n");

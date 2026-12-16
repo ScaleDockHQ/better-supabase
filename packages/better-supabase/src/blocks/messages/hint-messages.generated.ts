@@ -2231,6 +2231,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "WEBHOOK_BATCH_TOO_LARGE": "Webhook batch too large.",
   "WEBHOOK_DELIVERY_IN_PROGRESS": "The delivery is still in progress.",
   "WEBHOOK_DELIVERY_NOT_FOUND": "Webhook delivery not found.",
+  "WEBHOOK_DELIVERY_OWNER_CHANGED": "The endpoint changed owner after this delivery was queued.",
   "WEBHOOK_ENDPOINT_DISABLED": "Webhook endpoint is disabled.",
   "WEBHOOK_ENDPOINT_INVALID": "A webhook endpoint field is unknown or has the wrong type.",
   "WEBHOOK_ENDPOINT_NOT_FOUND": "Webhook endpoint not found.",

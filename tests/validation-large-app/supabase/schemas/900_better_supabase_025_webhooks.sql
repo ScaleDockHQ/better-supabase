@@ -1,11 +1,12 @@
 -- better-supabase module: webhooks
--- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:ee09ba361a65074e2e437e598d238ba6a3fa7c8268d010e7010cb2be4d85c104
+-- @bsb-block webhooks@9 managed
+-- @bsb-hash sha256:6f76ae442e2f85edfa2b18d2949fb8ce17583b5a9120bc78846d0a8368756983
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- large_app.webhook_destinations is the app's table, and it has every column this block needs.
+-- large_app.webhook_destinations is the app's table: this block adds only the columns it needs.
+alter table "large_app"."webhook_destinations" add column if not exists "owner_changed_at" timestamptz;
 create index if not exists webhook_endpoints_types_idx on "large_app"."webhook_destinations" using gin ("event_kinds");
 create index if not exists webhook_endpoints_tenant_idx on "large_app"."webhook_destinations" ("organization_id");
 create index if not exists webhook_endpoints_created_by_idx on "large_app"."webhook_destinations" ("created_by");
@@ -26,7 +27,8 @@ grant select, insert, update, delete on "large_app"."webhook_destinations" to au
 alter table "large_app"."webhook_destination_secrets" enable row level security;
 grant all on "large_app"."webhook_destination_secrets" to service_role;
 
--- large_app.webhook_deliveries is the app's table, and it has every column this block needs.
+-- large_app.webhook_deliveries is the app's table: this block adds only the columns it needs.
+alter table "large_app"."webhook_deliveries" add column if not exists "read_permission" text;
 create index if not exists webhook_deliveries_due_idx on "large_app"."webhook_deliveries" ("available_at", "leased_until") where "status" in ('pending', 'failed', 'processing');
 create index if not exists webhook_deliveries_endpoint_idx on "large_app"."webhook_deliveries" ("destination_id", "created_at" desc);
 create index if not exists webhook_deliveries_open_idx on "large_app"."webhook_deliveries" ("destination_id") where "status" in ('pending', 'failed');
@@ -35,10 +37,42 @@ create index if not exists webhook_deliveries_tenant_created_idx on "large_app".
 -- large_app.webhook_deliveries already has a unique key on (destination_id, event_id), so this block adds none.
 alter table "large_app"."webhook_deliveries" enable row level security;
 grant all on "large_app"."webhook_deliveries" to service_role;
-grant select on "large_app"."webhook_deliveries" to authenticated;
+grant select ("id", "organization_id", "destination_id", "event_id", "workflow_run_id", "event_kind", "read_permission", "status", "attempt", "available_at", "leased_until", "response_status", "response_body", "duration_ms", "last_error", "processed_at", "created_at", "updated_at") on "large_app"."webhook_deliveries" to authenticated;
 create policy bsb_webhook_deliveries_read on "large_app"."webhook_deliveries"
   for select to authenticated
   using ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.view'))));
+
+create or replace function "better_supabase"."own_webhook_endpoint"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new."created_by" := auth.uid();
+    return new;
+  end if;
+  if new."url" is distinct from old."url"
+    or new."event_kinds" is distinct from old."event_kinds"
+    or new."created_by" is distinct from old."created_by"
+    or (new."enabled" and not old."enabled") then
+    new."created_by" := auth.uid();
+    new."owner_changed_at" := clock_timestamp();
+    update "large_app"."webhook_deliveries" v
+    set "status" = 'dead_lettered', "leased_until" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."destination_id" = new."id"
+      and v."status" in ('pending', 'failed', 'processing');
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."own_webhook_endpoint"() from public, anon, authenticated;
+create trigger "bsb_webhook_endpoint_owner" before insert or update on "large_app"."webhook_destinations"
+  for each row execute function "better_supabase"."own_webhook_endpoint"();
 -- Queues the event for every enabled endpoint subscribed to its type:
 -- the exact type, '*', or a prefix pattern such as 'invoice.*'. The
 -- patterns that can match are built from the type, so && uses the GIN
@@ -75,8 +109,8 @@ begin
     from (select string_to_array(v_permission, '.') as p) parts,
       generate_series(1, cardinality(parts.p) - 1) i
   );
-  insert into "large_app"."webhook_deliveries" ("destination_id", "event_kind", "payload", "organization_id", "event_id")
-  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."organization_id", publish_webhook_event.event_id::uuid
+  insert into "large_app"."webhook_deliveries" ("destination_id", "event_kind", "payload", "organization_id", "event_id", "read_permission")
+  select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."organization_id", publish_webhook_event.event_id::uuid, v_permission
   from "large_app"."webhook_destinations" d
   where d."enabled"
     and (d."organization_id" = publish_webhook_event.tenant or (d."organization_id" is null and publish_webhook_event.tenant is null))
@@ -368,13 +402,14 @@ as $$
 declare
   v_endpoint uuid;
   v_status text;
+  v_created timestamptz;
   v_tenant uuid;
   v_enabled boolean;
 begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select v."destination_id", v."status" into v_endpoint, v_status
+  select v."destination_id", v."status", v."created_at" into v_endpoint, v_status, v_created
   from "large_app"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
   if not found then
     raise exception 'Webhook delivery not found' using errcode = 'P0002', hint = 'WEBHOOK_DELIVERY_NOT_FOUND';
@@ -393,6 +428,12 @@ begin
   if not v_enabled then
     raise exception 'Webhook endpoint is disabled' using errcode = '55000', hint = 'WEBHOOK_ENDPOINT_DISABLED';
   end if;
+  if exists (
+    select 1 from "large_app"."webhook_destinations" d
+    where d."id" = v_endpoint and d."owner_changed_at" > v_created
+  ) then
+    raise exception 'The endpoint changed owner after this delivery was queued' using errcode = 'PT409', hint = 'WEBHOOK_DELIVERY_OWNER_CHANGED';
+  end if;
   update "large_app"."webhook_deliveries" v
   set "status" = 'pending', "attempt" = 0, "available_at" = now(), "leased_until" = null, "processed_at" = null, "last_error" = null, "updated_at" = now()
   where v."id" = redeliver_webhook.delivery;
@@ -404,6 +445,8 @@ grant execute on function "better_supabase"."redeliver_webhook"(uuid) to authent
 
 -- One delivery as the caller may read it (a member with the read permission, or
 -- the service), or null; the job source of dispatch_webhook and redeliver_webhook.
+-- The payload is in it only for a caller who may read what the event carries:
+-- the permission the event was published with.
 create or replace function "better_supabase"."get_webhook_delivery"(delivery uuid)
 returns jsonb
 language plpgsql
@@ -429,6 +472,7 @@ begin
   end if;
   return (
     select jsonb_build_object('id', v."id", 'endpointId', v."destination_id", 'type', v."event_kind", 'status', v."status", 'attempt', v."attempt", 'responseStatus', v."response_status", 'durationMs', v."duration_ms", 'lastError', v."last_error", 'processedAt', v."processed_at", 'createdAt', v."created_at")
+      || case when (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or coalesce(better_supabase.can('tenant', v_tenant, coalesce(v."read_permission", 'webhook.view')), false) then jsonb_build_object('payload', v."payload") else '{}'::jsonb end
     from "large_app"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery
   );
 end;

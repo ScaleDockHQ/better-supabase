@@ -253,6 +253,16 @@ await webhooks
 | A service principal (`created_by` is null)        | `readPermission` is unset, or `permissions` holds it, `*` or a `prefix.*` |
 | A user who was deleted (`created_by` set to null) | As a service principal                                                    |
 
+The owner is whoever last pointed the endpoint. A signed-in caller who
+creates an endpoint, or changes its `url`, its event types, its record tables
+or its owner, or turns it back on, becomes its owner, through
+`update_webhook_endpoint` or a direct update of the table. The deliveries
+still queued for the old owner are dead-lettered, and `redeliver` refuses a
+delivery queued before the change with `WEBHOOK_DELIVERY_OWNER_CHANGED`. A
+rename or a new secret keeps the owner, and the service role keeps the owner
+it sets. The block records the change in `owner_changed_at` and adds the column to
+an app's endpoints table that lacks it.
+
 A service endpoint declares what it holds in its `permissions` column, for
 example `{invoices.*}`. With the
 [service-accounts](/docs/blocks/service-accounts) module installed, a
@@ -262,6 +272,15 @@ holds `readPermission` (else `webhooks.read`), and the declared
 [authorization provider](/docs/extending/authorization-providers) when one is
 configured, otherwise the [access contract](/docs/repository/permissions); without
 either, user endpoints receive nothing.
+
+Each delivery keeps the permission it was published with in
+`read_permission`. A member with `webhooks.read` reads a delivery's status,
+attempts and response, but not its `payload`: the select grant leaves the
+column out, and `get_webhook_delivery` returns `payload` only to a caller who
+holds the delivery's permission (`webhooks.read` when it has none). On an
+app's deliveries table the block adds the column; leave `payload` out of the
+table's `expose` entry, for example `select(*, -payload)`, and store the
+permission when your own triggers queue deliveries.
 
 The SQL check runs once, when the event is queued. For a check at send time,
 such as row-level rules the provider doesn't know, pass `subscribers`, a

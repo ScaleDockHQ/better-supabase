@@ -19,7 +19,6 @@ import {
   extraFieldsJson,
   fail,
   insertExtraColumns,
-  lockTable,
   pageSize,
   schemaPreamble,
   SERVICE_CALLER,
@@ -28,7 +27,7 @@ import {
 } from "../shared.ts";
 import { subjectReadable, subjectsOption } from "../subjects.ts";
 import { writerCall } from "./direct-approver.ts";
-import { appUniqueIndex } from "./over-app.ts";
+import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
   approvalTimesheetFunctions,
@@ -546,7 +545,7 @@ ${rateChecks(ctx)}
 ${manyTimers ? `drop index if exists ${sqlIdent(ctx.tableName("entries").schema)}.${sqlIdent(`${ctx.tableName("entries").name}_running_idx`)};` : `create unique index if not exists ${sqlIdent(`${ctx.tableName("entries").name}_running_idx`)} on ${entries} (${e("tenant")}, ${eOwner}) where ${e("endedAt")} is null;`}
 create index if not exists ${sqlIdent(`${ctx.tableName("entries").name}_user_idx`)} on ${entries} (${e("tenant")}, ${eOwner}, ${e("startedAt")} desc);
 create index if not exists ${sqlIdent(`${ctx.tableName("entries").name}_subject_idx`)} on ${entries} (${e("tenant")}, ${e("subjectType")}, ${e("subjectId")}) where ${e("subjectType")} is not null;
-${lockTable(entries, { read: true })}
+${lockModuleTable(ctx, "entries", { read: true })}
 ${renderPolicy(makePolicy({ table: entries, name: ctx.naming.rename("time_entries_read"), command: "select", roles: ["authenticated"], using: `${e("user")} = (select auth.uid())${employeeMode ? ` or ${fn("time_is_my_employee")}(${e("tenant")}, ${e("employee")})` : ""} or ${ctx.scope.check(e("tenant"), read)}` }), { target: entries })}
 
 create table if not exists ${timesheets} (
@@ -575,7 +574,7 @@ ${
   unique (${t("tenant")}, ${tOwner}, ${t("week")})
 );
 ${statusMode ? "" : `create index if not exists ${sqlIdent(`${ctx.tableName("timesheets").name}_approval_idx`)} on ${timesheets} (${t("approval")}) where ${t("approval")} is not null;\n`}create index if not exists ${sqlIdent(`${ctx.tableName("timesheets").name}_week_idx`)} on ${timesheets} (${t("tenant")}, ${t("week")} desc, ${t("id")} desc);
-${lockTable(timesheets, { read: true })}
+${lockModuleTable(ctx, "timesheets", { read: true })}
 ${renderPolicy(makePolicy({ table: timesheets, name: ctx.naming.rename("timesheets_read"), command: "select", roles: ["authenticated"], using: `${employeeMode ? `${sheetUser ? `${t("user")} = (select auth.uid()) or ` : ""}${fn("time_is_my_employee")}(${t("tenant")}, ${t("employee")})` : `${t("user")} = (select auth.uid())`} or ${ctx.scope.check(t("tenant"), read)}` }), { target: timesheets })}
 `
     : "";

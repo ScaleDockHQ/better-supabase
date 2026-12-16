@@ -769,6 +769,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1409](1409-one-berlin-group-feed-with-a-version.md) | `berlinGroupFeed` takes `version: "2"` for the PSD2 Compliance V2 Suite and keeps 1.3.x as the default | accepted | 2026-12-15 |
 | [1410](1410-start-once-on-start-hooks.md) | `startOnce` without a `registry` claims its key with an atomic start hook on Worlds that have them | accepted | 2026-12-15 |
 | [1411](1411-unchecked-purchase-order-functions.md) | `purchaseOrderFunctions: "unchecked"` renders the purchase order writes under `_unchecked` names for the service role only, and the options that fit them to an app's own tables | accepted | 2026-12-15 |
+| [1412](1412-webhook-authority-follows-who-points-the-endpoint.md) | Pointing an endpoint makes the caller its owner, and a delivery's payload needs the permission its event was published with | accepted | 2026-12-15 |
 
 ## Archive
 

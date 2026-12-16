@@ -10,6 +10,7 @@ import {
   overAppViews,
   withoutAppTableEdits,
   withoutCoveredIndexes,
+  withoutExposedGrants,
   withoutImpliedUniqueIndexes,
   withoutUnmappedColumns,
   withoutUnmappedTables,
@@ -130,33 +131,44 @@ export function overApp(
   const appTables = appTableSet(ctx);
   const appViews = appTableSet(ctx, ctx.appViews);
 
-  return withoutAppTablePolicies(
-    withoutImpliedUniqueIndexes(
-      withoutCoveredIndexes(
-        withoutUnmappedColumns(
-          withoutUnmappedTables(
-            blockNamesOnAppTables(
-              withoutAppTableEdits(
-                overAppTables(
-                  overAppViews(sql, appViews),
+  const exposed = new Set(
+    ctx.module === "grants"
+      ? []
+      : (layout.grants ?? []).map(({ table }) =>
+          table.includes(".") ? table : `public.${table}`,
+        ),
+  );
+
+  return withoutExposedGrants(
+    withoutAppTablePolicies(
+      withoutImpliedUniqueIndexes(
+        withoutCoveredIndexes(
+          withoutUnmappedColumns(
+            withoutUnmappedTables(
+              blockNamesOnAppTables(
+                withoutAppTableEdits(
+                  overAppTables(
+                    overAppViews(sql, appViews),
+                    appTables,
+                    layout.ownColumns,
+                  ),
                   appTables,
-                  layout.ownColumns,
                 ),
                 appTables,
+                layout.ownUpdatedAtTriggers,
               ),
-              appTables,
-              layout.ownUpdatedAtTriggers,
+              ctx.instance,
             ),
             ctx.instance,
           ),
-          ctx.instance,
+          appTables,
+          layout.ownIndexes,
         ),
         appTables,
         layout.ownIndexes,
       ),
-      appTables,
-      layout.ownIndexes,
+      ctx.config.ownTablePolicies === "app" ? appTables : new Set(),
     ),
-    ctx.config.ownTablePolicies === "app" ? appTables : new Set(),
+    exposed,
   );
 }
