@@ -32,7 +32,7 @@ pg_jsonschema check constraints for jsonb columns with a `schema` in the `json` 
 
 ## pgtap
 
-tests.create_user, tests.authenticate_as and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
+tests.create_user, tests.authenticate_as, tests.set_claims and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 
 - Title: pgTAP helpers
 - Docs: https://bettersupabase.com/docs/blocks/pgtap
