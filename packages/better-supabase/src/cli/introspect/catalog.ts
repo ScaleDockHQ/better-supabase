@@ -15,6 +15,7 @@ import type {
 } from "./types.ts";
 
 import { byCodePoint } from "../compare.ts";
+import { baseTypeOf, domainIndex } from "./domains.ts";
 
 const byName = (a: { schema: string; name: string }, b: typeof a): number =>
   a.schema === b.schema
@@ -43,9 +44,10 @@ function toColumn(column: PostgresColumn): CatalogColumn {
     typeSchema: column.type_schema,
     isArray,
     isEnum: column.enums.length > 0,
+    ...(column.domain ? { domain: column.domain } : {}),
     nullable: column.is_nullable,
     hasDefault:
-      defaultValue !== null ||
+      (column.has_default ?? defaultValue !== null) ||
       column.identity_generation !== null ||
       column.is_generated,
     default: defaultValue,
@@ -330,24 +332,22 @@ export function toCatalog(snapshot: Snapshot): Catalog {
 
   const comments = snapshot.extras.functionComments ?? {};
 
-  const domains = new Map(
-    (snapshot.extras.domains ?? []).map((domain) => [
-      `${domain.schema}.${domain.name}`,
-      domain,
-    ]),
-  );
+  const domains = domainIndex(snapshot.extras.domains);
 
   const functionType = (id: number): FunctionType | undefined => {
     const type = types.get(id);
-    const domain = type && domains.get(`${type.schema}.${type.name}`);
 
-    return domain
-      ? {
-          name: domain.baseType,
-          schema: domain.baseSchema,
-          notNull: domain.notNull,
-        }
-      : type;
+    if (type === undefined) {
+      return undefined;
+    }
+
+    const { name, schema } = baseTypeOf(meta.types, type);
+
+    return {
+      name,
+      schema,
+      notNull: domains.get(`${type.schema}.${type.name}`)?.notNull ?? false,
+    };
   };
 
   const functions = meta.functions

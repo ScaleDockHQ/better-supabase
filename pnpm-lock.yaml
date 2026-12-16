@@ -358,14 +358,14 @@ catalogs:
       specifier: 0.11.0
       version: 0.11.0
     '@supabase/mcp-server-supabase':
-      specifier: 0.21.0
-      version: 0.21.0
+      specifier: 0.22.0
+      version: 0.22.0
     '@supabase/middleware':
       specifier: 1.0.0
       version: 1.0.0
     '@supabase/postgrest-typegen':
-      specifier: 0.9.0
-      version: 0.9.0
+      specifier: 0.11.0
+      version: 0.11.0
     '@supabase/server':
       specifier: 1.10.0
       version: 1.10.0
@@ -2069,10 +2069,10 @@ importers:
         version: 0.11.0(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))(@supabase/pg-topo@1.0.0-alpha.10)(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(hono@4.13.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
       '@supabase/mcp-server-supabase':
         specifier: 'catalog:'
-        version: 0.21.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
+        version: 0.22.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
       '@supabase/postgrest-typegen':
         specifier: 'catalog:'
-        version: 0.9.0(oxfmt@0.81.0(@astrojs/compiler-rs@0.5.3)(svelte@5.60.2(@typescript-eslint/types@8.73.0)))
+        version: 0.11.0(oxfmt@0.81.0(@astrojs/compiler-rs@0.5.3)(svelte@5.60.2(@typescript-eslint/types@8.73.0)))
       '@supabase/supabase-js':
         specifier: 'catalog:'
         version: 2.120.1(@opentelemetry/api@1.9.1)
@@ -7617,15 +7617,15 @@ packages:
       vite:
         optional: true
 
-  '@supabase/mcp-server-supabase@0.21.0':
-    resolution: {integrity: sha512-URujLbnhft6cms3ToxtBs+f3qeQ6Ud0uahntlT2RbzcYyEmncLXtZKokCINknIJSOCOhN6ko+6P+QcKj/W0HsA==}
+  '@supabase/mcp-server-supabase@0.22.0':
+    resolution: {integrity: sha512-uUKXJBWQb0dCFSOKsKF2k5AS5WiFLrelQteDoOLLPnczyI05UQr1S5aDgIJYMhqoevgU1w4Mo5aM4F+qxftZYA==}
     hasBin: true
     peerDependencies:
       '@modelcontextprotocol/server': ^2.0.0
       zod: 4.6.7
 
-  '@supabase/mcp-utils@0.11.1':
-    resolution: {integrity: sha512-Hj4dub5pxMY21Midh6igpvs3ifD3f7IZJaMuGr99akcZEg219/4Y8LZsDOHIvMwKhA5BXKW/e4QoiO4fCJTZ2A==}
+  '@supabase/mcp-utils@0.12.0':
+    resolution: {integrity: sha512-5ax+F2MpUiy/nVm/CH1hrvXfpoM0WILKKkH6WhdSfw4Dg7R48+fyB15OAZhn+l2o/ah12P/9Geg2FEEvxdcBMg==}
     peerDependencies:
       '@modelcontextprotocol/server': ^2.0.0
       zod: 4.6.7
@@ -7686,8 +7686,8 @@ packages:
     resolution: {integrity: sha512-gNnww2GGW1afU7EYnsKjtXaVJCQmQ6Rx759JtuBxRcvEpCU4YLGWzk4TBIVI69VxmHkPrJXlPmTzdc/iYwb/fQ==}
     engines: {node: '>=22.0.0'}
 
-  '@supabase/postgrest-typegen@0.9.0':
-    resolution: {integrity: sha512-CQZhsDBY2AbSOn6vQwRDZJh9lc0ZfQmeN8HYZGbe/rjKS1wB9OKC/qPwHw+LCGW+gT/wG7LyzRrfsntDov3tLw==}
+  '@supabase/postgrest-typegen@0.11.0':
+    resolution: {integrity: sha512-LspiD9JBRW2R6zO+rmem95j0fyYoXwfcBRI7DeerFzAY3GUNG5yb01aOPv1qi5/wb/+Qzzumfn8ZLNSOxbcdeg==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
       oxfmt: '>=0.66.0 <0.82.0'
@@ -9604,6 +9604,10 @@ packages:
 
   arktype@2.2.10:
     resolution: {integrity: sha512-xfum3++1RGjULFBeeXph3XrejEhAfswZlpH/V5m324j8aZ/53tHUd8OPCXE1v5iU/2UEkn/ZDFUT0Exkjv96xA==}
+
+  arktype@3.0.4:
+    resolution: {integrity: sha512-oPr5Oea7N8ssQ36QxBQ6PSHe7dOhGy+h1ub3AYQea5l/Ej+LSKYRsCn8m+YL4tJDRrwKpJNLWghzrHfLxBeyJw==}
+    hasBin: true
 
   asap@2.0.6:
     resolution: {integrity: sha512-BSHWgDSAiKs50o2Re8ppvp3seVHXSRM44cdSsT9FfNEUUZLOGWVCsiWaRPWM1Znn+mqZ1OfVZ3z3DWEzSp7hRA==}
@@ -16210,8 +16214,10 @@ snapshots:
   '@ark/schema@0.56.9':
     dependencies:
       '@ark/util': 0.56.9
+    optional: true
 
-  '@ark/util@0.56.9': {}
+  '@ark/util@0.56.9':
+    optional: true
 
   '@astrojs/compiler-binding-android-arm64@0.5.3':
     optional: true
@@ -21357,19 +21363,19 @@ snapshots:
       - supports-color
       - typescript
 
-  '@supabase/mcp-server-supabase@0.21.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
+  '@supabase/mcp-server-supabase@0.22.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
     dependencies:
       '@mjackson/multipart-parser': 0.10.1
       '@modelcontextprotocol/node': 2.1.2(@modelcontextprotocol/server@2.5.0)
       '@modelcontextprotocol/server': 2.5.0
-      '@supabase/mcp-utils': 0.11.1(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
+      '@supabase/mcp-utils': 0.12.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
       common-tags: 1.8.2
       gqlmin: 0.3.2
       graphql: 16.15.0
       openapi-fetch: 0.13.8
       zod: 4.6.7
 
-  '@supabase/mcp-utils@0.11.1(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
+  '@supabase/mcp-utils@0.12.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
     dependencies:
       '@modelcontextprotocol/server': 2.5.0
       zod: 4.6.7
@@ -21429,9 +21435,9 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
-  '@supabase/postgrest-typegen@0.9.0(oxfmt@0.81.0(@astrojs/compiler-rs@0.5.3)(svelte@5.60.2(@typescript-eslint/types@8.73.0)))':
+  '@supabase/postgrest-typegen@0.11.0(oxfmt@0.81.0(@astrojs/compiler-rs@0.5.3)(svelte@5.60.2(@typescript-eslint/types@8.73.0)))':
     dependencies:
-      arktype: 2.2.10
+      arktype: 3.0.4
     optionalDependencies:
       oxfmt: 0.81.0(@astrojs/compiler-rs@0.5.3)(svelte@5.60.2(@typescript-eslint/types@8.73.0))
 
@@ -23503,12 +23509,16 @@ snapshots:
   arkregex@0.0.15:
     dependencies:
       '@ark/util': 0.56.9
+    optional: true
 
   arktype@2.2.10:
     dependencies:
       '@ark/schema': 0.56.9
       '@ark/util': 0.56.9
       arkregex: 0.0.15
+    optional: true
+
+  arktype@3.0.4: {}
 
   asap@2.0.6: {}
 

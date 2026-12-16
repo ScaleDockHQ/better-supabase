@@ -19,7 +19,7 @@ The peers catalog in `pnpm-workspace.yaml` declares `>=0.4.0 <0.5`. The
 default catalog and `TYPEGEN_VERSION` (`src/cli/introspect/typegen-version.ts`)
 stay exact, so the repo builds, tests and runs the parity test against one
 release. At runtime `gen` reads the installed release (`typegenVersion()` in
-`src/cli/introspect/typegen.ts`) and prints a notice when it differs from
+`src/cli/introspect/typegen-version.ts`) and prints a notice when it differs from
 `TYPEGEN_VERSION`. Doctor reports any installed peer outside its range as
 BS601, and `getting-started/peers.mdx` lists every peer, its range and the
 subpaths that need it; `tests/peers-page.test.ts` keeps the page in line with
@@ -54,3 +54,13 @@ test normalizes the `__InternalSupabase` key that `--local` omits, and view
 column nullability: the CLI's postgres-meta still types every view column as
 nullable, so the test drops `| null` inside `Views` on both sides. Remove that
 step once the CLI infers view nullability too.
+
+## Addendum: 0.11.0
+
+The pin and the floor moved to 0.11.0 together. `gen` reads what that release
+adds: a column's `domain`, `has_default` and a type's `base_type_id`. Every one
+is absent from older documents, so an older release would silently type a
+domain as `unknown` and leave `@hasDefault` out. A snapshot that still keeps a
+domain's base type under `extras` is refused with the command that refreshes
+it. The caches key on the installed release instead of `TYPEGEN_VERSION`,
+because the range lets an app raise postgrest-typegen on its own.

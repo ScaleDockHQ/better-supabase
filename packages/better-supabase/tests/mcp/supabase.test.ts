@@ -246,7 +246,120 @@ describe("supabaseMcpHandler", () => {
     expect(seen[0]).toEqual(["database", "debugging", "docs"]);
   });
 
-  // Documents an upstream gap (supabase/mcp#351, open on 0.21.0): the branch
+  /**
+   * Runs `query` through a writable handler for a client that declines every
+   * form, and returns what it was asked and what reached the database. The
+   * confirmation is the server's own option, which supabaseMcpHandler leaves
+   * off, so the loader turns it on.
+   */
+  const declined = async (query: string, confirmation: boolean) => {
+    const executed: string[] = [];
+    const prompts: string[] = [];
+    const { provider } = credentials("sbp_test");
+
+    const app = supabaseMcpHandler(
+      auth,
+      {
+        credentials: provider,
+        credentialRef: REF,
+        projectRef: "abcdefghijklmnopqrst",
+        readOnly: false,
+        features: ["database"],
+        authorize: () => true,
+      },
+      {
+        server: async () => {
+          const real = await getSupabaseMcp();
+
+          const elicitation = {
+            requestState: { key: "k".repeat(32), principal: ADMIN },
+            confirmation: { enabledTools: ["execute_sql"] },
+          };
+
+          return {
+            ...real,
+            createSupabaseMcpHandler: (options) =>
+              real.createSupabaseMcpHandler({
+                ...options,
+                ...(confirmation ? { elicitation } : {}),
+              }),
+          };
+        },
+        platform: async () => ({
+          createSupabaseApiPlatform: () => ({
+            database: {
+              executeSql: (_project: string, options: { query: string }) => {
+                executed.push(options.query);
+
+                return Promise.resolve([]);
+              },
+            },
+          }),
+        }),
+      },
+    );
+
+    const client = new Client(
+      { name: "test", version: "1.0.0" },
+      {
+        versionNegotiation: { mode: "auto" },
+        capabilities: { elicitation: { form: {} } },
+      },
+    );
+
+    client.setRequestHandler("elicitation/create", (request) => {
+      prompts.push(request.params.message);
+
+      return { action: "decline" as const };
+    });
+
+    const token = await signer.sign({ sub: ADMIN, role: "authenticated" });
+
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(ENDPOINT), {
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+        fetch: (url, init) => app(new Request(url, init)),
+      }),
+    );
+
+    await client.callTool({ name: "execute_sql", arguments: { query } });
+    await client.close();
+
+    return { executed, prompts };
+  };
+
+  // supabase/mcp#637, fixed in 0.22.0, which the peer range starts at.
+  it.each([
+    'truncate"notes"',
+    'update "Notes"set body = null',
+    'alter table"notes"drop column"body"',
+  ])("asks before %s once the server's confirmation is on", async (query) => {
+    const { executed, prompts } = await declined(query, true);
+
+    expect(prompts).toHaveLength(1);
+    expect(executed).toEqual([]);
+  });
+
+  // supabase/mcp#532, open on 0.22.0. When this fails, upstream classifies
+  // MERGE; update the docs page and the upstream issues table.
+  it("runs a MERGE that deletes without asking", async () => {
+    const query =
+      "merge into notes n using old o on n.id = o.id when matched then delete";
+
+    expect(await declined(query, true)).toEqual({
+      executed: [query],
+      prompts: [],
+    });
+  });
+
+  it("runs a DROP without asking while the confirmation is off", async () => {
+    expect(await declined("drop table notes", false)).toEqual({
+      executed: ["drop table notes"],
+      prompts: [],
+    });
+  });
+
+  // Documents an upstream gap (supabase/mcp#351, open on 0.22.0): the branch
   // tools take a caller's branch_id and never check that it belongs to the
   // scoped project. When this fails, upstream confines them; update the
   // readOnly doc comment and the docs page.

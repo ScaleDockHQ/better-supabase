@@ -285,6 +285,15 @@ export async function parseSnapshot(
     );
   }
 
+  // Snapshots taken before typegen 0.11 hold a domain's base type here instead
+  // of in `generator.types`, so a function that uses one would become `unknown`.
+  if (doc.extras.domains?.some((domain) => "baseType" in domain)) {
+    throw new CliError(
+      "invalid_input",
+      `${label} records domains the way better-supabase 0.113 did. Run \`better-supabase gen --save-snapshot\` to refresh it.`,
+    );
+  }
+
   let generator;
 
   try {

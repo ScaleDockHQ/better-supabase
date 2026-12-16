@@ -109,6 +109,8 @@ export function fromCatalog(catalog: Catalog): Snapshot {
       : [],
     check: null,
     comment: entry.comment,
+    domain: entry.domain ?? null,
+    has_default: entry.hasDefault,
   });
 
   for (const [index, table] of catalog.tables.entries()) {
