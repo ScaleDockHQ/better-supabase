@@ -1478,7 +1478,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "state-machine",
       "title": "State machine",
       "category": "Work management",
-      "description": "Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.",
+      "description": "Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.",
       "requires": [
         "memberships",
         "permissions"
@@ -2143,9 +2143,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "allocation.transferred",
         "inventory_receipt.created",
         "purchase_order.cancelled",
+        "purchase_order.created",
         "purchase_order.line_cancelled",
         "purchase_order.placed",
         "purchase_order.received",
+        "purchase_order.updated",
         "purchase_requisition.approved",
         "purchase_requisition.created",
         "reservation.committed",
@@ -2821,6 +2823,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "invoice.e_invoice_delivered",
         "invoice.e_invoice_received",
         "invoice.e_invoice_rejected",
+        "invoice.e_invoice_responded",
         "invoice.e_invoice_sent",
         "invoice.issued",
         "invoice.match_checked",
@@ -4309,6 +4312,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "shift.cancelled",
         "shift.created",
         "shift.published",
+        "shift.updated",
         "shift_assignment.created",
         "shift_assignment.released",
         "shift_swap.decided",
@@ -5156,6 +5160,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rfq.closed",
         "rfq.created",
         "rfq.opened",
+        "rfq.updated",
         "rfq_quote.submitted",
         "rfq_quote.withdrawn"
       ],
@@ -5517,7 +5522,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "ai-evals",
       "title": "AI evals",
       "category": "AI",
-      "description": "Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.",
+      "description": "Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.",
       "requires": [],
       "integrates": [
         "ai-chat"

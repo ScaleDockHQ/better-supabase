@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:91b030f10843a12e8bb4a17863882afffb8a2f545d9d19d9ea7c4bd22b4eda5f
+-- @bsb-hash sha256:cf06c301466ea2772655e1db67dcffe87aa3fd84a3cad95fed4a7c3d2a58007d
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3552,6 +3552,11 @@ begin
   ) g
   where g.rate > 0
   group by g.code, g.rate;
+  if upsert_purchase_order.purchase_order is null then
+    perform "better_supabase".emit_event('purchase_order.created', jsonb_build_object('organizationId', upsert_purchase_order.tenant, 'id', v_id, 'locationId', upsert_purchase_order.location, 'status', 'draft', 'supplierType', upsert_purchase_order.supplier_type, 'supplierId', upsert_purchase_order.supplier_id), 'purchase-orders/' || v_id::text, (upsert_purchase_order.tenant)::text, null, 'better-supabase/inventory');
+  else
+    perform "better_supabase".emit_event('purchase_order.updated', jsonb_build_object('organizationId', upsert_purchase_order.tenant, 'id', v_id, 'locationId', upsert_purchase_order.location, 'status', 'draft', 'supplierType', upsert_purchase_order.supplier_type, 'supplierId', upsert_purchase_order.supplier_id), 'purchase-orders/' || v_id::text, (upsert_purchase_order.tenant)::text, null, 'better-supabase/inventory');
+  end if;
   return jsonb_build_object('id', v_id, 'status', 'draft', 'number', (select x."number" from "better_supabase"."purchase_orders" x where x."id" = v_id));
 exception when unique_violation then
   raise exception 'another purchase order has this number' using errcode = '23505', hint = 'INVENTORY_PURCHASE_ORDER_NUMBER_TAKEN';

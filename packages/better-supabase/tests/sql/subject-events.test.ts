@@ -59,6 +59,7 @@ const SUBJECT_EVENTS = [
   "invoice.e_invoice_rejected",
   "invoice.e_invoice_received",
   "invoice.e_invoice_approved",
+  "invoice.e_invoice_responded",
   "invoice.collection_started",
   "invoice.reminder_sent",
   "task.created",
@@ -123,10 +124,6 @@ const SUBJECT_EVENTS = [
   "pipeline.stage_changed",
   "subject.tagged",
   "subject.untagged",
-  "status.changed",
-  "status.paused",
-  "status.resumed",
-  "status.flagged",
   "field_value.set",
   "field_value.deleted",
   "field_value.viewed",
@@ -423,6 +420,8 @@ describe("subject-bound events in the SQL catalogs", () => {
         (entry) =>
           entry.payload.includes("subjectType") &&
           entry.payload.includes("subjectId") &&
+          // Named after the app's machines, so no union can list them.
+          !entry.type.startsWith("*.") &&
           !listed.has(entry.type) &&
           !OPTIONAL_SUBJECT.has(entry.type),
       )

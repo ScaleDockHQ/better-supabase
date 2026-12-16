@@ -108,7 +108,7 @@ select is(
   'the insert writes one imported history row'
 );
 select is(
-  (select count(*)::int from better_supabase.outbox_events where type = 'status.changed' and subject = 'statuses/work_item/00000000-0000-4000-8000-00000000f901'),
+  (select count(*)::int from better_supabase.outbox_events where type = 'work_item.status_changed' and subject = 'statuses/work_item/00000000-0000-4000-8000-00000000f901'),
   0,
   'the insert fires no status event'
 );

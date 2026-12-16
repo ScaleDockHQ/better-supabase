@@ -121,7 +121,12 @@ function fakeDatabase(statuses: Record<string, string>) {
 const event = <T extends keyof DispatchEvents>(
   type: T,
   data: DispatchEvents[T],
-): BlockEvent => ({ type, data, time: Temporal.Instant.from(NOON) });
+): BlockEvent => ({
+  id: "evt-1",
+  type,
+  data,
+  time: Temporal.Instant.from(NOON),
+});
 
 function setup() {
   const statuses: Record<string, string> = {};

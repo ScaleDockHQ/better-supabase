@@ -34,20 +34,21 @@ Run it as a consumer with a service-role transport, since
 ```ts title="app/api/cron/activity/route.ts"
 import { activitySink, sqlTransport } from "better-supabase/blocks/timeline";
 
-await outbox.relay(
-  "activity",
-  activitySink({
+await outbox.relay({
+  consumer: "activity",
+  sink: activitySink({
     transport: sqlTransport(postgres.admin),
-    types: ["message.sent", "status.changed", "billing.*"],
+    types: ["message.sent", "*.status_changed", "billing.*"],
     describe: (event, type) =>
       type === "message.sent" ? { summary: "commented" } : {},
   }),
-);
+});
 ```
 
 Events without a tenant are skipped, and the event id is unique, so a
 replayed batch writes nothing twice. `types` keeps the events whose type
-matches exactly or by a `.*` prefix. The actor is the event's `actorId`,
+matches exactly, by a `message.*` prefix, or by `*.status_changed` for that
+event of every record. The actor is the event's `actorId`,
 `authorId` or `userId`. The subject is the event's `recordType` and
 `recordId`, then its `subjectType` and `subjectId`, then the CloudEvents
 `subject`, so a comment (`message.sent` on a record conversation) lands on
@@ -159,7 +160,7 @@ neither.
 
 With the [state-machine](/docs/blocks/state-machine) module, a record of
 a machine that writes the shared `status_history` returns its status
-changes with `source: "transition"`, `status.changed` as `type`, the
+changes with `source: "transition"`, the event's type (`deal.status_changed`) as `type`, the
 actor, and `from`, `to` and `reason` in `data`. A machine with its own
 `history` table adds none.
 
@@ -175,7 +176,7 @@ history's and the conversation's policies apply, and the tenant feed lists
 neither.
 
 A feed can install the sink and both sources together. When a record's
-timeline reads status changes, it leaves out the `status.changed` rows the
+timeline reads status changes, it leaves out the status change rows the
 sink stored for that record, and when it reads messages, it leaves out the
 stored `message.sent` and `comment.posted` rows, so each change and each
 comment shows once. The tenant feed and `sources: ["event"]` still return the

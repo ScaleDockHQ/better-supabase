@@ -120,12 +120,12 @@ To keep charts current between runs, relay the events that add rows to
 fall on, per metric:
 
 ```ts
-outbox.relay(
-  "metrics",
-  metricsSink(serviceMetrics, {
+outbox.relay({
+  consumer: "metrics",
+  sink: metricsSink(serviceMetrics, {
     on: { "order.placed": ["orders", "revenue"] },
   }),
-);
+});
 ```
 
 The sink reads each event's `time`. When rows sit at another time than the

@@ -70,15 +70,15 @@ export default defineConfig({
 
 Each call takes the record as a subject, `task` being `{ type: "task", id: taskId }`, and acts in the tenant of the block client (see [one block per request](/docs/blocks/create-blocks#one-block-per-request)).
 
-| The user                    | Call                                                           | Event                                    | Watchers get                    |
-| --------------------------- | -------------------------------------------------------------- | ---------------------------------------- | ------------------------------- |
-| Starts a task               | `stateMachine.transition(task, "doing")`                       | `status.changed`                         | `subject.moved`                 |
-| Sends it back with a reason | `stateMachine.transition(task, "todo", { reason: "blocked" })` | `status.changed`                         | `subject.moved`                 |
-| Comments                    | `comments.create(task, { body })`                              | `message.sent`                           | `comment.posted`, from comments |
-| Drags it on the board       | `rank.move("task", taskId, { previous, next, group })`         | `status.changed` when the column changes | `subject.moved`                 |
-| Reaches the due date        | `reminders.deliver(payload)`                                   | `reminder.sent`                          | `reminder.due`                  |
+| The user                    | Call                                                           | Event                                         | Watchers get                    |
+| --------------------------- | -------------------------------------------------------------- | --------------------------------------------- | ------------------------------- |
+| Starts a task               | `stateMachine.transition(task, "doing")`                       | `task.status_changed`                         | `subject.moved`                 |
+| Sends it back with a reason | `stateMachine.transition(task, "todo", { reason: "blocked" })` | `task.status_changed`                         | `subject.moved`                 |
+| Comments                    | `comments.create(task, { body })`                              | `message.sent`                                | `comment.posted`, from comments |
+| Drags it on the board       | `rank.move("task", taskId, { previous, next, group })`         | `task.status_changed` when the column changes | `subject.moved`                 |
+| Reaches the due date        | `reminders.deliver(payload)`                                   | `reminder.sent`                               | `reminder.due`                  |
 
-`status.changed` carries the previous status in `from` and the reason, so a
+`task.status_changed` carries the previous status in `from` and the reason, so a
 notification can say "moved back to todo: blocked". Every change also writes
 a `status_history` row. A reminder delivers once per occurrence: a second
 `deliver` for the same occurrence returns `false` and notifies no one.

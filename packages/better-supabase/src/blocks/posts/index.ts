@@ -11,8 +11,11 @@ export {
   type PostsOptions,
   type PostStateInput,
   type PostStatus,
+  type PostUpdate,
   type PostVotes,
 } from "./posts.ts";
+
+export type { AiOrigin, AiOriginInput, AiOriginUpdate } from "../ai-origin.ts";
 
 export {
   extendBlock,

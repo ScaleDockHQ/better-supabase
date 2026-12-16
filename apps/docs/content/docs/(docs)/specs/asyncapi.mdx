@@ -87,6 +87,36 @@ the version, and runs before overlays. Overlays need the `applyOverlays`
 engine on the `defineApi` options, as for
 [OpenAPI](/docs/specs/overlay).
 
+## The event catalog
+
+Every event the installed blocks, the state machines and the app tables write
+to the [outbox](/docs/blocks/outbox) has a schema and a version in the
+[event catalog](/docs/extending/events#the-event-catalog). Without an API entry,
+the command renders the document from the config alone:
+
+```bash
+pnpm better-supabase spec emit asyncapi
+```
+
+The title and version come from `package.json`. When the project has an entry
+(`api.specs.entry`), pass the catalog there, next to your tables and topics:
+
+```ts title="src/api/asyncapi.ts"
+import { defineApi } from "better-supabase/spec";
+
+import { catalog } from "../lib/events";
+import { betterSupabase } from "../lib/supabase";
+
+export const api = defineApi(betterSupabase, {
+  info: { title: "CRM events", version: "1.0.0" },
+  events: { cloudEvents: { source: "/crm", catalog } },
+});
+```
+
+Each message has the event's name, the blocks that record it, its version as
+`x-better-supabase-event-version`, and a reference to its schema under
+`components.schemas`, where events with the same data share one.
+
 ## Versions
 
 | `version` | `asyncapi` field       | Status      |
@@ -203,7 +233,8 @@ the `sendCloudEvents` operation.
 | `source`     | The CloudEvents `source`, required                                       |
 | `rows`       | Row events for these tables, or `true` for every table; defaults to none |
 | `intents`    | Which row events; defaults to `insert`, `update` and `delete`            |
-| `blocks`     | Block events and their data schemas                                      |
+| `catalog`    | Every event of the installed blocks and the app, from `eventCatalog`     |
+| `blocks`     | Single block events and their data schemas, which win over the catalog   |
 | `typePrefix` | Replaces the `dev.better-supabase` prefix of every type                  |
 | `dataschema` | A URI, or a function of `{ type, table }` that returns one per event     |
 
@@ -223,8 +254,9 @@ and its payload gains `actorId` when the schema doesn't have it.
 
 Every CloudEvents message lists the shared `cloudEvent` message trait
 (`CLOUD_EVENT_TRAIT`): the `ce-specversion`, `ce-id`, `ce-source`,
-`ce-type`, `ce-subject`, `ce-time`, `ce-dataschema` and `ce-partitionkey`
-headers of the HTTP binary mode. Each message's own headers require the
+`ce-type`, `ce-subject`, `ce-time`, `ce-dataschema`, `ce-partitionkey`,
+`ce-causationid`, `ce-correlationid`, `ce-producer`, `ce-traceparent` and
+`ce-tracestate` headers of the HTTP binary mode. Each message's own headers require the
 four required attributes and pin `ce-type`, and `ce-dataschema` when
 `dataschema` gives one. The message also carries
 `x-better-supabase-cloudevent-type` and, with a data schema URI,

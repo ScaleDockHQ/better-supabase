@@ -75,6 +75,15 @@ describe("appTables embedding", () => {
     expect(() => resolve({ ...base, queue: "q" })).toThrow("not an option");
   });
 
+  it("takes the index kind and refuses another", () => {
+    const base = { content: ["title"], dimensions: 8 };
+
+    expect(() => resolve({ ...base, index: "binary" })).not.toThrow();
+    expect(() => resolve({ ...base, index: "bit" })).toThrow(
+      '"full" or "binary"',
+    );
+  });
+
   it("refuses a malformed option, content and type", () => {
     expect(() => resolve("yes")).toThrow("must be an object");
     expect(() => resolve({ content: [], dimensions: 8 })).toThrow("1 to 20");

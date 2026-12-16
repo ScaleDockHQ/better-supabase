@@ -21,6 +21,7 @@ pre-commit:
         - "tests/types/**/blocks.config.ts"
         - "apps/examples/**/lib/supabase/blocks.config.ts"
         - "tests/validation-*/src/blocks.config.ts"
+        - "tests/validation-*/src/blocks.generated.ts"
         - "tests/validation-*/src/wiring/*.blocks.config.ts"
         # oxlint.config.ts ignores these (oxfmt reuses that list), so a commit of only
         # these files gave the fixer nothing to lint and failed.
@@ -28,6 +29,9 @@ pre-commit:
         - "**/database.types.ts"
         - "supabase/snapshot.json"
         - "packages/better-supabase/src/preset/catalog.generated.ts"
+        - "packages/better-supabase/src/preset/block-catalog.generated.ts"
+        - "packages/better-supabase/src/event-catalog/catalog.generated.ts"
+        - "packages/better-supabase/schemas/events-v1.json"
         - "packages/better-supabase/src/blocks/hint-codes.generated.ts"
         - "packages/better-supabase/src/sql/client-functions.generated.ts"
         - "packages/better-supabase/src/blocks/messages/hint-messages.generated.ts"

@@ -93,6 +93,10 @@ describe("adoptedColumnProblems", () => {
       // The outbox records W3C Trace Context on each event by default.
       traceparent: "traceparent",
       tracestate: "tracestate",
+      // And what caused the event, with the version of its data.
+      causation: "causation_id",
+      correlation: "correlation_id",
+      schemaVersion: "schema_version",
     });
 
     const secrets = async (secretStorage: string) =>

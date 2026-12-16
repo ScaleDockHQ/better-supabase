@@ -22,6 +22,11 @@ export interface TestEInvoiceChannelOptions {
   readonly unknownRecipient?: EInvoiceEndpoint;
   /** For a channel with `registration`: a participant registered with it. */
   readonly registered?: EInvoiceEndpoint;
+  /**
+   * For a channel with `respond`: the message id of a received document the
+   * test answers with "in process". Without it the kit doesn't send one.
+   */
+  readonly answerable?: string;
 }
 
 const states: ReadonlySet<string> = new Set([
@@ -131,6 +136,19 @@ export function testEInvoiceChannel(
           expect(item.messageId.length > 0, "a received document has no id");
           expect(item.xml.length > 0, `${item.messageId} has no XML`);
         }
+      },
+    ],
+    [
+      "answers a received document",
+      async () => {
+        if (channel.respond === undefined || options.answerable === undefined) {
+          return;
+        }
+
+        await channel.respond(
+          { code: "IP" },
+          { ...context, messageId: options.answerable },
+        );
       },
     ],
     [

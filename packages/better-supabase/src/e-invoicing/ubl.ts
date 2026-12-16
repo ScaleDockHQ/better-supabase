@@ -3,6 +3,7 @@ import type { TaxCodeType } from "../blocks/tax/tax.ts";
 import type { Child } from "../core/xml.ts";
 import type { EInvoiceDocument } from "./channel.ts";
 import type { EInvoiceAddress, EInvoiceParty } from "./party.ts";
+import type { UblProfile } from "./profiles.ts";
 import type {
   TaxCategoryCode,
   VatCategory,
@@ -15,7 +16,7 @@ import { toBase64 } from "../core/base64.ts";
 import { roundDiv } from "../core/round-div.ts";
 import { temporal } from "../core/temporal-required.ts";
 import { el } from "../core/xml.ts";
-import { PEPPOL_BIS_CUSTOMIZATION, PEPPOL_BIS_PROFILE } from "./profiles.ts";
+import { PEPPOL_BIS_PROFILE, UBL_CUSTOMIZATIONS } from "./profiles.ts";
 import { isTaxCategoryCode, vatCategoryOf } from "./vat-categories.ts";
 
 export type { TaxCategoryCode } from "./vat-categories.ts";
@@ -108,6 +109,14 @@ export interface UblPayee {
 }
 
 export interface UblOptions {
+  /**
+   * The specification the document follows and names. Defaults to
+   * `peppol-bis-3`. `xrechnung-3.0` is for a German buyer: it also needs a
+   * buyer reference (the Leitweg-ID of a public buyer), payment instructions, a
+   * seller contact with name, phone and email, and the city and postal code of
+   * both parties.
+   */
+  readonly profile?: UblProfile;
   readonly seller: EInvoiceParty;
   readonly buyer: EInvoiceParty;
   /**
@@ -562,10 +571,76 @@ function attachment(value: UblAttachment): string {
   ]);
 }
 
+const filled = (value: string | undefined): boolean =>
+  value !== undefined && value.trim() !== "";
+
+/**
+ * Refuses an XRechnung without a term its `BR-DE` rules require, naming each
+ * one, since a German receiver rejects the document otherwise.
+ */
+function requireXrechnungTerms(
+  options: UblOptions,
+  buyerReference: string | undefined,
+  paymentCode: string | undefined,
+): void {
+  const { seller, buyer, delivery, payment } = options;
+  const location = delivery?.location;
+  const transfer = paymentCode === "30" || paymentCode === "58";
+
+  const filenames = (options.attachments ?? []).flatMap((item) =>
+    "content" in item ? [item.filename] : [],
+  );
+
+  const required: readonly (readonly [string, string, boolean])[] = [
+    ["BR-DE-1", "payment (payment instructions)", paymentCode !== undefined],
+    ["BR-DE-3", "seller.address.city", filled(seller.address.city)],
+    ["BR-DE-4", "seller.address.postalCode", filled(seller.address.postalCode)],
+    ["BR-DE-5", "seller.contact.name", filled(seller.contact?.name)],
+    ["BR-DE-6", "seller.contact.phone", filled(seller.contact?.phone)],
+    ["BR-DE-7", "seller.contact.email", filled(seller.contact?.email)],
+    ["BR-DE-8", "buyer.address.city", filled(buyer.address.city)],
+    ["BR-DE-9", "buyer.address.postalCode", filled(buyer.address.postalCode)],
+    [
+      "BR-DE-10",
+      "delivery.location.city",
+      location === undefined || filled(location.city),
+    ],
+    [
+      "BR-DE-11",
+      "delivery.location.postalCode",
+      location === undefined || filled(location.postalCode),
+    ],
+    [
+      "BR-DE-15",
+      "buyerReference (the Leitweg-ID of a public buyer)",
+      filled(buyerReference),
+    ],
+    [
+      "BR-DE-22",
+      "a unique filename per attachment",
+      new Set(filenames).size === filenames.length,
+    ],
+    [
+      "BR-DE-23-a",
+      "payment.iban for a credit transfer",
+      !transfer || filled(payment?.iban),
+    ],
+  ];
+
+  const missing = required
+    .filter(([, , present]) => !present)
+    .map(([rule, field]) => `${field} (${rule})`);
+
+  if (missing.length > 0) {
+    throw new TypeError(`toUbl: XRechnung needs ${missing.join(", ")}`);
+  }
+}
+
 /**
  * Writes an issued invoice or credit note as a UBL 2.1 document that follows EN
- * 16931 and Peppol BIS Billing 3.0. Validate it with the official Peppol
- * Schematron before you send it; better-supabase bundles no validator.
+ * 16931 and Peppol BIS Billing 3.0, or XRechnung 3.0 with `options.profile`.
+ * Validate it with the official Schematron before you send it; better-supabase
+ * checks only a subset of the rules.
  *
  * Totals follow from the lines the way the invoices block counts them: each
  * line's tax rounds on its own and the VAT breakdown sums it per category and
@@ -582,6 +657,8 @@ function attachment(value: UblAttachment): string {
  * category's stated tax is one currency unit or more from its taxable amount
  * times its rate (BR-CO-17), and when a line's VAT category or unit is unknown.
  * A document not subject to VAT states no seller or buyer VAT id (BR-O-02).
+ * With `profile: "xrechnung-3.0"` it also throws, naming every `BR-DE` rule,
+ * when a term XRechnung requires is missing.
  */
 export function toUbl(
   invoice: UblSource,
@@ -628,6 +705,14 @@ export function toUbl(
     throw new TypeError(
       "toUbl: Peppol needs a buyer reference (BT-10) or an order reference (BT-13), PEPPOL-EN16931-R003; set the invoice's buyerReference or orderReference",
     );
+  }
+
+  const profile = options.profile ?? "peppol-bis-3";
+  const payment = options.payment;
+  const paymentCode = payment?.code ?? (payment?.iban ? "58" : undefined);
+
+  if (profile === "xrechnung-3.0") {
+    requireXrechnungTerms(options, buyerReference, paymentCode);
   }
 
   const period = options.period;
@@ -741,10 +826,13 @@ export function toUbl(
     code: TaxCategoryCode,
     rateBps: number,
     reason?: VatExemption,
+    rateOfO = false,
   ): string =>
     el(name, [
       el("cbc:ID", code),
-      code === "O" ? undefined : el("cbc:Percent", percentText(rateBps)),
+      code === "O" && !rateOfO
+        ? undefined
+        : el("cbc:Percent", percentText(rateBps)),
       el("cbc:TaxExemptionReasonCode", reason?.code),
       el("cbc:TaxExemptionReason", reason?.reason),
       el("cac:TaxScheme", [el("cbc:ID", "VAT")]),
@@ -753,14 +841,17 @@ export function toUbl(
   const delivery = options.delivery;
   const deliveredOn = delivery?.date ?? invoice.suppliedOn;
 
-  const payment = options.payment;
-  const paymentCode = payment?.code ?? (payment?.iban ? "58" : undefined);
-
-  const terms =
+  const stated =
     options.paymentTerms ??
     (invoice.termsDays > 0
       ? `Payment within ${invoice.termsDays} days`
       : undefined);
+
+  // BR-DE-18: a cash discount line (#SKONTO#...#) ends with a line break.
+  const terms =
+    profile === "xrechnung-3.0" && /(?:^|\n)\s*#[^\n]*$/.test(stated ?? "")
+      ? `${stated}\n`
+      : stated;
 
   const lines: Child[] = counted.map((item, index) =>
     el(credit ? "cac:CreditNoteLine" : "cac:InvoiceLine", [
@@ -801,7 +892,7 @@ export function toUbl(
   );
 
   const body = el(root, [
-    el("cbc:CustomizationID", PEPPOL_BIS_CUSTOMIZATION),
+    el("cbc:CustomizationID", UBL_CUSTOMIZATIONS[profile]),
     el("cbc:ProfileID", PEPPOL_BIS_PROFILE),
     el("cbc:ID", id),
     el("cbc:IssueDate", issuedOn.toString()),
@@ -886,6 +977,8 @@ export function toUbl(
             group.category,
             group.rateBps,
             exemption(group.category, group.exemption),
+            // BR-DE-14: XRechnung states the rate of every breakdown, O too.
+            profile === "xrechnung-3.0",
           ),
         ]),
       ),

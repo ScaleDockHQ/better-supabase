@@ -1,5 +1,6 @@
 import { httpPostCall, PG_NET_DEFAULT_TIMEOUT_MS } from "./http-post-call.ts";
 import { httpHelperSql } from "./http-post.ts";
+import { vectorIndexSql } from "./vector-index.ts";
 
 /**
  * What an app table's `embedding` option declares: the text columns that are
@@ -15,6 +16,8 @@ export interface AutoEmbeddingConfig {
   readonly dimensions: number;
   /** `halfvec` (the default) stores half precision and indexes up to 4000. */
   readonly type?: "vector" | "halfvec";
+  /** `full` (the default), or `binary` for an index of one bit per dimension. */
+  readonly index?: "full" | "binary";
   /** The schema pgvector is installed in. Defaults to `extensions`. */
   readonly vectorSchema?: string;
   /** The vector column. Defaults to `embedding`. */
@@ -128,7 +131,21 @@ create extension if not exists pg_net;
 create extension if not exists pg_cron;
 ${config.httpHelper === false ? "" : `\ncreate schema if not exists better_supabase;\n\n${httpHelperSql({ rerunnable: true })}\n`}
 alter table ${t} add column if not exists ${col} ${vtype};
-create index if not exists ${name("embedding_idx")} on ${t} using hnsw (${col} ${opclass});
+${vectorIndexSql(
+  {
+    vector: quote(vectorSchema),
+    distance: "<=>",
+    dimensions: config.dimensions,
+    ...(config.index === undefined ? {} : { index: config.index }),
+  },
+  {
+    table: t,
+    column: col,
+    opclass,
+    fullName: name("embedding_idx"),
+    binaryName: name("embedding_bit_idx"),
+  },
+)}
 
 select pgmq.create(${literal(queue)});
 

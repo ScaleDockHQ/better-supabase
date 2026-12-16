@@ -1030,6 +1030,48 @@ describe("createWebhooks: management", () => {
     ]);
   });
 
+  it("publishes no cause, chain or schema of an event", async () => {
+    const { webhooks, calls } = setup(
+      [],
+      ok,
+      {},
+      {
+        publish_webhook_events: (args) =>
+          (args["events"] as unknown[]).map(() => ({ count: 1 })),
+      },
+    );
+
+    await webhooks
+      .sink()
+      .send([
+        {
+          specversion: "1.0",
+          id: "ce-1",
+          source: "/crm",
+          type: "deal.won",
+          data: { id: 1 },
+          partitionkey: "org-1",
+          causationid: "ce-of-a-record-the-receiver-may-not-read",
+          correlationid: "chain-1",
+          dataschema: "https://crm.example.com/events/deal.won.v1",
+        },
+      ]);
+
+    // The read permission of a delivery covers this event and not its cause.
+    expect(calls.map((call) => call.args)).toEqual([
+      {
+        events: [
+          {
+            event_type: "deal.won",
+            payload: { id: 1 },
+            tenant: "org-1",
+            event_id: "ce-1",
+          },
+        ],
+      },
+    ]);
+  });
+
   it("sends one call per batch and throws the first failure after all of them", async () => {
     const { webhooks, calls } = setup(
       [],

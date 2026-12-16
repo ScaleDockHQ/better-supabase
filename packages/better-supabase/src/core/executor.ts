@@ -1,6 +1,7 @@
 import type { Operation } from "../ir/types.ts";
 import type { FunctionMeta } from "../schema/types.ts";
 import type { ErrorMapper } from "./errors.ts";
+import type { EventCause } from "./event-cause.ts";
 import type { Result } from "./result.ts";
 
 export interface ExecuteContext {
@@ -102,6 +103,11 @@ export interface RpcContext extends ExecuteContext {
    * past 2^53 or a `numeric`'s digits.
    */
   readonly select?: readonly RpcColumn[];
+  /**
+   * What caused the call, for the outbox events it writes. PostgREST gets it in
+   * headers, Postgres in transaction settings; other executors ignore it.
+   */
+  readonly cause?: EventCause;
 }
 
 /** One column of an `RpcContext.select` list. */

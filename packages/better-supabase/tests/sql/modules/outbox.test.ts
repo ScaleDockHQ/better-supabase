@@ -30,7 +30,7 @@ describe("outbox module", () => {
     );
     expect(sql).toContain('new."xid" := pg_current_xact_id();');
     expect(sql).toContain(
-      'grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;',
+      'grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text, text) to service_role;',
     );
     expect(sql).toContain("older_than interval default '30 days'");
     expect(sql).toContain("track_events");

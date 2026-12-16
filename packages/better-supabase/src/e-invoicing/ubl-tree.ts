@@ -46,23 +46,32 @@ export const attribute = (
   return isRecord(found) ? textOf(found[`@${name}`]) : undefined;
 };
 
-/** Decimals as integers at this scale, so sums compare exactly. */
-export const SCALE = 1_000_000n;
+const DIGITS = 10;
 
-/** A decimal as an integer at `SCALE`, or `undefined` when it is not one. */
+/** Decimals as integers at this scale, so sums compare exactly. */
+export const SCALE: bigint = 10n ** BigInt(DIGITS);
+
+/**
+ * A decimal as an integer at `SCALE`, or `undefined` when it is not one. EN
+ * 16931 leaves the decimals of a unit price open, so digits past the scale are
+ * cut off.
+ */
 export function decimalOf(value: string | undefined): bigint | undefined {
   if (value === undefined) {
     return undefined;
   }
 
-  const match = /^([+-]?)(\d+)(?:\.(\d{1,6}))?$/.exec(value.trim());
+  const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
 
   if (match === null) {
     return undefined;
   }
 
   const [, sign = "", whole = "0", fraction = ""] = match;
-  const digits = BigInt(whole) * SCALE + BigInt(fraction.padEnd(6, "0"));
+
+  const digits =
+    BigInt(whole) * SCALE +
+    BigInt(fraction.slice(0, DIGITS).padEnd(DIGITS, "0"));
 
   return sign === "-" ? -digits : digits;
 }
@@ -86,7 +95,7 @@ export const show = (value: bigint): string => {
 
   const fraction = (magnitude % SCALE)
     .toString()
-    .padStart(6, "0")
+    .padStart(DIGITS, "0")
     .replace(/0+$/, "");
 
   return `${negative ? "-" : ""}${whole}${fraction === "" ? "" : `.${fraction}`}`;
@@ -98,4 +107,6 @@ export const sum = (values: readonly bigint[]): bigint =>
 /** Where a check reports a broken rule. */
 export interface Checker {
   fatal(rule: string, detail?: string): void;
+  /** Reports a rule that doesn't stop the document. */
+  warning(rule: string, detail?: string): void;
 }

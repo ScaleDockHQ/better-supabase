@@ -25,7 +25,7 @@ export const rfqsBlock: BlockOf<"rfqs", typeof createRfqs, RfqsEvents> =
       },
       rfq_line: { mutability: "read-only" },
       rfq_supplier: { mutability: "read-only" },
-      rfq_quote: { mutability: "state-machine", emits: { create: false } },
+      rfq_quote: { mutability: "state-machine", emits: { create: true } },
       rfq_quote_line: { mutability: "read-only" },
     },
     concerns: ["lifecycle", "search"],

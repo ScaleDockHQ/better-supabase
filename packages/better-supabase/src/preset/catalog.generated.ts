@@ -8269,7 +8269,11 @@ export const PRESET_CATALOG: PresetCatalog = {
               "replyCount": "reply_count",
               "lastActivityAt": "last_activity_at",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "aiModel": "ai_model",
+              "aiGeneratedAt": "ai_generated_at",
+              "aiReviewedBy": "ai_reviewed_by",
+              "aiReviewedAt": "ai_reviewed_at"
             }
           }
         },
@@ -8354,7 +8358,11 @@ export const PRESET_CATALOG: PresetCatalog = {
               "approval": "approval_id",
               "createdBy": "created_by",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "aiModel": "ai_model",
+              "aiGeneratedAt": "ai_generated_at",
+              "aiReviewedBy": "ai_reviewed_by",
+              "aiReviewedAt": "ai_reviewed_at"
             }
           }
         },
@@ -27793,6 +27801,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "PostStatus"
         },
         {
+          "name": "PostUpdate",
+          "fields": true
+        },
+        {
           "name": "PostVotes"
         }
       ],
@@ -27893,6 +27905,12 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "maxLength": 200000,
                 "description": "At most `options.maxBodyLength` characters."
               },
+              "aiOrigin": {
+                "kind": "json",
+                "optional": true,
+                "nullable": true,
+                "description": "The model, time and review of text a model wrote: model, generatedAt and reviewed."
+              },
               "fields": {
                 "kind": "json",
                 "optional": true,
@@ -27913,6 +27931,9 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "type": "string",
                   "maxLength": 200000,
                   "description": "At most `options.maxBodyLength` characters."
+                },
+                "aiOrigin": {
+                  "description": "The model, time and review of text a model wrote: model, generatedAt and reviewed."
                 },
                 "fields": {
                   "description": "The extra columns to set, keyed by database name."
@@ -28063,6 +28084,12 @@ export const PRESET_CATALOG: PresetCatalog = {
               "translationOf": {
                 "kind": "uuid",
                 "optional": true
+              },
+              "aiOrigin": {
+                "kind": "json",
+                "optional": true,
+                "nullable": true,
+                "description": "The model, time and review of text a model wrote: model, generatedAt and reviewed."
               }
             },
             "jsonSchema": {
@@ -28112,6 +28139,9 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "translationOf": {
                   "type": "string",
                   "format": "uuid"
+                },
+                "aiOrigin": {
+                  "description": "The model, time and review of text a model wrote: model, generatedAt and reviewed."
                 }
               },
               "required": [
@@ -35712,6 +35742,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "type": "ShiftsEvents",
         "types": [
           "shift.created",
+          "shift.updated",
           "shift.published",
           "shift.cancelled",
           "shift_template.archived",
@@ -38352,6 +38383,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "transfer.shipped",
           "transfer.received",
           "transfer.cancelled",
+          "purchase_order.created",
+          "purchase_order.updated",
           "purchase_order.placed",
           "purchase_order.received",
           "purchase_order.cancelled",
@@ -38683,7 +38716,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "invoice.e_invoice_delivered",
           "invoice.e_invoice_rejected",
           "invoice.e_invoice_received",
-          "invoice.e_invoice_approved"
+          "invoice.e_invoice_approved",
+          "invoice.e_invoice_responded"
         ]
       },
       "schedules": [
@@ -43248,16 +43282,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       "provides": [],
       "composedBy": [
         "care"
-      ],
-      "events": {
-        "type": "StateMachineEvents",
-        "types": [
-          "status.changed",
-          "status.paused",
-          "status.resumed",
-          "status.flagged"
-        ]
-      }
+      ]
     },
     {
       "name": "streams",

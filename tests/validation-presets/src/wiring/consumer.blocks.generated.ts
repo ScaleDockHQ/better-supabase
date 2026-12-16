@@ -58,24 +58,6 @@ export const blockEvents: Events<BlockEvents> = {
   ],
 };
 
-/**
- * The block events with an open payload, for AsyncAPI's `cloudEvents.blocks`.
- * @public
- */
-export const blockEventSchemas = {
-  "notification.bounced": true,
-  "notification.clicked": true,
-  "notification.complained": true,
-  "notification.created": true,
-  "notification.delayed": true,
-  "notification.delivered": true,
-  "notification.failed": true,
-  "notification.opened": true,
-  "push.device_registered": true,
-  "push.device_unregistered": true,
-  "sign_in_policy.updated": true,
-} as const;
-
 /** The realtime topics the blocks broadcast on, with their placeholders filled. @public */
 export const topics = {
   notifications: (v: { readonly userId: string }) => `notifications:${String(v.userId)}`,

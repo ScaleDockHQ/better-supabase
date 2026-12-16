@@ -181,6 +181,18 @@ const EVENTS: BlockSqlEvents<InventoryEvents> = {
   "transfer.shipped": stockEvent("stock-transfers", ["from", "to", "status"]),
   "transfer.received": stockEvent("stock-transfers", ["from", "to", "status"]),
   "transfer.cancelled": stockEvent("stock-transfers", ["from", "to", "status"]),
+  "purchase_order.created": stockEvent("purchase-orders", [
+    "locationId",
+    "status",
+    "supplierType",
+    "supplierId",
+  ]),
+  "purchase_order.updated": stockEvent("purchase-orders", [
+    "locationId",
+    "status",
+    "supplierType",
+    "supplierId",
+  ]),
   "purchase_order.placed": stockEvent("purchase-orders", [
     "locationId",
     "status",

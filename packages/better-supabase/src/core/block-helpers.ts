@@ -506,25 +506,25 @@ export function run<T>(fn: () => Promise<T>): AsyncResult<T> {
 }
 
 /**
- * The request body as text, or `undefined` once it is longer than `limit`
- * bytes. A larger `Content-Length` is refused before reading; otherwise reading
- * stops at the limit, so a body without one can't fill memory.
+ * The body of a request or response, or `undefined` once it is longer than
+ * `limit` bytes. A larger `Content-Length` is refused before reading; otherwise
+ * reading stops at the limit, so a body without one can't fill memory.
  */
-export async function getBodyCapped(
-  request: Request,
+export async function bytesCapped(
+  message: Request | Response,
   limit: number,
-): Promise<string | undefined> {
-  const length = Number(request.headers.get("content-length") ?? Number.NaN);
+): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const length = Number(message.headers.get("content-length") ?? Number.NaN);
 
   if (Number.isFinite(length) && length > limit) {
     return undefined;
   }
 
-  if (!request.body) {
-    return "";
+  if (!message.body) {
+    return new Uint8Array();
   }
 
-  const reader = request.body.getReader();
+  const reader = message.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
 
@@ -556,7 +556,17 @@ export async function getBodyCapped(
     offset += chunk.byteLength;
   }
 
-  return new TextDecoder().decode(bytes);
+  return bytes;
+}
+
+/** `bytesCapped` of a request, as text. */
+export async function getBodyCapped(
+  request: Request,
+  limit: number,
+): Promise<string | undefined> {
+  const bytes = await bytesCapped(request, limit);
+
+  return bytes && new TextDecoder().decode(bytes);
 }
 
 export function seconds(value: number | string): string {

@@ -19,6 +19,7 @@
         "VERCEL_ENV"
       ],
       "passThroughEnv": [
+        "AGENT_ORIGIN",
         "AI_GATEWAY_API_KEY",
         "CONNECT_*",
         "CRON_SECRET",
@@ -71,6 +72,7 @@
     },
     "dev:portless": {
       "passThroughEnv": [
+        "AGENT_ORIGIN",
         "AI_GATEWAY_API_KEY",
         "CONNECT_*",
         "CRON_SECRET",

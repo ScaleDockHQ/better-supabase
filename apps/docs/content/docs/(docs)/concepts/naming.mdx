@@ -163,7 +163,9 @@ an activity (`work_item_id`, `activity_id`) become `task_id` and
    `invalidated`, `finished`, `stopped` and `terminated`; two events keep a
    domain verb on purpose (`lease.terminated`, `medication_order.stopped`).
    Payload keys are camelCase and carry
-   `organizationId` when the event has a tenant.
+   `organizationId` when the event has a tenant. An event named after an
+   app's own record, as a state machine's are, starts with that record's type:
+   `deal.status_changed`.
 8. A hint code is `<ENTITY>_<REASON>` in upper snake case, from the entity
    singular: `CONTROL_FORBIDDEN`, `TASK_NOT_FOUND`. The prefix is a run of
    the block's name words, such as `AI_EVAL_` for `ai-evals`, or the noun of
@@ -269,6 +271,18 @@ module names `webhooks-out` and `webhooks-in`.
 | hint  | `FIELD_*` (custom-fields)            | `CUSTOM_FIELD_*`              | 0.66  |
 | hint  | `PRESCRIPTION_*`                     | `E_PRESCRIBING_*`             | 0.66  |
 | hint  | `WEBHOOK_IN_*`                       | `INCOMING_WEBHOOK_*`          | 0.66  |
+
+0.114 names the events of a state machine after its record (ADR 1421), and
+`better-supabase gen` writes no schema maps for AsyncAPI (ADR 1420).
+
+| Kind  | Old                    | New                                         | Since |
+| ----- | ---------------------- | ------------------------------------------- | ----- |
+| event | `status.changed`       | `<record>.status_changed`                   | 0.114 |
+| event | `status.paused`        | `<record>.status_paused`                    | 0.114 |
+| event | `status.resumed`       | `<record>.status_resumed`                   | 0.114 |
+| event | `status.flagged`       | `<record>.status_flagged`                   | 0.114 |
+| type  | `blockEventSchemas`    | `eventCatalog(blockConfig)`                 | 0.114 |
+| type  | `appTableEventSchemas` | `eventCatalog(blockConfig, appTableEvents)` | 0.114 |
 
 0.67 reads session cookies through `@supabase/ssr` (ADR 0847). The renamed
 function returns a promise, so a call takes the new name and an `await`.

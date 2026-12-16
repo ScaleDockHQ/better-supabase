@@ -1,7 +1,9 @@
+import type { AiOriginSql } from "../ai-origin.ts";
 import type { BlockSqlContext } from "../context.ts";
 
 import { canonicalLocale } from "../../blocks/content/locale.ts";
 import { sqlString } from "../../core/template.ts";
+import { aiOriginSql } from "../ai-origin.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { policyOf, policySnapshot } from "./approvals-policies.ts";
 import { OPERATIONS } from "./permissions-model.ts";
@@ -27,6 +29,8 @@ export const MAX_BODY = 1_000_000;
 
 /** The SQL pieces the content files share. */
 export interface ContentSql {
+  /** The marker of text a model wrote. */
+  readonly origin: AiOriginSql;
   readonly fn: (name: string) => string;
   /** A column of the entries table. */
   readonly e: (column: string) => string;
@@ -226,8 +230,14 @@ export function contentSql(ctx: BlockSqlContext): ContentSql {
       : (row: string) =>
           `(select r.${approvals.col("requests", "status")} from ${approvals.table("requests")} r where r.${approvals.col("requests", "id")} = ${row}.${e("approval")})`;
 
+  const invalid = (message: string): string =>
+    fail("CONTENT_INVALID", message, "22023");
+
+  const origin = aiOriginSql(ctx, "entries", invalid);
+
   return {
     fn: (name) => ctx.fn(name),
+    origin,
     e,
     has,
     of,
@@ -249,7 +259,7 @@ export function contentSql(ctx: BlockSqlContext): ContentSql {
     publish: ctx.permission("publish", OPERATIONS["content.publish"]),
     allowed: (tenant, permission) =>
       `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.can("tenant", tenant, permission)}))`,
-    invalid: (message) => fail("CONTENT_INVALID", message, "22023"),
+    invalid,
     forbidden: (message) => fail("CONTENT_FORBIDDEN", message),
     missing: fail("CONTENT_NOT_FOUND", "no such content entry", "P0002"),
     hidden: (row) =>
@@ -265,7 +275,7 @@ export function contentSql(ctx: BlockSqlContext): ContentSql {
     where r.${approvals.col("requests", "id")} = ${row}.${e("approval")} and r.${approvals.col("requests", "status")} = 'pending';
   end if;`,
     json: (row) =>
-      `jsonb_build_object('id', ${row}.${e("id")}, 'organizationId', ${row}.${e("tenant")}, 'type', ${row}.${e("type")}, 'locale', ${row}.${e("locale")}, 'slug', ${row}.${e("slug")}, 'title', ${row}.${e("title")}, 'summary', ${of(row, "summary")}, 'body', ${row}.${e("body")}, 'status', ${row}.${e("status")}, 'publishAt', ${row}.${e("publishAt")}, 'publishedAt', ${row}.${e("publishedAt")}, 'authorId', ${row}.${e("author")}, 'translationGroupId', ${row}.${e("translationGroup")}, 'coverAttachmentId', ${of(row, "cover")}, 'approvalId', ${of(row, "approval")}, 'approvalStatus', ${approvalStatus(row)}, 'createdBy', ${of(row, "createdBy")}, 'createdAt', ${row}.${e("createdAt")}, 'updatedAt', ${row}.${e("updatedAt")})`,
+      `jsonb_build_object('id', ${row}.${e("id")}, 'organizationId', ${row}.${e("tenant")}, 'type', ${row}.${e("type")}, 'locale', ${row}.${e("locale")}, 'slug', ${row}.${e("slug")}, 'title', ${row}.${e("title")}, 'summary', ${of(row, "summary")}, 'body', ${row}.${e("body")}, 'status', ${row}.${e("status")}, 'publishAt', ${row}.${e("publishAt")}, 'publishedAt', ${row}.${e("publishedAt")}, 'authorId', ${row}.${e("author")}, 'translationGroupId', ${row}.${e("translationGroup")}, 'coverAttachmentId', ${of(row, "cover")}, 'approvalId', ${of(row, "approval")}, 'approvalStatus', ${approvalStatus(row)}, 'createdBy', ${of(row, "createdBy")}, 'createdAt', ${row}.${e("createdAt")}, 'updatedAt', ${row}.${e("updatedAt")}, 'aiOrigin', ${origin.json(row)})`,
     record: (type, row, summary) =>
       ctx.record({
         type,

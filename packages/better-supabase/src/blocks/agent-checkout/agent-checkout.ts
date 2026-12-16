@@ -21,6 +21,7 @@ import type {
 import type { Orders } from "../orders/orders.ts";
 import type { BlockOptions } from "../shared.ts";
 import type { SigningKeyOwner, SigningKeys } from "../signing-keys/index.ts";
+import type { VerifiedAgent } from "./agent-signature.ts";
 
 import { money } from "../../commerce/money.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -49,6 +50,7 @@ import {
   sha256Hex,
   textOf,
 } from "../shared.ts";
+import { isVerifiedAgent } from "./agent-signature.ts";
 import {
   agentMandateListSurface,
   checkoutSessionListSurface,
@@ -297,6 +299,14 @@ export interface AgentCheckoutOptions extends BlockOptions {
    * `AGENT_CHECKOUT_APPROVAL_REQUIRED`.
    */
   readonly approve?: (request: CheckoutApprovalRequest) => Promise<boolean>;
+  /** The agent that signed the request, from `verifyAgentSignature`. */
+  readonly agent?: VerifiedAgent | undefined;
+  /**
+   * `true` refuses `createSession`, `updateSession` and `completeSession` with
+   * `AGENT_SIGNATURE_REQUIRED` unless `agent` is what `verifyAgentSignature`
+   * returned. Default `false`.
+   */
+  readonly requireSignedAgent?: boolean;
   /** `before` and `after` hooks per method (ADR 0015). */
   readonly hooks?: NoInfer<BlockHooks<AgentCheckout>>;
   /** Receives the errors `after` hooks throw. Default: `console`. */
@@ -557,6 +567,21 @@ export function createAgentCheckout(
       return ok({ session: session.data, total: cart.data.total });
     });
 
+  /** Refuses the call when it needs a signed agent and has none. */
+  const signedAgent = (): Result<null> =>
+    options.requireSignedAgent === true && !isVerifiedAgent(options.agent)
+      ? err(
+          dbError("forbidden", "The request is not from a signed agent", {
+            code: "AGENT_SIGNATURE_REQUIRED",
+          }),
+        )
+      : ok(null);
+
+  const signedCall: typeof call = (fn, args, map) =>
+    AsyncResult.from(() => Promise.resolve(signedAgent())).andThen(() =>
+      call(fn, args, map),
+    );
+
   const verifyMandate: AgentCheckout["verifyMandate"] = (credential) =>
     AsyncResult.from(async () => {
       const signing = needs(options.signing, "signing");
@@ -767,6 +792,12 @@ export function createAgentCheckout(
     ...input
   }) =>
     AsyncResult.from(async (): Promise<Result<CompletedCheckoutSession>> => {
+      const signed = signedAgent();
+
+      if (!signed.ok) {
+        return signed;
+      }
+
       const orders = needs(options.orders, "orders");
 
       if (!orders.ok) {
@@ -971,6 +1002,12 @@ export function createAgentCheckout(
   const client: AgentCheckout = {
     createSession: (input) =>
       AsyncResult.from(async () => {
+        const signed = signedAgent();
+
+        if (!signed.ok) {
+          return signed;
+        }
+
         const organizationId = await tenant();
 
         if (!organizationId.ok) {
@@ -1004,7 +1041,7 @@ export function createAgentCheckout(
         );
       }),
     updateSession: ({ sessionId, ...input }) =>
-      call(
+      signedCall(
         "update_checkout_session",
         {
           session_id: sessionId,

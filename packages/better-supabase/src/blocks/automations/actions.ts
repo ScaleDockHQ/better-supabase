@@ -1,6 +1,7 @@
 import type {
   Action,
   ActionCall,
+  ActionClients,
   ActionContext,
   ActionFactory,
   ActionOrigin,
@@ -529,8 +530,9 @@ export interface ActionManifest {
 /**
  * The actions the installed blocks ship, built from their manifests'
  * `handlers`, ready for `createActionRegistry`. `clients` returns the block
- * clients for one organization over a service connection. Add the actions the
- * app writes itself, such as `setFieldAction`, next to the result:
+ * clients for one organization over a service connection, with the event that
+ * caused the work (`db.$with({ tenant, cause })`). Add the actions the app
+ * writes itself, such as `setFieldAction`, next to the result:
  *
  * ```ts
  * createActionRegistry([
@@ -541,7 +543,7 @@ export interface ActionManifest {
  */
 export function blockActions(
   blocks: Readonly<Record<string, ActionManifest>>,
-  options: { readonly clients: (tenant: string) => unknown },
+  options: { readonly clients: ActionClients },
 ): readonly Action[] {
   const byKind = new Map<string, ActionFactory>();
 

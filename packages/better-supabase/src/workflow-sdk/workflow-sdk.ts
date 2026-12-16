@@ -18,6 +18,7 @@ import type { WorkflowRunMirror } from "./mirror.ts";
 import { PERMISSION_CAP_CLAIM } from "../auth/delegation.ts";
 import { unwrap, withContext } from "../blocks/queue/envelope.ts";
 import { PENDING_RUN_PREFIX } from "../blocks/workflows/pending.ts";
+import { matchesEventType } from "../core/event-pattern.ts";
 import { subjectAttribute, WORKFLOW_ATTRIBUTES } from "./attributes.ts";
 import { mirrorRun, startedRunRecord } from "./mirror.ts";
 import { runKeysOf } from "./run-keys.ts";
@@ -993,15 +994,6 @@ export async function authorizeHook(
   );
 }
 
-/** Whether `type` matches `pattern` (`invoice.paid`, `organization.*` or `*`). */
-function matches(pattern: string, type: string): boolean {
-  if (pattern === "*" || pattern === type) {
-    return true;
-  }
-
-  return pattern.endsWith(".*") && type.startsWith(pattern.slice(0, -1));
-}
-
 export interface StartOnEventOptions<TArgs extends unknown[]> {
   /** Type patterns such as `invoice.paid` or `organization.*`. */
   readonly types: readonly string[];
@@ -1034,7 +1026,9 @@ export function startOnEvent<TArgs extends unknown[]>(
 ): OutboxHandler {
   return async (events) => {
     for (const event of events) {
-      if (!options.types.some((pattern) => matches(pattern, event.type))) {
+      if (
+        !options.types.some((pattern) => matchesEventType(pattern, event.type))
+      ) {
         continue;
       }
 

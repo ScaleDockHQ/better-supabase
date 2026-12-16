@@ -1,4 +1,8 @@
-import type { Action, ActionFactory } from "../../core/automation.ts";
+import type {
+  Action,
+  ActionClients,
+  ActionFactory,
+} from "../../core/automation.ts";
 import type { Result } from "../../core/result.ts";
 import type {
   ConversionClients,
@@ -25,7 +29,7 @@ type CreateOrder<C> = (
 
 export interface OrderFromQuoteOptions<C extends ConversionClients> {
   /** The clients for one organization, over a service connection. */
-  readonly clients: (tenant: string) => C | PromiseLike<C>;
+  readonly clients: ActionClients<C | PromiseLike<C>>;
   /**
    * Creates the order for an accepted quote and returns its id. Default:
    * `clients.orders.fromQuote`, which copies the quote's lines and totals;

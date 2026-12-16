@@ -911,7 +911,7 @@ export type Database = {
       rs_pipeline_overview: { Args: { p: Json }; Returns: Json }
       rs_workspace_summary: { Args: { p: Json }; Returns: Json }
       search_notes: {
-        Args: { k?: number; query: string }
+        Args: { ef_search?: number; k?: number; query: string }
         Returns: {
           attachments: Json | null
           body: string
@@ -931,7 +931,7 @@ export type Database = {
         }
       }
       search_notes_scores: {
-        Args: { k?: number; query: string }
+        Args: { ef_search?: number; k?: number; query: string }
         Returns: {
           id: Json
           rank: number

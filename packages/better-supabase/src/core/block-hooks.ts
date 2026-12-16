@@ -1,6 +1,7 @@
 import type { BlockCall } from "./block-helpers.ts";
 import type { BlockTransport } from "./block-transport.ts";
 import type { DbError, ErrorMapper } from "./errors.ts";
+import type { EventCause } from "./event-cause.ts";
 import type { Logger } from "./logger.ts";
 import type { Result } from "./result.ts";
 
@@ -284,6 +285,8 @@ export interface BlockTransportRequest {
   readonly schema: string;
   readonly fn: string;
   readonly args: Readonly<Record<string, unknown>>;
+  /** The event that caused the call, from `withCause`. */
+  readonly cause?: EventCause;
 }
 
 /**
@@ -332,8 +335,19 @@ export function wrapTransport(
     (request: BlockTransportRequest) => Promise<unknown>
   >(
     (next, entry) => (request) => entry.call(request, next),
-    (request) => transport.call(request.schema, request.fn, request.args),
+    (request) =>
+      request.cause === undefined
+        ? transport.call(request.schema, request.fn, request.args)
+        : transport.call(
+            request.schema,
+            request.fn,
+            request.args,
+            request.cause,
+          ),
   );
 
-  return { call: (schema, fn, args) => run({ schema, fn, args }) };
+  return {
+    call: (schema, fn, args, cause) =>
+      run({ schema, fn, args, ...(cause === undefined ? {} : { cause }) }),
+  };
 }

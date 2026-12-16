@@ -71,12 +71,12 @@ describe.skipIf(!live)("subject-bound events in Postgres", () => {
     await pool.end();
   });
 
-  it("status.changed carries the tenant and the previous status", async () => {
+  it("a status change carries the tenant and the previous status", async () => {
     await client.query(
       "select better_supabase.transition('ticket_status', 't1', 'closed', 'done')",
     );
 
-    const t1 = (await payloads("status.changed")).filter(
+    const t1 = (await payloads("ticket_status.status_changed")).filter(
       (p) => p["subjectId"] === "t1",
     );
 
@@ -85,6 +85,7 @@ describe.skipIf(!live)("subject-bound events in Postgres", () => {
         organizationId: ACME,
         subjectType: "ticket_status",
         subjectId: "t1",
+        id: "t1",
         from: "open",
         to: "closed",
         reason: "done",
@@ -92,7 +93,7 @@ describe.skipIf(!live)("subject-bound events in Postgres", () => {
     ]);
   });
 
-  it("status.changed follows a direct update, without a stale reason, and skips a no-op", async () => {
+  it("a status change follows a direct update, without a stale reason, and skips a no-op", async () => {
     await client.query(
       `insert into events_it.tickets (id, tenant_id) values ('t2', '${ACME}')`,
     );
@@ -103,7 +104,7 @@ describe.skipIf(!live)("subject-bound events in Postgres", () => {
       "update events_it.tickets set status = 'closed' where id = 't2'",
     );
 
-    const t2 = (await payloads("status.changed")).filter(
+    const t2 = (await payloads("ticket_status.status_changed")).filter(
       (p) => p["subjectId"] === "t2",
     );
 
@@ -112,6 +113,7 @@ describe.skipIf(!live)("subject-bound events in Postgres", () => {
         organizationId: ACME,
         subjectType: "ticket_status",
         subjectId: "t2",
+        id: "t2",
         from: "open",
         to: "closed",
         reason: null,

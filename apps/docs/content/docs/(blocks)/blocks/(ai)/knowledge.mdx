@@ -48,6 +48,8 @@ and `.manage`.
 | ------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `dimensions` | `1536`            | The embedding size; 384 for `gte-small` in Edge Functions                                                                        |
 | `type`       | `vector`          | `vector` or `halfvec`, as in [vector search](/docs/blocks/vector-search)                                                         |
+| `index`      | `full`            | `binary` indexes one bit per dimension; see [a smaller vector index](#a-smaller-vector-index)                                    |
+| `rescore`    | `4`               | With `binary`, how many times the wanted rows are read through the index and ranked by the full vectors, from 1 to 100           |
 | `textSearch` | `simple`          | The text search configuration of the `tsv` column, such as `english`                                                             |
 | `embedQueue` | `knowledge_embed` | The [jobs](/docs/blocks/queue) queue a new document is enqueued on                                                               |
 | `autoEmbed`  | `false`           | A pg_cron job posts pending chunks to an [embedding worker](/docs/integrations/ai-sdk/embeddings#embed-table-rows-automatically) |
@@ -81,12 +83,12 @@ server does. The `embedder` is anything with a `model` name and an
 builds one from an AI SDK model, and `files` (an [AI files](/docs/blocks/ai-files)
 client) lets `ingest.file` read uploads.
 
-| Group         | Methods                                                           |
-| ------------- | ----------------------------------------------------------------- |
-| `collections` | `create`, `update`, `remove`, `list`, `grant`, `revoke`, `grants` |
-| `documents`   | `create`, `get`, `list`, `write`, `remove`                        |
-| `ingest`      | `text`, `file`, `queue`                                           |
-| (top level)   | `process`, `embedJob`, `drain`, `search`, `reembed`               |
+| Group         | Methods                                                            |
+| ------------- | ------------------------------------------------------------------ |
+| `collections` | `create`, `update`, `remove`, `list`, `grant`, `revoke`, `grants`  |
+| `documents`   | `create`, `get`, `list`, `write`, `remove`                         |
+| `ingest`      | `text`, `file`, `queue`                                            |
+| (top level)   | `process`, `embedJob`, `drain`, `search`, `recallProbe`, `reembed` |
 
 ## Paging documents and collections
 
@@ -302,6 +304,73 @@ length. `priorityOrder: false` (on the block or one search) ranks the hits by
 score alone in `knowledge_search`, ignoring collection priority. The
 function takes it as `priority_order` (default `true`) and returns `chunk_id`
 and `organization_id` in each hit.
+
+### A smaller vector index
+
+The embedding index keeps every vector in memory, which is the largest cost of
+a big knowledge base. `index: "binary"` indexes one bit per dimension instead
+([binary quantization](https://github.com/pgvector/pgvector#binary-quantization)).
+The search reads `rescore` times the rows it needs through that index and ranks
+them by the full vectors, which stay in the table.
+
+```ts title="better-supabase.config.ts"
+blocks: [{ block: "knowledge", options: { index: "binary", rescore: 4 } }],
+```
+
+A bit keeps little of a short vector, so use it from about 1,000 dimensions and
+measure the result. These are our own measurements on pgvector 0.8.2 and
+Postgres 17, with 50,000 generated vectors of 1,536 dimensions, 8 results and 100
+queries. Recall is the share of the exact 8 nearest chunks that the search found
+through the index.
+
+| Index                   | Size   | Recall, 200 topics | Recall, random vectors | Time per search |
+| ----------------------- | ------ | ------------------ | ---------------------- | --------------- |
+| `full`                  | 391 MB | 99.9% to 100%      | 17% to 43%             | 1 to 3 ms       |
+| `binary`, `rescore: 1`  | 24 MB  | 95% to 97%         | 5% to 11%              | 1 to 3 ms       |
+| `binary`, `rescore: 4`  | 24 MB  | 99.8% to 100%      | 12% to 18%             | 2 to 4 ms       |
+| `binary`, `rescore: 10` | 24 MB  | 100%               | 23% to 26%             | 4 to 5 ms       |
+| none, exact search      | none   | 100%               | 100%                   | about 115 ms    |
+
+Each range covers `efSearch` 40 to 400, and the time is the average for the
+vectors in topics. Random vectors all lie about equally far apart, which is the
+worst case for any index. Embeddings of real text group by subject, but how
+strongly depends on the model and the content, so measure your own.
+
+### Measure and tune the recall
+
+`recallProbe` searches a sample of your stored chunks twice, through the index
+and exactly, and returns how much of the exact result the index found, in basis
+points. It needs the `service` transport. The exact half reads every vector of the
+organization once per sampled chunk, so run it from a job and not from a page.
+
+```ts
+const recall = await knowledge
+  .recallProbe({ organizationId, sample: 100, k: 8, efSearch: 100 })
+  .orThrow();
+
+if (recall.indexUsed && (recall.recallBps ?? 0) < 9500) {
+  // Raise efSearch or rescore, or go back to the full index.
+}
+```
+
+`indexUsed` is `false` when Postgres chose an exact scan, as it does for a small
+table; the recall is then 100% and says nothing about the index. `worstBps` is
+the lowest recall of one sampled chunk. The queries are stored chunks, and a
+question is usually further from the text than that, so questions can have a
+lower recall.
+
+`efSearch` sets pgvector's `hnsw.ef_search` for one search: how many candidates
+the index scan keeps, from 1 to 1000. A higher value finds more and takes
+longer.
+
+```ts
+const hits = await knowledge
+  .search(organizationId, question, { k: 8, efSearch: 200 })
+  .orThrow();
+```
+
+The Next.js example runs the check from a cron route
+(`src/app/api/knowledge/recall/route.ts`).
 
 ## Collections
 

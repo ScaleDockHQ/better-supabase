@@ -201,6 +201,27 @@ export const ARTIFACTS: readonly Artifact[] = [
     checkSeconds: 66,
   },
   {
+    name: "event-catalog",
+    summary: "the JSON Schema of every event the blocks record",
+    kind: "generated",
+    inputs: [
+      `${LIB}/src/blocks/**`,
+      `${LIB}/src/core/block-events.ts`,
+      `${LIB}/src/sql/modules/**`,
+      `${LIB}/src/event-catalog/**`,
+      `${LIB}/scripts/gen-event-catalog.ts`,
+    ],
+    excludes: [`${LIB}/src/event-catalog/catalog.generated.ts`],
+    outputs: [
+      `${LIB}/src/event-catalog/catalog.generated.ts`,
+      `${LIB}/schemas/events-v1.json`,
+    ],
+    write: lib("gen:event-catalog"),
+    check: lib("gen:event-catalog", "--check"),
+    needs: [],
+    checkSeconds: 6,
+  },
+  {
     name: "client-functions",
     summary: "the module functions each TypeScript client calls",
     kind: "generated",

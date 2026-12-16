@@ -362,6 +362,16 @@ export interface BlockSqlEventSpec<
    * a `key`.
    */
   readonly retries?: boolean;
+  /**
+   * The version of the event's data this module writes, when it is past 1. The
+   * block's event map names the same one.
+   */
+  readonly version?: number;
+  /**
+   * The module leaves the event to a state machine of the same entity when one
+   * governs the status column, so the machine still records it.
+   */
+  readonly byMachine?: boolean;
 }
 
 type PayloadKey<M extends EventMap, K extends BlockEventType<M>> =
@@ -376,6 +386,29 @@ interface CheckedEventSpec {
   readonly subject: string;
   readonly payload: readonly string[];
   readonly retries?: boolean;
+  readonly version?: number;
+  readonly byMachine?: boolean;
+}
+
+/**
+ * The spec of `type` in a module's `names.events`: its own entry, or the
+ * `*.<verb>` one of a module that records an event for any entity.
+ */
+function eventSpecOf(
+  events: Readonly<Record<string, CheckedEventSpec | undefined>> | undefined,
+  type: string,
+): CheckedEventSpec | undefined {
+  return events?.[type] ?? events?.[`*.${type.slice(type.indexOf(".") + 1)}`];
+}
+
+/** `emit_event`'s `schema_version` argument, for an event past version 1. */
+function schemaVersionArgument(
+  events: Readonly<Record<string, CheckedEventSpec | undefined>> | undefined,
+  type: string,
+): readonly string[] {
+  const version = eventSpecOf(events, type)?.version ?? 1;
+
+  return version === 1 ? [] : [`schema_version => ${String(version)}`];
 }
 
 const SUBJECT_COLLECTION = /^[a-z]+(-[a-z]+)*s$/;
@@ -516,6 +549,11 @@ export interface BlockSqlContext extends BlockSqlValueMethods {
    * `tickets` from `tasks`, for the permission keys each instance adds.
    */
   instanceNamings(): readonly EntityNames[];
+  /**
+   * The event types the other installed blocks record, under their configured
+   * names, without the ones they leave to a state machine.
+   */
+  recordedEvents(): ReadonlySet<string>;
   /**
    * What the installed instances whose `uses` names this instance add to it
    * through `contributes`, in block order. Custom-mode instances add nothing.
@@ -1440,9 +1478,7 @@ export function createModuleContext(
       return;
     }
 
-    const spec: CheckedEventSpec | undefined = Object.entries(
-      names.events,
-    ).find(([type]) => type === event.type)?.[1];
+    const spec = eventSpecOf(names.events, event.type);
 
     if (!spec) {
       throw new TypeError(
@@ -1490,7 +1526,7 @@ export function createModuleContext(
       return event;
     }
 
-    const spec = names.events?.[event.type];
+    const spec = eventSpecOf(names.events, event.type);
     const prefix = spec === undefined ? undefined : `'${spec.subject}/`;
 
     const payload = (spec?.payload ?? []).reduce(
@@ -1569,6 +1605,7 @@ export function createModuleContext(
       event.tenant === undefined ? "null" : `(${event.tenant})::text`,
       event.key ?? "null",
       sqlString(template.replaceAll("{module}", instance)),
+      ...schemaVersionArgument(names.events, checked.type),
     ].join(", ")});`;
   };
 
@@ -1719,6 +1756,32 @@ export function createModuleContext(
             ? []
             : [resolveNames(name, known, modules).entityNaming];
         }),
+      ),
+    recordedEvents: () =>
+      new Set(
+        [...installed]
+          .filter((name) => name !== instance)
+          .flatMap((name) => {
+            const other = source.instances?.[name];
+            const block = other?.block ?? name;
+            const known = namesOf(block);
+
+            if (known?.events === undefined) {
+              return [];
+            }
+
+            const naming = resolveNames(
+              block,
+              known,
+              other === undefined
+                ? modules
+                : { ...modules, [block]: other.config },
+            ).eventNaming;
+
+            return Object.entries(known.events).flatMap(([type, spec]) =>
+              spec?.byMachine === true ? [] : [naming.rename(type)],
+            );
+          }),
       ),
     contributions: (block) =>
       (shared.contributors?.(block) ?? [])

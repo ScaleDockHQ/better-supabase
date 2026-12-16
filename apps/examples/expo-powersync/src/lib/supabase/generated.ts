@@ -889,6 +889,7 @@ export type Functions = {
   };
   search_notes: {
     Args: {
+      ef_search?: number | null | undefined;
       k?: number | null | undefined;
       query: string | null;
     };
@@ -896,6 +897,7 @@ export type Functions = {
   };
   search_notes_scores: {
     Args: {
+      ef_search?: number | null | undefined;
       k?: number | null | undefined;
       query: string | null;
     };

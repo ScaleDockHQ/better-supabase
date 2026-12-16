@@ -11,6 +11,7 @@ import {
   ENTITY_PARTITION_EVERY,
 } from "../../src/blocks/entity-surface.ts";
 import { BLOCK_MANIFESTS } from "../../src/blocks/registry.ts";
+import { statusEventTemplates } from "../../src/blocks/state-machine/events.ts";
 import { OFFLINE_RULES } from "../../src/cli/powersync/offline-rules.ts";
 import {
   offlineOf,
@@ -23,6 +24,14 @@ import { EMITS_UNDECLARED } from "./emits-undeclared.ts";
  * Every block declares the entities it owns (ADR 0689). `emit-gaps.ts` holds
  * today's mutating methods without an event; shrink it, never grow it.
  */
+
+/** The entities whose events start with another name than their key. */
+const EVENT_PREFIXES: ReadonlyMap<string, string> = new Map([
+  ["dispatch.work_order_part", "work_order.part_"],
+  ["inbox.conversation", "inbox_conversation."],
+  // A machine's events are named after its record.
+  ["state-machine.status", "*.status_"],
+]);
 
 const KEY = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
@@ -102,8 +111,16 @@ describe("the entity surface of a manifest", () => {
       for (const [key, surface] of entriesOf(block)) {
         const emits = Object.values(surface.emits ?? {}).some(Boolean);
 
-        if (emits && !types.some((type) => type.startsWith(`${key}.`))) {
-          wrong.push(`${block.name}.${key}`);
+        const name = `${block.name}.${key}`;
+        const prefix = EVENT_PREFIXES.get(name) ?? `${key}.`;
+
+        if (
+          emits &&
+          ![...types, ...statusEventTemplates.types].some((type) =>
+            type.startsWith(prefix),
+          )
+        ) {
+          wrong.push(name);
         }
       }
     }

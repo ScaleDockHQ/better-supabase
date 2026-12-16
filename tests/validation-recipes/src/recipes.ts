@@ -6,7 +6,7 @@ import { defineConfig } from "better-supabase/config";
 // (better-supabase/preset) and adds the blocks and options its app needs, with
 // the app tables in a schema of their own instead of `public`. Each recipe
 // also names the tables it creates, so a test can install it on an empty
-// schema. A state machine is keyed by its subject type, so its status.changed
+// schema. A state machine is keyed by its subject type, so its <subject type>.status_changed
 // events reach the subject's watchers.
 
 export interface Recipe {

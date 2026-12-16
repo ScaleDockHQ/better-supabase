@@ -17,7 +17,7 @@ import { NOTIFICATION_TYPES } from "./notification-types.ts";
  */
 export const WATCHED = {
   "subject.tagged": "subject.tagged",
-  "status.changed": "subject.moved",
+  "*.status_changed": "subject.moved",
   "share_link.created": "subject.shared",
   "field_value.set": "subject.field_changed",
 } as const;
@@ -72,6 +72,8 @@ export async function watching(
       key: null,
       actorId: row.actor_id,
       createdAt: Temporal.Instant.from(row.created_at),
+      schemaVersion: 1,
+      correlationId: row.id,
     }));
   };
 

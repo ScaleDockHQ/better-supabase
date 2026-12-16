@@ -108,7 +108,7 @@ Shift templates that generate shifts on weekdays, shifts planned in draft and pu
 - Entities: `shift`, `shift_template`, `shift_assignment`, `shift_swap`, `shift_availability`
 - Tables: `shifts`, `shift_templates`, `shift_assignments`, `shift_swaps`, `shift_availability`
 - Permission keys: `shifts.read`, `shifts.write`, `shifts.request`, `shifts.manage`
-- Events (`ShiftsEvents`): `shift.cancelled`, `shift.created`, `shift.published`, `shift_assignment.created`, `shift_assignment.released`, `shift_swap.decided`, `shift_swap.requested`, `shift_template.archived`, `shift_template.restored`
+- Events (`ShiftsEvents`): `shift.cancelled`, `shift.created`, `shift.published`, `shift.updated`, `shift_assignment.created`, `shift_assignment.released`, `shift_swap.decided`, `shift_swap.requested`, `shift_template.archived`, `shift_template.restored`
 
 ## observations
 

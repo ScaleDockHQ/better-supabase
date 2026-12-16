@@ -8,8 +8,15 @@ import type { AiKeys } from "better-supabase/blocks/ai-keys";
 import type { RpcClient } from "better-supabase/blocks/organizations";
 
 import { gateway, isStepCount, streamText, wrapLanguageModel } from "ai";
-import { byokOptions, guardrailsMiddleware } from "better-supabase/ai-sdk";
-import { createAssistant } from "better-supabase/ai-sdk/chat";
+import {
+  byokOptions,
+  createGatewayBudget,
+  guardrailsMiddleware,
+} from "better-supabase/ai-sdk";
+import {
+  assistantMetadata,
+  createAssistant,
+} from "better-supabase/ai-sdk/chat";
 import { searchTool } from "better-supabase/ai-sdk/embeddings";
 import { aiFileDownload } from "better-supabase/ai-sdk/files";
 import { memoryTool, withMemory } from "better-supabase/ai-sdk/memory";
@@ -19,6 +26,7 @@ import { createAiFiles } from "better-supabase/blocks/ai-files";
 import { createAiKeys } from "better-supabase/blocks/ai-keys";
 import { rpcTransport } from "better-supabase/blocks/organizations";
 import { vaultCredentials } from "better-supabase/credentials";
+import { traceRetrieval } from "better-supabase/otel";
 import { postgresStreamStore } from "better-supabase/streams";
 import { after } from "next/server";
 import * as v from "valibot";
@@ -35,6 +43,7 @@ import { bsbShell as bsb } from "@/lib/supabase/server-shell";
 
 import type { PageContext } from "./page-context";
 
+import { aiUsage } from "./ai-telemetry";
 import { ASSISTANT_AGENT, ASSISTANT_PROMPT } from "./assistant-ops";
 import { pageTools } from "./assistant-page-tools";
 import { codeSandbox, NO_CODE } from "./code-sandbox";
@@ -44,6 +53,9 @@ import { demoModel } from "./demo-model";
 const API_SCHEMA = blockConfig["ai-chat"].api;
 
 const DEFAULT_MODEL = "openai/gpt-5-mini";
+
+/** Answers for an organization that used 80 percent of its AI budget. */
+const ECONOMY_MODEL = "openai/gpt-5-nano";
 
 /** Without a gateway key the sample answers with a scripted model. */
 const demoMode = (): boolean => !env.AI_GATEWAY_API_KEY;
@@ -233,6 +245,14 @@ export function assistant(): ReturnType<typeof createAssistant> {
       wake: "poll",
     }),
     defaultModel: DEFAULT_MODEL,
+    // The budget is the organization's quota on the `ai.cost` meter, which
+    // `registerAiTelemetry` fills. Without a quota there is no limit.
+    budget: createGatewayBudget({
+      usage: aiUsage(),
+      tiers: [{ atBps: 8000, model: ECONOMY_MODEL }],
+    }),
+    // Tells the client which model answered, so `ChatView` can say it.
+    stream: assistantMetadata,
     run: async ({
       chat,
       model,
@@ -296,7 +316,10 @@ export function assistantContext(
   requestScopes.set(context, {
     files: aiFiles(supabase),
     tools: {
-      searchKnowledge: searchTool(knowledge(supabase), organizationId),
+      searchKnowledge: searchTool(
+        traceRetrieval(knowledge(supabase)),
+        organizationId,
+      ),
       memory: memoryTool(memories, organizationId),
       ...pageTools(page, permissions),
     },

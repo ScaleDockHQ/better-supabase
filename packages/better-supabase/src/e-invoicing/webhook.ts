@@ -90,6 +90,9 @@ export function eInvoiceWebhook(
             messageId: event.messageId,
             state: event.state,
             ...(event.reason === undefined ? {} : { reason: event.reason }),
+            ...(event.responseCode === undefined
+              ? {}
+              : { responseCode: event.responseCode }),
           });
 
           if (!applied.ok) {

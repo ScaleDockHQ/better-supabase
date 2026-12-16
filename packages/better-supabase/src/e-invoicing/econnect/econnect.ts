@@ -11,12 +11,15 @@ import type {
   EInvoiceWebhookRequest,
 } from "../channel.ts";
 import type { EInvoiceEndpoint } from "../party.ts";
+import type { InvoiceResponseCode } from "../response-codes.ts";
 import type { EInvoiceAssertion, EInvoiceValidation } from "../validate.ts";
 
+import { eInvoiceResponseState } from "../../blocks/invoices/e-delivery-states.ts";
 import { isRecord } from "../../core/block-helpers.ts";
 import { dbError } from "../../core/errors.ts";
 import { hmacHex, timingSafeEqual } from "../../core/hmac.ts";
 import { err, ok } from "../../core/result.ts";
+import { invoiceResponseStatus, isResponseCode } from "../response-codes.ts";
 
 /** The channel key `econnectChannel` logs deliveries under. */
 export const ECONNECT_CHANNEL = "econnect";
@@ -131,21 +134,27 @@ function statusOf(value: unknown): EInvoiceStatus {
   return { state: "pending" };
 }
 
-/** Invoice response codes (UNCL4343) an approval or a rejection reports. */
-const APPROVED = new Set(["AP", "CA", "PD"]);
-const REJECTED = new Set(["RE"]);
-
-function responseCodeOf(details: unknown): string | undefined {
+function responseCodeOf(details: unknown): InvoiceResponseCode | undefined {
   if (!isRecord(details)) {
     return undefined;
   }
 
-  return (
+  const code = (
     text(details["status"]) ??
     text(details["responseCode"]) ??
     text(details["statusCode"])
   )?.toUpperCase();
+
+  return isResponseCode(code) ? code : undefined;
 }
+
+/** Codes with their texts, the way the PSB takes reasons and actions. */
+const codeTexts = (
+  values: readonly { readonly code: string; readonly text?: string }[] = [],
+): Record<string, string> =>
+  Object.fromEntries(
+    values.map(({ code, text: label }) => [code, label ?? ""]),
+  );
 
 /** The events one eConnect hook payload reports. */
 export function econnectWebhookEvents(
@@ -184,24 +193,31 @@ export function econnectWebhookEvents(
     case "MessageLevelStatusReceived": {
       const code = responseCodeOf(payload["details"]);
 
-      if (code !== undefined && REJECTED.has(code)) {
-        return [
-          { kind: "status", messageId: original, state: "rejected", ...reason },
-        ];
+      const response = topic === "InvoiceResponseReceived";
+
+      // An access point that only acknowledges says nothing new.
+      if (
+        code === undefined ||
+        (!response && eInvoiceResponseState(code) === undefined)
+      ) {
+        return [{ kind: "ignored", topic }];
       }
 
-      if (code !== undefined && APPROVED.has(code)) {
-        return [
-          {
-            kind: "status",
-            messageId: original,
-            state:
-              topic === "InvoiceResponseReceived" ? "approved" : "delivered",
-          },
-        ];
-      }
+      const { state } = invoiceResponseStatus({
+        kind: response ? "invoice_response" : "message_level_response",
+        code,
+        reasons: [],
+      });
 
-      return [{ kind: "ignored", topic }];
+      return [
+        {
+          kind: "status",
+          messageId: original,
+          state,
+          ...(state === "rejected" || response ? reason : {}),
+          ...(response ? { responseCode: code } : {}),
+        },
+      ];
     }
 
     case "InvoiceReceived": {
@@ -338,7 +354,8 @@ export function econnectValidation(value: unknown): EInvoiceValidation {
  * An `EInvoiceChannel` over the eConnect PSB, a Dutch Peppol access point and
  * SMP with a public acceptance sandbox (ADR 1336). It sends with
  * `salesInvoice/send`, checks the buyer with `peppol/deliveryOption`, polls and
- * downloads received documents, validates with `generic/validate`, registers
+ * downloads received documents, answers them with
+ * `purchaseInvoice/{id}/response`, validates with `generic/validate`, registers
  * parties at its SMP with `peppol/config/party`, and verifies its HMAC-signed
  * hooks. Request and response shapes follow eConnect's public documentation;
  * run the live sandbox suite before you rely on a change.
@@ -580,6 +597,26 @@ export function econnectChannel(
       const body = await readJson(response);
 
       return Array.isArray(body) ? body.length > 0 : isRecord(body);
+    },
+    async respond(answer, context) {
+      const response = await request(
+        `/api/v1/${await party(context)}/purchaseInvoice/${encodeURIComponent(context.messageId)}/response`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            status: answer.code,
+            reasons: codeTexts(answer.reasons),
+            actions: codeTexts(answer.actions),
+            ...(answer.note === undefined ? {} : { note: answer.note }),
+          }),
+          contentType: "application/json",
+          signal: context.signal,
+        },
+      );
+
+      if (!response.ok) {
+        throw await failure(response, `responding to ${context.messageId}`);
+      }
     },
     async validate(document, context) {
       const response = await request("/api/v1/generic/validate", {

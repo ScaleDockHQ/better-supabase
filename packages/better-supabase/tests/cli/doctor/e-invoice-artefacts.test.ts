@@ -34,6 +34,7 @@ describe("BS740", () => {
     expect(found.map((finding) => finding.target)).toEqual([
       "e-invoicing.peppolBis",
       "e-invoicing.nlcius",
+      "e-invoicing.xrechnung",
     ]);
     expect(found[0]?.message).toContain("3.0.22-hotfix");
     expect(found[0]?.message).toContain("channelValidator");

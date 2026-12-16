@@ -174,7 +174,7 @@ describe("createTimeline", () => {
           ...row,
           id: "h1",
           source: "transition",
-          type: "status.changed",
+          type: "deal.status_changed",
           summary: null,
           data: { from: "lead", to: "won" },
         },

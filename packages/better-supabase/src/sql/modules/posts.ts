@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { AI_ORIGIN_COLUMNS, AI_ORIGIN_OPTIONAL } from "../ai-origin.ts";
 import { archiveRestoreContract } from "../archive-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { schemaPreamble } from "../shared.ts";
@@ -104,8 +105,10 @@ const NAMES: BlockSqlNames = {
         lastActivityAt: "last_activity_at",
         createdAt: "created_at",
         updatedAt: "updated_at",
+        ...AI_ORIGIN_COLUMNS,
       },
       optional: [
+        ...AI_ORIGIN_OPTIONAL,
         "pinnedAt",
         "lockedAt",
         "archivedAt",
@@ -180,7 +183,7 @@ create table if not exists ${posts} (
 create index if not exists ${name("posts", "board_idx")} on ${posts} (${boardOrder});
 create index if not exists ${name("posts", "tenant_idx")} on ${posts} (${p("tenant")}, ${p("createdAt")} desc, ${p("id")} desc);
 create index if not exists ${name("posts", "author_idx")} on ${posts} (${p("author")});
-create index if not exists ${name("posts", "merged_idx")} on ${posts} (${p("mergedInto")});
+create index if not exists ${name("posts", "merged_idx")} on ${posts} (${p("mergedInto")});${q.origin.ddl}
 
 ${lockModuleTable(ctx, "boards", { read: true })}
 drop policy if exists ${name("boards", "read")} on ${boards};
@@ -260,6 +263,15 @@ export const POSTS: BlockSqlDefinition = {
   integrates: ["outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "posts gains ai_model, ai_generated_at, ai_reviewed_by and ai_reviewed_at, which aiOrigin on create and update writes. Stored posts keep them empty.",
+      sql: () => "",
+    },
+  ],
   names: NAMES,
   contract,
   build,
