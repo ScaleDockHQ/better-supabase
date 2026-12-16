@@ -1820,7 +1820,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:1956f256a0c3b3d50bd618f17e6470fb1fa3524b56356bb61b933ef91367d759
+-- @bsb-hash sha256:9a8e69fbdc2232a44129ec31a28b065920889c6fea9d85f806e63f7b50713e97
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3677,7 +3677,7 @@ begin
   end if;
   select y."target_id" into v_id
   from "better_supabase"."document_links" y
-  join "better_supabase"."contracts" x on x."id"::text = y."target_id"
+  join "better_supabase"."contracts" x on x."id" = better_supabase.try_column_type(y."target_id", (null::"better_supabase"."contracts")."id")
   where y."tenant_id" = v_quote."tenant_id" and y."source_type" = 'quote' and y."source_id" = v_quote."id"::text
     and y."target_type" = 'contract' and y."released_at" is null and x."status" <> 'terminated'
   limit 1;

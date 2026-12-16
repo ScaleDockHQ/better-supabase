@@ -1,6 +1,6 @@
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:6a486295d951714f769fa16bd6bbd41e39a94f8c0db587f1c98062f0b5ffa39a
+-- @bsb-hash sha256:233a763a0d3f4d70cd451a1a9304e0f2fbbd7f8d6780ad02ae98cf947bdf796f
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1997,7 +1997,7 @@ begin
   end if;
   select y."target_id" into v_id
   from "better_supabase"."document_links" y
-  join "better_supabase"."contracts" x on x."id"::text = y."target_id"
+  join "better_supabase"."contracts" x on x."id" = better_supabase.try_column_type(y."target_id", (null::"better_supabase"."contracts")."id")
   where y."tenant_id" = v_quote."tenant_id" and y."source_type" = 'quote' and y."source_id" = v_quote."id"::text
     and y."target_type" = 'contract' and y."released_at" is null and x."status" <> 'terminated'
   limit 1;

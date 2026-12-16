@@ -1,6 +1,6 @@
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:d31f4ffc831e684c48b2fdfa847a80be2a424344d3261ff7fa25c70bfefe15f2
+-- @bsb-hash sha256:2626fcb41eb9bad71da9a1ee60ca125354c62c6feb963b578c458a95c0064683
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2354,7 +2354,7 @@ begin
     raise exception 'post the work order before it is billed' using errcode = '55000', hint = 'BILLABLE_TIME_WORK_ORDER_NOT_POSTED';
   end if;
   select jsonb_agg(x."id" order by x."started_at", x."id") into v_entries
-  from "better_supabase"."time_entries" x where x."id"::text in (select y."target_id" from "better_supabase"."document_links" y where y."tenant_id" = v_order."tenant_id" and y."source_type" = 'work_order' and y."source_id" = v_order."id"::text
+  from "better_supabase"."time_entries" x where x."id" in (select better_supabase.try_column_type(y."target_id", (null::"better_supabase"."time_entries")."id") from "better_supabase"."document_links" y where y."tenant_id" = v_order."tenant_id" and y."source_type" = 'work_order' and y."source_id" = v_order."id"::text
       and y."target_type" = 'time_entry' and y."released_at" is null);
   if v_entries is not null then
     return jsonb_build_object('workOrderId', v_order."id", 'entryIds', v_entries, 'created', false);

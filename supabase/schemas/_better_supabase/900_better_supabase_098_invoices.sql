@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:8bc8f81ee532d9b98594819ace81af8c95f1100038662284dc37556488ad012c
+-- @bsb-hash sha256:de51cbd0241e5422ad811db12c9dcaf3ac31f581e59741081810026320fa74b3
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5895,14 +5895,14 @@ begin
   if v_party is null then
     select coalesce(case when q."company_id" is not null then jsonb_build_object('type', q."company_type", 'id', q."company_id") end, case when q."contact_id" is not null then jsonb_build_object('type', q."contact_type", 'id', q."contact_id") end) into v_party
     from "better_supabase"."quotes" q
-    where q."tenant_id" = v_order."tenant_id" and q."id"::text = coalesce(v_order."quote_id"::text, case when v_order."origin_type" = 'quote' then v_order."origin_id" end);
+    where q."tenant_id" = v_order."tenant_id" and q."id" = better_supabase.try_column_type(coalesce(v_order."quote_id"::text, case when v_order."origin_type" = 'quote' then v_order."origin_id" end), (null::"better_supabase"."quotes")."id");
   end if;
   if v_party is null then
     raise exception 'this order names no buyer; pass attrs.party' using errcode = '22023', hint = 'INVOICE_SOURCE_PARTY';
   end if;
   if exists (
     select 1 from "better_supabase"."document_links" a join "better_supabase"."document_links" b on b."tenant_id" = a."tenant_id" and b."source_type" = a."source_type" and b."source_id" = a."source_id"
-    join "better_supabase"."invoices" y on y."id"::text = b."target_id"
+    join "better_supabase"."invoices" y on y."id" = better_supabase.try_column_type(b."target_id", (null::"better_supabase"."invoices")."id")
     where a."tenant_id" = v_order."tenant_id" and a."target_type" = 'order' and a."target_id" = v_order."id"::text
       and a."source_type" = 'quote' and b."target_type" = 'invoice'
       and a."released_at" is null and b."released_at" is null

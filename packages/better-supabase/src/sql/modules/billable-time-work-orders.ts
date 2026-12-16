@@ -1,6 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { tryColumnType } from "../column-type.ts";
 import { documentType } from "../document-type.ts";
 import { flowLink, flowStore } from "../links.ts";
 import { SERVICE_CALLER, fail, userGrant } from "../shared.ts";
@@ -121,7 +122,7 @@ declare
 begin
   ${load("time_from_work_order", [readOrder])}
   select jsonb_agg(x.${e("id")} order by x.${e("startedAt")}, x.${e("id")}) into v_entries
-  from ${time.table("entries")} x where x.${e("id")}::text in (select y.${l("targetId")} from ${linkedTo(entryType)});
+  from ${time.table("entries")} x where x.${e("id")} in (select ${tryColumnType(time.table("entries"), time.colName("entries", "id"), `y.${l("targetId")}`)} from ${linkedTo(entryType)});
   if v_entries is not null then
     return jsonb_build_object('workOrderId', v_order.${w("id")}, 'entryIds', v_entries, 'created', false);
   end if;

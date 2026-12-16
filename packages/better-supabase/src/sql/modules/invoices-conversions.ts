@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { tryColumnType } from "../column-type.ts";
 import { documentType, isDocumentType, storedType } from "../document-type.ts";
 import { lineColumn } from "../line-items-sql.ts";
 import { flowLink, flowStore } from "../links.ts";
@@ -129,7 +130,7 @@ function fromOrder(ctx: BlockSqlContext, n: InvoiceNames): string {
           return `
   if exists (
     select 1 from ${links} a join ${links} b on b.${l("tenant")} = a.${l("tenant")} and b.${l("sourceType")} = a.${l("sourceType")} and b.${l("sourceId")} = a.${l("sourceId")}
-    join ${ctx.table("invoices")} y on y.${i("id")}::text = b.${l("targetId")}
+    join ${ctx.table("invoices")} y on y.${i("id")} = ${tryColumnType(ctx.table("invoices"), ctx.colName("invoices", "id"), `b.${l("targetId")}`)}
     where a.${l("tenant")} = v_order.${o("tenant")} and a.${l("targetType")} = ${sqlString(documentType(orders, "orders", "order"))} and a.${l("targetId")} = v_order.${o("id")}::text
       and a.${l("sourceType")} = ${quoteType} and b.${l("targetType")} = ${sqlString(documentType(ctx, "invoices", "invoice"))}
       and a.${l("releasedAt")} is null and b.${l("releasedAt")} is null
@@ -159,13 +160,13 @@ function fromOrder(ctx: BlockSqlContext, n: InvoiceNames): string {
 
   // An order made from a quote bills the quote's company, else its contact.
   const fromQuote =
-    parties.length === 0 || keys.length === 0
+    quotes === undefined || parties.length === 0 || keys.length === 0
       ? ""
       : `
   if v_party is null then
     select coalesce(${parties.map(({ type, id }) => `case when ${id} is not null then jsonb_build_object('type', ${type}, 'id', ${id}) end`).join(", ")}) into v_party
-    from ${quotes?.table("quotes") ?? ""} q
-    where q.${q("tenant")} = v_order.${o("tenant")} and q.${q("id")}::text = coalesce(${keys.join(", ")});
+    from ${quotes.table("quotes")} q
+    where q.${q("tenant")} = v_order.${o("tenant")} and q.${q("id")} = ${tryColumnType(quotes.table("quotes"), quotes.colName("quotes", "id"), `coalesce(${keys.join(", ")})`)};
   end if;`;
 
   return `

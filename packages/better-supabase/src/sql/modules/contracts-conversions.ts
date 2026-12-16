@@ -1,6 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { tryColumnType } from "../column-type.ts";
 import { documentType } from "../document-type.ts";
 import { flowLink, flowStore } from "../links.ts";
 import { SERVICE_CALLER, fail, userGrant } from "../shared.ts";
@@ -104,7 +105,7 @@ begin
   end if;
   select y.${l("targetId")} into v_id
   from ${store.table("links")} y
-  join ${ctx.table("contracts")} x on x.${c("id")}::text = y.${l("targetId")}
+  join ${ctx.table("contracts")} x on x.${c("id")} = ${tryColumnType(ctx.table("contracts"), ctx.colName("contracts", "id"), `y.${l("targetId")}`)}
   where y.${l("tenant")} = v_quote.${q("tenant")} and y.${l("sourceType")} = ${quoteType} and y.${l("sourceId")} = v_quote.${q("id")}::text
     and y.${l("targetType")} = ${contractType} and y.${l("releasedAt")} is null and x.${c("status")} <> 'terminated'
   limit 1;

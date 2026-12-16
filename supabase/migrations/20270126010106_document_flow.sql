@@ -422,7 +422,7 @@ begin
   end if;
   select y."target_id" into v_id
   from "better_supabase"."document_links" y
-  join "better_supabase"."contracts" x on x."id"::text = y."target_id"
+  join "better_supabase"."contracts" x on x."id" = better_supabase.try_column_type(y."target_id", (null::"better_supabase"."contracts")."id")
   where y."tenant_id" = v_quote."tenant_id" and y."source_type" = 'quote' and y."source_id" = v_quote."id"::text
     and y."target_type" = 'contract' and y."released_at" is null and x."status" <> 'terminated'
   limit 1;
@@ -2789,14 +2789,14 @@ begin
   if v_party is null then
     select coalesce(case when q."company_id" is not null then jsonb_build_object('type', q."company_type", 'id', q."company_id") end, case when q."contact_id" is not null then jsonb_build_object('type', q."contact_type", 'id', q."contact_id") end) into v_party
     from "better_supabase"."quotes" q
-    where q."tenant_id" = v_order."tenant_id" and q."id"::text = coalesce(v_order."quote_id"::text, case when v_order."origin_type" = 'quote' then v_order."origin_id" end);
+    where q."tenant_id" = v_order."tenant_id" and q."id" = better_supabase.try_column_type(coalesce(v_order."quote_id"::text, case when v_order."origin_type" = 'quote' then v_order."origin_id" end), (null::"better_supabase"."quotes")."id");
   end if;
   if v_party is null then
     raise exception 'this order names no buyer; pass attrs.party' using errcode = '22023', hint = 'INVOICE_SOURCE_PARTY';
   end if;
   if exists (
     select 1 from "better_supabase"."document_links" a join "better_supabase"."document_links" b on b."tenant_id" = a."tenant_id" and b."source_type" = a."source_type" and b."source_id" = a."source_id"
-    join "better_supabase"."invoices" y on y."id"::text = b."target_id"
+    join "better_supabase"."invoices" y on y."id" = better_supabase.try_column_type(b."target_id", (null::"better_supabase"."invoices")."id")
     where a."tenant_id" = v_order."tenant_id" and a."target_type" = 'order' and a."target_id" = v_order."id"::text
       and a."source_type" = 'quote' and b."target_type" = 'invoice'
       and a."released_at" is null and b."released_at" is null
@@ -5716,7 +5716,7 @@ begin
     raise exception 'post the work order before it is billed' using errcode = '55000', hint = 'BILLABLE_TIME_WORK_ORDER_NOT_POSTED';
   end if;
   select jsonb_agg(x."id" order by x."started_at", x."id") into v_entries
-  from "better_supabase"."time_entries" x where x."id"::text in (select y."target_id" from "better_supabase"."document_links" y where y."tenant_id" = v_order."tenant_id" and y."source_type" = 'work_order' and y."source_id" = v_order."id"::text
+  from "better_supabase"."time_entries" x where x."id" in (select better_supabase.try_column_type(y."target_id", (null::"better_supabase"."time_entries")."id") from "better_supabase"."document_links" y where y."tenant_id" = v_order."tenant_id" and y."source_type" = 'work_order' and y."source_id" = v_order."id"::text
       and y."target_type" = 'time_entry' and y."released_at" is null);
   if v_entries is not null then
     return jsonb_build_object('workOrderId', v_order."id", 'entryIds', v_entries, 'created', false);
