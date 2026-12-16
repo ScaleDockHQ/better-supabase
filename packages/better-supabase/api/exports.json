@@ -2858,6 +2858,8 @@
       "problemResult",
       "resourceMetadata",
       "rowResult",
+      "UI_EXTENSION",
+      "UI_MIME_TYPE",
       "untrustedText"
     ],
     "types": [
@@ -2884,6 +2886,7 @@
       "ServerDescription",
       "TableOperations",
       "ToolAnnotations",
+      "ToolAudience",
       "ToolContext",
       "ToolDecision",
       "ToolDefinition",
@@ -2893,8 +2896,13 @@
       "ToolResources",
       "ToolResult",
       "ToolTracer",
+      "ToolUi",
       "TracedTool",
       "Truncation",
+      "UiCsp",
+      "UiPermission",
+      "UiResources",
+      "UiView",
       "ValueCut"
     ]
   },
@@ -2937,6 +2945,22 @@
       "SupabaseMcpScope",
       "ToolRegistrar",
       "ToolVerdict"
+    ]
+  },
+  "./mcp/views": {
+    "values": [
+      "bookingPickerView",
+      "invoiceView",
+      "viewDocument"
+    ],
+    "types": [
+      "BlockViewOptions",
+      "BookingPickerData",
+      "BookingPickerLabels",
+      "BookingPickerOptions",
+      "InvoiceViewLabels",
+      "UiView",
+      "ViewDocumentOptions"
     ]
   },
   "./webmcp": {
@@ -7727,6 +7751,7 @@
   },
   "./ai-sdk/chat": {
     "values": [
+      "assistantActorOf",
       "assistantMetadata",
       "createAssistant",
       "createCompletionRoute",
@@ -7736,7 +7761,12 @@
     ],
     "types": [
       "Assistant",
+      "AssistantActor",
+      "AssistantAnswer",
+      "AssistantCaller",
       "AssistantContext",
+      "AssistantContinuation",
+      "AssistantDecision",
       "AssistantFinish",
       "AssistantMessageMetadata",
       "AssistantModeration",
@@ -7744,7 +7774,9 @@
       "AssistantRequestBody",
       "AssistantRunOptions",
       "AssistantRunResult",
+      "AssistantStartOptions",
       "AssistantStreamOptions",
+      "AssistantToolOutput",
       "AssistantTurn",
       "AssistantValidation",
       "GenerationContext",
@@ -7964,6 +7996,25 @@
       "SupabaseMcpScope",
       "VaultOAuthProvider",
       "VaultOAuthProviderOptions"
+    ]
+  },
+  "./ai-sdk/protocols": {
+    "values": [
+      "createAgUiHandler",
+      "createResponsesHandler"
+    ],
+    "types": [
+      "AgUiEvent",
+      "AgUiHandlerOptions",
+      "AgUiInterrupt",
+      "AgUiOutcome",
+      "AgUiState",
+      "AgUiToolResult",
+      "AgUiUsage",
+      "ProtocolCaller",
+      "ProtocolHandlerOptions",
+      "ResponsesCaller",
+      "ResponsesHandlerOptions"
     ]
   },
   "./ai-sdk/react": {

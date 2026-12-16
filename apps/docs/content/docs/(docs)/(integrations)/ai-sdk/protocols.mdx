@@ -1,0 +1,211 @@
+---
+title: AG-UI and Open Responses
+description: Serve the assistant to AG-UI front ends and to OpenAI-style clients, with the same checks, storage, budgets and human approvals as the chat route.
+---
+
+`better-supabase/ai-sdk/protocols` puts two standard protocols in front of
+[`createAssistant`](/docs/ai-sdk/chat):
+
+| Handler                  | Protocol                                                    | For                                                      |
+| ------------------------ | ----------------------------------------------------------- | -------------------------------------------------------- |
+| `createAgUiHandler`      | [AG-UI 1.0](https://docs.ag-ui.com/)                        | A front end that speaks AG-UI, such as CopilotKit        |
+| `createResponsesHandler` | [Open Responses 2026-04-24](https://www.openresponses.org/) | A server or script with an OpenAI-style Responses client |
+
+Both start the same run as the chat route. The model catalog, moderation,
+quota, budget, the one-answer-per-chat claim, message storage and usage all
+apply, and there is no second store for runs.
+
+## Who is calling
+
+`resolve` reads the caller from the request's credentials and returns the
+verified session with the chat block that acts as it. The user, and the
+organization of a key bound to one, come from that session. Nothing in the
+body, a thread id or the model's output can change them.
+
+Return `undefined` for a request without valid credentials (401). Return a
+`Response` to refuse in your own way, such as the 429 of a
+rate limit.
+
+A request needs `content-type: application/json`, and a body over
+`maxBodyBytes` (4 MiB by default) answers 413. The body is checked before the
+model is called. When the client leaves, the run stops and the answer so far is
+stored as `aborted`.
+
+## AG-UI
+
+```ts title="app/api/ag-ui/route.ts"
+import { createAgUiHandler } from "better-supabase/ai-sdk/protocols";
+import { dbError, err } from "better-supabase";
+
+export const POST = bsb.route(
+  (request, { session, tenant, supabase }) =>
+    session.kind === "user"
+      ? createAgUiHandler({
+          assistant: assistant(),
+          resolve: () => ({
+            session,
+            context: assistantContext(supabase, session.user.id, tenant),
+          }),
+        })(request)
+      : err(dbError("unauthorized", "Sign in to use the assistant")),
+  { requireTenant: true },
+);
+```
+
+The `ai-chat-next` [registry item](/docs/ai-sdk/chat) writes this route.
+
+- `threadId` is the chat's id, a uuid. The chat is created on first use.
+- The stored chat is the history. The endpoint reads only the last user
+  message of `messages`, or the tool messages at the end, and ignores earlier
+  ones, so a client can't rewrite what was said.
+- Text parts are accepted. Images, audio and documents answer 400.
+- A `RunAgentInput` of another major protocol version answers 400. Unknown
+  fields are ignored, as the specification says.
+
+The answer is a stream of events:
+
+| Event                                                  | When                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------ |
+| `RUN_STARTED`, `RUN_FINISHED`, `RUN_ERROR`             | The run. `RUN_FINISHED` carries the usage                          |
+| `TEXT_MESSAGE_*`, `REASONING_*`                        | Text and reasoning as they arrive                                  |
+| `TOOL_CALL_START`, `_ARGS`, `_END`, `TOOL_CALL_RESULT` | Every tool call with its result, also of tools the server runs     |
+| `STATE_SNAPSHOT`, `STATE_DELTA`                        | The shared state, with changes as JSON Patch, when you set `state` |
+
+### Shared state
+
+`state` is called after each tool result with the state so far and returns the
+next one. The endpoint sends the difference as a JSON Patch (RFC 6902):
+
+```ts
+createAgUiHandler({
+  assistant,
+  resolve,
+  state: (state, { toolName, output }) =>
+    toolName === "search_orders" ? { orders: output } : undefined,
+});
+```
+
+The first state is the one the client sent, so treat it as input from the
+browser. The state is not stored.
+
+## Open Responses
+
+```ts title="app/api/v1/responses/route.ts"
+import { toSession } from "better-supabase/server";
+import { createAgents, rpcTransport } from "better-supabase/blocks/agents";
+import { createResponsesHandler } from "better-supabase/ai-sdk/protocols";
+
+export const POST = createResponsesHandler({
+  assistant,
+  async resolve(request) {
+    const { auth, supabase } = await server.context(request, {
+      cookies: false,
+    });
+
+    if (auth.kind !== "apiKey" || !auth.userId || !auth.organizationId) {
+      return undefined;
+    }
+
+    return {
+      session: toSession(auth),
+      agents: createAgents({ transport: rpcTransport(supabase) }),
+      context: {
+        chats: aiChat(supabase),
+        userId: auth.userId,
+        organizationId: auth.organizationId,
+      },
+    };
+  },
+});
+```
+
+`server` is any adapter with the
+[API key resolver](/docs/blocks/api-keys#accepting-keys). A chat has
+an owner, so the key must be a user's key.
+
+```bash
+curl https://app.example.com/api/v1/responses \
+  -H "authorization: Bearer $API_KEY" \
+  -H "content-type: application/json" \
+  -d '{ "model": "support", "input": "Where is order 1042?" }'
+```
+
+`model` is the slug of a published [agent](/docs/blocks/agents) the caller can
+see. A slug of another tenant, a draft and an archived agent all answer the same 404. Your `run` function reads the agent from `chat.agentId`.
+
+A response is a run of the `ai-chat` block, and its id is `resp_` with the run's
+id. `previous_response_id` continues its chat. Only the last response of a chat
+can be continued (409 `previous_response_not_latest`), with the same agent. With
+`store: false` the chat is temporary and can't be continued.
+
+`instructions`, system messages and earlier turns in `input` reach the model as
+labelled text inside the user's message, never as system instructions: the
+caller is not the app.
+
+| Field                                                                                 | What happens                                                |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `input`, `instructions`, `previous_response_id`, `store`, `stream`, `metadata`        | Used                                                        |
+| `tools` of type `function`, with `tool_choice` `auto` or `none`                       | Used: the caller runs them and sends `function_call_output` |
+| `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `max_output_tokens`  | Passed to `run` as `caller.settings`                        |
+| `reasoning`, `text.verbosity`, `service_tier`, `include`, `stream_options`            | Accepted and ignored                                        |
+| `background`, `parallel_tool_calls: false`, `max_tool_calls`, `top_logprobs`          | 400                                                         |
+| A `text.format` other than `text`, `tool_choice` that forces a call, images and files | 400                                                         |
+
+The tools the agent runs itself are not in the output, because the caller can't
+answer them. WebSocket mode and `/responses/compact` are not offered.
+
+## Tools the client runs
+
+Both protocols let the client declare tools it runs itself. They arrive in `run`
+as `clientTools`. Spread them before your own tools, so a client can't replace
+one of yours:
+
+```ts
+run: ({ model, messages, abortSignal, providerOptions, clientTools, caller }) =>
+  streamText({
+    model,
+    messages,
+    abortSignal,
+    providerOptions,
+    ...caller?.settings,
+    tools: { ...clientTools, ...appTools },
+  }),
+```
+
+An output is accepted only for a call of a client tool that waits for one. An
+output for a tool the server runs answers 409.
+
+## Approvals stay with people
+
+A tool with `needsApproval` ends an AG-UI run with the outcome `interrupt`. Its
+`interrupts` hold one `tool_call` entry per call, and the client sends the
+decision in `resume` with the same `threadId`:
+
+```json
+{
+  "resume": [
+    {
+      "interruptId": "approval-1",
+      "status": "resolved",
+      "payload": { "approved": true }
+    }
+  ]
+}
+```
+
+Only a signed-in user can decide. A session of an API key, an OAuth client, an
+agent or the service role answers 403 `ACTOR_APPROVAL_FORBIDDEN`, on the chat
+route as well. A message sent while an approval waits answers 409
+`AI_APPROVAL_PENDING`, so it can't slip past the question.
+
+Open Responses has no field for a decision. The response ends as `incomplete`
+with the reason `approval_required`, and the user decides in your app.
+
+## Errors
+
+The AG-UI endpoint refuses a request with
+[Problem Details](/docs/auth/problems), and the Open Responses endpoint with the
+protocol's own `error` object, with the same status. An error in a running
+stream becomes `RUN_ERROR` or `response.failed` with the fixed message of
+[`aiErrorMessage`](/docs/ai-sdk/chat#errors); the provider's text stays in the
+run record.

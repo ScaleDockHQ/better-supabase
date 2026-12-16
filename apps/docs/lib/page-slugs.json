@@ -12,6 +12,7 @@
   "ai-sdk/json-render",
   "ai-sdk/mcp",
   "ai-sdk/memory",
+  "ai-sdk/protocols",
   "ai-sdk/providers",
   "ai-sdk/telemetry",
   "ai-sdk/workflow",

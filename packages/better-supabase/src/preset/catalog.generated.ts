@@ -45201,6 +45201,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       "targets": [
         "@lib/assistant.ts",
         "~/app/api/chat/route.ts",
+        "~/app/api/ag-ui/route.ts",
         "~/app/api/chat/[id]/stream/route.ts",
         "~/app/api/chat/[id]/stop/route.ts"
       ],

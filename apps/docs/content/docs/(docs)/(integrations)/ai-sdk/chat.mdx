@@ -201,6 +201,18 @@ const assistant = createAssistant({
 
 A decision whose signature differs from the stored request gets a 403, and one that matches no pending request gets a 409. The client never supplies a tool's input or output on this path.
 
+Only a person can decide. When your own code builds the context, pass who acts:
+`actor: assistantActorOf(session)`. A decision from an API key, an OAuth client,
+an agent or the service role then answers 403 `ACTOR_APPROVAL_FORBIDDEN`, and
+the run records the actor. Without `actor` the route trusts that the caller is
+the user.
+
+## Other protocols
+
+`assistant.start(body, context, options)` is `respond` without the HTTP layer:
+it runs the same checks and returns the answer's chunks, or the `Response` that
+refuses it. [AG-UI and Open Responses](/docs/ai-sdk/protocols) are built on it.
+
 ## Stream options
 
 `stream` sets the `toUIMessageStream` options that decide what the client

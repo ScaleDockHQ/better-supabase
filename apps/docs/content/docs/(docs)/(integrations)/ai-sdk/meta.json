@@ -5,6 +5,7 @@
     "chat",
     "generations",
     "workflow",
+    "protocols",
     "files",
     "embeddings",
     "memory",
