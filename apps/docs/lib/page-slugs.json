@@ -96,6 +96,7 @@
   "blocks/create-blocks",
   "blocks/created-by",
   "blocks/credentials",
+  "blocks/credits",
   "blocks/crm",
   "blocks/custom-fields",
   "blocks/dam",

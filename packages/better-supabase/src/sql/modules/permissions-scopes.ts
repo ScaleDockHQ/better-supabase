@@ -395,6 +395,7 @@ export const MODULE_PERMISSION_SCOPES: {
   connections: { read: "tenant", manage: "tenant" },
   subscriptions: { read: "tenant", manage: "tenant", collect: "tenant" },
   "stored-value": { read: "tenant", manage: "tenant", redeem: "tenant" },
+  credits: { read: "tenant", manage: "tenant", grant: "platform" },
   "document-lifecycle": {
     read: "tenant",
     submit: "tenant",

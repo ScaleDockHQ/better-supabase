@@ -2288,6 +2288,7 @@
               "courses",
               "created-by",
               "credentials",
+              "credits",
               "custom-fields",
               "dam",
               "data-lifecycle",
@@ -2509,6 +2510,7 @@
                   "courses",
                   "created-by",
                   "credentials",
+                  "credits",
                   "custom-fields",
                   "dam",
                   "data-lifecycle",
@@ -2822,6 +2824,9 @@
             },
             "credentials": {
               "$ref": "#/$defs/blocks/credentials"
+            },
+            "credits": {
+              "$ref": "#/$defs/blocks/credits"
             },
             "custom-fields": {
               "$ref": "#/$defs/blocks/custom-fields"
@@ -6515,6 +6520,30 @@
               "secretStorage": {
                 "type": "string",
                 "default": "vault"
+              }
+            }
+          }
+        }
+      },
+      "credits": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "decimals": {
+                "type": "number",
+                "default": 2
+              },
+              "enforce": {
+                "type": "boolean",
+                "default": true
+              },
+              "lowBalance": {
+                "type": "number",
+                "default": 0
               }
             }
           }

@@ -1,0 +1,340 @@
+---
+title: Credits
+description: Give each tenant a credit balance from plan allowances, top-up packs and adjustments, price usage meters on a rate card, show what an action costs before it runs, and refuse or warn when the balance is low.
+---
+
+`credits` turns usage into one number your users understand: a balance of
+credits. A plan grants an allowance each period, a customer buys top-up packs,
+and support corrects the balance with an adjustment. Every action you meter
+with [usage](/docs/blocks/usage) costs a price from a rate card, so the app can
+show the cost before the action runs and what is left after it.
+
+```bash
+better-supabase add credits   # adds usage, tenant and access as well
+```
+
+```ts
+import { createCredits } from "better-supabase/blocks/credits";
+```
+
+The module requires `usage`. With `outbox` it records the `credit_grant.*`,
+`credit_transaction.*`, `credit_account.*`, `credit_rate.*` and
+`credit_allowance.*` events, with `audit` grants, revocations and price and
+allowance changes are audited, with `notifications` a low balance notifies the
+tenant's credit managers, with `entitlements` a plan's allowance follows the
+tenant's plan, and with `ledger` every change posts on a `credit_balance`
+account per tenant.
+
+## Why a block of its own
+
+[Usage](/docs/blocks/usage) counts what a tenant did and caps it per meter with
+quotas. A quota answers "how many exports are left this month", one meter at a
+time. Credits answer "how much can I still do", across every meter, with one
+balance that a pack can top up. The `credits` block reads usage rather than
+replacing it: usage still owns the counters, the history and the Stripe
+report, and credits price them.
+
+[Stored value](/docs/blocks/stored-value) sells credit to a tenant's own
+customers in money or in units. `credits` is the balance of the tenant itself,
+the one your SaaS bills.
+
+## What an action costs
+
+The rate card maps a usage meter to a price: `credits` per `per` units of the
+meter. Show it to your users as a table, read from `rates()`:
+
+| Action             | Meter        | Unit   | Credits | Per   | One action costs                          |
+| ------------------ | ------------ | ------ | ------- | ----- | ----------------------------------------- |
+| AI answer          | `ai.tokens`  | token  | 1       | 1,000 | 2.5 credits for an answer of 2,500 tokens |
+| PDF export         | `exports`    | export | 5       | 1     | 5 credits                                 |
+| Image generation   | `images`     | image  | 10      | 1     | 10 credits                                |
+| Storage            | `storage.gb` | GB     | 0.5     | 1     | 0.5 credits per GB recorded               |
+| Seat (in the plan) | `seats`      | seat   | no rate | -     | free                                      |
+
+```ts
+const credits = createCredits({ transport, service, tenant: organizationId });
+
+await credits
+  .setRate({
+    meter: "ai.tokens",
+    credits: 1,
+    per: 1000,
+    unit: "token",
+    label: "AI answer",
+  })
+  .orThrow();
+await credits
+  .setRate({ meter: "exports", credits: 5, label: "PDF export" })
+  .orThrow();
+
+const card = await credits.rates().orThrow();
+// [{ meter: "ai.tokens", credits: 1, per: 1000, unit: "token", label: "AI answer", ... }, ...]
+```
+
+A cost is `quantity * credits / per`, rounded up to the module's `decimals`
+(default 2), so a fractional rate never charges less than the card says. A
+meter without a rate costs nothing. When the usage block has a meter catalog,
+`setRate` refuses a meter outside it with `CREDITS_METER_UNKNOWN`, and a rate
+without a unit or label shows the catalog's.
+
+## Tables
+
+| Table                 | Holds                                                                                                     |
+| --------------------- | --------------------------------------------------------------------------------------------------------- |
+| `credit_grants`       | One source of credits: its kind (`allowance`, `top_up`, `adjustment`), amount, what remains, expiry       |
+| `credit_transactions` | The history: grants, consumption per meter, adjustments, expiries and revocations, with the balance after |
+| `credit_accounts`     | One row per tenant: the low-balance threshold and when the last notice went out                           |
+| `credit_rates`        | The rate card: credits per unit of each meter                                                             |
+| `credit_allowances`   | The credits a plan, or one tenant, gets each period                                                       |
+
+Members with `credits.read` read the grants, the history and the account of
+their organization. Every signed-in user reads the rate card. Writes go
+through the functions.
+
+## Permissions
+
+| Key              | Lets the caller                                                                     |
+| ---------------- | ----------------------------------------------------------------------------------- |
+| `credits.read`   | read the balance, estimates, grants and history; the default `member` role holds it |
+| `credits.manage` | set the low-balance threshold; the default `admin` role holds it                    |
+| `credits.grant`  | a platform key: grant, adjust and revoke credits, and set rates and allowances      |
+
+Spending credits records usage, so `spend` needs `usage.record`. Grants, rates
+and allowances belong to the platform: the service role (a payment webhook, a
+job) or platform staff with `credits.grant` set them, never a tenant's own
+admin.
+
+## Grants and the order they are spent in
+
+```ts
+// A plan allowance: 1,000 credits each billing period for every tenant.
+await credits
+  .setAllowance({ plan: "*", amount: 1000, period: "billing" })
+  .orThrow();
+await credits.setAllowance({ plan: "pro", amount: 10000 }).orThrow();
+
+// A top-up pack bought at checkout, valid for a year.
+await credits
+  .grant({
+    amount: 5000,
+    expiresAt: Temporal.Now.instant().add({ hours: 24 * 365 }),
+    reference: { type: "checkout_session", id: session.id },
+    requestKey: `checkout:${session.id}`,
+  })
+  .orThrow();
+
+// A correction by support, with a reason.
+await credits.adjust({ amount: 250, reason: "Outage on 3 December" }).orThrow();
+await credits.adjust({ amount: -100, reason: "Duplicate pack" }).orThrow();
+```
+
+| Kind         | Comes from                                     | Expires                                |
+| ------------ | ---------------------------------------------- | -------------------------------------- |
+| `allowance`  | `setAllowance`, once per period, on first use  | at the end of the period, so it resets |
+| `top_up`     | `grant`, from a payment webhook or a job       | on `expiresAt`, or never without one   |
+| `adjustment` | `adjust` with an amount above zero, or `grant` | on `expiresAt`, or never without one   |
+
+A debit takes the grant that expires first, then the next: the current
+allowance before a pack that never expires. A tenant's own allowance wins over
+its plans'; among plans the largest applies, and plan `*` applies to every
+tenant. The period is `day`, `week`, `month`, `year` or `billing`, which follows
+the subscription through usage's `usage_billing_period` hook. The allowance of
+a period counts in the balance before its first use and becomes a grant then.
+A change to an allowance applies from the next period.
+
+`revoke` takes back what is left of a grant, for a refunded pack. A negative
+`adjust` takes credits away, expiring first, and never below zero. Each
+`requestKey` makes a retried webhook grant once.
+
+## Estimate, check and spend
+
+```ts
+const actions = [
+  { meter: "ai.tokens", quantity: 2500 },
+  { meter: "exports", quantity: 1 },
+];
+
+const estimate = await credits.estimate(actions).orThrow();
+// { total: 7.5, balance: 120, after: 112.5, status: "ok", lines: [{ meter: "ai.tokens", credits: 2.5, ... }, ...] }
+
+const checked = await credits.check(actions);
+if (!checked.ok) {
+  // quota_exceeded, hint CREDITS_INSUFFICIENT: show "Buy more credits"
+}
+
+await credits
+  .spend(actions, { idempotencyKey: `run:${runId}`, source: "report" })
+  .orThrow();
+```
+
+`estimate` prices planned actions and compares them with the balance. Its
+`status` is `insufficient` when the total is more than the balance, `low` when
+the balance after would fall under the threshold, and `ok` otherwise. `check`
+is `estimate` that fails with `quota_exceeded` and the hint
+`CREDITS_INSUFFICIENT` when the balance is short, and passes a `low` estimate
+so the app can warn and go on.
+
+`spend` records the actions on their usage meters and pays for them, all or
+none, under a lock per tenant, so two calls can't both spend the last credits.
+A repeat with the same `idempotencyKey` records and charges nothing.
+
+Any usage recorded on a priced meter pays too, whichever path records it:
+`usage.record`, `consume`, `recordBatch` or the metering of another block. A
+trigger on the usage counters debits the cost of each increase. With the
+option `enforce` (default `true`) usage the balance can't pay for is refused
+with `quota_exceeded` and not recorded. With `enforce: false` the usage is
+recorded, the balance goes to zero, and the transaction keeps the shortfall as
+`uncovered`, for usage that already happened (storage, a finished stream).
+
+The `quota_exceeded` error carries `meter: "credits"`, the balance as `limit`
+and, when an allowance exists, `retryAfter` until it resets, so
+`problemResponse` answers 429 with a `Retry-After`.
+
+## Balance and history
+
+```ts
+const balance = await credits.balance().orThrow();
+// {
+//   balance: 1120, threshold: 100, low: false,
+//   periodStart, periodEnd,
+//   allowance: { amount: 1000, period: "billing", remaining: 880 },
+//   grants: [{ kind: "allowance", remaining: 880, expiresAt }, { kind: "top_up", remaining: 240 }],
+//   meters: [{ meter: "ai.tokens", quantity: 96000, credits: 96, unit: "token" }, { meter: "exports", quantity: 4, credits: 20 }],
+//   used: 116,
+// }
+
+const history = await credits.history({ limit: 50 }).orThrow();
+const older = await credits
+  .history({ before: history.at(-1)?.createdAt })
+  .orThrow();
+```
+
+`balance` breaks the balance down per grant, the one spent next first, and per
+meter for the current period: the allowance's, or the month without one.
+`history` lists the transactions newest first. A grant adds, and a consume,
+adjust, expire or revoke takes away; a debit that spans grants is one row with
+the grants it took from in `slices`. `grants({ includeClosed: true })` lists
+spent, expired and revoked grants too.
+
+## Low balance
+
+```ts
+await credits.setThreshold(100).orThrow();
+```
+
+When a debit leaves the balance under the threshold, the module records
+`credit_account.low_balance_reached` and, with `notifications`, notifies the
+members who hold `credits.manage` once. A grant that lifts the balance back
+over the threshold clears the notice, so the next drop notifies again. The
+option `lowBalance` sets the threshold for tenants that set none; the default
+`0` sends no notice.
+
+## A credits meter
+
+A meter shows the balance next to what the period's allowance started with,
+and what is left after the action the user is about to run. This Server
+Component reads the balance with the request's tenant:
+
+```tsx title="components/credits-meter.tsx"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { getCredits } from "@/lib/credits";
+
+export async function CreditsMeter() {
+  const balance = await (await getCredits()).balance().orThrow();
+  const total = balance.allowance?.amount ?? balance.balance;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Credits</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2">
+        <Progress
+          value={
+            total === 0 ? 0 : Math.min(100, (balance.balance / total) * 100)
+          }
+        />
+        <p className="text-sm">
+          {balance.balance} left, resets {balance.periodEnd.toLocaleString()}
+        </p>
+        {balance.low ? (
+          <p className="text-xs text-destructive">
+            Running low: top up to keep going.
+          </p>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+```
+
+Next to a button that runs a metered action, call `estimate` with the action
+and show `total` as its price and `after` as what will be left, or disable the
+button with a link to buy credits when `status` is `insufficient`.
+
+## Expiry job
+
+```ts
+await credits.expireDue().orThrow();
+```
+
+Reads leave grants past their date out of the balance at once. `expireDue`, on
+the service transport, writes their `expire` transactions and
+`credit_grant.expired` events; the manifest schedules it hourly.
+
+## Options
+
+| Option       | Default | Effect                                                                    |
+| ------------ | ------- | ------------------------------------------------------------------------- |
+| `decimals`   | `2`     | decimal places credits keep, from 0 to 6; costs round up to it            |
+| `enforce`    | `true`  | refuse usage the balance can't pay for; `false` records it as `uncovered` |
+| `lowBalance` | `0`     | the low-balance threshold for tenants that set none; `0` sends no notice  |
+
+## Ledger
+
+With `ledger` installed, every grant and debit posts on the tenant's
+`credits:balance` account (kind `credit_balance`, unit `credit`, scale
+`decimals`) against `credits:pool`, so the ledger balance of the account is the
+tenant's balance and a ledger page can list its entries.
+
+## Hooks and events
+
+The SQL hooks are `before_credit_grant_create`, `after_credit_grant_create`,
+`before_credit_account_consume` and `after_credit_account_consume`. A `before`
+hook can raise to refuse.
+
+| Event                                              | When                                        |
+| -------------------------------------------------- | ------------------------------------------- |
+| `credit_grant.created`                             | an allowance, a top-up or an adjustment     |
+| `credit_grant.expired`                             | a grant passed its date                     |
+| `credit_grant.revoked`                             | a grant was taken back                      |
+| `credit_transaction.consumed`                      | usage or a negative adjustment took credits |
+| `credit_account.updated`                           | the low-balance threshold changed           |
+| `credit_account.low_balance_reached`               | the balance fell under the threshold        |
+| `credit_rate.created`, `.updated`, `.deleted`      | the rate card changed                       |
+| `credit_allowance.created`, `.updated`, `.deleted` | an allowance changed                        |
+
+## Functions
+
+| Function                                                                    | Who                           |
+| --------------------------------------------------------------------------- | ----------------------------- |
+| `credit_balance(tenant)`                                                    | `credits.read`                |
+| `estimate_credits(tenant, actions)`                                         | `credits.read`                |
+| `spend_credits(tenant, actions, idempotency_key, source, metadata, actor)`  | `usage.record`                |
+| `grant_credits(tenant, item)`, `adjust_credits`, `revoke_credit_grant`      | service role, `credits.grant` |
+| `list_credit_grants`, `list_credit_transactions`                            | `credits.read`                |
+| `set_credit_threshold(tenant, threshold)`                                   | `credits.manage`              |
+| `set_credit_rate`, `delete_credit_rate`                                     | service role, `credits.grant` |
+| `list_credit_rates()`                                                       | every signed-in user          |
+| `set_credit_allowance`, `delete_credit_allowance`, `list_credit_allowances` | service role, `credits.grant` |
+| `expire_credits(max_rows)`                                                  | service role                  |
+
+## Limits
+
+- One balance per tenant. Credits per user or per project are not tracked.
+- An allowance does not roll over: what is left expires with the period.
+- Rates are the same for every plan. Give a plan a larger allowance instead of
+  a cheaper rate.
+- A negative adjustment never takes the balance below zero, and `enforce:
+false` keeps the shortfall on the transaction rather than as debt.

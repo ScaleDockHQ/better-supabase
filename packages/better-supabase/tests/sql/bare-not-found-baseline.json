@@ -84,6 +84,8 @@
   "modules/contracts-entitlements.ts": 1,
   "modules/contracts-functions.ts": 4,
   "modules/credentials.ts": 2,
+  "modules/credits-catalog.ts": 1,
+  "modules/credits-functions.ts": 1,
   "modules/custom-fields-archive.ts": 1,
   "modules/custom-fields-keyed.ts": 1,
   "modules/custom-fields-packs.ts": 3,

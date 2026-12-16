@@ -93,3 +93,18 @@ Provider payments over any payable record (an invoice, an order, a booking): eac
 - Tables: `payments`, `payment_refunds`, `payment_disputes`, `payment_accounts`, `payment_methods`, `payment_mandates`
 - Permission keys: `payments.read`, `payments.write`, `payments.manage`
 - Events (`PaymentsEvents`): `payment.authorized`, `payment.cancelled`, `payment.created`, `payment.failed`, `payment.succeeded`, `payment_account.created`, `payment_account.updated`, `payment_dispute.closed`, `payment_dispute.created`, `payment_dispute.updated`, `payment_mandate.activated`, `payment_mandate.collected`, `payment_mandate.created`, `payment_mandate.reversed`, `payment_mandate.revoked`, `payment_method.created`, `payment_method.deleted`, `payment_refund.created`, `payment_refund.failed`, `payment_refund.succeeded`
+
+## credits
+
+A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
+
+- Title: Credits
+- Docs: https://bettersupabase.com/docs/blocks/credits
+- Client: `creditsBlock` from `better-supabase/blocks/credits`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `usage`
+- Works with: `outbox`, `audit`, `notifications`, `entitlements`, `ledger`
+- Entities: `credit_grant`, `credit_account`, `credit_transaction`, `credit_rate`, `credit_allowance`
+- Tables: `credit_grants`, `credit_accounts`, `credit_transactions`, `credit_rates`, `credit_allowances`
+- Permission keys: `credits.read`, `credits.manage`, `credits.grant`
+- Events (`CreditsEvents`): `credit_account.low_balance_reached`, `credit_account.updated`, `credit_allowance.created`, `credit_allowance.deleted`, `credit_allowance.updated`, `credit_grant.created`, `credit_grant.expired`, `credit_grant.revoked`, `credit_rate.created`, `credit_rate.deleted`, `credit_rate.updated`, `credit_transaction.consumed`

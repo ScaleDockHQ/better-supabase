@@ -166,6 +166,7 @@ export const BLOCK_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
   connections: { planned: "Connected accounts: list, sync health and reset under /settings/integrations." },
   subscriptions: { planned: "Subscription desk: plans, a customer's subscriptions, billing runs and failed charges under /sales/subscriptions." },
   "stored-value": { planned: "Stored value desk: wallets, lots, gift cards and the liability under /sales/stored-value." },
+  credits: { planned: "Credits page: balance by grant and meter, the rate card and history under /settings/billing/credits, replacing its ledger view." },
   "document-lifecycle": { planned: "Submit, cancel and amend buttons on the invoice and quote pages, with the amendment chain." },
   "document-links": { planned: "Copy-to buttons on the order page with each line's open quantity, and a close action." },
   "print-formats": { planned: "A letterhead and format editor per legal entity, and a Print PDF button on the invoice page." },

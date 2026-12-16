@@ -14900,6 +14900,128 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "payments.manage"
         }
       }
+    },
+    {
+      "name": "credits",
+      "title": "Credits",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "usage"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "notifications",
+        "entitlements",
+        "ledger"
+      ],
+      "manifest": "credits",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "credit_grant": {
+            "table": "grants",
+            "singular": "credit_grant",
+            "primary": true
+          },
+          "credit_account": {
+            "table": "accounts",
+            "singular": "credit_account"
+          },
+          "credit_transaction": {
+            "table": "transactions",
+            "singular": "credit_transaction"
+          },
+          "credit_rate": {
+            "table": "rates",
+            "singular": "credit_rate"
+          },
+          "credit_allowance": {
+            "table": "allowances",
+            "singular": "credit_allowance"
+          }
+        },
+        "tables": {
+          "grants": {
+            "name": "credit_grants",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "kind": "kind",
+              "amount": "amount",
+              "remaining": "remaining",
+              "expiresAt": "expires_at",
+              "periodStart": "period_start",
+              "status": "status",
+              "reason": "reason",
+              "referenceType": "reference_type",
+              "referenceId": "reference_id",
+              "requestKey": "request_key",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          },
+          "accounts": {
+            "name": "credit_accounts",
+            "columns": {
+              "tenant": "tenant_id",
+              "threshold": "low_threshold",
+              "notifiedAt": "low_notified_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "transactions": {
+            "name": "credit_transactions",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "kind": "kind",
+              "amount": "amount",
+              "uncovered": "uncovered",
+              "grant": "grant_id",
+              "meter": "meter",
+              "quantity": "quantity",
+              "slices": "slices",
+              "balanceAfter": "balance_after",
+              "reason": "reason",
+              "requestKey": "request_key",
+              "actor": "actor_id",
+              "createdAt": "created_at"
+            }
+          },
+          "rates": {
+            "name": "credit_rates",
+            "columns": {
+              "meter": "meter",
+              "credits": "credits",
+              "per": "per",
+              "unit": "unit",
+              "label": "label",
+              "updatedAt": "updated_at"
+            }
+          },
+          "allowances": {
+            "name": "credit_allowances",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "plan": "plan",
+              "amount": "amount",
+              "period": "period",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "credits.read",
+          "manage": "credits.manage",
+          "grant": "credits.grant"
+        }
+      }
     }
   ],
   "manifests": [
@@ -23855,6 +23977,114 @@ export const PRESET_CATALOG: PresetCatalog = {
           "search": [
             "name"
           ]
+        }
+      }
+    },
+    {
+      "name": "credits",
+      "sql": [
+        "credits"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "creditsBlock",
+        "subpath": "better-supabase/blocks/credits"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "CreditAccountEventData"
+        },
+        {
+          "name": "CreditAllowance"
+        },
+        {
+          "name": "CreditAllowanceEventData"
+        },
+        {
+          "name": "CreditAllowancePeriod"
+        },
+        {
+          "name": "CreditGrant",
+          "fields": true
+        },
+        {
+          "name": "CreditGrantEventData"
+        },
+        {
+          "name": "CreditGrantInput",
+          "fields": true
+        },
+        {
+          "name": "CreditGrantKind"
+        },
+        {
+          "name": "CreditGrantResult",
+          "fields": true
+        },
+        {
+          "name": "CreditGrantStatus"
+        },
+        {
+          "name": "CreditRate"
+        },
+        {
+          "name": "CreditRateEventData"
+        },
+        {
+          "name": "CreditTransaction"
+        },
+        {
+          "name": "CreditTransactionEventData"
+        },
+        {
+          "name": "CreditTransactionKind"
+        }
+      ],
+      "events": {
+        "type": "CreditsEvents",
+        "types": [
+          "credit_grant.created",
+          "credit_grant.expired",
+          "credit_grant.revoked",
+          "credit_transaction.consumed",
+          "credit_account.updated",
+          "credit_account.low_balance_reached",
+          "credit_rate.created",
+          "credit_rate.updated",
+          "credit_rate.deleted",
+          "credit_allowance.created",
+          "credit_allowance.updated",
+          "credit_allowance.deleted"
+        ]
+      },
+      "schedules": [
+        {
+          "name": "expire",
+          "cron": "17 * * * *",
+          "runs": "expireDue()",
+          "description": "Expires grants past their date and writes their expire transactions and events."
+        }
+      ],
+      "entityPermissions": {
+        "credit_grant": {
+          "read": "credits.read",
+          "create": "credits.grant"
+        },
+        "credit_account": {
+          "read": "credits.read",
+          "update": "credits.manage"
+        },
+        "credit_rate": {
+          "create": "credits.grant",
+          "update": "credits.grant",
+          "delete": "credits.grant"
+        },
+        "credit_allowance": {
+          "create": "credits.grant",
+          "update": "credits.grant",
+          "delete": "credits.grant"
         }
       }
     },

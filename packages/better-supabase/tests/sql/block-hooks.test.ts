@@ -107,6 +107,12 @@ const REQUIRED: Readonly<Record<string, readonly string[]>> = {
     "before_form_submission",
     "after_form_submission",
   ],
+  credits: [
+    "before_credit_grant_create",
+    "after_credit_grant_create",
+    "before_credit_account_consume",
+    "after_credit_account_consume",
+  ],
   acknowledgements: [
     "before_acknowledgement_assignment_create",
     "after_acknowledgement_assignment_create",
