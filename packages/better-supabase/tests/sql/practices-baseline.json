@@ -221,6 +221,12 @@
     "security-definer-functions": 16,
     "row-triggers": 1
   },
+  "credits": {
+    "security-definer-functions": 163,
+    "row-triggers": 18,
+    "fractional-number-column": 10,
+    "table-without-created-at": 2
+  },
   "custom-fields": {
     "security-definer-functions": 110,
     "fractional-number-column": 1,

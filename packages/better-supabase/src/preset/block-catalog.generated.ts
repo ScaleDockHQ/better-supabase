@@ -6344,6 +6344,45 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/payments",
       "react": null,
       "docs": "/docs/blocks/payments"
+    },
+    {
+      "name": "credits",
+      "title": "Credits",
+      "category": "Billing & commerce",
+      "description": "A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "usage"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "notifications",
+        "entitlements",
+        "ledger"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "credit_account.low_balance_reached",
+        "credit_account.updated",
+        "credit_allowance.created",
+        "credit_allowance.deleted",
+        "credit_allowance.updated",
+        "credit_grant.created",
+        "credit_grant.expired",
+        "credit_grant.revoked",
+        "credit_rate.created",
+        "credit_rate.deleted",
+        "credit_rate.updated",
+        "credit_transaction.consumed"
+      ],
+      "subpath": "better-supabase/blocks/credits",
+      "react": null,
+      "docs": "/docs/blocks/credits"
     }
   ],
   "presets": [
@@ -8611,7 +8650,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "project-budgets",
         "duplicates",
         "connections",
-        "payments"
+        "payments",
+        "credits"
       ]
     }
   ]

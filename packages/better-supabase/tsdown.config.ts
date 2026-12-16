@@ -125,6 +125,7 @@ const entries = [
   "blocks/payments/index",
   "blocks/connections/index",
   "blocks/stored-value/index",
+  "blocks/credits/index",
   "blocks/subscriptions/index",
   "blocks/row-scopes/index",
   "blocks/expenses/index",

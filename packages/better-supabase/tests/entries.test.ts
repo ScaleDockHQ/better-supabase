@@ -80,6 +80,7 @@ const PURE_BARRELS = [
   "blocks/payments",
   "blocks/connections",
   "blocks/stored-value",
+  "blocks/credits",
   "blocks/subscriptions",
   "blocks/field-access",
   "blocks/row-scopes",

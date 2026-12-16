@@ -15928,6 +15928,54 @@
       "ValueWalletTarget"
     ]
   },
+  "./blocks/credits": {
+    "values": [
+      "createCredits",
+      "creditsBlock",
+      "creditsEvents",
+      "dbTransport",
+      "extendBlock",
+      "rpcTransport",
+      "sqlTransport",
+      "withBlockHooks",
+      "wrapTransport"
+    ],
+    "types": [
+      "BlockHooks",
+      "BlockTransport",
+      "BlockTransportMiddleware",
+      "CreditAccountEventData",
+      "CreditAction",
+      "CreditAdjustResult",
+      "CreditAllowance",
+      "CreditAllowanceEventData",
+      "CreditAllowancePeriod",
+      "CreditBalance",
+      "CreditBalanceGrant",
+      "CreditEstimate",
+      "CreditGrant",
+      "CreditGrantEventData",
+      "CreditGrantInput",
+      "CreditGrantKind",
+      "CreditGrantResult",
+      "CreditGrantStatus",
+      "CreditLine",
+      "CreditMeterUse",
+      "CreditRate",
+      "CreditRateEventData",
+      "Credits",
+      "CreditsEvents",
+      "CreditSlice",
+      "CreditsOptions",
+      "CreditSpend",
+      "CreditSpendOptions",
+      "CreditsSqlOptions",
+      "CreditTransaction",
+      "CreditTransactionEventData",
+      "CreditTransactionKind",
+      "RpcClient"
+    ]
+  },
   "./blocks/subscriptions": {
     "values": [
       "createSubscriptions",
