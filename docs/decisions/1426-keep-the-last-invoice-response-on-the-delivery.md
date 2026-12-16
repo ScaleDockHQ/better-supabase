@@ -19,6 +19,18 @@ in a nullable `response_code` column for both directions, moves the state when
 the code ends it, and records `invoice.e_invoice_responded`. Codes have a rank,
 so a late webhook changes nothing, and no clock is compared.
 
+An answer can't be taken back, so `reserve_e_invoice_response` checks the caller
+and stores the code with a UUID before the channel sends it. The UUID is the
+access point's idempotency id, and a retry after a failed send gets the same one.
+Another code is refused until the first is recorded, or until the caller says that
+it did not arrive. A reservation that nobody finishes runs out after five
+minutes. `accept_e_invoice` issues the bill and approves its document in one
+transaction, and every way to approve or reject a received document needs a
+person.
+
+A response comes from the network, so `applyInvoiceResponse` compares its sender
+and document with the invoice that was sent.
+
 ## Alternatives considered
 
 - A table with every response. The event already keeps the history in the

@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:a0a3da97eead2ea9d09d0caefcd5582fd0f1a161e41b8d2df543c80daafbd896
+-- @bsb-hash sha256:32379197321f9957feda1b33b81a9a2bac66608177af2da498f5cdf59feb10fd
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2780,7 +2780,9 @@ as $$
     ('organization', 'better_supabase.payment_mandates', '"better_supabase"."payment_mandates"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.custom_objects', '"better_supabase"."custom_objects"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.custom_object_fields', '"better_supabase"."custom_object_fields"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.custom_object_records', '"better_supabase"."custom_object_records"', 'tenant_id', true, '{}'::text[], true)
+    ('organization', 'better_supabase.custom_object_records', '"better_supabase"."custom_object_records"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_object_unique_values', '"better_supabase"."custom_object_unique_values"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.custom_object_index_values', '"better_supabase"."custom_object_index_values"', 'tenant_id', true, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;

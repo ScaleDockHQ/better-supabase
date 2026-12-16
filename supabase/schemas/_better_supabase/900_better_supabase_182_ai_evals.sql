@@ -1,6 +1,6 @@
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@3 managed
--- @bsb-hash sha256:fef08e999aeb1b44424db18572c6632c66ecae6cb89cde7c6214c7608d968c25
+-- @bsb-hash sha256:ed7e1be527c0d525b43fe2f4997b53ead7b9ba0452f52b967b62f155d5790b27
 -- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1354,7 +1354,8 @@ grant execute on function "better_supabase"."list_eval_monitors"(uuid, integer) 
 -- The completed ai-chat runs an enabled monitor still has to score, oldest
 -- first, with the question and the answer. Which runs are in the sample depends
 -- on the monitor and the run alone, so a retry picks the same ones. Runs from
--- before the monitor, or that ended over 7 days ago, are left out.
+-- before the monitor, or that ended over 7 days ago, are left out, and so are
+-- those of temporary chats, which are not kept.
 create or replace function "better_supabase"."list_eval_monitor_samples"(monitor uuid, max_rows integer default 50)
 returns jsonb
 language plpgsql
@@ -1381,6 +1382,7 @@ begin
       select x."id" as id, x."model" as model, x."provider_generation_id" as response_id, x."ended_at" as ended_at,
         (select string_agg(p.value ->> 'text', '' order by p.ordinality) from jsonb_array_elements(case when jsonb_typeof(q."parts") = 'array' then q."parts" else '[]'::jsonb end) with ordinality as p(value, ordinality) where p.value ->> 'type' = 'text') as input, (select string_agg(p.value ->> 'text', '' order by p.ordinality) from jsonb_array_elements(case when jsonb_typeof(a."parts") = 'array' then a."parts" else '[]'::jsonb end) with ordinality as p(value, ordinality) where p.value ->> 'type' = 'text') as output
       from "better_supabase"."ai_runs" x
+      join "better_supabase"."ai_chats" c on c."id" = x."chat_id" and not c."is_temporary"
       join "better_supabase"."ai_messages" a on a."chat_id" = x."chat_id" and a."id" = x."assistant_message_id"
       join "better_supabase"."ai_messages" q on q."chat_id" = a."chat_id" and q."id" = a."parent_id"
       where x."status" = 'completed'

@@ -67,15 +67,33 @@ describe("createKeyDirectory", () => {
     ]);
   });
 
-  it("reads a JWK Set URL and names it without its query", async () => {
+  it("reads a JWK Set URL and names it with its query", async () => {
     const { resolve, fetched } = resolver(() =>
       Response.json({ keys: [{ ...publicKey, kid: "label" }] }),
     );
 
-    expect(
-      await resolve({ url: `${AGENT}/keys?v=2`, type: "jwks_uri" }, kid),
-    ).toMatchObject({ ok: true, key: { agent: `${AGENT}/keys` } });
-    expect(fetched).toHaveBeenCalledWith(`${AGENT}/keys?v=2`);
+    // With the query dropped, ?user=a and ?user=b would be one agent.
+    for (const url of [`${AGENT}/keys?user=a`, `${AGENT}/keys?user=b`]) {
+      expect(await resolve({ url, type: "jwks_uri" }, kid)).toMatchObject({
+        ok: true,
+        key: { agent: url },
+      });
+      expect(fetched).toHaveBeenCalledWith(url);
+    }
+  });
+
+  it("reads the well-known URL by its own rules as a JWK Set URL too", async () => {
+    const { resolve } = resolver(() => Response.json({ keys: [publicKey] }));
+
+    for (const agent of [
+      {
+        url: `${AGENT}/.well-known/http-message-signatures-directory`,
+        type: "jwks_uri",
+      },
+      DIRECTORY,
+    ]) {
+      expect((await resolve(agent, kid)).ok).toBe(false);
+    }
   });
 
   it.each([
@@ -83,6 +101,8 @@ describe("createKeyDirectory", () => {
     { url: `${AGENT}/path`, type: "directory" },
     { url: `${AGENT}/?q=1`, type: "directory" },
     { url: "https://user:pass@agent.example.com", type: "directory" },
+    { url: `${AGENT}/keys#a`, type: "jwks_uri" },
+    { url: `${AGENT}/keys#`, type: "jwks_uri" },
     { url: "data:application/json,{}", type: "jwks_uri" },
     { url: "not a url", type: "directory" },
     { url: `${AGENT}/card`, type: "cimd" },
@@ -146,6 +166,45 @@ describe("createKeyDirectory", () => {
     expect(() =>
       createKeyDirectory({ allowAgents: ["http://known.example"] }),
     ).toThrow("https origin");
+    expect(() =>
+      createKeyDirectory({ allowAgents: ["https://known.example/keys#a"] }),
+    ).toThrow("https origin");
+  });
+
+  it("allows an origin's directory, and a JWK Set only by its exact URL", async () => {
+    const { resolve, fetched } = resolver(
+      (url) =>
+        url.endsWith("directory")
+          ? answer([publicKey])
+          : Response.json({ keys: [publicKey] }),
+      { allowAgents: [AGENT, "https://files.example/agent.json?v=1"] },
+    );
+
+    const allows = async (url: string, type = "jwks_uri") =>
+      (await resolve({ url, type }, kid)).ok;
+
+    // Anybody who can put a file on these hosts could sign as them otherwise.
+    expect(await allows(`${AGENT}/uploads/keys.json`)).toBe(false);
+    expect(await allows("https://files.example", "directory")).toBe(false);
+    expect(await allows("https://files.example/agent.json")).toBe(false);
+    expect(await allows("https://files.example/agent.json?v=2")).toBe(false);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(await allows(AGENT, "directory")).toBe(true);
+    expect(await allows("https://files.example/agent.json?v=1")).toBe(true);
+  });
+
+  it("checks the times of a cached key on every lookup", async () => {
+    const { resolve, clock } = resolver(() =>
+      answer([{ ...publicKey, nbf: NOW / 1000 + 10, exp: NOW / 1000 + 30 }], {
+        "cache-control": "max-age=3600",
+      }),
+    );
+
+    expect((await resolve(DIRECTORY, kid)).ok).toBe(false);
+    clock.now += 10_000;
+    expect((await resolve(DIRECTORY, kid)).ok).toBe(true);
+    clock.now += 20_000;
+    expect((await resolve(DIRECTORY, kid)).ok).toBe(false);
   });
 
   it.each([
@@ -229,5 +288,21 @@ describe("createKeyDirectory", () => {
     expect(
       await resolve({ url: "https://b.example", type: "directory" }, kid),
     ).toEqual({ ok: false, reason: "Too many key directories are being read" });
+  });
+
+  it("leaves reads for other agents when one origin is slow", async () => {
+    const { resolve } = resolver((url) =>
+      url.startsWith(AGENT)
+        ? Promise.withResolvers<Response>().promise
+        : answer([publicKey]),
+    );
+
+    for (let i = 0; i < 20; i += 1) {
+      void resolve({ url: `${AGENT}/${String(i)}`, type: "jwks_uri" }, kid);
+    }
+
+    expect(
+      (await resolve({ url: "https://b.example", type: "directory" }, kid)).ok,
+    ).toBe(true);
   });
 });

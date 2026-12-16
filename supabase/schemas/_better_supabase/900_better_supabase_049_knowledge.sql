@@ -1,6 +1,6 @@
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@9 managed
--- @bsb-hash sha256:e8e5ebe203ab248efa37f665b223d5dae2656b28fcc0779d391b5f329346c5ea
+-- @bsb-hash sha256:ae5c29139db87c175e1667be776feb92a0dd6a4a726c4fde8055401e63c311fb
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1144,8 +1144,10 @@ revoke execute on function "better_supabase"."delete_knowledge_document"(uuid) f
 grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
 -- Hybrid search over the chunks the caller can read: the vector and the
--- full-text rankings fused with reciprocal rank fusion (k = 60). Iterative
--- index scans keep looking until enough visible chunks turn up. scopes is a
+-- full-text rankings fused with reciprocal rank fusion (k = 60). Up to
+-- 10000 searched chunks are all compared. More go through the index, whose
+-- iterative scan gives up after hnsw.max_scan_tuples rows of every tenant, so
+-- they are compared as well when it finds too few. scopes is a
 -- list of {"scope", "id"} objects ({"scope": "subject", "type", "id"} for a
 -- record), or {"items": list}; null searches every scope. collections limits it to those collections. System documents count
 -- in every tenant, disabled collections in none, and a collection with a
@@ -1194,7 +1196,7 @@ begin
     perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
   end if;
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
       and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
@@ -1206,7 +1208,7 @@ begin
       ))
       and (knowledge_search.filter is null or x."metadata" @> knowledge_search.filter)
   ),
-  vector_hits as materialized (
+  index_hits as materialized (
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
@@ -1220,8 +1222,21 @@ begin
           and (s.value ->> 'scope' <> 'subject' or ((s.value ->> 'type' is null or s.value ->> 'type' = x."subject_type") and (s.value ->> 'id' is null or s.value ->> 'id' = x."subject_id")))
       ))
       and (knowledge_search.filter is null or x."metadata" @> knowledge_search.filter) and x."embedding_model" = knowledge_search.model)
+      and (select coalesce(sum(docs.chunks), 0) from docs where docs.model = knowledge_search.model) > 10000
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= v_candidates
+    union all
+    select * from (
+      select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
+      from "better_supabase"."knowledge_chunks" t
+      where knowledge_search.query_embedding is not null and t."embedding" is not null
+      and t."document_id" = any(array(select docs.id from docs where docs.model = knowledge_search.model))
+      order by (t."embedding" operator(extensions.<=>) knowledge_search.query_embedding) + 0
+      limit v_candidates
+    ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
     select h.document_id, h.idx, row_number() over (order by h.distance) as rank from vector_hits h
@@ -1268,7 +1283,8 @@ grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.
 -- knowledge_search for each, and compares it with an exact search. recall_bps is the
 -- average share of the k nearest chunks it found, worst_bps the lowest. A chunk
 -- as near as the k-th counts, so duplicates don't lower it. index_used is false
--- when Postgres chose an exact plan by itself, as it does for a small tenant.
+-- for a tenant of up to 10000 chunks, which is searched exactly, and when
+-- Postgres chose an exact plan by itself.
 -- The exact half reads every chunk of the tenant, so run it off peak.
 create or replace function "better_supabase"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
 returns jsonb
@@ -1312,38 +1328,69 @@ begin
     limit coalesce(probe_knowledge_recall.sample, 50)
   loop
     if v_plan is null then
-      execute 'explain (format json) ' || $query$select n.distance from (
+      execute 'explain (format json) ' || $query$with index_hits as materialized (
     select t."embedding" operator(extensions.<=>) $1 as distance
     from "better_supabase"."knowledge_chunks" t
     where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+      and (select coalesce(sum(x."chunk_count"), 0) from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5) > 10000
     order by t."embedding" operator(extensions.<=>) $1
     limit least($6 * 4, 400)
-  ) n order by n.distance limit $6$query$
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= least($6 * 4, 400)
+    union all
+    select * from (
+      select t."embedding" operator(extensions.<=>) $1 as distance
+      from "better_supabase"."knowledge_chunks" t
+      where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+      order by (t."embedding" operator(extensions.<=>) $1) + 0
+      limit least($6 * 4, 400)
+    ) e where (select count(*) from index_hits) < least($6 * 4, 400)
+  )
+  select n.distance from vector_hits n order by n.distance limit $6$query$
         into v_plan using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
-      v_index_used := position('embedding_idx' in v_plan::text) > 0;
+      execute 'select ' || $query$(select coalesce(sum(x."chunk_count"), 0) from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5) > 10000$query$
+        into v_index_used using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+      v_index_used := v_index_used and position('embedding_idx' in v_plan::text) > 0;
     end if;
     v_started := clock_timestamp();
-    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    execute 'select array_agg(r.distance) from (' || $query$with index_hits as materialized (
     select t."embedding" operator(extensions.<=>) $1 as distance
     from "better_supabase"."knowledge_chunks" t
     where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+      and (select coalesce(sum(x."chunk_count"), 0) from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5) > 10000
     order by t."embedding" operator(extensions.<=>) $1
     limit least($6 * 4, 400)
-  ) n order by n.distance limit $6$query$ || ') r'
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= least($6 * 4, 400)
+    union all
+    select * from (
+      select t."embedding" operator(extensions.<=>) $1 as distance
+      from "better_supabase"."knowledge_chunks" t
+      where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+      order by (t."embedding" operator(extensions.<=>) $1) + 0
+      limit least($6 * 4, 400)
+    ) e where (select count(*) from index_hits) < least($6 * 4, 400)
+  )
+  select n.distance from vector_hits n order by n.distance limit $6$query$ || ') r'
       into v_found using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
     v_index_ms := v_index_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
     perform set_config('enable_indexscan', 'off', true);
     v_started := clock_timestamp();
-    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    execute 'select array_agg(r.distance) from (' || $query$with vector_hits as (
     select t."embedding" operator(extensions.<=>) $1 as distance
     from "better_supabase"."knowledge_chunks" t
     where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
     order by t."embedding" operator(extensions.<=>) $1
     limit $6
-  ) n order by n.distance limit $6$query$ || ') r'
+  )
+  select n.distance from vector_hits n order by n.distance limit $6$query$ || ') r'
       into v_exact using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
     v_exact_ms := v_exact_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
     perform set_config('enable_indexscan', v_indexscan, true);

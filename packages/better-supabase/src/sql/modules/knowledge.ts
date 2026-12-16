@@ -13,7 +13,12 @@ import {
   revokeTable,
 } from "../shared.ts";
 import { subjectReadable, subjectsOption } from "../subjects.ts";
-import { efSearchSql, nearestSql, vectorIndexSql } from "../vector-index.ts";
+import {
+  efSearchSql,
+  EXACT_SET_SIZE,
+  nearestHitsSql,
+  vectorIndexSql,
+} from "../vector-index.ts";
 import { registryReadable } from "./attachments-app.ts";
 import {
   COLLECTION_GRANTS,
@@ -517,6 +522,9 @@ ${userGrant(`${fn("knowledge_subject_readable")}(text, text)`)}
       ))
       and (knowledge_search.filter is null${doc("metadata") ? ` or x.${d.metadata} @> knowledge_search.filter` : ""})`;
 
+  const modelDocuments =
+    "select docs.id from docs where docs.model = knowledge_search.model";
+
   return `${schemaPreamble(ctx)}
 ${knowledgeCollectionsSql(ctx)}
 -- Documents for retrieval: uploaded files, pasted text and synced rows, split
@@ -793,8 +801,10 @@ $$;
 ${userGrant(`${fn("delete_knowledge_document")}(uuid)`)}
 
 -- Hybrid search over the chunks the caller can read: the vector and the
--- full-text rankings fused with reciprocal rank fusion (k = 60). Iterative
--- index scans keep looking until enough visible chunks turn up. scopes is a
+-- full-text rankings fused with reciprocal rank fusion (k = 60). Up to
+-- ${String(EXACT_SET_SIZE)} searched chunks are all compared. More go through the index, whose
+-- iterative scan gives up after hnsw.max_scan_tuples rows of every tenant, so
+-- they are compared as well when it finds too few. scopes is a
 -- list of {"scope", "id"} objects ({"scope": "subject", "type", "id"} for a
 -- record), or {"items": list}; null searches every scope. collections limits it to those collections. System documents count
 -- in every tenant, disabled collections in none, and a collection with a
@@ -844,23 +854,29 @@ begin
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   ${ef.set}
   with docs as materialized (
-    select x.${d.id} as id, x.${d.tenant} as doc_tenant, x.${d.title} as title, x.${d.model} as model, ${collected ? collectionPriority(ctx, `x.${d.collection}`) : "0"} as priority from ${documents} x
+    select x.${d.id} as id, x.${d.tenant} as doc_tenant, x.${d.title} as title, x.${d.model} as model, ${doc("chunkCount") ? `x.${d.chunkCount} as chunks, ` : ""}${collected ? collectionPriority(ctx, `x.${d.collection}`) : "0"} as priority from ${documents} x
     where ${searched}
   ),
-  vector_hits as materialized (
-    ${nearestSql(embedding.target, {
-      columns: [
-        [`t.${c.document}`, "document_id"],
-        [`t.${c.index}`, "idx"],
-      ],
-      from: `${chunks} t`,
-      column: `t.${c.embedding}`,
-      query: "knowledge_search.query_embedding",
-      where: `knowledge_search.query_embedding is not null and t.${c.embedding} is not null
+  ${nearestHitsSql(embedding.target, {
+    columns: [
+      [`t.${c.document}`, "document_id"],
+      [`t.${c.index}`, "idx"],
+    ],
+    from: `${chunks} t`,
+    column: `t.${c.embedding}`,
+    query: "knowledge_search.query_embedding",
+    where: `knowledge_search.query_embedding is not null and t.${c.embedding} is not null
       and t.${c.document} in (select x.${d.id} from ${documents} x where ${searched} and x.${d.model} = knowledge_search.model)`,
-      limit: "v_candidates",
-    })}
-  ),
+    limit: "v_candidates",
+    ...(doc("chunkCount")
+      ? {
+          setSize:
+            "(select coalesce(sum(docs.chunks), 0) from docs where docs.model = knowledge_search.model)",
+        }
+      : {}),
+    exactWhere: `knowledge_search.query_embedding is not null and t.${c.embedding} is not null
+      and t.${c.document} = any(array(${modelDocuments}))`,
+  })},
   vector_ranked as (
     select h.document_id, h.idx, row_number() over (order by h.distance) as rank from vector_hits h
   ),
@@ -1071,7 +1087,7 @@ export const KNOWLEDGE: BlockSqlDefinition = {
     {
       from: 8,
       description:
-        "options.index (full, the default, or binary) picks the index of knowledge_chunks.embedding: binary indexes one bit per dimension and re-scores options.rescore candidates per row on the stored vector. knowledge_search takes ef_search as a tenth argument (the upgrade drops the nine-argument function), and probe_knowledge_recall measures the index against an exact search. The default index stays the same, and knowledge_search now reads large tables through it: it compared every chunk before, so a search can miss a chunk it found, and ef_search raises the recall.",
+        "options.index (full, the default, or binary) picks the index of knowledge_chunks.embedding: binary indexes one bit per dimension and re-scores options.rescore candidates per row on the stored vector. knowledge_search takes ef_search as a tenth argument (the upgrade drops the nine-argument function), and probe_knowledge_recall measures the index against an exact search. The default index stays the same. knowledge_search compares every chunk when the documents it searches hold up to 10,000 of them, and reads larger sets through the index. When the index finds fewer candidates than it was asked for, it compares every chunk as well, so a few documents in a large shared table are no longer missed.",
       sql: () => "",
     },
     {

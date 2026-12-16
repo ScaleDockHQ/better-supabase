@@ -18,7 +18,7 @@ export interface CustomObjectAccess {
   /** The same check for a row policy, without the service caller. */
   readonly policy: (tenant: string, object: string, key: string) => string;
   /** `if not can(...) then raise CUSTOM_OBJECT_FORBIDDEN`. */
-  readonly require: (
+  readonly deny: (
     tenant: string,
     object: string,
     key: string,
@@ -69,7 +69,7 @@ export function customObjectAccess(ctx: BlockSqlContext): CustomObjectAccess {
     manage,
     can,
     policy,
-    require: (
+    deny: (
       tenant,
       object,
       key,

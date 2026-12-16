@@ -1,6 +1,6 @@
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:ba8fe52e201a195d352fc7537329c90244c69085e12e7952c1f6b5e6c24cbcc8
+-- @bsb-hash sha256:942835bc7c256ee34e70a9ac48d2e3fba74ed304a44588a00126555094e3663a
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2878,7 +2878,9 @@ revoke execute on function "better_supabase"."rate_ai_message"(uuid, text, integ
 grant execute on function "better_supabase"."rate_ai_message"(uuid, text, integer, text, text) to authenticated, service_role;
 
 -- Records that the caller was shown a version of the AI notice in a chat they
--- can read. The first time stands: a second call returns the same receipt.
+-- can read. The first time stands: a second call returns the same receipt. Only
+-- a person sees a notice, so an agent acting for them leaves no receipt.
+-- @bsb-human-only
 create or replace function "better_supabase"."record_ai_notice"(chat uuid, version text, locale text default null)
 returns jsonb
 language plpgsql
@@ -2889,6 +2891,9 @@ as $$
 declare
   v_row "better_supabase"."ai_notice_receipts";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

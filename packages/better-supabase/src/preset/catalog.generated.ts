@@ -14932,7 +14932,6 @@ export const PRESET_CATALOG: PresetCatalog = {
           "custom_object": {
             "table": "objects",
             "singular": "custom_object",
-            "keyed": true,
             "primary": true
           },
           "custom_object_field": {

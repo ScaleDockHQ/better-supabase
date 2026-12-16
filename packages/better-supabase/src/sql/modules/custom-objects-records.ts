@@ -74,7 +74,7 @@ export function customObjectRecordFunctions(ctx: BlockSqlContext): string {
     or not ${access.can(`v_row.${r("tenant")}`, `v_row.${r("object")}`, access.read)} then
     ${missing}
   end if;
-  ${access.require(`v_row.${r("tenant")}`, `v_row.${r("object")}`, access.write, `You need ${writeText} to change this record`)}
+  ${access.deny(`v_row.${r("tenant")}`, `v_row.${r("object")}`, access.write, `You need ${writeText} to change this record`)}
   if ${expected} is not null and v_row.${r("updatedAt")} is distinct from ${expected} then
     ${fail(STALE_WRITE, "The record changed since it was read", STALE_WRITE_SQLSTATE)}
   end if;`;
@@ -111,7 +111,7 @@ begin
   if v_object.${o("id")} is null or not ${access.can(`v_object.${o("tenant")}`, `v_object.${o("id")}`, access.read)} then
     ${fail("CUSTOM_OBJECT_NOT_FOUND", "The organization has no custom object with this key", "P0002")}
   end if;
-  ${access.require(`v_object.${o("tenant")}`, `v_object.${o("id")}`, access.write, `You need ${writeText} to add a record`)}
+  ${access.deny(`v_object.${o("tenant")}`, `v_object.${o("id")}`, access.write, `You need ${writeText} to add a record`)}
   insert into ${records} (${r("tenant")}, ${r("object")}, ${r("objectKey")}, ${r("data")}, ${r("createdBy")}, ${r("updatedBy")})
   values (v_object.${o("tenant")}, v_object.${o("id")}, v_object.${o("key")}, coalesce(create_custom_object_record.data, '{}'::jsonb), auth.uid(), auth.uid())
   returning * into v_row;

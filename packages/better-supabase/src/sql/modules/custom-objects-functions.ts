@@ -102,7 +102,7 @@ export function customObjectDefinitionFunctions(ctx: BlockSqlContext): string {
   if v_object.${o("id")} is null or not ${access.can(`v_object.${o("tenant")}`, `v_object.${o("id")}`, access.read)} then
     ${fail("CUSTOM_OBJECT_NOT_FOUND", "No custom object has this id", "P0002")}
   end if;
-  ${access.require(`v_object.${o("tenant")}`, `v_object.${o("id")}`, access.manage, `You need ${manageText} to change a custom object`)}
+  ${access.deny(`v_object.${o("tenant")}`, `v_object.${o("id")}`, access.manage, `You need ${manageText} to change a custom object`)}
   if ${expected} is not null and v_object.${o("updatedAt")} is distinct from ${expected} then
     ${fail(STALE_WRITE, "The custom object changed since it was read", STALE_WRITE_SQLSTATE)}
   end if;`;
@@ -286,7 +286,7 @@ declare
   v_object ${objects};
   v_spec jsonb;
 begin
-  ${access.require("create_custom_object.tenant", "null::uuid", access.manage, `You need ${manageText} to define a custom object`)}
+  ${access.deny("create_custom_object.tenant", "null::uuid", access.manage, `You need ${manageText} to define a custom object`)}
   if create_custom_object.key is null or create_custom_object.key !~ ${key} then
     ${fail("CUSTOM_OBJECT_INVALID", "An object key is lower case letters, digits and underscores, starting with a letter", "22023")}
   end if;

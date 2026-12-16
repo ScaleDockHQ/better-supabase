@@ -64,7 +64,6 @@ const NAMES: BlockSqlNames = {
     custom_object: {
       table: "objects",
       singular: "custom_object",
-      keyed: true,
       primary: true,
     },
     custom_object_field: { table: "fields", singular: "custom_object_field" },
@@ -144,6 +143,7 @@ const NAMES: BlockSqlNames = {
     uniqueValues: {
       name: "custom_object_unique_values",
       app: {},
+      lifecycle: { tenant: "tenant", export: false },
       columns: {
         tenant: "tenant_id",
         field: "field_id",
@@ -154,6 +154,7 @@ const NAMES: BlockSqlNames = {
     indexValues: {
       name: "custom_object_index_values",
       app: {},
+      lifecycle: { tenant: "tenant", export: false },
       columns: {
         tenant: "tenant_id",
         field: "field_id",
