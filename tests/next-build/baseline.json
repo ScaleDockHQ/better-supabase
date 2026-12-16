@@ -1117,7 +1117,7 @@
   "/[locale]/(app)/settings/security/page": {
     "raw": 1421437,
     "gzip": 455875,
-    "brotli": 396053
+    "brotli": 397048
   },
   "/[locale]/(app)/settings/signing-keys/page": {
     "raw": 1354758,
