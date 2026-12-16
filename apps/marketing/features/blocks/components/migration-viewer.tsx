@@ -4,6 +4,9 @@ import type { ReactElement } from "react";
 
 import { FileCodeIcon } from "lucide-react";
 import { useId, useState } from "react";
+import * as v from "valibot";
+
+import type { MigrationFileBody as LoadedFile } from "@/lib/migration-file";
 
 import { Badge } from "@/components/reui/badge";
 import {
@@ -13,6 +16,7 @@ import {
   FrameTitle,
 } from "@/components/reui/frame";
 import { CopyButton } from "@/components/site/copy-button";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -20,17 +24,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { migrationFileBodySchema } from "@/lib/migration-file";
 import { cn } from "@/lib/utils";
 
 export interface MigrationViewerFile {
   readonly id: string;
+  readonly index: number;
   readonly path: string;
   readonly kind: string;
   readonly module: string;
   readonly lines: number;
-  readonly contents: string;
-  /** Shiki's output, rendered on the server from `contents`. */
-  readonly html: string;
 }
 
 const linesLabel = (lines: number): string =>
@@ -38,7 +41,8 @@ const linesLabel = (lines: number): string =>
 
 /**
  * The files `add` writes: a list on the left and the selected file on the
- * right. Every file arrives highlighted, so switching renders without a fetch.
+ * right. Each file loads from the block's files route when it is selected, so
+ * the page carries the file list and no SQL.
  */
 export function MigrationViewer({
   block,
@@ -51,9 +55,43 @@ export function MigrationViewer({
   initial: string;
 }): ReactElement {
   const [selectedId, setSelectedId] = useState(initial);
+
+  const [loaded, setLoaded] = useState<Readonly<Record<string, LoadedFile>>>(
+    {},
+  );
+
+  const [failed, setFailed] = useState(false);
   const viewerId = useId();
   const selected = files.find((file) => file.id === selectedId) ?? files[0];
   const items = files.map((file) => ({ value: file.id, label: file.path }));
+  const body = selected === undefined ? undefined : loaded[selected.id];
+
+  const select = (file: MigrationViewerFile) => {
+    setSelectedId(file.id);
+
+    if (loaded[file.id] !== undefined) {
+      return;
+    }
+
+    setFailed(false);
+
+    fetch(`/blocks/${block}/files/${String(file.index)}`)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(String(response.status));
+        }
+
+        return response.json();
+      })
+      .then((json) => {
+        const parsed = v.parse(migrationFileBodySchema, json);
+
+        setLoaded((current) => ({ ...current, [file.id]: parsed }));
+      })
+      .catch(() => {
+        setFailed(true);
+      });
+  };
 
   return (
     <Frame spacing="sm">
@@ -66,8 +104,10 @@ export function MigrationViewer({
             items={items}
             value={selected?.id ?? null}
             onValueChange={(value) => {
-              if (value !== null) {
-                setSelectedId(value);
+              const file = files.find((item) => item.id === value);
+
+              if (file !== undefined) {
+                select(file);
               }
             }}
           >
@@ -107,7 +147,7 @@ export function MigrationViewer({
                     aria-pressed={active}
                     aria-controls={viewerId}
                     onClick={() => {
-                      setSelectedId(file.id);
+                      select(file);
                     }}
                     className={cn(
                       "flex w-full flex-col gap-1 rounded-md px-2 py-1.5 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -162,20 +202,41 @@ export function MigrationViewer({
                 {linesLabel(selected.lines)}
               </span>
               <CopyButton
-                text={selected.contents}
+                text={body?.contents ?? ""}
                 label={`Copy ${selected.path}`}
               />
             </div>
-            <section
-              id={viewerId}
-
-              aria-label={selected.path}
-              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the code scrolls, so the keyboard needs to reach it
-              tabIndex={0}
-              className="max-h-128 overflow-auto rounded-md text-code leading-6 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_pre]:font-mono"
-              // oxlint-disable-next-line react/no-danger -- Shiki output, rendered on the server from the module registry's SQL.
-              dangerouslySetInnerHTML={{ __html: selected.html }}
-            />
+            {body === undefined ? (
+              <div
+                id={viewerId}
+                className="flex flex-col items-start gap-2 rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground"
+              >
+                <p>
+                  {failed
+                    ? "The file did not load."
+                    : "The file loads when you open it, so the page stays small."}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    select(selected);
+                  }}
+                >
+                  {failed ? "Try again" : "Show the file"}
+                </Button>
+              </div>
+            ) : (
+              <section
+                id={viewerId}
+                aria-label={selected.path}
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the code scrolls, so the keyboard needs to reach it
+                tabIndex={0}
+                className="max-h-128 overflow-auto rounded-md text-code leading-6 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_pre]:font-mono"
+                // oxlint-disable-next-line react/no-danger -- Shiki output, rendered on the server from the module registry's SQL.
+                dangerouslySetInnerHTML={{ __html: body.html }}
+              />
+            )}
           </FramePanel>
         )}
       </div>

@@ -5,7 +5,6 @@ import { FileCodeIcon, WorkflowIcon } from "lucide-react";
 import type { BlockMigrations } from "@/lib/block-migrations";
 import type { CatalogBlock } from "@/lib/blocks";
 
-import { highlight } from "@/components/code-block";
 import { Badge } from "@/components/reui/badge";
 import { Frame, FrameHeader, FramePanel } from "@/components/reui/frame";
 import { LinkButton } from "@/components/site/link-button";
@@ -65,25 +64,22 @@ function lineCount(contents: string): number {
   return contents.replace(/\n$/, "").split("\n").length;
 }
 
-/** The files `add` writes, highlighted here and switched on the client. */
-export async function MigrationFiles({
+/** The files `add` writes; each file loads when it is selected. */
+export function MigrationFiles({
   block,
   migrations,
 }: {
   block: CatalogBlock;
   migrations: BlockMigrations;
 }) {
-  const files = await Promise.all(
-    migrations.files.map(async (file) => ({
-      id: `${file.kind}:${file.path}`,
-      path: file.path,
-      kind: file.kind,
-      module: file.module,
-      lines: lineCount(file.contents),
-      contents: file.contents,
-      html: await highlight(file.contents, "sql"),
-    })),
-  );
+  const files = migrations.files.map((file, index) => ({
+    id: `${file.kind}:${file.path}`,
+    index,
+    path: file.path,
+    kind: file.kind,
+    module: file.module,
+    lines: lineCount(file.contents),
+  }));
 
   const first = files.find((file) => file.module === block.name) ?? files.at(0);
 
