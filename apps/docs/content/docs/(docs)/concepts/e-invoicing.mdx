@@ -69,6 +69,8 @@ const document = toUbl(issued, {
 | `delivery`         | The delivery (BG-13): `date`, defaulting to the invoice's `suppliedOn`, a `location` address and the party's `name` |
 | `payee`            | The payee (BG-10) when someone other than the seller is paid: `name`, `id`, `legalId`                               |
 | `attachments`      | Supporting documents (BG-24): a PDF, image, CSV or spreadsheet as `content` with its `mimeCode`, or a `uri`         |
+| `discountReason`   | The UNCL 5189 `code` and `reason` text of the line and document discounts; default `95`, `Discount`                 |
+| `documentCharge`   | A function from a line to a UNCL 7161 reason, such as `{ code: "FC" }`, to state that line as a document charge     |
 
 Peppol needs a buyer reference or an order reference (`PEPPOL-EN16931-R003`),
 so `toUbl` throws without either. Set them on the invoice through the
@@ -113,14 +115,97 @@ over the categories by their net amount, the way the block spreads it. A total
 that differs from the subtotal plus tax by a few cents goes into the rounding
 amount (BT-114), and the payable amount stays the invoice's total.
 
-`toUbl` throws a `TypeError` when the invoice's prices include tax, since EN
-16931 states net prices, and when its subtotal, tax or total doesn't follow
-from the lines, when the currency has more than two decimals (EN 16931 allows
-two, BR-DEC), and when the period ends before it starts (BR-29). It also throws
-when the invoice has charges added after issue,
-such as dunning fees, since the issued document can't state them: bill a
-charge on an invoice of its own, or leave out `charges` and `chargedTotal` to
-write the invoice as it was issued.
+A line `documentCharge` returns a reason for, such as freight or packaging
+the invoice bills as a line, becomes a document level charge (BG-21) with that
+UNCL 7161 code, the line's VAT category and rate, and the line's description as
+the reason text unless the reason gives one. The totals stay the same, and the
+document keeps at least one line (BR-16).
+
+```ts
+const document = toUbl(issued, {
+  seller,
+  buyer,
+  documentCharge: (line) =>
+    line.description === "Shipping" ? { code: "FC" } : undefined,
+});
+```
+
+`toUbl` throws a `TypeError` when the invoice's subtotal, tax or total doesn't
+follow from the lines, when the currency has more than two decimals (EN 16931
+allows two, BR-DEC), and when the period ends before it starts (BR-29).
+
+### Prices that include VAT
+
+EN 16931 states net amounts, so an invoice whose `pricesIncludeTax` is set is
+converted line by line, the way the invoices block counts it:
+
+- A line's net amount (BT-131) is its gross amount, quantity times unit amount
+  less its discount, less the VAT in it, rounded to the cent on its own.
+- Its net price (BT-146) is the net amount before the discount over the
+  quantity, with up to four more decimals than the currency has. When the
+  quantity doesn't divide it, the price is that amount for the whole quantity,
+  stated as the base quantity (BT-149), so the line amount check
+  (`PEPPOL-EN16931-R120`) holds exactly.
+- A line discount is stated as a net allowance amount, without the gross
+  percentage, which the net amounts don't give back exactly.
+- The discount on the whole invoice is spread over the VAT groups gross, as the
+  block spreads it, and each group's allowance (BT-92) is its share less the VAT
+  in that share.
+
+The VAT per group is the sum of each line's rounded VAT, within one unit of the
+taxable amount times the rate (BR-CO-17), and the total with VAT (BT-112) is the
+invoice's gross total to the cent, with no rounding amount. When an app stored
+the VAT rounded once per group instead, the group's taxable amount is its gross
+amount less that VAT, and the cent the per-line conversion leaves goes onto the
+group's line with the largest net amount, so the lines still add up to the
+taxable amount (BR-CO-10 and BR-S-08).
+
+```ts
+const issued = await db.invoices.issue({ invoiceId }).orThrow();
+// issued.pricesIncludeTax is true: 3 x 121.00 at 21% is written as a line of
+// 300.00 with a net price of 100.00 and 63.00 VAT in the breakdown.
+const document = toUbl(issued, { seller, buyer });
+```
+
+Credit notes with prices that include VAT are converted the same way.
+
+### Charges after issue
+
+An issued invoice can't take a charge added later, such as Dutch WIK collection
+costs or a reminder fee, so `toUbl` throws when the invoice has `charges` or a
+`chargedTotal`. Bill them with `toUblDebitNote(invoice, options)`: a debit note
+of its own, a UBL `Invoice` with type code `383` whose preceding invoice
+reference (BG-3) names the invoice's number and issue date. Give it a number of
+its own from the seller's sequence and an issue date.
+
+```ts
+import { toUblDebitNote } from "better-supabase/e-invoicing";
+
+const debitNote = toUblDebitNote(invoice, {
+  seller,
+  buyer,
+  identifier: "INV-2026-0142",
+  issuedOn: Temporal.Now.plainDateISO(),
+  note: "Buitengerechtelijke incassokosten",
+});
+```
+
+| Option                 | What it writes                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `identifier`           | The debit note's own number (BT-1)                                                             |
+| `issuedOn`             | Its issue date (BT-2)                                                                          |
+| `dueOn`                | Its due date (BT-9); without it the payment terms say "Payment within N days" from the invoice |
+| `note`                 | A note (BT-22), such as the legal basis of the charge                                          |
+| `charges`              | The charges to bill; defaults to the invoice's `charges`                                       |
+| `typeCode`             | `383` (debit note) by default, or `380` for a receiver that books only commercial invoices     |
+| the other `toUbl` ones | The parties, payment, references and the rest, as for `toUbl`                                  |
+
+Each charge is a line of one unit: its `description`, its `amount` without VAT,
+its VAT `category` and `taxRateBps`. A charge without a category is not subject
+to VAT (`O`), as WIK costs are, which compensate damage and are no supply, so
+the debit note leaves out the VAT ids (BR-O-02). It can't share a document with
+rated lines (BR-O-11), which is one reason it is a document of its own. Pass
+`category: "S"` with a rate for a fee that carries VAT; the VAT goes on top.
 
 ### XRechnung
 
