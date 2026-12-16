@@ -1,12 +1,16 @@
 export {
   createCampaigns,
   type Campaign,
+  type CampaignAudienceMember,
+  type CampaignAudiencePreview,
   type CampaignChannel,
   type CampaignConversion,
   type CampaignDelivery,
   type CampaignDispatchReport,
   type CampaignFeedbackKind,
+  type CampaignHeldBackReason,
   type CampaignInput,
+  type CampaignLaunchApproval,
   type CampaignMessage,
   type CampaignRecipient,
   type CampaignRecipientStatus,
@@ -17,6 +21,7 @@ export {
   type CampaignStatus,
   type CampaignSuppression,
   type CampaignSuppressionReason,
+  type CampaignTestReport,
   type CampaignUnsubscribeOptions,
 } from "./campaigns.ts";
 

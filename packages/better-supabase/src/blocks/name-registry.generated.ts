@@ -535,8 +535,9 @@ export interface BlockNameRegistry {
       readonly "recipients": "id" | "campaign" | "tenant" | "subjectType" | "subjectId" | "address" | "variables" | "status" | "reason" | "provider" | "providerMessageId" | "error" | "claimedAt" | "sentAt" | "openedAt" | "clickedAt" | "repliedAt" | "createdAt" | "updatedAt";
       readonly "suppressions": "id" | "tenant" | "channel" | "address" | "reason" | "source" | "campaign" | "detail" | "createdBy" | "createdAt";
       readonly "conversions": "id" | "campaign" | "recipient" | "tenant" | "subjectType" | "subjectId" | "reference" | "value" | "currency" | "occurredAt" | "detail";
+      readonly "testSends": "id" | "campaign" | "tenant" | "address" | "sentBy" | "createdAt";
     };
-    readonly functions: "add_campaign_suppression" | "campaign_settle" | "campaign_stats" | "cancel_campaign" | "claim_campaign_batch" | "get_campaign" | "is_campaign_address_suppressed" | "launch_campaign" | "list_campaign_recipients" | "list_campaign_suppressions" | "page_campaigns" | "record_campaign_conversion" | "record_campaign_delivery" | "record_campaign_feedback" | "remove_campaign_suppression" | "unsubscribe_campaign_address" | "upsert_campaign";
+    readonly functions: "add_campaign_suppression" | "campaign_audience" | "campaign_settle" | "campaign_stats" | "cancel_campaign" | "claim_campaign_batch" | "claim_campaign_test_send" | "get_campaign" | "is_campaign_address_suppressed" | "launch_campaign" | "list_campaign_recipients" | "list_campaign_suppressions" | "page_campaigns" | "preview_campaign_audience" | "record_campaign_conversion" | "record_campaign_delivery" | "record_campaign_feedback" | "remove_campaign_suppression" | "request_campaign_launch_approval" | "unsubscribe_campaign_address" | "upsert_campaign";
     readonly actions: "read" | "write" | "send" | "manage";
     readonly hooks: never;
     readonly entities: {
@@ -1788,7 +1789,7 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "points": "tenant" | "metric" | "grain" | "bucketStart" | "dims" | "value" | "count" | "updatedAt";
     };
-    readonly functions: "metric_definitions" | "metric_series" | "metric_value" | "metrics_rollup";
+    readonly functions: "metric_definitions" | "metric_series" | "metric_status" | "metric_value" | "metrics_backfill" | "metrics_rollup" | "metrics_rollup_range";
     readonly actions: "read" | "manage";
     readonly hooks: "before_metric_rollup" | "after_metric_rollup";
     readonly entities: {};

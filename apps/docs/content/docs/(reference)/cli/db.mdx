@@ -196,6 +196,8 @@ Side effects: Writes to the database, writes files with --file.
 
 The `organizations` block installs `better_supabase.seed_tenant_defaults(tenant, variants, locale)`. It calls the `seed_<block>_defaults` function of every installed block that declares rows (pipelines, the accounting chart, inbox statuses, leave types, tax codes, and others), in install order, and each function skips rows that exist. `create_organization` calls it for the new organization. Set `database.seed.defaults` to `false` to leave it out, or `{ onCreate: false }` to call it yourself. `locale` and `variants` in the same object are the defaults of the function's second and third argument.
 
+With the [metrics](/docs/blocks/metrics#backfill) block installed, the function then calls `metrics_backfill(null, tenant, now(), null)`, so the stored points cover rows the defaults or a create hook put in the past.
+
 ## seed
 
 Define fixtures once, in app casing, checked against your Insert types:
@@ -339,6 +341,19 @@ them, and `--dry-run` shows how many would run. Without a Pro plan the cloud
 answers 402 and the command exits with code 2 and the upgrade address.
 `database.seed.sample` holds the defaults for `size`, `seed`, `locale` and
 `output`.
+
+### Metrics after a seed
+
+Seeded rows usually sit in the past, before the points the
+[metrics](/docs/blocks/metrics#backfill) rollup has stored, so a chart over
+them would stay empty. With the metrics block installed, every seed that
+writes to the database (`--yes`, `--tenant`, `--defaults` and `--sample`)
+calls `metrics_backfill` after its transaction commits: for each seeded
+organization, or for every organization after `--yes` and `--sample`. It
+carries on from where each call stops until every metric reaches its oldest
+row, at most 50 calls per metric, and prints `Rolled up the metrics for the
+seeded rows.` When a long history needs more, it names the metrics, and
+`metrics.backfill()` finishes them.
 
 Side effects: Writes files, writes to the database with `--yes`, writes to the database with `--tenant`, writes to the database with `--defaults`, calls the Better Supabase cloud with `--sample`.
 

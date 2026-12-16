@@ -1,7 +1,7 @@
 -- better-supabase module: seeds
 -- @bsb-block seeds@1 managed
--- @bsb-hash sha256:95c8de0ce76682a5330244a932e580bb0aada3d5a22a9700cda1e29274f636c8
--- seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order. The organizations block calls it when an organization is created.
+-- @bsb-hash sha256:48e63f49784a735ef97cd5905902e3a6af1abb02743ae9344819753ff90359b3
+-- seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order, then backfills the metrics for the organization when the metrics block is installed. The organizations block calls it when an organization is created.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -24,6 +24,7 @@ begin
   perform "better_supabase"."seed_tax_defaults"(p_tenant, p_variants ->> 'tax', p_locale);
   perform "better_supabase"."seed_accounting_defaults"(p_tenant, p_variants ->> 'accounting', p_locale);
   perform "better_supabase"."seed_document_templates_defaults"(p_tenant, p_variants ->> 'document-templates', p_locale);
+  perform "better_supabase"."metrics_backfill"(null, p_tenant, now(), null);
 end;
 $$;
 revoke execute on function "better_supabase".seed_tenant_defaults(uuid, jsonb, text) from public, anon, authenticated;

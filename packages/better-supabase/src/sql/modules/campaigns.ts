@@ -5,6 +5,7 @@ import type {
   BlockSqlEvents,
   BlockSqlNames,
 } from "../context.ts";
+import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { CampaignNames } from "./campaigns-names.ts";
 
@@ -12,7 +13,7 @@ import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import { campaignFunctions } from "./campaigns-functions.ts";
-import { campaignNames } from "./campaigns-names.ts";
+import { campaignNames, launchApprovals } from "./campaigns-names.ts";
 
 const CAMPAIGN_PAYLOAD = [
   "organizationId",
@@ -51,6 +52,10 @@ const EVENTS: BlockSqlEvents<CampaignsEvents> = {
   "campaign.cancelled": {
     subject: "campaigns",
     payload: [...CAMPAIGN_PAYLOAD],
+  },
+  "campaign.test_sent": {
+    subject: "campaigns",
+    payload: [...CAMPAIGN_PAYLOAD, "addressCount"],
   },
   "campaign_recipient.skipped": {
     subject: "campaigns",
@@ -110,7 +115,7 @@ const NAMES: BlockSqlNames = {
     },
   },
   events: EVENTS,
-  options: ["addresses"],
+  options: ["addresses", "launchApproval"],
   tables: {
     campaigns: {
       name: "campaigns",
@@ -201,11 +206,24 @@ const NAMES: BlockSqlNames = {
         detail: "detail",
       },
     },
+    testSends: {
+      name: "campaign_test_sends",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "sentBy", export: true },
+      columns: {
+        id: "id",
+        campaign: "campaign_id",
+        tenant: "tenant_id",
+        address: "address",
+        sentBy: "sent_by",
+        createdAt: "created_at",
+      },
+    },
   },
 };
 
 function tables(ctx: BlockSqlContext, n: CampaignNames): string {
-  const { t, c, r, s, v } = n;
+  const { t, c, r, s, v, x } = n;
   const segments = n.segments;
   const policy = (table: string): string => `${ctx.tableName(table).name}_read`;
   const index = (name: string): string => ctx.naming.rename(name);
@@ -299,10 +317,26 @@ create table if not exists ${t("conversions")} (
 create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("conversions").name}_reference_key`)} on ${t("conversions")} (${v("campaign")}, ${v("reference")}) where ${v("reference")} is not null;
 create index if not exists ${index("campaign_conversions_recipient_idx")} on ${t("conversions")} (${v("recipient")});
 ${lockTable(t("conversions"), { read: true })}
+-- One row per address a test send went to. They count against the hourly
+-- test limit of the campaign and never become recipients, so stats and
+-- suppressions ignore them.
+create table if not exists ${t("testSends")} (
+  ${x("id")} uuid primary key default gen_random_uuid(),
+  ${x("campaign")} uuid not null references ${t("campaigns")} (${c("id")}) on delete cascade,
+  ${x("tenant")} ${ctx.idType} not null,
+  ${x("address")} text not null check (length(${x("address")}) between 1 and 320),
+  ${x("sentBy")} uuid references auth.users (id) on delete set null,
+  ${x("createdAt")} timestamptz not null default now()
+);
+create index if not exists ${index("campaign_test_sends_campaign_idx")} on ${t("testSends")} (${x("campaign")}, ${x("createdAt")});
+create index if not exists ${index("campaign_test_sends_tenant_idx")} on ${t("testSends")} (${x("tenant")}, ${x("createdAt")});
+create index if not exists ${index("campaign_test_sends_sent_by_idx")} on ${t("testSends")} (${x("sentBy")}) where ${x("sentBy")} is not null;
+${lockTable(t("testSends"), { read: true })}
 ${renderPolicy(makePolicy({ table: t("campaigns"), name: policy("campaigns"), command: "select", roles: ["authenticated"], using: ctx.scope.check(c("tenant"), n.read) }), { target: t("campaigns") })}
 ${renderPolicy(makePolicy({ table: t("recipients"), name: policy("recipients"), command: "select", roles: ["authenticated"], using: ctx.scope.check(r("tenant"), n.read) }), { target: t("recipients") })}
 ${renderPolicy(makePolicy({ table: t("suppressions"), name: policy("suppressions"), command: "select", roles: ["authenticated"], using: ctx.scope.check(s("tenant"), n.read) }), { target: t("suppressions") })}
 ${renderPolicy(makePolicy({ table: t("conversions"), name: policy("conversions"), command: "select", roles: ["authenticated"], using: ctx.scope.check(v("tenant"), n.read) }), { target: t("conversions") })}
+${renderPolicy(makePolicy({ table: t("testSends"), name: policy("testSends"), command: "select", roles: ["authenticated"], using: ctx.scope.check(x("tenant"), n.read) }), { target: t("testSends") })}
 `;
 }
 
@@ -324,7 +358,22 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "page_campaigns", args: ["{id}", "jsonb"], returns: "jsonb" },
     {
       name: "launch_campaign",
-      args: ["uuid", "timestamptz"],
+      args: ["uuid", "timestamptz", "integer"],
+      returns: "jsonb",
+    },
+    {
+      name: "preview_campaign_audience",
+      args: ["uuid", "integer", "boolean"],
+      returns: "jsonb",
+    },
+    {
+      name: "claim_campaign_test_send",
+      args: ["uuid", "text[]"],
+      returns: "jsonb",
+    },
+    {
+      name: "request_campaign_launch_approval",
+      args: ["uuid", "integer", "text"],
       returns: "jsonb",
     },
     { name: "cancel_campaign", args: ["uuid"], returns: "jsonb" },
@@ -387,6 +436,24 @@ function contract(): readonly BlockSqlContractFunction[] {
   ];
 }
 
+/**
+ * With `options.launchApproval`, the block files launch approvals itself. An
+ * approved request only unlocks `launch_campaign`; nothing runs on approval.
+ */
+const CONTRIBUTES: BlockContributes = {
+  approvals: (own) =>
+    launchApprovals(own) === undefined
+      ? []
+      : [
+          {
+            subject: own.naming.rename("campaign"),
+            access: "declared",
+            filedBy: "block",
+            approve: () => "null;",
+          },
+        ],
+};
+
 export const CAMPAIGNS: BlockSqlDefinition = {
   name: "campaigns",
   scopes: ["tenant"],
@@ -394,7 +461,8 @@ export const CAMPAIGNS: BlockSqlDefinition = {
   description:
     "Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.",
   requires: ["memberships", "permissions", "subjects", "segments"],
-  integrates: ["consents", "outbox", "audit", "data-lifecycle"],
+  integrates: ["consents", "approvals", "outbox", "audit", "data-lifecycle"],
+  contributes: CONTRIBUTES,
   target: "schema",
   modes: ["managed"],
   version: 1,

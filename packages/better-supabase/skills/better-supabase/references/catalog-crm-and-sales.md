@@ -194,11 +194,11 @@ Marketing campaigns to a segment: per-channel consent checked at send time, a su
 - Client: `campaignsBlock` from `better-supabase/blocks/campaigns`
 - Modes: `managed`
 - Requires: `memberships`, `permissions`, `subjects`, `segments`
-- Works with: `consents`, `outbox`, `audit`, `data-lifecycle`
+- Works with: `consents`, `approvals`, `outbox`, `audit`, `data-lifecycle`
 - Entities: `campaign`, `campaign_recipient`, `campaign_suppression`, `campaign_conversion`
 - Tables: `campaigns`, `campaign_recipients`, `campaign_suppressions`, `campaign_conversions`
 - Permission keys: `campaigns.read`, `campaigns.write`, `campaigns.send`, `campaigns.manage`
-- Events: `campaign.cancelled`, `campaign.created`, `campaign.launched`, `campaign.sent`, `campaign.updated`, `campaign_conversion.recorded`, `campaign_recipient.bounced`, `campaign_recipient.complained`, `campaign_recipient.skipped`, `campaign_recipient.unsubscribed`, `campaign_suppression.created`, `campaign_suppression.deleted`
+- Events: `campaign.cancelled`, `campaign.created`, `campaign.launched`, `campaign.sent`, `campaign.test_sent`, `campaign.updated`, `campaign_conversion.recorded`, `campaign_recipient.bounced`, `campaign_recipient.complained`, `campaign_recipient.skipped`, `campaign_recipient.unsubscribed`, `campaign_suppression.created`, `campaign_suppression.deleted`
 
 ## telephony
 

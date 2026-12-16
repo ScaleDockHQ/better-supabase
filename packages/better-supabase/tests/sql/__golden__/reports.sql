@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:e3eb86c8ea9c386cece47dcf09cff2ed3f751cb90e19d98efeff3ecbb1534ad7
+-- @bsb-hash sha256:0f92954d6667d4ddbb72dd4e778bd820caba3cff0786fed927472041d3766d1f
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -306,6 +306,7 @@ declare
   v_m integer := 0;
   v_from text;
   v_condition text;
+  v_base text;
 begin
   if jsonb_typeof(v_def) is distinct from 'object' then
     raise exception 'a definition must be an object' using errcode = '22023', hint = 'REPORT_DEFINITION_INVALID';
@@ -430,6 +431,7 @@ begin
   v_from := (v_cfg ->> 'table') || ' t';
   v_where := array['t.' || quote_ident(v_cfg ->> 'tenant') || ' = ' || quote_nullable(compile_report.tenant)];
   select v_where || coalesce(array_agg(e.value), array[]::text[]) into v_where from jsonb_array_elements_text(v_cfg -> 'where') e;
+  v_base := array_to_string(v_where, ' and ');
   if v_def ? 'filter' and jsonb_typeof(v_def -> 'filter') <> 'null' then
     select count(*) into v_i from jsonb_path_query(v_def -> 'filter', 'strict $.**.type');
     if v_i > 100 then
@@ -450,7 +452,9 @@ begin
     'cells', 'select coalesce(jsonb_agg(jsonb_build_object(''rows'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_rows, ', '), ''), '') || '), ''columns'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_columns, ', '), ''), '') || '), ''values'', jsonb_build_object(' || array_to_string(v_values, ', ') || '))' || case when cardinality(v_order) > 0 then ' order by ' || array_to_string(v_order, ', ') else '' end || '), ''[]''::jsonb) from (select ' || array_to_string(v_selects, ', ') || ' from ' || v_from || ' where ' || v_condition
       || case when cardinality(v_group_aliases) > 0 then ' group by ' || (select string_agg(i::text, ', ') from generate_series(1, cardinality(v_group_aliases)) i) else '' end
       || ' limit ' || (v_limit + 1)::text || ') q',
-    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition
+    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition,
+    'matched', 'select exists (select 1 from ' || v_from || ' where ' || v_condition || ')',
+    'any', 'select exists (select 1 from ' || v_from || ' where ' || v_base || ')'
   );
 end;
 $$;
@@ -482,7 +486,8 @@ grant execute on function "better_supabase"."check_report_definition"(jsonb) to 
 -- Runs a definition for a tenant as the caller. Needs reports.read in the
 -- tenant and the entity's own permission when it declares one; row level
 -- security on the table decides the rows. Returns { entity, columns, cells,
--- totals, rowCount, truncated }.
+-- totals, rowCount, truncated, empty }: empty is null when a row matched,
+-- filtered when the caller sees rows the filters excluded, else no_rows.
 create or replace function "better_supabase"."run_report"(tenant uuid, definition jsonb, extra_filter jsonb default null)
 returns jsonb
 language plpgsql
@@ -496,6 +501,8 @@ declare
   v_totals jsonb;
   v_limit integer;
   v_count integer;
+  v_matched boolean := true;
+  v_any boolean := true;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_report.tenant, 'reports.read'), false)) then
     raise exception 'you cannot run reports in this organization' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
@@ -508,6 +515,15 @@ begin
   execute v_compiled ->> 'cells' into v_cells;
   execute v_compiled ->> 'totals' into v_totals;
   v_count := jsonb_array_length(v_cells);
+  -- An ungrouped run answers one cell even over no rows, so a run of at most
+  -- one cell asks whether any row matched, and then whether the filters
+  -- excluded them all.
+  if v_count <= 1 then
+    execute v_compiled ->> 'matched' into v_matched;
+    if not v_matched then
+      execute v_compiled ->> 'any' into v_any;
+    end if;
+  end if;
   if v_count > v_limit then
     select coalesce(jsonb_agg(e.value order by e.ordinality), '[]'::jsonb) into v_cells
       from jsonb_array_elements(v_cells) with ordinality e(value, ordinality) where e.ordinality <= v_limit;
@@ -518,7 +534,8 @@ begin
     'cells', v_cells,
     'totals', coalesce(v_totals, '{}'::jsonb),
     'rowCount', jsonb_array_length(v_cells),
-    'truncated', v_count > v_limit
+    'truncated', v_count > v_limit,
+    'empty', case when v_matched then null when v_any then 'filtered' else 'no_rows' end
   );
 end;
 $$;
@@ -1122,7 +1139,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:7d1d67540ad5585d66410555e62639b9f5f924b7315d4bb92efcbf61f0336e4b
+-- @bsb-hash sha256:939cc18c38a0e5df060ead1bab09f053b037757be7f15b0bd052465d65c31202
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1427,6 +1444,7 @@ declare
   v_m integer := 0;
   v_from text;
   v_condition text;
+  v_base text;
 begin
   if jsonb_typeof(v_def) is distinct from 'object' then
     raise exception 'a definition must be an object' using errcode = '22023', hint = 'REPORT_DEFINITION_INVALID';
@@ -1551,6 +1569,7 @@ begin
   v_from := (v_cfg ->> 'table') || ' t';
   v_where := array['t.' || quote_ident(v_cfg ->> 'tenant') || ' = ' || quote_nullable(compile_report.tenant)];
   select v_where || coalesce(array_agg(e.value), array[]::text[]) into v_where from jsonb_array_elements_text(v_cfg -> 'where') e;
+  v_base := array_to_string(v_where, ' and ');
   if v_def ? 'filter' and jsonb_typeof(v_def -> 'filter') <> 'null' then
     select count(*) into v_i from jsonb_path_query(v_def -> 'filter', 'strict $.**.type');
     if v_i > 100 then
@@ -1571,7 +1590,9 @@ begin
     'cells', 'select coalesce(jsonb_agg(jsonb_build_object(''rows'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_rows, ', '), ''), '') || '), ''columns'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_columns, ', '), ''), '') || '), ''values'', jsonb_build_object(' || array_to_string(v_values, ', ') || '))' || case when cardinality(v_order) > 0 then ' order by ' || array_to_string(v_order, ', ') else '' end || '), ''[]''::jsonb) from (select ' || array_to_string(v_selects, ', ') || ' from ' || v_from || ' where ' || v_condition
       || case when cardinality(v_group_aliases) > 0 then ' group by ' || (select string_agg(i::text, ', ') from generate_series(1, cardinality(v_group_aliases)) i) else '' end
       || ' limit ' || (v_limit + 1)::text || ') q',
-    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition
+    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition,
+    'matched', 'select exists (select 1 from ' || v_from || ' where ' || v_condition || ')',
+    'any', 'select exists (select 1 from ' || v_from || ' where ' || v_base || ')'
   );
 end;
 $$;
@@ -1603,7 +1624,8 @@ grant execute on function "better_supabase"."check_report_definition"(jsonb) to 
 -- Runs a definition for a tenant as the caller. Needs reports.read in the
 -- tenant and the entity's own permission when it declares one; row level
 -- security on the table decides the rows. Returns { entity, columns, cells,
--- totals, rowCount, truncated }.
+-- totals, rowCount, truncated, empty }: empty is null when a row matched,
+-- filtered when the caller sees rows the filters excluded, else no_rows.
 create or replace function "better_supabase"."run_report"(tenant uuid, definition jsonb, extra_filter jsonb default null)
 returns jsonb
 language plpgsql
@@ -1617,6 +1639,8 @@ declare
   v_totals jsonb;
   v_limit integer;
   v_count integer;
+  v_matched boolean := true;
+  v_any boolean := true;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_report.tenant, 'reports.read'), false)) then
     raise exception 'you cannot run reports in this organization' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
@@ -1629,6 +1653,15 @@ begin
   execute v_compiled ->> 'cells' into v_cells;
   execute v_compiled ->> 'totals' into v_totals;
   v_count := jsonb_array_length(v_cells);
+  -- An ungrouped run answers one cell even over no rows, so a run of at most
+  -- one cell asks whether any row matched, and then whether the filters
+  -- excluded them all.
+  if v_count <= 1 then
+    execute v_compiled ->> 'matched' into v_matched;
+    if not v_matched then
+      execute v_compiled ->> 'any' into v_any;
+    end if;
+  end if;
   if v_count > v_limit then
     select coalesce(jsonb_agg(e.value order by e.ordinality), '[]'::jsonb) into v_cells
       from jsonb_array_elements(v_cells) with ordinality e(value, ordinality) where e.ordinality <= v_limit;
@@ -1639,7 +1672,8 @@ begin
     'cells', v_cells,
     'totals', coalesce(v_totals, '{}'::jsonb),
     'rowCount', jsonb_array_length(v_cells),
-    'truncated', v_count > v_limit
+    'truncated', v_count > v_limit,
+    'empty', case when v_matched then null when v_any then 'filtered' else 'no_rows' end
   );
 end;
 $$;
@@ -2249,7 +2283,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:2b148c9c4b922edecc3152e531acb15f90a5ee3ed02635427d27755caddd9118
+-- @bsb-hash sha256:8faa60bcc3c4b45429a0dd1c6d8437c642ec4a015ed5ffcc039a2601f7952319
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2560,6 +2594,7 @@ declare
   v_m integer := 0;
   v_from text;
   v_condition text;
+  v_base text;
 begin
   if jsonb_typeof(v_def) is distinct from 'object' then
     raise exception 'a definition must be an object' using errcode = '22023', hint = 'REPORT_DEFINITION_INVALID';
@@ -2684,6 +2719,7 @@ begin
   v_from := (v_cfg ->> 'table') || ' t';
   v_where := array['t.' || quote_ident(v_cfg ->> 'tenant') || ' = ' || quote_nullable(compile_report.tenant)];
   select v_where || coalesce(array_agg(e.value), array[]::text[]) into v_where from jsonb_array_elements_text(v_cfg -> 'where') e;
+  v_base := array_to_string(v_where, ' and ');
   if v_def ? 'filter' and jsonb_typeof(v_def -> 'filter') <> 'null' then
     select count(*) into v_i from jsonb_path_query(v_def -> 'filter', 'strict $.**.type');
     if v_i > 100 then
@@ -2704,7 +2740,9 @@ begin
     'cells', 'select coalesce(jsonb_agg(jsonb_build_object(''rows'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_rows, ', '), ''), '') || '), ''columns'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_columns, ', '), ''), '') || '), ''values'', jsonb_build_object(' || array_to_string(v_values, ', ') || '))' || case when cardinality(v_order) > 0 then ' order by ' || array_to_string(v_order, ', ') else '' end || '), ''[]''::jsonb) from (select ' || array_to_string(v_selects, ', ') || ' from ' || v_from || ' where ' || v_condition
       || case when cardinality(v_group_aliases) > 0 then ' group by ' || (select string_agg(i::text, ', ') from generate_series(1, cardinality(v_group_aliases)) i) else '' end
       || ' limit ' || (v_limit + 1)::text || ') q',
-    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition
+    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition,
+    'matched', 'select exists (select 1 from ' || v_from || ' where ' || v_condition || ')',
+    'any', 'select exists (select 1 from ' || v_from || ' where ' || v_base || ')'
   );
 end;
 $$;
@@ -2736,7 +2774,8 @@ grant execute on function "app_private"."check_report_definition"(jsonb) to auth
 -- Runs a definition for a tenant as the caller. Needs reports.read in the
 -- tenant and the entity's own permission when it declares one; row level
 -- security on the table decides the rows. Returns { entity, columns, cells,
--- totals, rowCount, truncated }.
+-- totals, rowCount, truncated, empty }: empty is null when a row matched,
+-- filtered when the caller sees rows the filters excluded, else no_rows.
 create or replace function "app_private"."run_report"(tenant uuid, definition jsonb, extra_filter jsonb default null)
 returns jsonb
 language plpgsql
@@ -2750,6 +2789,8 @@ declare
   v_totals jsonb;
   v_limit integer;
   v_count integer;
+  v_matched boolean := true;
+  v_any boolean := true;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_report.tenant, 'reports.read'), false)) then
     raise exception 'you cannot run reports in this organization' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
@@ -2762,6 +2803,15 @@ begin
   execute v_compiled ->> 'cells' into v_cells;
   execute v_compiled ->> 'totals' into v_totals;
   v_count := jsonb_array_length(v_cells);
+  -- An ungrouped run answers one cell even over no rows, so a run of at most
+  -- one cell asks whether any row matched, and then whether the filters
+  -- excluded them all.
+  if v_count <= 1 then
+    execute v_compiled ->> 'matched' into v_matched;
+    if not v_matched then
+      execute v_compiled ->> 'any' into v_any;
+    end if;
+  end if;
   if v_count > v_limit then
     select coalesce(jsonb_agg(e.value order by e.ordinality), '[]'::jsonb) into v_cells
       from jsonb_array_elements(v_cells) with ordinality e(value, ordinality) where e.ordinality <= v_limit;
@@ -2772,7 +2822,8 @@ begin
     'cells', v_cells,
     'totals', coalesce(v_totals, '{}'::jsonb),
     'rowCount', jsonb_array_length(v_cells),
-    'truncated', v_count > v_limit
+    'truncated', v_count > v_limit,
+    'empty', case when v_matched then null when v_any then 'filtered' else 'no_rows' end
   );
 end;
 $$;
@@ -3376,7 +3427,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:51f8028302d1430d49c3a626987381034c1d3d1f0a43af1ab432e4138d05dc2b
+-- @bsb-hash sha256:b5904acf448a8f91b1722e12738386d9c4ea77d3148a5e6fc07bfadba9746f74
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3681,6 +3732,7 @@ declare
   v_m integer := 0;
   v_from text;
   v_condition text;
+  v_base text;
 begin
   if jsonb_typeof(v_def) is distinct from 'object' then
     raise exception 'a definition must be an object' using errcode = '22023', hint = 'REPORT_DEFINITION_INVALID';
@@ -3805,6 +3857,7 @@ begin
   v_from := (v_cfg ->> 'table') || ' t';
   v_where := array['t.' || quote_ident(v_cfg ->> 'tenant') || ' = ' || quote_nullable(compile_report.tenant)];
   select v_where || coalesce(array_agg(e.value), array[]::text[]) into v_where from jsonb_array_elements_text(v_cfg -> 'where') e;
+  v_base := array_to_string(v_where, ' and ');
   if v_def ? 'filter' and jsonb_typeof(v_def -> 'filter') <> 'null' then
     select count(*) into v_i from jsonb_path_query(v_def -> 'filter', 'strict $.**.type');
     if v_i > 100 then
@@ -3825,7 +3878,9 @@ begin
     'cells', 'select coalesce(jsonb_agg(jsonb_build_object(''rows'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_rows, ', '), ''), '') || '), ''columns'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_columns, ', '), ''), '') || '), ''values'', jsonb_build_object(' || array_to_string(v_values, ', ') || '))' || case when cardinality(v_order) > 0 then ' order by ' || array_to_string(v_order, ', ') else '' end || '), ''[]''::jsonb) from (select ' || array_to_string(v_selects, ', ') || ' from ' || v_from || ' where ' || v_condition
       || case when cardinality(v_group_aliases) > 0 then ' group by ' || (select string_agg(i::text, ', ') from generate_series(1, cardinality(v_group_aliases)) i) else '' end
       || ' limit ' || (v_limit + 1)::text || ') q',
-    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition
+    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition,
+    'matched', 'select exists (select 1 from ' || v_from || ' where ' || v_condition || ')',
+    'any', 'select exists (select 1 from ' || v_from || ' where ' || v_base || ')'
   );
 end;
 $$;
@@ -3857,7 +3912,8 @@ grant execute on function "better_supabase"."check_report_definition"(jsonb) to 
 -- Runs a definition for a tenant as the caller. Needs reports.read in the
 -- tenant and the entity's own permission when it declares one; row level
 -- security on the table decides the rows. Returns { entity, columns, cells,
--- totals, rowCount, truncated }.
+-- totals, rowCount, truncated, empty }: empty is null when a row matched,
+-- filtered when the caller sees rows the filters excluded, else no_rows.
 create or replace function "better_supabase"."run_report"(tenant uuid, definition jsonb, extra_filter jsonb default null)
 returns jsonb
 language plpgsql
@@ -3871,6 +3927,8 @@ declare
   v_totals jsonb;
   v_limit integer;
   v_count integer;
+  v_matched boolean := true;
+  v_any boolean := true;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_report.tenant, 'reports.read'), false)) then
     raise exception 'you cannot run reports in this organization' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
@@ -3883,6 +3941,15 @@ begin
   execute v_compiled ->> 'cells' into v_cells;
   execute v_compiled ->> 'totals' into v_totals;
   v_count := jsonb_array_length(v_cells);
+  -- An ungrouped run answers one cell even over no rows, so a run of at most
+  -- one cell asks whether any row matched, and then whether the filters
+  -- excluded them all.
+  if v_count <= 1 then
+    execute v_compiled ->> 'matched' into v_matched;
+    if not v_matched then
+      execute v_compiled ->> 'any' into v_any;
+    end if;
+  end if;
   if v_count > v_limit then
     select coalesce(jsonb_agg(e.value order by e.ordinality), '[]'::jsonb) into v_cells
       from jsonb_array_elements(v_cells) with ordinality e(value, ordinality) where e.ordinality <= v_limit;
@@ -3893,7 +3960,8 @@ begin
     'cells', v_cells,
     'totals', coalesce(v_totals, '{}'::jsonb),
     'rowCount', jsonb_array_length(v_cells),
-    'truncated', v_count > v_limit
+    'truncated', v_count > v_limit,
+    'empty', case when v_matched then null when v_any then 'filtered' else 'no_rows' end
   );
 end;
 $$;
@@ -4700,7 +4768,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:a31de8ad963155df04f41678dfcc0ec3f3772323479f46b53106db9638a7b908
+-- @bsb-hash sha256:d2f4e4e89643a2b81c2d57b57df2d8c260e568c68ad93171c719b6d661cf5304
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5000,6 +5068,7 @@ declare
   v_m integer := 0;
   v_from text;
   v_condition text;
+  v_base text;
 begin
   if jsonb_typeof(v_def) is distinct from 'object' then
     raise exception 'a definition must be an object' using errcode = '22023', hint = 'REPORT_DEFINITION_INVALID';
@@ -5124,6 +5193,7 @@ begin
   v_from := (v_cfg ->> 'table') || ' t';
   v_where := array['t.' || quote_ident(v_cfg ->> 'tenant') || ' = ' || quote_nullable(compile_report.tenant)];
   select v_where || coalesce(array_agg(e.value), array[]::text[]) into v_where from jsonb_array_elements_text(v_cfg -> 'where') e;
+  v_base := array_to_string(v_where, ' and ');
   if v_def ? 'filter' and jsonb_typeof(v_def -> 'filter') <> 'null' then
     select count(*) into v_i from jsonb_path_query(v_def -> 'filter', 'strict $.**.type');
     if v_i > 100 then
@@ -5144,7 +5214,9 @@ begin
     'cells', 'select coalesce(jsonb_agg(jsonb_build_object(''rows'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_rows, ', '), ''), '') || '), ''columns'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_columns, ', '), ''), '') || '), ''values'', jsonb_build_object(' || array_to_string(v_values, ', ') || '))' || case when cardinality(v_order) > 0 then ' order by ' || array_to_string(v_order, ', ') else '' end || '), ''[]''::jsonb) from (select ' || array_to_string(v_selects, ', ') || ' from ' || v_from || ' where ' || v_condition
       || case when cardinality(v_group_aliases) > 0 then ' group by ' || (select string_agg(i::text, ', ') from generate_series(1, cardinality(v_group_aliases)) i) else '' end
       || ' limit ' || (v_limit + 1)::text || ') q',
-    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition
+    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition,
+    'matched', 'select exists (select 1 from ' || v_from || ' where ' || v_condition || ')',
+    'any', 'select exists (select 1 from ' || v_from || ' where ' || v_base || ')'
   );
 end;
 $$;
@@ -5176,7 +5248,8 @@ grant execute on function "better_supabase"."check_report_definition"(jsonb) to 
 -- Runs a definition for a tenant as the caller. Needs reports.read in the
 -- tenant and the entity's own permission when it declares one; row level
 -- security on the table decides the rows. Returns { entity, columns, cells,
--- totals, rowCount, truncated }.
+-- totals, rowCount, truncated, empty }: empty is null when a row matched,
+-- filtered when the caller sees rows the filters excluded, else no_rows.
 create or replace function "better_supabase"."run_report"(tenant uuid, definition jsonb, extra_filter jsonb default null)
 returns jsonb
 language plpgsql
@@ -5190,6 +5263,8 @@ declare
   v_totals jsonb;
   v_limit integer;
   v_count integer;
+  v_matched boolean := true;
+  v_any boolean := true;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_report.tenant, 'reports.read'), false)) then
     raise exception 'you cannot run reports in this organization' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
@@ -5202,6 +5277,15 @@ begin
   execute v_compiled ->> 'cells' into v_cells;
   execute v_compiled ->> 'totals' into v_totals;
   v_count := jsonb_array_length(v_cells);
+  -- An ungrouped run answers one cell even over no rows, so a run of at most
+  -- one cell asks whether any row matched, and then whether the filters
+  -- excluded them all.
+  if v_count <= 1 then
+    execute v_compiled ->> 'matched' into v_matched;
+    if not v_matched then
+      execute v_compiled ->> 'any' into v_any;
+    end if;
+  end if;
   if v_count > v_limit then
     select coalesce(jsonb_agg(e.value order by e.ordinality), '[]'::jsonb) into v_cells
       from jsonb_array_elements(v_cells) with ordinality e(value, ordinality) where e.ordinality <= v_limit;
@@ -5212,7 +5296,8 @@ begin
     'cells', v_cells,
     'totals', coalesce(v_totals, '{}'::jsonb),
     'rowCount', jsonb_array_length(v_cells),
-    'truncated', v_count > v_limit
+    'truncated', v_count > v_limit,
+    'empty', case when v_matched then null when v_any then 'filtered' else 'no_rows' end
   );
 end;
 $$;
@@ -5816,7 +5901,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:6b3a9a98926ca9076668abd9bdb96b1f177bd2f1d245f399bcf9c201bcaa2576
+-- @bsb-hash sha256:a75e84e33ffca7ffad666852d53d053e23e2109930e4452aec79b070c42fcd83
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6121,6 +6206,7 @@ declare
   v_m integer := 0;
   v_from text;
   v_condition text;
+  v_base text;
 begin
   if jsonb_typeof(v_def) is distinct from 'object' then
     raise exception 'a definition must be an object' using errcode = '22023', hint = 'REPORT_DEFINITION_INVALID';
@@ -6245,6 +6331,7 @@ begin
   v_from := (v_cfg ->> 'table') || ' t';
   v_where := array['t.' || quote_ident(v_cfg ->> 'tenant') || ' = ' || quote_nullable(compile_report.tenant)];
   select v_where || coalesce(array_agg(e.value), array[]::text[]) into v_where from jsonb_array_elements_text(v_cfg -> 'where') e;
+  v_base := array_to_string(v_where, ' and ');
   if v_def ? 'filter' and jsonb_typeof(v_def -> 'filter') <> 'null' then
     select count(*) into v_i from jsonb_path_query(v_def -> 'filter', 'strict $.**.type');
     if v_i > 100 then
@@ -6265,7 +6352,9 @@ begin
     'cells', 'select coalesce(jsonb_agg(jsonb_build_object(''rows'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_rows, ', '), ''), '') || '), ''columns'', jsonb_build_array(' || coalesce(nullif(array_to_string(v_columns, ', '), ''), '') || '), ''values'', jsonb_build_object(' || array_to_string(v_values, ', ') || '))' || case when cardinality(v_order) > 0 then ' order by ' || array_to_string(v_order, ', ') else '' end || '), ''[]''::jsonb) from (select ' || array_to_string(v_selects, ', ') || ' from ' || v_from || ' where ' || v_condition
       || case when cardinality(v_group_aliases) > 0 then ' group by ' || (select string_agg(i::text, ', ') from generate_series(1, cardinality(v_group_aliases)) i) else '' end
       || ' limit ' || (v_limit + 1)::text || ') q',
-    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition
+    'totals', 'select jsonb_build_object(' || array_to_string(v_totals, ', ') || ') from ' || v_from || ' where ' || v_condition,
+    'matched', 'select exists (select 1 from ' || v_from || ' where ' || v_condition || ')',
+    'any', 'select exists (select 1 from ' || v_from || ' where ' || v_base || ')'
   );
 end;
 $$;
@@ -6297,7 +6386,8 @@ grant execute on function "better_supabase"."check_report_definition"(jsonb) to 
 -- Runs a definition for a tenant as the caller. Needs reports.read in the
 -- tenant and the entity's own permission when it declares one; row level
 -- security on the table decides the rows. Returns { entity, columns, cells,
--- totals, rowCount, truncated }.
+-- totals, rowCount, truncated, empty }: empty is null when a row matched,
+-- filtered when the caller sees rows the filters excluded, else no_rows.
 create or replace function "better_supabase"."run_report"(tenant uuid, definition jsonb, extra_filter jsonb default null)
 returns jsonb
 language plpgsql
@@ -6311,6 +6401,8 @@ declare
   v_totals jsonb;
   v_limit integer;
   v_count integer;
+  v_matched boolean := true;
+  v_any boolean := true;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_report.tenant, 'reports.read'), false)) then
     raise exception 'you cannot run reports in this organization' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
@@ -6323,6 +6415,15 @@ begin
   execute v_compiled ->> 'cells' into v_cells;
   execute v_compiled ->> 'totals' into v_totals;
   v_count := jsonb_array_length(v_cells);
+  -- An ungrouped run answers one cell even over no rows, so a run of at most
+  -- one cell asks whether any row matched, and then whether the filters
+  -- excluded them all.
+  if v_count <= 1 then
+    execute v_compiled ->> 'matched' into v_matched;
+    if not v_matched then
+      execute v_compiled ->> 'any' into v_any;
+    end if;
+  end if;
   if v_count > v_limit then
     select coalesce(jsonb_agg(e.value order by e.ordinality), '[]'::jsonb) into v_cells
       from jsonb_array_elements(v_cells) with ordinality e(value, ordinality) where e.ordinality <= v_limit;
@@ -6333,7 +6434,8 @@ begin
     'cells', v_cells,
     'totals', coalesce(v_totals, '{}'::jsonb),
     'rowCount', jsonb_array_length(v_cells),
-    'truncated', v_count > v_limit
+    'truncated', v_count > v_limit,
+    'empty', case when v_matched then null when v_any then 'filtered' else 'no_rows' end
   );
 end;
 $$;

@@ -6159,7 +6159,11 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "addresses": {}
+              "addresses": {},
+              "launchApproval": {
+                "type": "boolean",
+                "default": false
+              }
             }
           }
         }
@@ -8004,6 +8008,10 @@
               "window": {
                 "type": "string",
                 "default": "3 days"
+              },
+              "backfillChunk": {
+                "type": "string",
+                "default": "30 days"
               }
             }
           }

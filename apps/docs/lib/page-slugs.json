@@ -602,6 +602,7 @@
   "registry/ui-recipes/work-item-grid",
   "registry/ui-recipes/workflow-canvas",
   "registry/ui-recipes/workflow-runs",
+  "registry/ui-recipes/workflow-starter-gallery",
   "registry/ui-recipes/workspace-url-field",
   "repository",
   "repository/aggregates",

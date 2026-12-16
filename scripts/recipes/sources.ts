@@ -578,6 +578,19 @@ export const RECIPES: readonly RecipeSource[] = [
     },
   },
   {
+    slug: "workflow-starter-gallery",
+    title: "Workflow starter gallery",
+    blocks: ["workflow-editor"],
+    kind: "component",
+    description:
+      "Cards for the starter workflows that create a draft definition from the one a member picks and open it in the canvas.",
+    web: {
+      file: `${WEB_APP}/src/features/workflows/builder/components/template-gallery.tsx`,
+      components: ["badge", "button", "card"],
+      glue: [],
+    },
+  },
+  {
     slug: "workflow-runs",
     title: "Workflow runs",
     blocks: ["workflows"],
