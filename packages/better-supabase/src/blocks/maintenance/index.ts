@@ -8,6 +8,7 @@ export {
   type MaintenanceGenerated,
   type MaintenanceGeneratedTask,
   type MaintenanceMeter,
+  type MaintenanceMeterReading,
   type MaintenanceOptions,
   type MaintenancePart,
   type MaintenancePlan,
@@ -50,7 +51,9 @@ export { maintenanceEvents } from "./events.ts";
 export type {
   MaintenanceCalibrationEventData,
   MaintenanceEvents,
+  MaintenanceMeterReadingCorrectedEventData,
   MaintenanceMeterReadingEventData,
+  MaintenanceMeterReplacedEventData,
   MaintenancePlanEventData,
   MaintenancePlanTaskEventData,
   MaintenancePlanWorkOrderEventData,

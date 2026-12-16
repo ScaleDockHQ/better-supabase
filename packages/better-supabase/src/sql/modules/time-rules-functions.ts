@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -308,10 +309,7 @@ declare
   v_week_from date;
   v_week_to date;
 begin
-  select * into v_profile from ${profiles} x where x.${p("id")} = time_rules_evaluate.profile_id and x.${p("tenant")} = time_rules_evaluate.tenant;
-  if not found then
-    ${profileMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_profile from ${profiles} x where x.${p("id")} = time_rules_evaluate.profile_id and x.${p("tenant")} = time_rules_evaluate.tenant;`, profileMissing, "internal function")}
   v_week_from := date_trunc('week', time_rules_evaluate.from_date)::date;
   v_week_to := (date_trunc('week', time_rules_evaluate.to_date) + interval '6 days')::date;
   return (
@@ -418,10 +416,7 @@ begin
   if not ${can("unravel_time.tenant", run)} then
     ${fail("TIME_RULES_FORBIDDEN", "not allowed to run time rules")}
   end if;
-  select * into v_profile from ${profiles} x where x.${p("id")} = unravel_time.profile_id and x.${p("tenant")} = unravel_time.tenant;
-  if not found then
-    ${profileMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_profile from ${profiles} x where x.${p("id")} = unravel_time.profile_id and x.${p("tenant")} = unravel_time.tenant;`, profileMissing, "organization argument")}
   if unravel_time.from_date is null or unravel_time.to_date is null or unravel_time.to_date < unravel_time.from_date
     or unravel_time.to_date - unravel_time.from_date >= ${MAX_DAYS} then
     ${invalid("TIME_RULES_PERIOD_INVALID", `the period runs from a date to a later one, at most ${MAX_DAYS} days`)}

@@ -35,6 +35,27 @@ export interface MaintenanceMeterReadingEventData {
   readonly readAt: string;
 }
 
+/** `maintenance_meter_reading.corrected`. */
+export interface MaintenanceMeterReadingCorrectedEventData {
+  readonly organizationId: string;
+  readonly meterId: string;
+  /** The reading that was wrong. */
+  readonly readingId: string;
+  /** The right value as a decimal string, or null when it was taken back. */
+  readonly value: string | null;
+  readonly reason: string;
+}
+
+/** `maintenance_meter.replaced`. */
+export interface MaintenanceMeterReplacedEventData {
+  readonly organizationId: string;
+  readonly meterId: string;
+  /** What the new meter starts at, as a decimal string. */
+  readonly value: string;
+  readonly readAt: string;
+  readonly reason: string;
+}
+
 /** `maintenance_calibration.recorded`. */
 export interface MaintenanceCalibrationEventData {
   readonly organizationId: string;
@@ -57,6 +78,8 @@ export type MaintenanceEvents = {
   readonly "maintenance_plan.task_opened": MaintenancePlanTaskEventData;
   readonly "maintenance_plan.task_completed": MaintenancePlanTaskEventData;
   readonly "maintenance_meter_reading.recorded": MaintenanceMeterReadingEventData;
+  readonly "maintenance_meter_reading.corrected": MaintenanceMeterReadingCorrectedEventData;
+  readonly "maintenance_meter.replaced": MaintenanceMeterReplacedEventData;
   readonly "maintenance_calibration.recorded": MaintenanceCalibrationEventData;
 };
 
@@ -73,5 +96,8 @@ export const maintenanceEvents: Events<MaintenanceEvents> = defineEvents({
   "maintenance_plan.task_completed": event<MaintenancePlanTaskEventData>(),
   "maintenance_meter_reading.recorded":
     event<MaintenanceMeterReadingEventData>(),
+  "maintenance_meter_reading.corrected":
+    event<MaintenanceMeterReadingCorrectedEventData>(),
+  "maintenance_meter.replaced": event<MaintenanceMeterReplacedEventData>(),
   "maintenance_calibration.recorded": event<MaintenanceCalibrationEventData>(),
 });

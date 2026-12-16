@@ -33,6 +33,7 @@ export const inspectionsBlock: BlockOf<
   entities: {
     inspection: {
       ...inspectionListSurface,
+      offline: "pack",
       mutability: "editable",
       emits: { create: false, update: true },
     },
@@ -41,6 +42,7 @@ export const inspectionsBlock: BlockOf<
       emits: { create: true, update: true },
     },
     inspection_finding: {
+      offline: "pack",
       mutability: "editable",
       emits: { create: true, update: true, delete: true },
     },

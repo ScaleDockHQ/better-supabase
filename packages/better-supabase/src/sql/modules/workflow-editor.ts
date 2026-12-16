@@ -8,7 +8,11 @@ import type {
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { loadRecord } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  whenUntouched,
+} from "../record-guard.ts";
 import {
   extraFieldsArg,
   fail,
@@ -717,12 +721,12 @@ begin
   if input_schema is not null and jsonb_typeof(input_schema) <> 'object' then
     ${fail("WORKFLOW_GRAPH_INVALID", "An input schema is an object", "22023")}
   end if;
-  update ${v} x set ${cv("graph")} = graph, ${cv("compiled")} = null,
+  ${whenUntouched(
+    `update ${v} x set ${cv("graph")} = graph, ${cv("compiled")} = null,
     ${cv("inputSchema")} = coalesce(input_schema, x.${cv("inputSchema")})
   where x.${cv("definition")} = definition and x.${cv("status")} = 'draft'
-  returning * into v_row;
-  if not found then
-    insert into ${v} (${cv("definition")}, ${cv("version")}, ${cv("graph")}, ${cv("inputSchema")}, ${cv("createdBy")}${draftColumn})
+  returning * into v_row;`,
+    `insert into ${v} (${cv("definition")}, ${cv("version")}, ${cv("graph")}, ${cv("inputSchema")}, ${cv("createdBy")}${draftColumn})
     values (
       definition,
       coalesce((select max(y.${cv("version")}) from ${v} y where y.${cv("definition")} = definition), 0) + 1,
@@ -731,8 +735,8 @@ begin
         where y.${cv("definition")} = definition order by y.${cv("version")} desc limit 1)),
       (select auth.uid())${draftValue}
     )
-    returning * into v_row;
-  end if;
+    returning * into v_row;`,
+  )}
   update ${d} x set ${cd("updatedAt")} = now() where x.${cd("id")} = definition;
   return ${versionJson("v_row", true)};
 end;
@@ -763,10 +767,7 @@ declare
   v_missing text[];
   v_service boolean := ${SERVICE_CALLER};
 begin
-  select * into v_row from ${v} x where x.${cv("id")} = version for update;
-  if not found then
-    ${fail("WORKFLOW_NOT_FOUND", "No such workflow version", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${v} x where x.${cv("id")} = version for update;`, fail("WORKFLOW_NOT_FOUND", "No such workflow version", "P0002"), "guard in function")}
   select x.${cd("tenant")} into v_tenant from ${d} x where x.${cd("id")} = v_row.${cv("definition")};
   ${hidden(`v_row.${cv("definition")}`, "v_tenant", fail("WORKFLOW_NOT_FOUND", "No such workflow version", "P0002"))}
   if not (${allowed("v_tenant", "publish")} and ${granted(`v_row.${cv("definition")}`, "v_tenant", "edit")}) then

@@ -10,7 +10,7 @@ import { defineCliCommand } from "../core/command.ts";
 import { CliError } from "../core/errors.ts";
 import { commandMeta } from "../core/manifest.ts";
 import { templateContext } from "../db-reset.ts";
-import { runPgtap, STREAM_IDLE_LIMIT_MS } from "../pgtap/runner.ts";
+import { runPgtap } from "../pgtap/runner.ts";
 
 const ARGS = {
   path: {
@@ -96,10 +96,6 @@ function summary(result: PgtapResult): string {
     ...failed.map((file) => `FAIL ${file.file}: ${file.problem ?? "failed"}`),
     ...(failed.length === 0 ? [] : [""]),
     `${String(result.files.length - failed.length)} of ${String(result.files.length)} file(s) passed, ${String(result.tests)} test(s), ${String(result.shards)} shard(s) from ${result.source}, in ${seconds(result.timings["total"])}.`,
-    ...result.slow.map(
-      (file) =>
-        `Warning: ${file} ran longer than ${String(STREAM_IDLE_LIMIT_MS / 60_000)} minutes; before Supabase CLI 3.6.0, supabase test db drops a file that prints nothing for about six minutes. Update the CLI or split the file.`,
-    ),
   ].join("\n");
 }
 

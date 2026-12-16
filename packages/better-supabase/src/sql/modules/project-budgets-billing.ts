@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecordUnguarded, recordGuard } from "../record-guard.ts";
 import { conflict, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -209,10 +209,7 @@ declare
   v_phase jsonb;
   v_position integer := 0;
 begin
-  select * into v_budget from ${budgets} x where x.${b("project")} = save_project_billing_method.project_id and x.${b("tenant")} = save_project_billing_method.tenant;
-  if not found then
-    ${fail("PROJECT_BUDGET_NOT_FOUND", "the project has no budget", "P0002")}
-  end if;${manageGuard("v_budget")}
+  ${loadRecordUnguarded(`select * into v_budget from ${budgets} x where x.${b("project")} = save_project_billing_method.project_id and x.${b("tenant")} = save_project_billing_method.tenant;`, fail("PROJECT_BUDGET_NOT_FOUND", "the project has no budget", "P0002"), "guard in function")}${manageGuard("v_budget")}
   if save_project_billing_method.phases is not null and jsonb_typeof(save_project_billing_method.phases) <> 'array' then
     ${fail("PROJECT_BILLING_INVALID", "phases must be a list", "22023")}
   end if;
@@ -253,10 +250,7 @@ declare
   v_budget ${budgets}%rowtype;
   v_row ${methods}%rowtype;
 begin${budgetOf("get_project_billing_method.project_id", "v_budget")}
-  select * into v_row from ${methods} x where x.${m("budget")} = v_budget.${b("id")};
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${methods} x where x.${m("budget")} = v_budget.${b("id")};`, `return null;`, "parent record")}
   return ${methodJson("v_row", "v_budget")};
 end;
 $$;
@@ -309,10 +303,7 @@ declare
   v_budget ${budgets}%rowtype;
   v_row ${changes}%rowtype;
 begin
-  select * into v_budget from ${budgets} x where x.${b("project")} = create_change_order.project_id and x.${b("tenant")} = create_change_order.tenant;
-  if not found then
-    ${fail("PROJECT_BUDGET_NOT_FOUND", "the project has no budget", "P0002")}
-  end if;${manageGuard("v_budget")}
+  ${loadRecordUnguarded(`select * into v_budget from ${budgets} x where x.${b("project")} = create_change_order.project_id and x.${b("tenant")} = create_change_order.tenant;`, fail("PROJECT_BUDGET_NOT_FOUND", "the project has no budget", "P0002"), "guard in function")}${manageGuard("v_budget")}
   perform pg_advisory_xact_lock(hashtextextended('change_order:' || v_budget.${b("id")}::text, 0));
   begin
     insert into ${changes} (${c("tenant")}, ${c("budget")}, ${c("number")}, ${c("title")}, ${c("kind")}, ${c("hours")}, ${c("amount")}, ${c("reason")}, ${c("createdBy")})

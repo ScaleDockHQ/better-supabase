@@ -11,6 +11,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { uniqueContributions } from "../contributions.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -377,10 +378,7 @@ declare
   v_status text;
   v_done boolean;
 begin
-  select * into v_run from ${runs} r where r.${c("id")} = bulk_step.run_id for update;
-  if not found then
-    ${fail("BULK_RUN_NOT_FOUND", "bulk run not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${c("id")} = bulk_step.run_id for update;`, fail("BULK_RUN_NOT_FOUND", "bulk run not found", "P0002"), "service caller")}
   if v_run.${c("status")} in ('completed', 'failed') then
     return jsonb_build_object('id', v_run.${c("id")}, 'status', v_run.${c("status")}, 'done', true);
   end if;

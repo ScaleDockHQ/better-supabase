@@ -3,6 +3,7 @@ import type { Parts } from "./bookings-public.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, lockTable, serviceGrant, userGrant } from "../shared.ts";
 import {
   allowed,
@@ -188,21 +189,18 @@ declare
   v_booked jsonb := '[]'::jsonb;
   v_skipped jsonb := '[]'::jsonb;
 begin
-  select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = book_series.service and ${s("active")};
-  if not found then
-    ${fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")}
-  end if;
-  if ${allowed(p.scope, "v_tenant", p.manage)} then
+  ${loadRecord(
+    `select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = book_series.service and ${s("active")};`,
+    fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002"),
+    `if ${allowed(p.scope, "v_tenant", p.manage)} then
     v_user := coalesce(nullif(v_customer ->> 'userId', '')::uuid, v_user);
   elsif not ${allowed(p.scope, "v_tenant", p.create)} then
     ${fail("BOOKING_FORBIDDEN", "not allowed to book")}
   else
     v_customer := v_customer || jsonb_build_object('email', coalesce(v_customer ->> 'email', auth.email()));
-  end if;
-  select ${r("tz")} into v_tz from ${p.resources} where ${r("id")} = book_series.resource and ${r("tenant")} = v_tenant and ${r("active")};
-  if not found then
-    ${fail("BOOKING_RESOURCE_NOT_FOUND", "resource not found", "P0002")}
-  end if;
+  end if;`,
+  )}
+  ${loadRecordUnguarded(`select ${r("tz")} into v_tz from ${p.resources} where ${r("id")} = book_series.resource and ${r("tenant")} = v_tenant and ${r("active")};`, fail("BOOKING_RESOURCE_NOT_FOUND", "resource not found", "P0002"), "organization argument")}
   v_tz := coalesce(nullif(book_series.rule ->> 'tz', ''), v_tz);
   insert into ${series} (${e("tenant")}, ${e("service")}, ${e("resource")}, ${e("rule")}, ${e("startsAt")}, ${e("tz")}, ${e("customerName")}, ${e("customerEmail")}, ${e("customerUser")}, ${e("createdBy")})
   values (v_tenant, book_series.service, book_series.resource, book_series.rule - 'tz', book_series.starts_at, v_tz, v_customer ->> 'name', lower(v_customer ->> 'email'), v_user, auth.uid())
@@ -252,10 +250,7 @@ declare
   v_title text;
   v_event uuid;
 begin
-  select * into v_old from ${p.bookings} bk where bk.${b("id")} = move_booking.booking for update;
-  if not found then
-    ${fail("BOOKING_NOT_FOUND", "booking not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_old from ${p.bookings} bk where bk.${b("id")} = move_booking.booking for update;`, fail("BOOKING_NOT_FOUND", "booking not found", "P0002"), "service caller")}
   if v_old.${b("status")} = 'cancelled' then
     ${fail("BOOKING_STATUS_INVALID", "a cancelled booking can't move", "22023")}
   end if;

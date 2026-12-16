@@ -17,6 +17,10 @@ import {
 import { powersyncOutput } from "../../../src/cli/powersync/streams.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { moduleLayout, renderBlocks } from "../../../src/sql/index.ts";
+import {
+  inspectionVisit,
+  maintenanceRound,
+} from "../../fixtures/field-rounds.ts";
 import { technicianDay } from "../../fixtures/technician-day.ts";
 
 const BLOCKS = [
@@ -184,6 +188,94 @@ describe("the technician day pack", () => {
   });
 });
 
+describe("the maintenance and inspection packs", () => {
+  async function rounds(
+    packs: readonly OfflinePack[],
+    permissions: { readonly model?: "catalog" } = {},
+  ) {
+    const config = resolveConfig(
+      {
+        blocks: {
+          memberships: {},
+          organizations: {},
+          permissions,
+          dispatch: {},
+          assets: {},
+          forms: {},
+          maintenance: {},
+          inspections: {},
+        },
+      },
+      "/p",
+    );
+
+    const layout = moduleLayout(config);
+
+    return powersyncOutput({
+      files: renderBlocks(config.blockNames, layout),
+      instances: [],
+      packs,
+      layout,
+      installed: config.blockNames,
+      importFrom: "@powersync/common",
+    });
+  }
+
+  it("compile to the golden sync streams", async () => {
+    const { streams } = await rounds([maintenanceRound, inspectionVisit]);
+
+    await expect(streams).toMatchFileSnapshot(
+      "__golden__/field-rounds-streams.yaml",
+    );
+  });
+
+  it("are the packs the blocks example declares", () => {
+    const body = (url: URL): string =>
+      readFileSync(url, "utf-8")
+        .split("\n")
+        .filter((line) => !line.startsWith("import "))
+        .join("\n");
+
+    expect(
+      body(new URL("../../fixtures/field-rounds.ts", import.meta.url)),
+    ).toBe(
+      body(
+        new URL(
+          "../../../../../apps/examples/blocks/src/field-rounds.ts",
+          import.meta.url,
+        ),
+      ),
+    );
+  });
+
+  it("sync an inspection to its team without a role that reads every one", async () => {
+    const { tables: all } = inspectionVisit;
+
+    const { streams } = await rounds(
+      [
+        {
+          ...inspectionVisit,
+          tables: {
+            inspections: all["inspections"]!,
+            findings: all["findings"]!,
+          },
+        },
+      ],
+      { model: "catalog" },
+    );
+
+    expect(streams).toContain(
+      'by_inspection_role: "SELECT inspection_id FROM better_supabase.inspection_members WHERE user_id = auth.user_id()"',
+    );
+    expect(streams).toContain(
+      "better_supabase.inspections WHERE id IN by_inspection_role AND",
+    );
+    expect(streams).toContain(
+      "better_supabase.inspection_findings WHERE inspection_id IN by_inspection_role AND",
+    );
+  });
+});
+
 describe("selectPolicies and accessTerms", () => {
   const sql = `
 create policy p_read on "s"."t"
@@ -212,6 +304,23 @@ create policy p_insert on "s"."t" for insert to authenticated with check (true);
       { kind: "user", column: "owner_id" },
       { kind: "readers", column: "tenant_id", key: "x.read" },
     ]);
+  });
+
+  it("states a membership check only when every restrictive policy has it", () => {
+    const check = '"s"."team_role"("id") is not null';
+    const term = { kind: "members", column: "id", check: "team_role" };
+
+    expect(
+      accessTerms({ permissive: [check], restrictive: [`x or (${check})`] }),
+    ).toStrictEqual([term]);
+    expect(
+      accessTerms({
+        permissive: [check],
+        restrictive: [
+          '"tenant_id" = any(array(select s.member_organization_ids()))',
+        ],
+      }),
+    ).toStrictEqual([]);
   });
 
   it("drops a branch a restrictive policy doesn't admit", () => {
@@ -311,6 +420,24 @@ describe("compilePack", () => {
     expect(jobs!.query).toBe(
       "SELECT * FROM s.work_orders WHERE tenant_id IN readers_dispatch_read AND (id = 'a' OR id = 'b') AND technician_id IS NOT NULL AND tenant_id > 1 AND tenant_id <= subscription.parameter('max')",
     );
+  });
+
+  it("leaves out a check no table declares as its membership", () => {
+    const spec = pack({ jobs: { table: "dispatch.workOrders" } });
+    const using = `s.busy("id") is not null`;
+
+    expect(() => compilePack(spec, source(using))).toThrow(
+      "no select policy on s.work_orders grants reads",
+    );
+    expect(() =>
+      compilePack(spec, { ...source(using), members: () => undefined }),
+    ).toThrow("no select policy on s.work_orders grants reads");
+    expect(
+      compilePack(spec, {
+        ...source(using),
+        members: () => "SELECT job FROM s.crew",
+      }).with,
+    ).toStrictEqual({ by_busy: "SELECT job FROM s.crew" });
   });
 
   it("refuses what a stream can't keep to the user's rows", () => {

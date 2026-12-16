@@ -36,6 +36,7 @@ export {
   type ImportsOptions,
   type ImportEntityCounts,
   type ImportKey,
+  type ImportRevert,
   type ImportRun,
   type ImportRunEntity,
   type ImportRunResult,

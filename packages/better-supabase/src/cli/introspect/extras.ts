@@ -18,7 +18,7 @@ import { triggerFills } from "./trigger-fills.ts";
  * Catalog details `@supabase/postgrest-typegen` leaves out: named unique and
  * CHECK constraints, foreign key actions, ordered primary keys, indexes,
  * policies, triggers, grants, buckets and the realtime publication.
- * supabase/supabase#54368 asks postgrest-typegen to include them.
+ * postgrest-typegen keeps them out of scope (supabase/sdk#403).
  *
  * The SQL takes no bind parameters because `Queryable.query` passes only a
  * query string (it matches postgrest-typegen's signature); schema names are
@@ -327,16 +327,15 @@ where n.nspname = any(${schemas}) and c.relkind in ('v', 'm')
   and col_description(c.oid, a.attnum) is not null
 order by 1, 2`;
 
-// Typegen types a domain as its name, so record the base type, NOT NULL and
-// CHECK constraints of each domain the read schemas' functions and columns use.
+// Typegen resolves a domain to its base type but leaves out its NOT NULL and
+// CHECK constraints, so record those of each domain the read schemas' functions
+// and columns use.
 const FUNCTION_DOMAINS = (schemas: string) => `
 select distinct tn.nspname as schema, t.typname as name,
-  bt.typname as base_type, bn.nspname as base_schema, t.typnotnull as not_null,
+  t.typnotnull as not_null,
   coalesce(checks.defs, '{}') as checks
 from pg_type t
 join pg_namespace tn on tn.oid = t.typnamespace
-join pg_type bt on bt.oid = t.typbasetype
-join pg_namespace bn on bn.oid = bt.typnamespace
 left join lateral (
   select array_agg(pg_get_constraintdef(c.oid) order by c.oid) as defs
   from pg_constraint c
@@ -629,8 +628,6 @@ export async function getExtras(
     rows<{
       schema: string;
       name: string;
-      base_type: string;
-      base_schema: string;
       not_null: boolean;
       checks: string[] | null;
     }>(db, FUNCTION_DOMAINS(list)),
@@ -798,8 +795,6 @@ export async function getExtras(
           domains: domainRows.map((row) => ({
             schema: row.schema,
             name: row.name,
-            baseType: row.base_type,
-            baseSchema: row.base_schema,
             notNull: row.not_null,
             ...(row.checks && row.checks.length > 0
               ? { checks: row.checks }

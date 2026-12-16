@@ -1,4 +1,8 @@
-import { loadRecord } from "../record-guard.ts";
+import {
+  branchOnFound,
+  loadRecord,
+  loadRecordUnguarded,
+} from "../record-guard.ts";
 import { conflict, serviceGrant, userGrant } from "../shared.ts";
 
 /** What `syncWorkFunctions` takes from the module's `build`: names and helpers. */
@@ -120,20 +124,17 @@ begin
   if request_sync.direction is null or request_sync.direction not in ('push', 'pull') then
     ${invalid("direction is push or pull")}
   end if;
-  select * into v_conn from ${connections} where ${c("id")} = request_sync.connection_id and ${c("tenant")} = request_sync.tenant;
-  if not found then
-    ${missing("no such sync connection")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_conn from ${connections} where ${c("id")} = request_sync.connection_id and ${c("tenant")} = request_sync.tenant;`, missing("no such sync connection"), "organization argument")}
   if v_conn.${c("status")} = 'disabled' then
     ${conflict("SYNC_CONNECTION_DISABLED", "the connection is disabled")}
   end if;
-  select * into v_row from ${states}
-    where ${s("connection")} = v_conn.${c("id")} and ${s("entity")} = request_sync.entity and ${s("localId")} = request_sync.local_id and ${s("direction")} = request_sync.direction for update;
-  if not found then
-    insert into ${states} (${s("tenant")}, ${s("connection")}, ${s("entity")}, ${s("localId")}, ${s("direction")}, ${s("payloadHash")})
+  ${branchOnFound(
+    `select * into v_row from ${states}
+    where ${s("connection")} = v_conn.${c("id")} and ${s("entity")} = request_sync.entity and ${s("localId")} = request_sync.local_id and ${s("direction")} = request_sync.direction for update;`,
+    `insert into ${states} (${s("tenant")}, ${s("connection")}, ${s("entity")}, ${s("localId")}, ${s("direction")}, ${s("payloadHash")})
     values (request_sync.tenant, v_conn.${c("id")}, request_sync.entity, request_sync.local_id, request_sync.direction, request_sync.payload_hash)
-    returning * into v_row;
-  elsif v_row.${s("status")} = 'synced' and v_row.${s("payloadHash")} = request_sync.payload_hash then
+    returning * into v_row;`,
+    `  elsif v_row.${s("status")} = 'synced' and v_row.${s("payloadHash")} = request_sync.payload_hash then
     v_queued := false;
   elsif v_row.${s("status")} = 'syncing' and v_row.${s("leaseUntil")} > now() then
     update ${states} set ${s("payloadHash")} = request_sync.payload_hash, ${s("updatedAt")} = now()
@@ -142,7 +143,8 @@ begin
     update ${states} set ${s("payloadHash")} = request_sync.payload_hash, ${s("status")} = 'pending', ${s("attempts")} = 0,
       ${s("nextAttemptAt")} = now(), ${s("claim")} = null, ${s("leaseUntil")} = null, ${s("lastError")} = null, ${s("lastErrorCode")} = null, ${s("updatedAt")} = now()
     where ${s("id")} = v_row.${s("id")} returning * into v_row;
-  end if;
+  end if;`,
+  )}
   if v_queued then
     ${nudge(`v_conn.${c("id")}`)}
   end if;
@@ -219,10 +221,7 @@ declare
   v_again boolean;
 begin
   ${serviceOnly("only the service role completes sync work")}
-  select * into v_row from ${states} where ${s("id")} = complete_sync_state.state_id for update;
-  if not found then
-    ${missing("no such sync state")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${states} where ${s("id")} = complete_sync_state.state_id for update;`, missing("no such sync state"), "service caller")}
   if v_row.${s("status")} <> 'syncing' or v_row.${s("claim")} is distinct from complete_sync_state.claim then
     ${conflict("SYNC_NOT_HELD", "the record is not claimed with this claim, or another worker took it")}
   end if;
@@ -284,10 +283,7 @@ begin
   if fail_sync_state.scope is null or fail_sync_state.scope not in ('record', 'connection') then
     ${invalid("scope is record or connection")}
   end if;
-  select * into v_row from ${states} where ${s("id")} = fail_sync_state.state_id for update;
-  if not found then
-    ${missing("no such sync state")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${states} where ${s("id")} = fail_sync_state.state_id for update;`, missing("no such sync state"), "service caller")}
   if v_row.${s("status")} <> 'syncing' or v_row.${s("claim")} is distinct from fail_sync_state.claim then
     ${conflict("SYNC_NOT_HELD", "the record is not claimed with this claim, or another worker took it")}
   end if;
@@ -437,12 +433,13 @@ begin
   if (lookup_sync_id.local_id is null) = (lookup_sync_id.remote_id is null) then
     ${invalid("name a local id or a remote id, not both and not neither")}
   end if;
-  select * into v_row from ${idMaps} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${idMaps} x
     where x.${m("connection")} = lookup_sync_id.connection_id and x.${m("entity")} = lookup_sync_id.entity
-      and (x.${m("localId")} = lookup_sync_id.local_id or x.${m("remoteId")} = lookup_sync_id.remote_id);
-  if not found then
-    return null;
-  end if;
+      and (x.${m("localId")} = lookup_sync_id.local_id or x.${m("remoteId")} = lookup_sync_id.remote_id);`,
+    "return null;",
+    "row security",
+  )}
   return ${mapJson("v_row")};
 end;
 $$;

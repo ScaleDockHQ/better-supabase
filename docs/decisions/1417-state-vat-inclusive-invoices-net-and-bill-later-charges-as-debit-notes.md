@@ -1,4 +1,4 @@
-# 1414: State VAT-inclusive invoices net and bill later charges as debit notes
+# 1417: State VAT-inclusive invoices net and bill later charges as debit notes
 
 - Status: accepted
 - Date: 2026-12-15

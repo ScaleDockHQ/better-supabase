@@ -183,7 +183,7 @@ describe("openSource on the local stack", () => {
   it("asks the stack engine for DB_URL when config.toml sets no port", async () => {
     await writeFile(
       join(root, "supabase/config.toml"),
-      "[experimental]\nstack = true\n",
+      "[experimental.stack]\nenabled = true\n",
     );
 
     const bin = await fakeSupabase(
@@ -341,6 +341,25 @@ describe("getSnapshot", () => {
 });
 
 describe("parseSnapshot", () => {
+  it("rejects a snapshot that keeps a domain's base type in extras", async () => {
+    const domain = {
+      schema: "public",
+      name: "email",
+      baseType: "text",
+      baseSchema: "pg_catalog",
+      notNull: true,
+    };
+
+    await expect(
+      parseSnapshot(
+        { ...fixture, extras: { ...fixture.extras, domains: [domain] } },
+        "s.json",
+      ),
+    ).rejects.toThrow(
+      "s.json records domains the way better-supabase 0.113 did. Run `better-supabase gen --save-snapshot` to refresh it.",
+    );
+  });
+
   it("rejects documents that are not v2 snapshots", async () => {
     await expect(parseSnapshot(null, "s.json")).rejects.toThrow(
       "s.json is not a version 2 or 3 snapshot.",

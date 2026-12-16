@@ -1,5 +1,6 @@
 import type { AppraisalsSql } from "./appraisals-sql.ts";
 
+import { loadRecord } from "../record-guard.ts";
 import { SERVICE_CALLER, userGrant } from "../shared.ts";
 
 /**
@@ -28,13 +29,13 @@ declare
   v_row ${appraisals};
   v_mode text;
 begin
-  select * into v_review from ${reviews} x where x.${r("id")} = appraisal_review_hidden.review_id;
-  if not found then
-    return true;
-  end if;
-  if v_review.${r("kind")} <> 'peer' or v_review.${r("reviewer")} is not distinct from auth.uid() or ${SERVICE_CALLER} then
+  ${loadRecord(
+    `select * into v_review from ${reviews} x where x.${r("id")} = appraisal_review_hidden.review_id;`,
+    "return true;",
+    `if v_review.${r("kind")} <> 'peer' or v_review.${r("reviewer")} is not distinct from auth.uid() or ${SERVICE_CALLER} then
     return false;
-  end if;
+  end if;`,
+  )}
   select * into v_row from ${appraisals} x where x.${a("id")} = v_review.${r("appraisal")};
   select x.${y("anonymity")} into v_mode from ${cycles} x where x.${y("id")} = v_row.${a("cycle")};
   return case v_mode
@@ -167,11 +168,7 @@ as $$
 declare
   v_cycle ${cycles};
 begin
-  select * into v_cycle from ${cycles} x where x.${y("id")} = set_appraisal_competencies.cycle_id for update;
-  if not found then
-    ${q.cycleMissing}
-  end if;
-  ${q.hide(`v_cycle.${y("tenant")}`, q.allowed(`v_cycle.${y("tenant")}`, q.read), q.cycleMissing)}
+  ${loadRecord(`select * into v_cycle from ${cycles} x where x.${y("id")} = set_appraisal_competencies.cycle_id for update;`, q.cycleMissing, q.hide(`v_cycle.${y("tenant")}`, q.allowed(`v_cycle.${y("tenant")}`, q.read), q.cycleMissing))}
   if not ${q.allowed(`v_cycle.${y("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage review cycles")}
   end if;

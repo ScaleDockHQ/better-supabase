@@ -562,7 +562,7 @@ try {
 The guard only skips joins; the `realtime.messages` policy stays the
 authority and decides every join it lets through. It joins as before when the
 token can't answer: no token, an expired token, no entry for the tenant, a
-claim the hook marked truncated, a bitset claim, a renamed claimxa topic
+claim the hook marked truncated, a bitset claim, a renamed claim, a topic
 without a tenant segment. Set `guard: false` on the permission when your
 authorization provider's `permitted` template grants the key on one instance
 (a shared record) to callers who don't hold it in the tenant, because the claim
@@ -630,7 +630,7 @@ using sub = orders.subscribe(supabase, { organizationId }, handlers, {
 ```
 
 `onResync` runs after a rejoin whenever messages may still be missing: the
-topic has no `replay`, the replay returned its limitxthe gap was longer
+topic has no `replay`, the replay returned its limit or the gap was longer
 than an hour.
 
 ## Send
@@ -647,10 +647,11 @@ or `forbidden`.
 
 `send` is one HTTP request per message, and Realtime authorizes each private
 request on its own. For many messages, send from the database instead:
-`realtime.send()` in one statement, as the row change triggers do, or
-Realtime's batch route (`POST /realtime/v1/api/broadcast` with up to 100
-messages per request), which accepted 4,488 messages per second against 1,328
-sent one at a time. Do not push more than a few thousand broadcasts at once
+`realtime.send()` in one statement, as the row change triggers do, or the
+[fan-out](#fan-out-from-the-database) below. Don't build on Realtime's HTTP route
+for several messages in one request: Supabase no longer advertises it and plans
+to deprecate it in favour of single broadcasts
+([supabase-js#3048](https://github.com/supabase/supabase-js/pull/3048)). Do not push more than a few thousand broadcasts at once
 over one socket.
 
 ### Fan-out
@@ -722,7 +723,8 @@ await inbox
 ```
 
 Over the Data API, pass `rpcTransport(admin, { schema })` with an exposed
-schema that holds the functionxexpose `better_supabase`. Without a
+schema that holds the function, such as an
+exposed `better_supabase`. Without a
 transport each subscriber still gets its own `send`.
 
 Batches go out at 40 messages a second by default (`batch: { size: 40,
@@ -950,7 +952,7 @@ using sub = notifications.subscribe(
   refused or failed requestxan `end` before `subscribed`) reports
   `CHANNEL_ERROR` and is retried with a backoff that doubles from one
   second up to `maxBackoffMs` (30000). So a Realtime service that is still
-  startingxa short outage, costs a few retries instead of a dead
+  starting, or a short outage, costs a few retries instead of a dead
   subscription. `timeoutMs` (15000), counted from `subscribe()`, caps this
   phase: when it passes without a join, the channel reports `TIMED_OUT`
   and stops. If an attempt failed, the client first fetches the stream URL

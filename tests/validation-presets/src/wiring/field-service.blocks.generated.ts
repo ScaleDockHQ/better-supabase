@@ -257,6 +257,8 @@ export const blockEvents: Events<BlockEvents> = {
     "ledger_transaction.posted",
     "ledger_transaction.reversed",
     "maintenance_calibration.recorded",
+    "maintenance_meter.replaced",
+    "maintenance_meter_reading.corrected",
     "maintenance_meter_reading.recorded",
     "maintenance_plan.archived",
     "maintenance_plan.completed",

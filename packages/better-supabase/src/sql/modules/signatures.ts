@@ -17,6 +17,11 @@ import {
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
+import {
   ensureCheck,
   extraFieldsArg,
   extraFieldsJson,
@@ -36,6 +41,7 @@ import {
   evidenceHashSql,
   JCS_HASH_ALG,
   LEGACY_HASH_ALG,
+  legacyHash,
 } from "./signatures-evidence.ts";
 import {
   proofCompletion,
@@ -44,6 +50,12 @@ import {
   proofsOn,
   proofTable,
 } from "./signatures-proof.ts";
+import {
+  qualificationColumn,
+  qualificationFunctions,
+  qualifiedSigner,
+  signerQualifications,
+} from "./signatures-qualifications.ts";
 
 const SUBJECT_PAYLOAD = ["organizationId", "subjectType", "subjectId"] as const;
 
@@ -97,13 +109,19 @@ const NAMES: BlockSqlNames = {
     "before_signature_sign",
     "after_signature_sign",
   ],
-  options: ["meanings", "requireAal"],
+  options: ["meanings", "requireAal", "qualifications"],
   tables: {
     requests: {
       name: "signature_requests",
       app: {},
       lifecycle: { tenant: "tenant", user: "requestedBy", export: true },
-      optional: ["meaning", "verification", "verificationTtl", "verifyBy"],
+      optional: [
+        "meaning",
+        "verification",
+        "verificationTtl",
+        "verifyBy",
+        "requiredQualifications",
+      ],
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -120,6 +138,7 @@ const NAMES: BlockSqlNames = {
         verification: "verification",
         verificationTtl: "verification_ttl",
         verifyBy: "verify_until",
+        requiredQualifications: "required_qualifications",
         requestedBy: "requested_by",
         createdAt: "created_at",
         completedAt: "completed_at",
@@ -226,25 +245,6 @@ const versionHash = (
     `coalesce(${row}.${v("content")}::text, '') || coalesce(${row}.${v("storagePath")}, '')`,
   )} else ${sha256HexSql(`coalesce(${row}.${v("content")}::text, '') || ${row}.${v("fileHash")}`)} end`;
 
-/**
- * The hash signatures stored before the canonical evidence (`hash_alg`
- * `sha-256-concat`): the request, the signed version's content hash, the
- * signer, how they signed and when, joined with colons. Verification still
- * recomputes it for those rows.
- */
-const legacyHash = (parts: {
-  readonly request: string;
-  readonly contentHash: string;
-  readonly signer: string;
-  readonly method: string;
-  readonly typedName: string;
-  readonly image: string;
-  readonly signedAt: string;
-}): string =>
-  sha256HexSql(
-    `${parts.request}::text || ':' || ${parts.contentHash} || ':' || ${parts.signer}::text || ':' || ${parts.method} || ':' || coalesce(${parts.typedName}, '') || ':' || coalesce(${parts.image}::text, '') || ':' || to_char(${parts.signedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
-  );
-
 const AAL_LEVELS = ["aal1", "aal2", "aal3"] as const;
 
 /**
@@ -321,7 +321,7 @@ function build(ctx: BlockSqlContext): string {
   const extra = extraFieldsArg(extras);
 
   const requestJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'subjectType', ${row}.${r("subjectType")}, 'subjectId', ${row}.${r("subjectId")}, 'versionId', ${row}.${r("version")}, 'contentHash', ${row}.${r("contentHash")}, 'signers', to_jsonb(${row}.${r("signers")}), 'order', ${row}.${r("order")}, 'status', ${row}.${r("status")}, 'approvalRequestId', ${row}.${r("approval")}, 'message', ${row}.${r("message")}, 'meaning', ${meaning(row)}, 'requiredProofs', ${proofsOn(ctx) ? `to_jsonb(${row}.${r("verification")})` : "null::jsonb"}, 'verifyBy', ${proofsOn(ctx) ? `${row}.${r("verifyBy")}` : "null::timestamptz"}, 'requestedBy', ${row}.${r("requestedBy")}, 'createdAt', ${row}.${r("createdAt")}, 'completedAt', ${row}.${r("completedAt")}${extraFieldsJson(row, extras)})`;
+    `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'subjectType', ${row}.${r("subjectType")}, 'subjectId', ${row}.${r("subjectId")}, 'versionId', ${row}.${r("version")}, 'contentHash', ${row}.${r("contentHash")}, 'signers', to_jsonb(${row}.${r("signers")}), 'order', ${row}.${r("order")}, 'status', ${row}.${r("status")}, 'approvalRequestId', ${row}.${r("approval")}, 'message', ${row}.${r("message")}, 'meaning', ${meaning(row)}, 'requiredProofs', ${proofsOn(ctx) ? `to_jsonb(${row}.${r("verification")})` : "null::jsonb"}, 'verifyBy', ${proofsOn(ctx) ? `${row}.${r("verifyBy")}` : "null::timestamptz"}, ${signerQualifications(ctx) === undefined ? "" : `'requiredQualifications', to_jsonb(${row}.${r("requiredQualifications")}), `}'requestedBy', ${row}.${r("requestedBy")}, 'createdAt', ${row}.${r("createdAt")}, 'completedAt', ${row}.${r("completedAt")}${extraFieldsJson(row, extras)})`;
 
   const signatureJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${s("id")}, 'requestId', ${row}.${s("request")}, 'signer', ${row}.${s("signer")}, 'method', ${row}.${s("method")}, 'typedName', ${row}.${s("typedName")}, 'imageAttachmentId', ${row}.${s("image")}, 'signedHash', ${row}.${s("signedHash")}, 'hashAlg', ${row}.${s("hashAlg")}, 'aal', ${row}.${s("aal")}, 'amr', to_jsonb(${row}.${s("amr")}), 'seal', ${row}.${s("seal")}, 'timestampToken', ${row}.${s("timestampToken")}, 'sealedAt', ${row}.${s("sealedAt")}, 'ip', ${row}.${s("ip")}, 'userAgent', ${row}.${s("userAgent")}, 'signedAt', ${row}.${s("signedAt")})`;
@@ -468,7 +468,7 @@ function build(ctx: BlockSqlContext): string {
 );
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 alter table ${requests} add column if not exists ${r("meaning")} text;
-${proofRequestColumns(ctx)}create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_subject_idx`)} on ${requests} (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")});
+${proofRequestColumns(ctx)}${qualificationColumn(ctx)}create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_subject_idx`)} on ${requests} (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")});
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_version_idx`)} on ${requests} (${r("version")});
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_created_idx`)} on ${requests} (${r("tenant")}, ${r("createdAt")} desc, ${r("id")} desc);
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_signers_idx`)} on ${requests} using gin (${r("signers")});
@@ -644,10 +644,7 @@ declare
   v_items jsonb;
   v_signed boolean;
 begin
-  select * into v_req from ${requests} x where x.${r("id")} = signature_verification.request_id;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_req from ${requests} x where x.${r("id")} = signature_verification.request_id;`, "return null;", "internal function")}
   v_req_hash := v_req.${r("contentHash")};
   select ${versionHash("x", v, versionsModule.fn("canonical_json"))} into v_current
     from ${vt} x where x.${v("id")} = v_req.${r("version")};
@@ -712,13 +709,13 @@ begin
   if sign_signature.method = 'drawn' and sign_signature.image_attachment_id is null then
     ${fail("SIGNATURE_METHOD_INVALID", "a drawn signature needs its image attachment", "22023")}
   end if;
-  select * into v_req from ${requests} x where x.${r("id")} = sign_signature.request_id for update;
-  if not found then
+  ${loadRecord(
+    `select * into v_req from ${requests} x where x.${r("id")} = sign_signature.request_id for update;`,
+    notFound,
+    `if not ${seenRequest("v_req")} then
     ${notFound}
-  end if;
-  if not ${seenRequest("v_req")} then
-    ${notFound}
-  end if;
+  end if;`,
+  )}
   if not (v_me = any (v_req.${r("signers")})) then
     ${forbidden("not a signer on this request")}
   end if;
@@ -731,7 +728,7 @@ begin
   select count(*) into v_count from ${signatures} g where g.${s("request")} = v_req.${r("id")};
   if v_req.${r("order")} = 'sequential' and array_position(v_req.${r("signers")}, v_me) <> v_count + 1 then
     ${fail("SIGNATURE_OUT_OF_ORDER", "an earlier signer hasn't signed yet", "55000")}
-  end if;
+  end if;${qualifiedSigner(ctx, r)}
   ${imageCheck}
   select ${versionHash("x", v, versionsModule.fn("canonical_json"))} into v_current
     from ${vt} x where x.${v("id")} = v_req.${r("version")};
@@ -795,17 +792,21 @@ begin
   if seal_signature.seal is null and seal_signature.timestamp_token is null then
     ${fail("SIGNATURE_SEAL_EMPTY", "pass a seal, a timestamp token or both", "22023")}
   end if;
-  update ${signatures} g set
+  ${requireTouched(
+    `update ${signatures} g set
     ${s("seal")} = seal_signature.seal,
     ${s("timestampToken")} = seal_signature.timestamp_token,
     ${s("sealedAt")} = clock_timestamp()
   where g.${s("id")} = seal_signature.signature_id
     and (${SERVICE_CALLER} or g.${s("signer")} = auth.uid())
     and g.${s("seal")} is null and g.${s("timestampToken")} is null
-  returning * into v_row;
-  if not found then
-    ${fail("SIGNATURE_SEAL_REFUSED", "no unsealed signature of yours has this id", "P0002")}
-  end if;
+  returning * into v_row;`,
+    fail(
+      "SIGNATURE_SEAL_REFUSED",
+      "no unsealed signature of yours has this id",
+      "P0002",
+    ),
+  )}
   return ${signatureJson("v_row")};
 end;
 $$;
@@ -823,13 +824,13 @@ declare
   v_me uuid := auth.uid();
   v_req ${requests}%rowtype;
 begin
-  select * into v_req from ${requests} x where x.${r("id")} = decline_signature_request.request_id for update;
-  if not found then
+  ${loadRecord(
+    `select * into v_req from ${requests} x where x.${r("id")} = decline_signature_request.request_id for update;`,
+    notFound,
+    `if not ${seenRequest("v_req")} then
     ${notFound}
-  end if;
-  if not ${seenRequest("v_req")} then
-    ${notFound}
-  end if;
+  end if;`,
+  )}
   if v_me is null or not (v_me = any (v_req.${r("signers")})) then
     ${forbidden("not a signer on this request")}
   end if;
@@ -855,13 +856,13 @@ as $$
 declare
   v_req ${requests}%rowtype;
 begin
-  select * into v_req from ${requests} x where x.${r("id")} = cancel_signature_request.request_id for update;
-  if not found then
+  ${loadRecord(
+    `select * into v_req from ${requests} x where x.${r("id")} = cancel_signature_request.request_id for update;`,
+    notFound,
+    `if not ${seenRequest("v_req")} then
     ${notFound}
-  end if;
-  if not ${seenRequest("v_req")} then
-    ${notFound}
-  end if;
+  end if;`,
+  )}
   if not (${SERVICE_CALLER} or coalesce(v_req.${r("requestedBy")} = auth.uid(), false) or ${ctx.can("tenant", `v_req.${r("tenant")}`, manage)}) then
     ${forbidden("not allowed to cancel this request")}
   end if;
@@ -888,13 +889,13 @@ declare
   v_req ${requests}%rowtype;
   v_items jsonb;
 begin
-  select * into v_req from ${requests} x where x.${r("id")} = get_signature_request.request_id;
-  if not found then
+  ${loadRecord(
+    `select * into v_req from ${requests} x where x.${r("id")} = get_signature_request.request_id;`,
+    notFound,
+    `if not (${SERVICE_CALLER} or coalesce(auth.uid() = any (v_req.${r("signers")}), false) or ${readableRequest("v_req")}) then
     ${notFound}
-  end if;
-  if not (${SERVICE_CALLER} or coalesce(auth.uid() = any (v_req.${r("signers")}), false) or ${readableRequest("v_req")}) then
-    ${notFound}
-  end if;
+  end if;`,
+  )}
   select coalesce(jsonb_agg(${signatureJson("g")} order by g.${s("signedAt")}), '[]'::jsonb) into v_items
     from ${signatures} g where g.${s("request")} = v_req.${r("id")};
   return ${requestJson("v_req")} || jsonb_build_object('signatures', v_items, 'verification', ${fn("signature_verification")}(v_req.${r("id")}));
@@ -962,7 +963,7 @@ begin
 end;
 $$;
 ${userGrant(`${fn("page_signature_requests")}(${ctx.idType}, jsonb)`)}
-${proofsOn(ctx) ? proofFunctions(kit) : ""}`;
+${proofsOn(ctx) ? proofFunctions(kit) : ""}${qualificationFunctions(kit)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -1014,6 +1015,15 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
           { name: "list_signature_proofs", args: ["uuid"], returns: "jsonb" },
         ]
       : []),
+    ...(signerQualifications(ctx) === undefined
+      ? []
+      : [
+          {
+            name: "require_signature_qualifications",
+            args: ["uuid", "text[]"],
+            returns: "jsonb",
+          },
+        ]),
     {
       name: "page_signature_requests",
       args: ["{id}", "jsonb"],
@@ -1036,6 +1046,7 @@ export const SIGNATURES: BlockSqlDefinition = {
     "audit",
     "deals",
     "quotes",
+    "qualifications",
   ],
   target: "schema",
   modes: ["managed", "custom"],

@@ -1,5 +1,6 @@
 import type { CommissionSql } from "./commissions-sql.ts";
 
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { commissionJson } from "./commissions-tables.ts";
 import { statementTotal, termsOn } from "./commissions-terms.ts";
@@ -207,15 +208,16 @@ begin
     }
     ${records.plan("commission_plan.created")}
   else
-    update ${plans} x set ${p("name")} = trim(upsert_commission_plan.name), ${p("kind")} = upsert_commission_plan.kind,
+    ${requireTouched(
+      `update ${plans} x set ${p("name")} = trim(upsert_commission_plan.name), ${p("kind")} = upsert_commission_plan.kind,
       ${p("rateBps")} = upsert_commission_plan.rate_bps, ${p("tiers")} = upsert_commission_plan.tiers,
       ${p("archivedAt")} = case when upsert_commission_plan.archived then coalesce(x.${p("archivedAt")}, now()) end,
       ${p("updatedAt")} = now()
     where x.${p("id")} = upsert_commission_plan.plan_id and x.${p("tenant")} = upsert_commission_plan.tenant
-    returning * into v_plan;
-    if not found then
-      ${fail("COMMISSION_PLAN_NOT_FOUND", "no such commission plan", "P0002")}
-    end if;${
+    returning * into v_plan;`,
+      fail("COMMISSION_PLAN_NOT_FOUND", "no such commission plan", "P0002"),
+      4,
+    )}${
       terms
         ? `
     perform ${fn("commission_plan_version")}(v_plan.${p("id")}, true);
@@ -350,11 +352,12 @@ begin
   if found then
     return ${json.entry("v_entry")};
   end if;
-  select y.* into v_plan from ${plans} y
-  where y.${p("id")} = ${fn("commission_plan_for")}(commission_accrue.tenant, commission_accrue.seller_id, commission_accrue.subject_type, commission_accrue.subject_id, v_on);
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(
+    `select y.* into v_plan from ${plans} y
+  where y.${p("id")} = ${fn("commission_plan_for")}(commission_accrue.tenant, commission_accrue.seller_id, commission_accrue.subject_type, commission_accrue.subject_id, v_on);`,
+    "return null;",
+    "service caller",
+  )}
   select coalesce(sum(x.${c("basis")}), 0) into v_prior from ${entries} x
   where x.${c("tenant")} = commission_accrue.tenant and x.${c("seller")} = commission_accrue.seller_id
     and x.${c("plan")} = v_plan.${p("id")} and x.${c("currency")} = v_currency and x.${c("status")} = 'accrued'

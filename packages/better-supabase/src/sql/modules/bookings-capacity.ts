@@ -6,6 +6,7 @@ import type { Parts } from "./bookings-public.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { percentToBpsStep } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   fail,
@@ -489,10 +490,7 @@ declare
   v_tz text;
   v_open tstzmultirange;
 begin
-  select rs.${r("tz")} into v_tz from ${p.resources} rs where rs.${r("id")} = booking_resource_open.resource and rs.${r("active")};
-  if not found then
-    return false;
-  end if;
+  ${loadRecordUnguarded(`select rs.${r("tz")} into v_tz from ${p.resources} rs where rs.${r("id")} = booking_resource_open.resource and rs.${r("active")};`, "return false;", "service caller")}
   select coalesce(range_agg(tstzrange((d.day + a.${av("startsAt")}) at time zone v_tz, (d.day + a.${av("endsAt")}) at time zone v_tz)), '{}'::tstzmultirange)
     into v_open
     from (
@@ -577,10 +575,7 @@ begin
   if not found or not (${manager("v_tenant")} or ${p.scope.can("v_tenant", p.read)} or ${p.scope.can("v_tenant", p.create)}) then
     ${fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")}
   end if;
-  select * into v_policy from ${p.policies} x where x.${po("service")} = get_booking_policy.service;
-  if not found then
-    return ${POLICY_DEFAULTS} || jsonb_build_object('serviceId', get_booking_policy.service);
-  end if;
+  ${loadRecordUnguarded(`select * into v_policy from ${p.policies} x where x.${po("service")} = get_booking_policy.service;`, `return ${POLICY_DEFAULTS} || jsonb_build_object('serviceId', get_booking_policy.service);`, "guard in function")}
   return ${policyJson(p, "v_policy")} || jsonb_build_object('serviceId', get_booking_policy.service);
 end;
 $$;
@@ -600,11 +595,7 @@ declare
   v_item jsonb := coalesce(save_booking_policy.policy, '{}'::jsonb);
   v_old jsonb;
 begin
-  select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = save_booking_policy.service;
-  if not found then
-    ${fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")}
-  end if;
-  ${seen(p, "v_tenant", fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002"))}
+  ${loadRecord(`select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = save_booking_policy.service;`, fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002"), seen(p, "v_tenant", fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")))}
   if not ${manager("v_tenant")} then
     ${forbidden}
   end if;
@@ -641,11 +632,7 @@ declare
   v_charge ${p.charges}%rowtype;
   v_policy ${p.policies}%rowtype;
 begin
-  select * into v_booking from ${p.bookings} bk where bk.${b("id")} = mark_booking_no_show.booking for update;
-  if not found then
-    ${fail("BOOKING_NOT_FOUND", "booking not found", "P0002")}
-  end if;
-  ${seen(p, `v_booking.${b("tenant")}`, fail("BOOKING_NOT_FOUND", "booking not found", "P0002"))}
+  ${loadRecord(`select * into v_booking from ${p.bookings} bk where bk.${b("id")} = mark_booking_no_show.booking for update;`, fail("BOOKING_NOT_FOUND", "booking not found", "P0002"), seen(p, `v_booking.${b("tenant")}`, fail("BOOKING_NOT_FOUND", "booking not found", "P0002")))}
   if not ${manager(`v_booking.${b("tenant")}`)} then
     ${forbidden}
   end if;
@@ -702,11 +689,7 @@ declare
   v_booking ${p.bookings}%rowtype;
   v_policy ${p.policies}%rowtype;
 begin
-  select * into v_charge from ${p.charges} x where x.${ch("id")} = settle_booking_charge.charge for update;
-  if not found then
-    ${fail("BOOKING_CHARGE_NOT_FOUND", "charge not found", "P0002")}
-  end if;
-  ${seen(p, `v_charge.${ch("tenant")}`, fail("BOOKING_CHARGE_NOT_FOUND", "charge not found", "P0002"))}
+  ${loadRecord(`select * into v_charge from ${p.charges} x where x.${ch("id")} = settle_booking_charge.charge for update;`, fail("BOOKING_CHARGE_NOT_FOUND", "charge not found", "P0002"), seen(p, `v_charge.${ch("tenant")}`, fail("BOOKING_CHARGE_NOT_FOUND", "charge not found", "P0002")))}
   if not ${manager(`v_charge.${ch("tenant")}`)} then
     ${forbidden}
   end if;
@@ -757,10 +740,7 @@ declare
   v_entry ${p.waitlist}%rowtype;
   v_party integer := coalesce(add_booking_waitlist_entry.party, 1);
 begin
-  select * into v_service from ${p.services} sv where sv.${s("id")} = add_booking_waitlist_entry.service and sv.${s("active")};
-  if not found then
-    ${fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_service from ${p.services} sv where sv.${s("id")} = add_booking_waitlist_entry.service and sv.${s("active")};`, fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002"), "service caller")}
   select * into v_policy from ${p.policies} x where x.${po("service")} = add_booking_waitlist_entry.service;
   if not found or not v_policy.${po("waitlist")} or add_booking_waitlist_entry.starts_at is null
     or add_booking_waitlist_entry.starts_at - v_policy.${po("waitlistLock")} <= now() then
@@ -803,11 +783,7 @@ declare
   v_customer jsonb := coalesce(join_booking_waitlist.customer, '{}'::jsonb);
   v_user uuid := auth.uid();
 begin
-  select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = join_booking_waitlist.service;
-  if not found then
-    ${fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")}
-  end if;
-  ${seen(p, "v_tenant", fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002"))}
+  ${loadRecord(`select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = join_booking_waitlist.service;`, fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002"), seen(p, "v_tenant", fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")))}
   if ${manager("v_tenant")} then
     v_user := coalesce(nullif(v_customer ->> 'userId', '')::uuid, v_user);
   elsif not ${p.scope.can("v_tenant", p.create)} then
@@ -921,10 +897,7 @@ begin
   if not found or not v_policy.${po("waitlist")} or offer_booking_slot.starts_at - v_policy.${po("waitlistLock")} <= now() then
     return 0;
   end if;
-  select * into v_service from ${p.services} sv where sv.${s("id")} = offer_booking_slot.service and sv.${s("active")};
-  if not found then
-    return 0;
-  end if;
+  ${loadRecordUnguarded(`select * into v_service from ${p.services} sv where sv.${s("id")} = offer_booking_slot.service and sv.${s("active")};`, `return 0;`, "service caller")}
   v_until := least(now() + v_policy.${po("offerFor")}, offer_booking_slot.starts_at - v_policy.${po("waitlistLock")});
   for v_entry in
     select * from ${p.waitlist} x

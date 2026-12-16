@@ -4,6 +4,7 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { percentToBpsStep, RUN_DEFERRED_TRIGGERS } from "../codes.ts";
 import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { guarded } from "../rename-sql.ts";
 import { conflict, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { subjectTenant } from "../subject-check-sql.ts";
@@ -403,10 +404,7 @@ begin
     ${fail("BILLABLE_TIME_FORBIDDEN", "not allowed to change charge rules")}
   end if;
   if save_charge_rule.rule_id is not null then
-    select * into v_old from ${rules} x where x.${q("id")} = save_charge_rule.rule_id and x.${q("tenant")} = save_charge_rule.tenant;
-    if not found then
-      ${fail("CHARGE_RULE_NOT_FOUND", "no such charge rule", "P0002")}
-    end if;
+    ${loadRecordUnguarded(`select * into v_old from ${rules} x where x.${q("id")} = save_charge_rule.rule_id and x.${q("tenant")} = save_charge_rule.tenant;`, fail("CHARGE_RULE_NOT_FOUND", "no such charge rule", "P0002"), "organization argument", 4)}
   end if;
   v_kind := coalesce(v_a ->> 'kind', v_old.${q("kind")});
   v_trigger := coalesce(v_a ->> 'trigger', v_old.${q("trigger")});

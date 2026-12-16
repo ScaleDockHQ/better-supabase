@@ -6,13 +6,18 @@ import type {
   BlockSqlNames,
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
+import type { MaintenanceSql } from "./maintenance-sql.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { archiveRestoreContract } from "../archive-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import { maintenanceFunctions } from "./maintenance-functions.ts";
-import { maintenanceSql } from "./maintenance-sql.ts";
+import {
+  maintenanceMeterHelpers,
+  meterHistoryContract,
+} from "./maintenance-meters.ts";
+import { METER_READING_HISTORY, maintenanceSql } from "./maintenance-sql.ts";
 import {
   maintenanceTaskFunctions,
   maintenanceTasks,
@@ -54,6 +59,14 @@ const EVENTS: BlockSqlEvents<MaintenanceEvents> = {
     subject: "maintenance-meters",
     payload: ["organizationId", "meterId", "value", "readAt"],
   },
+  "maintenance_meter_reading.corrected": {
+    subject: "maintenance-meters",
+    payload: ["organizationId", "meterId", "readingId", "value", "reason"],
+  },
+  "maintenance_meter.replaced": {
+    subject: "maintenance-meters",
+    payload: ["organizationId", "meterId", "value", "readAt", "reason"],
+  },
   "maintenance_calibration.recorded": {
     subject: "maintenance-calibrations",
     payload: ["organizationId", "id", "assetId", "instrument", "result"],
@@ -88,7 +101,7 @@ const NAMES: BlockSqlNames = {
   },
   events: EVENTS,
   hooks: ["before_maintenance_plan_create", "after_maintenance_plan_create"],
-  options: ["workItems"],
+  options: ["workItems", "requalifyOnCompletion"],
   tables: {
     plans: {
       name: "maintenance_plans",
@@ -139,13 +152,16 @@ const NAMES: BlockSqlNames = {
       name: "maintenance_meters",
       app: {},
       lifecycle: { tenant: "tenant", export: true },
+      optional: ["assetUnit", "carried"],
       columns: {
         id: "id",
         tenant: "tenant_id",
         name: "name",
         unit: "unit",
         asset: "asset_id",
+        assetUnit: "asset_unit",
         reading: "reading",
+        carried: "carried",
         readAt: "read_at",
         createdAt: "created_at",
       },
@@ -154,6 +170,7 @@ const NAMES: BlockSqlNames = {
       name: "maintenance_meter_readings",
       app: {},
       lifecycle: { tenant: "tenant", user: "readBy", export: true },
+      optional: [...METER_READING_HISTORY],
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -161,6 +178,13 @@ const NAMES: BlockSqlNames = {
         value: "value",
         readAt: "read_at",
         readBy: "read_by",
+        replaced: "replaced",
+        reason: "reason",
+        assetReading: "asset_reading_id",
+        corrects: "corrects_id",
+        voidedAt: "voided_at",
+        voidedBy: "voided_by",
+        createdAt: "created_at",
       },
     },
     calibrations: {
@@ -185,6 +209,51 @@ const NAMES: BlockSqlNames = {
 
 const list = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
+
+/** Adds the columns newer than the first release to an installed table. */
+function meterColumns(ctx: BlockSqlContext, q: MaintenanceSql): string {
+  const { m, meters } = q;
+
+  const add = (column: string, type: string): string =>
+    ctx.has("meters", column)
+      ? `alter table ${meters} add column if not exists ${m(column)} ${type};\n`
+      : "";
+
+  const followed = ctx.has("meters", "assetUnit")
+    ? `create unique index if not exists ${sqlIdent(`${ctx.tableName("meters").name}_asset_unit_key`)} on ${meters} (${m("asset")}, ${m("assetUnit")}) where ${m("assetUnit")} is not null;\n`
+    : "";
+
+  return `${add("assetUnit", "text")}${add("carried", "numeric not null default 0")}${followed}`;
+}
+
+/**
+ * The columns a correction and a replacement need. `created_at` stays null on
+ * readings recorded before it existed and orders readings of the same instant.
+ */
+function readingColumns(ctx: BlockSqlContext, q: MaintenanceSql): string {
+  if (!q.history) {
+    return "";
+  }
+
+  const { r, readings } = q;
+
+  const name = (suffix: string): string =>
+    sqlIdent(`${ctx.tableName("readings").name}_${suffix}`);
+
+  return `-- replaced marks the first reading of a new or reset meter, and reason says
+-- why. A corrected reading stays, voided, and the row that replaces it points
+-- at it. asset_reading_id is the asset's own reading this row mirrors.
+alter table ${readings} add column if not exists ${r("replaced")} boolean not null default false;
+alter table ${readings} add column if not exists ${r("reason")} text;
+alter table ${readings} add column if not exists ${r("assetReading")} uuid;
+alter table ${readings} add column if not exists ${r("corrects")} uuid;
+alter table ${readings} add column if not exists ${r("voidedAt")} timestamptz;
+alter table ${readings} add column if not exists ${r("voidedBy")} uuid;
+alter table ${readings} add column if not exists ${r("createdAt")} timestamptz;
+alter table ${readings} alter column ${r("createdAt")} set default clock_timestamp();
+create index if not exists ${name("asset_reading_idx")} on ${readings} (${r("assetReading")}) where ${r("assetReading")} is not null;
+`;
+}
 
 function tables(ctx: BlockSqlContext): string {
   const q = maintenanceSql(ctx);
@@ -219,14 +288,14 @@ create table if not exists ${meters} (
   ${m("tenant")} ${ctx.idType} not null,
   ${m("name")} text not null check (length(${m("name")}) between 1 and 200),
   ${m("unit")} text not null check (length(${m("unit")}) between 1 and 30),
-  ${m("asset")} uuid,
-  -- The latest reading. Readings only go up, so a plan can count from it.
-  ${m("reading")} numeric not null default 0 check (${m("reading")} >= 0),
+  ${m("asset")} uuid,${ctx.has("meters", "assetUnit") ? `\n  -- The unit of the asset's own readings this meter follows, if it does.\n  ${m("assetUnit")} text,` : ""}
+  -- The latest reading, as the meter shows it.
+  ${m("reading")} numeric not null default 0 check (${m("reading")} >= 0),${ctx.has("meters", "carried") ? `\n  -- What earlier meters counted, so reading + carried is the lifetime total.\n  ${m("carried")} numeric not null default 0,` : ""}
   ${m("readAt")} timestamptz,
   ${m("createdAt")} timestamptz not null default now(),
   unique (${m("tenant")}, ${m("id")})
 );${appKey("meters", "tenant_id", `${m("tenant")}, ${m("id")}`)}
-create index if not exists ${name("meters", "asset_idx")} on ${meters} (${m("tenant")}, ${m("asset")});
+${meterColumns(ctx, q)}create index if not exists ${name("meters", "asset_idx")} on ${meters} (${m("tenant")}, ${m("asset")});
 ${lockTable(meters, { read: true })}
 ${readPolicy("meters", m("tenant"))}
 
@@ -239,7 +308,7 @@ create table if not exists ${readings} (
   ${r("readBy")} uuid,
   foreign key (${r("tenant")}, ${r("meter")}) references ${meters} (${m("tenant")}, ${m("id")}) on delete cascade
 );
-create index if not exists ${name("readings", "meter_idx")} on ${readings} (${r("tenant")}, ${r("meter")}, ${r("readAt")} desc);
+${readingColumns(ctx, q)}create index if not exists ${name("readings", "meter_idx")} on ${readings} (${r("tenant")}, ${r("meter")}, ${r("readAt")} desc);
 ${lockTable(readings, { read: true })}
 ${readPolicy("readings", r("tenant"))}
 
@@ -350,7 +419,7 @@ function build(ctx: BlockSqlContext): string {
 -- meter, meter readings, calibration records, and the dispatch work orders the
 -- plans open.
 ${tables(ctx)}
-${maintenanceFunctions(ctx)}${taskFunctions(ctx)}`;
+${maintenanceMeterHelpers(ctx)}${maintenanceFunctions(ctx)}${taskFunctions(ctx)}`;
 }
 
 function taskFunctions(ctx: BlockSqlContext): string {
@@ -379,9 +448,12 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "purge_maintenance_plan", args: ["uuid"], returns: "jsonb" },
     {
       name: "create_maintenance_meter",
-      args: ["{id}", "text", "text", "uuid"],
+      args: maintenanceSql(ctx).follows
+        ? ["{id}", "text", "text", "uuid", "text"]
+        : ["{id}", "text", "text", "uuid"],
       returns: "jsonb",
     },
+    ...meterHistoryContract(ctx),
     {
       name: "record_meter_reading",
       args: ["uuid", "numeric", "timestamptz"],

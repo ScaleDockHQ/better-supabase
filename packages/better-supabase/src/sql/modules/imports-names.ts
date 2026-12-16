@@ -4,6 +4,7 @@ import type { BlockSqlEvents, BlockSqlNames } from "../context.ts";
 import { CHUNK_TABLE } from "./imports-chunks.ts";
 import { MAPPING_TABLE } from "./imports-mappings.ts";
 import { PULL_TABLE } from "./imports-pulls.ts";
+import { CHANGE_TABLE, REVERT_TABLE } from "./imports-revert.ts";
 
 const EVENTS: BlockSqlEvents<ImportsEvents> = {
   "import.completed": {
@@ -17,6 +18,10 @@ const EVENTS: BlockSqlEvents<ImportsEvents> = {
   "import.entity_completed": {
     subject: "imports",
     payload: ["organizationId", "id", "entity", "counts"],
+  },
+  "import.reverted": {
+    subject: "imports",
+    payload: ["organizationId", "id", "counts"],
   },
   "import_mapping.created": {
     subject: "import-mappings",
@@ -57,6 +62,7 @@ export const IMPORT_NAMES: BlockSqlNames = {
     "clientHash",
     "pulls",
     "mappingProfiles",
+    "revert",
   ],
   tables: {
     runs: {
@@ -116,6 +122,8 @@ export const IMPORT_NAMES: BlockSqlNames = {
     chunks: CHUNK_TABLE,
     pulls: PULL_TABLE,
     mappings: MAPPING_TABLE,
+    reverts: REVERT_TABLE,
+    changes: CHANGE_TABLE,
     refs: {
       name: "import_refs",
       app: {},

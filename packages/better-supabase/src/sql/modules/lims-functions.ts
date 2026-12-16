@@ -12,6 +12,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { userGrant } from "../shared.ts";
 import { limsSql } from "./lims-sql.ts";
 
@@ -110,14 +111,15 @@ begin
         (v_input ->> 'lowerLimit')::numeric, (v_input ->> 'upperLimit')::numeric, (v_input ->> 'formId')::uuid)
       returning * into v_row;
     else
-      update ${methods} x set ${m("name")} = trim(v_input ->> 'name'), ${m("unit")} = nullif(trim(v_input ->> 'unit'), ''),
+      ${requireTouched(
+        `update ${methods} x set ${m("name")} = trim(v_input ->> 'name'), ${m("unit")} = nullif(trim(v_input ->> 'unit'), ''),
         ${m("lowerLimit")} = (v_input ->> 'lowerLimit')::numeric, ${m("upperLimit")} = (v_input ->> 'upperLimit')::numeric,
         ${m("form")} = (v_input ->> 'formId')::uuid, ${m("updatedAt")} = now()
       where x.${m("id")} = upsert_lims_method.method_id and x.${m("tenant")} = upsert_lims_method.tenant
-      returning * into v_row;
-      if not found then
-        ${q.methodMissing}
-      end if;
+      returning * into v_row;`,
+        q.methodMissing,
+        6,
+      )}
     end if;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
     ${q.invalid("a method needs a key of lowercase letters, digits and underscores, a name of 1 to 200 characters and a lowerLimit not above the upperLimit")}
@@ -630,11 +632,12 @@ begin
   if jsonb_typeof(v_input) is distinct from 'object' then
     ${q.invalid("input must be an object")}
   end if;
-  select * into v_method from ${methods} x
-  where x.${m("id")} = record_lims_result.method_id and x.${m("tenant")} = v_sample.${s("tenant")};
-  if not found then
-    ${q.methodMissing}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_method from ${methods} x
+  where x.${m("id")} = record_lims_result.method_id and x.${m("tenant")} = v_sample.${s("tenant")};`,
+    q.methodMissing,
+    "parent record",
+  )}
   if v_method.${m("archivedAt")} is not null then
     ${q.invalid("this method is archived")}
   end if;

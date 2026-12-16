@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { pageSize, userGrant } from "../shared.ts";
 import { decisionSupportSql } from "./clinical-decision-support-sql.ts";
 import { CARE_BUILT_IN_SOURCE } from "./clinical-decision-support-values.ts";
@@ -326,12 +327,14 @@ begin
       ${sql.invalid("after is the id of the last alert of the previous page")}
     end if;
     v_after := (v_filters ->> 'after')::uuid;
-    select ${rank("x")}, x.${a("createdAt")} into v_rank, v_at
+    ${loadRecordUnguarded(
+      `select ${rank("x")}, x.${a("createdAt")} into v_rank, v_at
     from ${alerts} x
-    where x.${a("tenant")} = list_care_alerts.tenant and x.${a("id")} = v_after;
-    if not found then
-      ${sql.invalid("after is the id of an alert of the organization")}
-    end if;
+    where x.${a("tenant")} = list_care_alerts.tenant and x.${a("id")} = v_after;`,
+      sql.invalid("after is the id of an alert of the organization"),
+      "organization argument",
+      4,
+    )}
   end if;
   return coalesce((
     select jsonb_agg(${sql.alertJson("q")} order by ${rank("q")}, q.${a("createdAt")} desc, q.${a("id")})

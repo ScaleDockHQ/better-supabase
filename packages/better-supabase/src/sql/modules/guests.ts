@@ -17,6 +17,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { GUEST_ACTIONS } from "../scope.ts";
 import {
   fail,
@@ -644,7 +645,8 @@ begin
   if auth.uid() is null then
     ${fail("GUEST_SIGN_IN_REQUIRED", "sign in to accept the invite", "42501")}
   end if;
-  select * into v_row from ${guests} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${guests} x
     where x.${g("tokenHash")} = ${hash("accept_guest_invite.token")}
       and ${asText(ctx, "guests", `x.${g("status")}`)} = 'invited'${
         hasGuest("expiresAt")
@@ -652,10 +654,14 @@ begin
       and (x.${g("expiresAt")} is null or x.${g("expiresAt")} > now())`
           : ""
       }
-    for update;
-  if not found then
-    ${fail("GUEST_INVITE_INVALID", "this invite is not valid or has expired", "P0002")}
-  end if;
+    for update;`,
+    fail(
+      "GUEST_INVITE_INVALID",
+      "this invite is not valid or has expired",
+      "P0002",
+    ),
+    "claimed or matched by secret",
+  )}
   select lower(u.email) into v_email from auth.users u
     where u.id = auth.uid() and u.email_confirmed_at is not null;
   if v_email is distinct from lower(v_row.${g("email")}) then

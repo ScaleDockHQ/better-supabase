@@ -733,7 +733,7 @@ interface DocumentKind {
  * spread gross, as the block spreads it, and stated net of its VAT. The total
  * with VAT (BT-112) is then the invoice's gross total to the cent; when the
  * stored tax was rounded once per group, the cent the per-line conversion
- * leaves goes onto the group's largest line (ADR 1414).
+ * leaves goes onto the group's largest line (ADR 1417).
  *
  * It throws when the stored totals don't follow from the lines, when the
  * invoice has charges added after issue, such as reminder fees (write those

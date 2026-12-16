@@ -8,8 +8,16 @@ import type {
   CredentialToken,
   SetCredentialOptions,
 } from "./provider.ts";
+import type { ClientCertificateDetails } from "./x509.ts";
 
-import { blockCall, DEFAULT_BLOCK_SCHEMA } from "../core/block-helpers.ts";
+import {
+  blockCall,
+  DEFAULT_BLOCK_SCHEMA,
+  nullableText,
+  recordOrEmpty,
+  recordsOf,
+  textOf,
+} from "../core/block-helpers.ts";
 import { dbError } from "../core/errors.ts";
 import { AsyncResult, err, ok } from "../core/result.ts";
 import {
@@ -18,6 +26,8 @@ import {
   verifySharedSecret,
   verifyWebhook,
 } from "../core/signatures.ts";
+import { temporal } from "../core/temporal-required.ts";
+import { parseClientCertificate } from "./x509.ts";
 
 /** How a request the third party sends is signed with the stored secret. */
 export type VaultInboundScheme =
@@ -65,6 +75,57 @@ export interface VaultCredentialsOptions {
   readonly cacheMs?: number;
 }
 
+/** A client certificate and its private key, both PEM. */
+export interface ClientCertificateInput {
+  /** The client's certificate first, then any intermediates. */
+  readonly certificate: string;
+  /** Unencrypted PKCS #8. */
+  readonly privateKey: string;
+}
+
+/** A client certificate to open a connection with. Never send it to a browser. */
+export interface ClientCertificate extends ClientCertificateInput {
+  readonly validFrom: Temporal.Instant;
+  readonly validTo: Temporal.Instant;
+}
+
+/** A stored client certificate, without its key. */
+export interface StoredClientCertificate extends ClientCertificateDetails {
+  /** The ref's `secret`, with `@<user id>` behind it for a per-user ref. */
+  readonly secret: string;
+  readonly tenant: string | null;
+  readonly updatedAt: Temporal.Instant;
+}
+
+/** Client certificates in Vault, which `vaultCredentials()` also returns. */
+export interface ClientCertificateStore {
+  /**
+   * Stores or replaces a client certificate and its private key (mTLS) as one
+   * secret, for `options.certificates: true` of the `credentials` block. The
+   * key has to belong to the certificate. Returns the certificate's details;
+   * only `getClientCertificate` returns the key again.
+   */
+  setClientCertificate(
+    ref: CredentialRef,
+    input: ClientCertificateInput,
+    options?: SetCredentialOptions,
+  ): AsyncResult<ClientCertificateDetails>;
+  /** The certificate and key a ref names, for `tls.connect` or a fetch agent. */
+  getClientCertificate(
+    ref: CredentialRef,
+    options: { readonly subject: CredentialSubject },
+  ): AsyncResult<ClientCertificate>;
+  /**
+   * The stored certificates without their keys, the first to expire first:
+   * those of `tenant`, or every one without it. `expiresBefore` keeps the ones
+   * to renew.
+   */
+  clientCertificates(filter?: {
+    readonly tenant?: string;
+    readonly expiresBefore?: Temporal.Instant;
+  }): AsyncResult<readonly StoredClientCertificate[]>;
+}
+
 export interface VaultCredentials extends CredentialProvider {
   readonly name: "vault";
   /**
@@ -86,6 +147,27 @@ const invalidRef = (message: string): Result<never> =>
 
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,99}$/;
 const TENANT_PREFIX = "tenant/";
+
+const CERTIFICATE_TYPE = "client_certificate";
+
+const wrongKind = (message: string): Result<never> =>
+  err(dbError("invalid_input", message, { hint: "CREDENTIAL_KIND_MISMATCH" }));
+
+/** The certificate in a stored secret, or undefined for another secret. */
+function storedCertificate(secret: string): ClientCertificate | undefined {
+  if (!secret.startsWith(`{"type":"${CERTIFICATE_TYPE}"`)) {
+    return undefined;
+  }
+
+  const value = recordOrEmpty(JSON.parse(secret));
+
+  return {
+    certificate: textOf(value["certificate"]),
+    privateKey: textOf(value["privateKey"]),
+    validFrom: temporal().Instant.from(textOf(value["validFrom"])),
+    validTo: temporal().Instant.from(textOf(value["validTo"])),
+  };
+}
 
 function vaultRef(ref: CredentialRef): Result<VaultCredentialRef> {
   if (ref.provider !== "vault") {
@@ -256,7 +338,7 @@ async function verifyWith(
  */
 export function vaultCredentials(
   options: VaultCredentialsOptions,
-): VaultCredentials {
+): VaultCredentials & ClientCertificateStore {
   const call = blockCall(
     options.transport,
     options.schema ?? DEFAULT_BLOCK_SCHEMA,
@@ -315,6 +397,17 @@ export function vaultCredentials(
     return name.ok ? ok({ ref: parsed.data, name: name.data }) : name;
   };
 
+  // A certificate's secret holds its private key, so it never goes out as a
+  // token.
+  const readToken = (name: string): AsyncResult<string> =>
+    read(name).andThen((secret) =>
+      Promise.resolve(
+        storedCertificate(secret) === undefined
+          ? ok(secret)
+          : wrongKind(`"${name}" is a client certificate, not a token`),
+      ),
+    );
+
   return {
     apiVersion: 1,
     name: "vault",
@@ -325,7 +418,7 @@ export function vaultCredentials(
         return AsyncResult.err(resolved.error);
       }
 
-      return read(resolved.data.name).map((token): CredentialToken => ({
+      return readToken(resolved.data.name).map((token): CredentialToken => ({
         token,
         headers: headersFor(resolved.data.ref, token),
       }));
@@ -377,6 +470,82 @@ export function vaultCredentials(
         () => {},
       );
     },
+    setClientCertificate(ref, input, setOptions = {}) {
+      const resolved = resolve(ref, setOptions.subject);
+
+      if (!resolved.ok) {
+        return AsyncResult.err(resolved.error);
+      }
+
+      const { name } = resolved.data;
+
+      return new AsyncResult(
+        parseClientCertificate(input.certificate, input.privateKey),
+      ).andThen((details) => {
+        const validFrom = details.validFrom.toString();
+        const validTo = details.validTo.toString();
+
+        cache.delete(name);
+
+        return call(
+          "credential_certificate_set",
+          {
+            provider: "vault",
+            name,
+            secret: JSON.stringify({
+              type: CERTIFICATE_TYPE,
+              certificate: input.certificate,
+              privateKey: input.privateKey,
+              validFrom,
+              validTo,
+            }),
+            details: { ...details, validFrom, validTo },
+            description: setOptions.description ?? null,
+          },
+          () => details,
+        );
+      });
+    },
+    getClientCertificate(ref, getOptions) {
+      const resolved = resolve(ref, getOptions.subject);
+
+      if (!resolved.ok) {
+        return AsyncResult.err(resolved.error);
+      }
+
+      const { name } = resolved.data;
+
+      return read(name).andThen((secret) => {
+        const stored = storedCertificate(secret);
+
+        return Promise.resolve(
+          stored === undefined
+            ? wrongKind(`"${name}" is not a client certificate`)
+            : ok(stored),
+        );
+      });
+    },
+    clientCertificates: (filter = {}) =>
+      call(
+        "credential_certificates",
+        {
+          provider: "vault",
+          tenant: filter.tenant ?? null,
+          expires_before: filter.expiresBefore?.toString() ?? null,
+        },
+        (value) =>
+          recordsOf(value, "credential_certificates").map((row) => ({
+            secret: textOf(row["secret"]),
+            tenant: nullableText(row["tenant"]),
+            subject: textOf(row["subject"]),
+            issuer: textOf(row["issuer"]),
+            serialNumber: textOf(row["serialNumber"]),
+            fingerprint: textOf(row["fingerprint"]),
+            validFrom: temporal().Instant.from(textOf(row["validFrom"])),
+            validTo: temporal().Instant.from(textOf(row["validTo"])),
+            updatedAt: temporal().Instant.from(textOf(row["updatedAt"])),
+          })),
+      ),
     verifyInbound(request, ref) {
       const parsed = vaultRef(ref);
 
@@ -402,7 +571,7 @@ export function vaultCredentials(
         return AsyncResult.err(name.error);
       }
 
-      return read(name.data).andThen(async (secret) =>
+      return readToken(name.data).andThen(async (secret) =>
         ok(await verifyWith(parsed.data, inbound, request.clone(), secret)),
       );
     },

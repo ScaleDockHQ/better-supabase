@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { booksAccounting, unbookSource } from "../accounting-sources-sql.ts";
 import { filterTreeSql } from "../filter-tree-sql.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { userGrant } from "../shared.ts";
 import { batchSettle, hasBatches } from "./banking-batches.ts";
 import {
@@ -44,11 +45,13 @@ function settle(ctx: BlockSqlContext, undo: boolean): string {
       : "1";
 
     branches.push(`if v_match.${m("targetType")} = 'invoice' then
-      select * into v_invoice from ${invoices.table("invoices")} x
-      where x.${i("id")} = v_match.${m("targetId")} and x.${i("tenant")} = v_row.${t("tenant")};
-      if not found then
-        ${q.matchInvalid("no such invoice in the organization")}
-      end if;
+      ${loadRecordUnguarded(
+        `select * into v_invoice from ${invoices.table("invoices")} x
+      where x.${i("id")} = v_match.${m("targetId")} and x.${i("tenant")} = v_row.${t("tenant")};`,
+        q.matchInvalid("no such invoice in the organization"),
+        "parent record",
+        6,
+      )}
       perform ${invoices.fn("record_invoice_payment")}(v_invoice.${i("id")}, ${undo ? "-" : ""}v_match.${m("amount")} * ${purchase},
         v_row.${t("currency")}, ${undo ? "now()" : `v_row.${t("bookedOn")}::timestamptz`}, 'bank_transfer',
         '${undo ? UNMATCH_REFERENCE : MATCH_REFERENCE}' || v_match.${m("id")}::text,
@@ -105,11 +108,7 @@ export function bankingMatching(ctx: BlockSqlContext): string {
   const allowed = targets(ctx);
 
   const getTransaction = (arg: string, lock: boolean) => `
-  select * into v_row from ${q.transactions} x where x.${t("id")} = ${arg}${lock ? " for update" : ""};
-  if not found then
-    ${q.transactionMissing}
-  end if;
-  ${q.hidden(`v_row.${t("tenant")}`, q.transactionMissing, q.reconcile, "not allowed to reconcile bank transactions")}`;
+  ${loadRecord(`select * into v_row from ${q.transactions} x where x.${t("id")} = ${arg}${lock ? " for update" : ""};`, q.transactionMissing, q.hidden(`v_row.${t("tenant")}`, q.transactionMissing, q.reconcile, "not allowed to reconcile bank transactions"))}`;
 
   const declares = [
     "v_row %T%rowtype;",
@@ -246,11 +245,7 @@ declare
   v_ref text;
   v_text text;
 begin
-  select * into v_row from ${q.transactions} x where x.${t("id")} = suggest_bank_matches.transaction_id;
-  if not found then
-    ${q.transactionMissing}
-  end if;
-  ${q.hidden(`v_row.${t("tenant")}`, q.transactionMissing, q.read)}
+  ${loadRecord(`select * into v_row from ${q.transactions} x where x.${t("id")} = suggest_bank_matches.transaction_id;`, q.transactionMissing, q.hidden(`v_row.${t("tenant")}`, q.transactionMissing, q.read))}
   v_ref := coalesce(${fn("bank_reference")}(v_row.${t("structuredReference")}),
     nullif(upper(regexp_replace(coalesce(v_row.${t("structuredReference")}, ''), '[^A-Za-z0-9]', '', 'g')), ''));
   v_text := upper(regexp_replace(concat_ws(' ', v_row.${t("remittance")}, v_row.${t("structuredReference")}), '[^A-Za-z0-9]', '', 'g'));${suggestions}
@@ -396,12 +391,14 @@ begin
     ${q.ruleInvalid("input must be an object")}
   end if;
   if upsert_bank_rule.rule_id is not null then
-    select * into v_rule from ${q.rules} x
+    ${loadRecordUnguarded(
+      `select * into v_rule from ${q.rules} x
     where x.${r("id")} = upsert_bank_rule.rule_id and x.${r("tenant")} = upsert_bank_rule.tenant
-    for update;
-    if not found then
-      ${q.ruleMissing}
-    end if;
+    for update;`,
+      q.ruleMissing,
+      "organization argument",
+      4,
+    )}
   end if;
   v_conditions := coalesce(upsert_bank_rule.input -> 'conditions', v_rule.${r("conditions")}, '{"type":"group","combinator":"and","rules":[]}'::jsonb);
   perform ${fn("bank_rule_condition")}(v_conditions, '{}'::jsonb);
@@ -470,11 +467,7 @@ as $$
 declare
   v_rule ${q.rules}%rowtype;
 begin
-  select * into v_rule from ${q.rules} x where x.${r("id")} = delete_bank_rule.rule_id for update;
-  if not found then
-    ${q.ruleMissing}
-  end if;
-  ${q.hidden(`v_rule.${r("tenant")}`, q.ruleMissing, q.manage, "not allowed to manage bank rules")}
+  ${loadRecord(`select * into v_rule from ${q.rules} x where x.${r("id")} = delete_bank_rule.rule_id for update;`, q.ruleMissing, q.hidden(`v_rule.${r("tenant")}`, q.ruleMissing, q.manage, "not allowed to manage bank rules"))}
   delete from ${q.rules} x where x.${r("id")} = v_rule.${r("id")};
 end;
 $$;
@@ -498,11 +491,7 @@ declare
   v_matched integer := 0;
   v_ignored integer := 0;
 begin
-  select * into v_account from ${q.accounts} x where x.${q.a("id")} = apply_bank_rules.account_id;
-  if not found then
-    ${q.accountMissing}
-  end if;
-  ${q.hidden(`v_account.${q.a("tenant")}`, q.accountMissing, q.reconcile, "not allowed to reconcile bank transactions")}
+  ${loadRecord(`select * into v_account from ${q.accounts} x where x.${q.a("id")} = apply_bank_rules.account_id;`, q.accountMissing, q.hidden(`v_account.${q.a("tenant")}`, q.accountMissing, q.reconcile, "not allowed to reconcile bank transactions"))}
   for v_row in
     select * from ${q.transactions} x
     where x.${t("account")} = v_account.${q.a("id")} and x.${t("status")} = 'unmatched'

@@ -278,7 +278,7 @@ describe("databaseUrl", () => {
 
   it("reads supabase status when config.toml sets no db port", async () => {
     const bin = await fakeSupabase();
-    await toml('project_id = "app"\n[experimental]\nstack = true\n');
+    await toml('project_id = "app"\n[experimental.stack]\nenabled = true\n');
 
     expect(
       await databaseUrl(resolveConfig({}, root), { SUPABASE_BIN: bin }),

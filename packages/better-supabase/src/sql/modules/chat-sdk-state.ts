@@ -7,6 +7,7 @@ import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { schemaPreamble, serviceGrant, lockTable } from "../shared.ts";
 
 /** The table formats `options.storage` picks. */
@@ -302,13 +303,14 @@ declare
   v_ref jsonb;
   v_row ${ins}%rowtype;
 begin
-  select i.${ci("credentialRef")} into v_ref from ${ins} i
+  ${loadRecordUnguarded(
+    `select i.${ci("credentialRef")} into v_ref from ${ins} i
   where i.${ci("adapter")} = chat_uninstall.adapter and i.${ci("externalId")} = chat_uninstall.external_id
     and i.${ci("uninstalledAt")} is null
-  for update;
-  if not found then
-    return null;
-  end if;
+  for update;`,
+    "return null;",
+    "service caller",
+  )}
   update ${ins} i set ${ci("uninstalledAt")} = clock_timestamp(), ${ci("credentialRef")} = null
   where i.${ci("adapter")} = chat_uninstall.adapter and i.${ci("externalId")} = chat_uninstall.external_id
   returning * into v_row;
@@ -433,15 +435,15 @@ as $$
 declare
   v_lock ${lk}%rowtype;
 begin
-  insert into ${lk} as l (${cl("prefix")}, ${cl("thread")}, ${cl("token")}, ${cl("expiresAt")})
+  ${requireTouched(
+    `insert into ${lk} as l (${cl("prefix")}, ${cl("thread")}, ${cl("token")}, ${cl("expiresAt")})
   values (prefix, thread_id, token, clock_timestamp() + make_interval(secs => greatest(coalesce(ttl_ms, 0), 1) / 1000.0))
   on conflict (${cl("prefix")}, ${cl("thread")}) do update
     set ${cl("token")} = excluded.${cl("token")}, ${cl("expiresAt")} = excluded.${cl("expiresAt")}${touched("locks", "clock_timestamp()")}
     where l.${cl("expiresAt")} <= clock_timestamp()
-  returning * into v_lock;
-  if not found then
-    return null;
-  end if;
+  returning * into v_lock;`,
+    "return null;",
+  )}
   return ${lockJson("v_lock")};
 end;
 $$;

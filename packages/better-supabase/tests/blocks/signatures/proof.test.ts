@@ -159,6 +159,30 @@ describe("signature proof requests", () => {
     verifyBy: null,
   };
 
+  it("requires qualifications of the signers", async () => {
+    const fake = transport({
+      require_signature_qualifications: () => ({
+        ...REQUEST,
+        requiredQualifications: ["release_to_service"],
+      }),
+    });
+
+    const request = await createSignatures({ transport: fake })
+      .requireQualifications({
+        requestId: "r1",
+        qualifications: ["release_to_service"],
+      })
+      .orThrow();
+
+    expect(request.requiredQualifications).toEqual(["release_to_service"]);
+    expect(fake.calls).toEqual([
+      [
+        "require_signature_qualifications",
+        { request_id: "r1", type_keys: ["release_to_service"] },
+      ],
+    ]);
+  });
+
   it("asks for proofs with a default wait and reads them", async () => {
     const fake = transport({
       require_signature_verification: () => REQUEST,

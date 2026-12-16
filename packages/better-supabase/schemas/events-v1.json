@@ -1486,6 +1486,9 @@
     "import.failed.v1": {
       "$ref": "#/$defs/SaasEventData"
     },
+    "import.reverted.v1": {
+      "$ref": "#/$defs/SaasEventData"
+    },
     "import_mapping.created.v1": {
       "$ref": "#/$defs/SaasEventData"
     },
@@ -1911,6 +1914,12 @@
     },
     "maintenance_calibration.recorded.v1": {
       "$ref": "#/$defs/MaintenanceCalibrationEventData"
+    },
+    "maintenance_meter.replaced.v1": {
+      "$ref": "#/$defs/MaintenanceMeterReplacedEventData"
+    },
+    "maintenance_meter_reading.corrected.v1": {
+      "$ref": "#/$defs/MaintenanceMeterReadingCorrectedEventData"
     },
     "maintenance_meter_reading.recorded.v1": {
       "$ref": "#/$defs/MaintenanceMeterReadingEventData"
@@ -13162,6 +13171,38 @@
         "result"
       ]
     },
+    "MaintenanceMeterReadingCorrectedEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "meterId": {
+          "type": "string"
+        },
+        "readingId": {
+          "type": "string",
+          "description": "The reading that was wrong."
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The right value as a decimal string, or null when it was taken back."
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "meterId",
+        "readingId",
+        "value",
+        "reason"
+      ]
+    },
     "MaintenanceMeterReadingEventData": {
       "type": "object",
       "properties": {
@@ -13184,6 +13225,34 @@
         "meterId",
         "value",
         "readAt"
+      ]
+    },
+    "MaintenanceMeterReplacedEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "meterId": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string",
+          "description": "What the new meter starts at, as a decimal string."
+        },
+        "readAt": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "meterId",
+        "value",
+        "readAt",
+        "reason"
       ]
     },
     "MaintenancePlanEventData": {

@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { SERVICE_CALLER, userGrant } from "../shared.ts";
 
 interface TypeArchiveDeps {
@@ -86,11 +86,7 @@ as $$
 declare
   v_row ${types}%rowtype;
 begin
-  select * into v_row from ${types} x where x.${ty("id")} = ${verb.fn}.type_id for update;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden}
+  ${loadRecord(`select * into v_row from ${types} x where x.${ty("id")} = ${verb.fn}.type_id for update;`, notFound, hidden)}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${ty("tenant")}`, manage)}) then
     ${forbidden("not allowed to manage leave types")}
   end if;

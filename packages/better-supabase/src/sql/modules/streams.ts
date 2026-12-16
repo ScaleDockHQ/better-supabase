@@ -7,6 +7,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   schemaPreamble,
   SERVICE_CALLER,
@@ -303,11 +304,12 @@ declare
   v_next integer;
   v_wake boolean;
 begin
-  select * into v_stream from ${s} where ${cs("id")} = stream_append.stream_id;
-  if not found then
-    raise exception 'stream % does not exist', stream_append.stream_id
-      using errcode = 'P0002', hint = 'STREAM_NOT_FOUND';
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_stream from ${s} where ${cs("id")} = stream_append.stream_id;`,
+    `raise exception 'stream % does not exist', stream_append.stream_id
+      using errcode = 'P0002', hint = 'STREAM_NOT_FOUND';`,
+    "service caller",
+  )}
   if v_stream.${cs("closedAt")} is not null then
     raise exception 'stream % is closed', stream_append.stream_id
       using errcode = 'P0001', hint = 'STREAM_CLOSED';
@@ -345,10 +347,7 @@ declare
   v_next integer;
   v_last integer;
 begin
-  select * into v_stream from ${s} where ${cs("id")} = stream_read.stream_id;
-  if not found then
-    return jsonb_build_object('found', false, 'chunks', '[]'::jsonb, 'next', greatest(coalesce(from_idx, 0), 0), 'done', true, 'cancelled', false);
-  end if;
+  ${loadRecordUnguarded(`select * into v_stream from ${s} where ${cs("id")} = stream_read.stream_id;`, `return jsonb_build_object('found', false, 'chunks', '[]'::jsonb, 'next', greatest(coalesce(from_idx, 0), 0), 'done', true, 'cancelled', false);`, "row security")}
   select coalesce(array_agg(replace(encode(r.${cc("data")}, 'base64'), E'\n', '') order by r.${cc("idx")}), '{}'::text[]) into v_chunks
   from (
     select ${cc("data")}, ${cc("idx")} from ${c}
@@ -401,12 +400,12 @@ as $$
 declare
   v_wake boolean;
 begin
-  update ${s} set ${cs("closedAt")} = now()
+  ${requireTouched(
+    `update ${s} set ${cs("closedAt")} = now()
   where ${cs("id")} = stream_close.stream_id and ${cs("closedAt")} is null
-  returning ${wakes("")} into v_wake;
-  if not found then
-    return false;
-  end if;
+  returning ${wakes("")} into v_wake;`,
+    "return false;",
+  )}
   ${wake("stream_close.stream_id", "close")}
   return true;
 end;
@@ -425,15 +424,15 @@ as $$
 declare
   v_wake boolean;
 begin
-  update ${s} set ${cs("cancelRequestedAt")} = now()
+  ${requireTouched(
+    `update ${s} set ${cs("cancelRequestedAt")} = now()
   where ${cs("id")} = stream_cancel.stream_id
     and ${cs("cancelRequestedAt")} is null
     and ${cs("closedAt")} is null
     and (${SERVICE_CALLER} or ${cs("owner")} = (select auth.uid()))
-  returning ${wakes("")} into v_wake;
-  if not found then
-    return false;
-  end if;
+  returning ${wakes("")} into v_wake;`,
+    "return false;",
+  )}
   ${wake("stream_cancel.stream_id", "cancel")}
   return true;
 end;

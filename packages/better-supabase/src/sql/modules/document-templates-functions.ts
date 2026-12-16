@@ -7,7 +7,11 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+} from "../record-guard.ts";
 import {
   fail,
   raise,
@@ -549,10 +553,7 @@ as $$
 declare
   v_row ${templates}%rowtype;
 begin
-  select * into v_row from ${templates} t where t.${x("id")} = get_document_template.template_id;
-  if not found then
-    ${templateMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${templates} t where t.${x("id")} = get_document_template.template_id;`, templateMissing, "row security")}
   return ${templateJson("v_row")};
 end;
 $$;
@@ -694,7 +695,8 @@ declare
   v_rank integer;
 begin
   v_entity := ${legal.fn("legal_entity_of")}(resolve_document_template.tenant, resolve_document_template.legal_entity_id);
-  select * into v_row
+  ${loadRecordUnguarded(
+    `select * into v_row
   from ${templates} t
   where t.${x("tenant")} = resolve_document_template.tenant
     and t.${x("documentType")} = resolve_document_template.document_type
@@ -702,10 +704,10 @@ begin
     and t.${x("active")}
     and (t.${x("legalEntity")} is null or t.${x("legalEntity")} = v_entity)
   order by ${fn("document_slot_rank")}(t.${x("legalEntity")}, v_entity, t.${x("language")}, v_language), t.${x("updatedAt")} desc
-  limit 1;
-  if not found then
-    return null;
-  end if;
+  limit 1;`,
+    "return null;",
+    "row security",
+  )}
   v_rank := ${fn("document_slot_rank")}(v_row.${x("legalEntity")}, v_entity, v_row.${x("language")}, v_language);
   return jsonb_build_object(
     'id', v_row.${x("id")},

@@ -3768,7 +3768,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "outbox",
         "audit",
         "deals",
-        "quotes"
+        "quotes",
+        "qualifications"
       ],
       "manifest": "signatures",
       "scopes": [
@@ -3801,6 +3802,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "verification": "verification",
               "verificationTtl": "verification_ttl",
               "verifyBy": "verify_until",
+              "requiredQualifications": "required_qualifications",
               "requestedBy": "requested_by",
               "createdAt": "created_at",
               "completedAt": "completed_at"
@@ -6864,6 +6866,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "catalog",
         "inventory",
         "contracts",
+        "row-scopes",
         "state-machine",
         "document-links"
       ],
@@ -9293,11 +9296,16 @@ export const PRESET_CATALOG: PresetCatalog = {
         "forms",
         "notifications",
         "outbox",
-        "audit"
+        "audit",
+        "housekeeping",
+        "data-lifecycle"
       ],
       "manifest": "observations",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "housekeeping"
       ],
       "entities": {
         "specs": {
@@ -11058,7 +11066,9 @@ export const PRESET_CATALOG: PresetCatalog = {
               "name": "name",
               "unit": "unit",
               "asset": "asset_id",
+              "assetUnit": "asset_unit",
               "reading": "reading",
+              "carried": "carried",
               "readAt": "read_at",
               "createdAt": "created_at"
             }
@@ -11071,7 +11081,14 @@ export const PRESET_CATALOG: PresetCatalog = {
               "meter": "meter_id",
               "value": "value",
               "readAt": "read_at",
-              "readBy": "read_by"
+              "readBy": "read_by",
+              "replaced": "replaced",
+              "reason": "reason",
+              "assetReading": "asset_reading_id",
+              "corrects": "corrects_id",
+              "voidedAt": "voided_at",
+              "voidedBy": "voided_by",
+              "createdAt": "created_at"
             }
           },
           "calibrations": {
@@ -30811,7 +30828,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "MaintenanceMeter"
         },
         {
+          "name": "MaintenanceMeterReading"
+        },
+        {
+          "name": "MaintenanceMeterReadingCorrectedEventData"
+        },
+        {
           "name": "MaintenanceMeterReadingEventData"
+        },
+        {
+          "name": "MaintenanceMeterReplacedEventData"
         },
         {
           "name": "MaintenancePlan"
@@ -31132,6 +31158,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "maintenance_plan.task_opened",
           "maintenance_plan.task_completed",
           "maintenance_meter_reading.recorded",
+          "maintenance_meter_reading.corrected",
+          "maintenance_meter.replaced",
           "maintenance_calibration.recorded"
         ]
       },
@@ -36486,6 +36514,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "ObservationStatus"
         },
         {
+          "name": "ObservationTelemetry"
+        },
+        {
           "name": "ObservationValue"
         },
         {
@@ -38500,6 +38531,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "import.completed",
           "import.failed",
           "import.entity_completed",
+          "import.reverted",
           "import_mapping.created",
           "import_mapping.updated",
           "import_mapping.deleted",

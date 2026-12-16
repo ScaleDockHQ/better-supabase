@@ -1,4 +1,4 @@
-# 1413: Store runtime custom objects as checked jsonb rows
+# 1416: Store runtime custom objects as checked jsonb rows
 
 - Status: accepted
 - Date: 2026-12-16

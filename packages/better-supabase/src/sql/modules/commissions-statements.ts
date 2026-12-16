@@ -7,6 +7,7 @@ import {
   listBody,
   listDeclare,
 } from "../list-template.ts";
+import { loadRecordUnguarded, whenAbsent } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { commissionAccount } from "./commissions-accrual.ts";
 import { commissionJson } from "./commissions-tables.ts";
@@ -178,19 +179,19 @@ as $$
 declare
   v_statement ${statements};
 begin
-  select * into v_statement from ${statements} x
+  ${whenAbsent(
+    `select * into v_statement from ${statements} x
   where x.${s("tenant")} = commission_statement_build.tenant and x.${s("seller")} = commission_statement_build.seller_id
     and x.${s("currency")} = commission_statement_build.currency and x.${s("startsOn")} = commission_statement_build.starts_on
   for update;
   if found and v_statement.${s("status")} <> 'open' then
     ${fail("COMMISSION_STATEMENT_LOCKED", "the statement of this range is no longer open", "55000")}
-  end if;
-  if not found then
-    insert into ${statements} (${s("tenant")}, ${s("seller")}, ${s("currency")}, ${s("startsOn")}, ${s("endsOn")})
+  end if;`,
+    `insert into ${statements} (${s("tenant")}, ${s("seller")}, ${s("currency")}, ${s("startsOn")}, ${s("endsOn")})
     values (commission_statement_build.tenant, commission_statement_build.seller_id, commission_statement_build.currency,
       commission_statement_build.starts_on, commission_statement_build.ends_on)
-    returning * into v_statement;
-  end if;
+    returning * into v_statement;`,
+  )}
   update ${entries} x set ${c("statement")} = v_statement.${s("id")}
   where x.${c("tenant")} = commission_statement_build.tenant and x.${c("seller")} = commission_statement_build.seller_id
     and x.${c("currency")} = commission_statement_build.currency and x.${c("status")} = 'accrued' and x.${c("statement")} is null
@@ -245,10 +246,7 @@ as $$
 declare
   v_statement ${statements};
 begin
-  select * into v_statement from ${statements} x where x.${s("id")} = commission_statement_finalize.statement_id for update;
-  if not found then
-    ${missing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_statement from ${statements} x where x.${s("id")} = commission_statement_finalize.statement_id for update;`, missing, "service caller")}
   if v_statement.${s("status")} <> 'open' then
     return ${json.statement("v_statement")};
   end if;

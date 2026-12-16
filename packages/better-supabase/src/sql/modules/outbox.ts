@@ -4,6 +4,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { CAUSE_SETTINGS } from "../../core/event-cause-sql.ts";
 import { CAUSE_HEADERS } from "../../core/event-cause.ts";
 import { sqlString } from "../../core/template.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   defaultPartition,
   defaultPartitionName,
@@ -657,18 +658,18 @@ declare
   c ${n.c};
   events jsonb;${byXid ? "\n  v_xmin xid8 := pg_snapshot_xmin(pg_current_snapshot());" : ""}
 begin
-  update ${n.c} k
+  ${requireTouched(
+    `update ${n.c} k
   set ${n.k("leaseOwner")} = owner, ${n.k("leaseUntil")} = now() + lease, ${n.k("updatedAt")} = now()
   where k.${n.k("name")} = consumer
     and (k.${n.k("leaseUntil")} is null or k.${n.k("leaseUntil")} < now() or k.${n.k("leaseOwner")} = owner)
     and (k.${n.k("retryAt")} is null or k.${n.k("retryAt")} <= now())
-  returning k.* into c;
-  if not found then
-    if not exists (select 1 from ${n.c} k where k.${n.k("name")} = consumer) then
+  returning k.* into c;`,
+    `if not exists (select 1 from ${n.c} k where k.${n.k("name")} = consumer) then
       ${raise("Unknown outbox consumer %", "P0002", "OUTBOX_UNKNOWN_CONSUMER", "consumer")}
     end if;
-    return '[]';
-  end if;
+    return '[]';`,
+  )}
   select jsonb_agg(x.event order by x.n) into events
   from (
     select ${eventJson(ctx, n, "e")} as event, row_number() over (order by ${order("e")}) as n
@@ -746,14 +747,14 @@ as $$
 declare
   c ${n.c};
 begin
-  update ${n.c} k
+  ${requireTouched(
+    `update ${n.c} k
   set ${n.k("attempts")} = k.${n.k("attempts")} + 1, ${n.k("lastError")} = left(error, 4000),
     ${n.k("leaseOwner")} = null, ${n.k("leaseUntil")} = null, ${n.k("updatedAt")} = now()
   where k.${n.k("name")} = consumer and k.${n.k("leaseOwner")} = owner
-  returning k.* into c;
-  if not found then
-    return null;
-  end if;
+  returning k.* into c;`,
+    "return null;",
+  )}
   if failed is not null and c.${n.k("attempts")} >= greatest(coalesce(max_attempts, 10), 1) then
     insert into ${n.d} (${n.x("consumer")}, ${n.x("position")}, ${n.x("eventId")}, ${n.x("type")}, ${n.x("event")}, ${n.x("attempts")}, ${n.x("error")})
     select consumer, ${pos("e")}, e.${n.e("id")}::text, e.${n.e("type")}, ${eventJson(ctx, n, "e")}, c.${n.k("attempts")}, c.${n.k("lastError")}

@@ -2,7 +2,11 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { AUTH_ROLE_SERVICE, permissionGuard } from "../record-guard.ts";
+import {
+  AUTH_ROLE_SERVICE,
+  loadRecordUnguarded,
+  permissionGuard,
+} from "../record-guard.ts";
 import { conflict, fail, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
@@ -151,11 +155,12 @@ declare
   v_row ${table};
 begin
   ${guard("get_import_mapping.tenant")}
-  select * into v_row from ${table} x
-  where x.${m("tenant")} = get_import_mapping.tenant and x.${m("source")} = get_import_mapping.source;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_row from ${table} x
+  where x.${m("tenant")} = get_import_mapping.tenant and x.${m("source")} = get_import_mapping.source;`,
+    "return null;",
+    "organization argument",
+  )}
   return ${answer("v_row")};
 end;
 $$;

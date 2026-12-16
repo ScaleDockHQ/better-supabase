@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { HookNames } from "./webhooks-sql.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { conflict, fail, SERVICE_CALLER } from "../shared.ts";
 import { endpointTenant, grants, guard, hidden } from "./webhooks-sql.ts";
 
@@ -49,11 +50,12 @@ declare
   v_tenant ${ctx.idType};
   v_enabled boolean;
 begin
-  select v.${v("endpoint")}, v.${v("status")}, v.${v("createdAt")} into v_endpoint, v_status, v_created
-  from ${n.table("deliveries")} v where v.${v("id")} = redeliver_webhook.delivery;
-  if not found then
-    ${fail("WEBHOOK_DELIVERY_NOT_FOUND", "Webhook delivery not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(
+    `select v.${v("endpoint")}, v.${v("status")}, v.${v("createdAt")} into v_endpoint, v_status, v_created
+  from ${n.table("deliveries")} v where v.${v("id")} = redeliver_webhook.delivery;`,
+    fail("WEBHOOK_DELIVERY_NOT_FOUND", "Webhook delivery not found", "P0002"),
+    "guard in function",
+  )}
   ${endpointTenant(n, "v_endpoint")}
   ${hidden(n, "v_tenant", fail("WEBHOOK_DELIVERY_NOT_FOUND", "Webhook delivery not found", "P0002"))}
   ${guard(n, "v_tenant", "manage")}
@@ -118,11 +120,12 @@ declare
   v_tenant ${ctx.idType};
   v_enabled boolean;
 begin
-  select v.${v("endpoint")} into v_endpoint
-  from ${n.table("deliveries")} v where v.${v("id")} = get_webhook_delivery.delivery;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(
+    `select v.${v("endpoint")} into v_endpoint
+  from ${n.table("deliveries")} v where v.${v("id")} = get_webhook_delivery.delivery;`,
+    "return null;",
+    "guard in function",
+  )}
   ${endpointTenant(n, "v_endpoint")}
   ${hidden(n, "v_tenant", "return null;")}
   return (
