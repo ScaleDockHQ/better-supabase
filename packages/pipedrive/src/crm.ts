@@ -1,20 +1,21 @@
 /**
  * Pipelines, stages, deals and activities from Pipedrive, mapped to the import
- * targets `pipeline`, `pipeline_stage`, `deal` and `activity`.
+ * targets `pipeline`, `pipeline_stage`, `deal` and `activity` that the
+ * pipelines, deals and activities blocks contribute.
  *
- * Every field name these targets read is in this one module, so it can follow
- * the targets' `write` functions in one place. The names follow the logical
- * column names of the `pipelines`, `deals` and `activities` blocks
- * (`DEAL_COLUMNS`, the `pipeline_stages` and `activities` table specs), the way
- * the contacts targets read `displayName` or `postalCode`. Refs name the import
- * key of the record they point at; the target declares which entity each ref
- * field resolves in:
+ * Every field name these targets read is in this one module. The targets'
+ * `write` functions (`import_pipeline`, `import_pipeline_stage`, `import_deal`,
+ * `import_activity`) read:
  *
- * | Target           | Refs                                                                            |
- * | ---------------- | ------------------------------------------------------------------------------- |
- * | `pipeline_stage` | `pipeline` (pipeline)                                                           |
- * | `deal`           | `pipeline` (pipeline), `stage` (pipeline_stage), `company` and `person` (party) |
- * | `activity`       | `deal` (deal), `company` and `person` (party)                                   |
+ * | Target           | Data this module sends                                                                                                         | Refs                                     |
+ * | ---------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+ * | `pipeline`       | `name`, `archived`                                                                                                             | none                                     |
+ * | `pipeline_stage` | `name`, `probability`, `rottingAfterDays`, `archived`                                                                          | `pipeline`                               |
+ * | `deal`           | `name`, `status`, `source`, `currency`, `amount`, `probability`, `closeOn`, `openedOn`, `closedAt`, `lostReason`, `ownerEmail` | `pipeline`, `stage`, `company`, `person` |
+ * | `activity`       | `type`, `title`, `body`, `dueAt`, `done`, `doneAt`, `durationSeconds`, `createdAt`, `ownerEmail`                               | `deal`, `person`, `company`              |
+ *
+ * Refs name the import key of the record they point at; persons and
+ * organizations are `party` keys (`person:<id>`, `organization:<id>`).
  */
 import type { SourceItem } from "better-supabase/blocks/imports";
 
@@ -22,9 +23,6 @@ import type { Json } from "./client.ts";
 
 import { num, obj, str } from "./client.ts";
 import { idOf, organizationKey, personKey, timeOf } from "./contacts.ts";
-
-/** The subject type a Pipedrive pipeline orders. */
-const DEAL_SUBJECT = "deal";
 
 const stamp = (row: Json): { readonly sourceUpdatedAt?: string } => {
   const at = timeOf(row["update_time"]);
@@ -46,9 +44,22 @@ const dayOf = (value: unknown): string | undefined => {
 };
 
 /**
- * A pipeline. `key` is a stable code for the pipeline in the app (the
- * `pipelines.key` column); `position` is Pipedrive's `order_nr`, which the
- * target turns into its own rank.
+ * The owner's email, when Pipedrive sends the owner as an object (v1 sends
+ * `user_id` as `{ id, name, email }`). v2 sends only the user id, which does
+ * not match an app user, so the owner is left out and the target keeps its
+ * default.
+ */
+const ownerOf = (row: Json): { readonly ownerEmail?: string } => {
+  const email =
+    str(obj(row["owner_id"])["email"]) ?? str(obj(row["user_id"])["email"]);
+
+  return email === undefined ? {} : { ownerEmail: email };
+};
+
+/**
+ * A pipeline. The target derives its `key` from the name and its subject type
+ * from the deals block, so neither is sent; a pipeline with the same name is
+ * adopted on the first import. A deleted pipeline is archived.
  */
 export function mapPipeline(row: Json): SourceItem | undefined {
   const id = idOf(row["id"]);
@@ -58,27 +69,17 @@ export function mapPipeline(row: Json): SourceItem | undefined {
     return undefined;
   }
 
-  const position = num(row["order_nr"]);
-
   return {
     key: id,
-    data: {
-      subjectType: DEAL_SUBJECT,
-      key: `pipedrive-${id}`,
-      name,
-      ...(position === undefined ? {} : { position }),
-      ...(deleted(row)
-        ? { archivedAt: timeOf(row["update_time"]) ?? null }
-        : {}),
-    },
+    data: { name, ...(deleted(row) ? { archived: true } : {}) },
     ...stamp(row),
   };
 }
 
 /**
- * A stage. Pipedrive stages are all open: a deal is won or lost by its
- * `status`, not by moving to a stage, so every stage maps to category `open`.
- * `rottingAfterDays` is set only when rotting is on.
+ * A stage. No category is sent, so the target puts the stage in its pipeline
+ * type's first open category: a Pipedrive deal is won or lost by its status,
+ * not by its stage. `rottingAfterDays` is set only when rotting is on.
  */
 export function mapStage(row: Json): SourceItem | undefined {
   const id = idOf(row["id"]);
@@ -89,28 +90,37 @@ export function mapStage(row: Json): SourceItem | undefined {
     return undefined;
   }
 
-  const position = num(row["order_nr"]);
   const probability = num(row["deal_probability"]);
   const rotting = num(row["days_to_rotten"]);
 
   return {
     key: id,
     data: {
-      key: `pipedrive-${id}`,
       name,
-      category: "open",
-      ...(position === undefined ? {} : { position }),
       ...(probability === undefined ? {} : { probability }),
       ...(row["is_deal_rot_enabled"] === true && rotting !== undefined
         ? { rottingAfterDays: rotting }
         : {}),
-      ...(deleted(row)
-        ? { archivedAt: timeOf(row["update_time"]) ?? null }
-        : {}),
+      ...(deleted(row) ? { archived: true } : {}),
     },
     refs: { pipeline },
     ...stamp(row),
   };
+}
+
+/**
+ * Stages in Pipedrive's order. The stage target appends a new open stage after
+ * the pipeline's other open stages, so the import order is the board order.
+ */
+export function stageOrder(stages: readonly Json[]): readonly Json[] {
+  const order = (row: Json): number => num(row["order_nr"]) ?? 0;
+
+  return stages.toSorted(
+    (a, b) =>
+      (idOf(a["pipeline_id"]) ?? "").localeCompare(
+        idOf(b["pipeline_id"]) ?? "",
+      ) || order(a) - order(b),
+  );
 }
 
 /**
@@ -130,22 +140,19 @@ function minorDigits(currency: string): number {
   }
 }
 
-/** A major-unit amount as minor units, as text: `1234.5` EUR is `"123450"`. */
+/**
+ * A major-unit amount as minor units, as integer text (the target casts it to
+ * bigint): `1234.5` EUR is `"123450"`.
+ */
 export function minorUnits(value: number, currency: string): string {
   return String(Math.round(value * 10 ** minorDigits(currency)));
 }
 
-const OUTCOMES: Readonly<Record<string, string>> = {
-  open: "open",
-  won: "won",
-  lost: "lost",
-};
+const STATUSES: ReadonlySet<string> = new Set(["open", "won", "lost"]);
 
 /**
- * A deal. `amount` is in minor units as text (the `deals.amount` column is a
- * bigint of minor units) and `outcome` is `open`, `won` or `lost`. Pipedrive
- * user ids do not match app users, so the owner travels as `externalOwnerId`
- * for the target to map or drop.
+ * A deal. `amount` is in minor units and `status` is `open`, `won` or `lost`;
+ * the target moves a won or lost deal to its pipeline's won or lost stage.
  */
 export function mapDeal(row: Json): SourceItem | undefined {
   const id = idOf(row["id"]);
@@ -157,20 +164,20 @@ export function mapDeal(row: Json): SourceItem | undefined {
 
   const currency = str(row["currency"])?.toUpperCase();
   const value = num(row["value"]);
-  const outcome = OUTCOMES[str(row["status"]) ?? "open"];
+  const raw = str(row["status"]) ?? "open";
+  const status = STATUSES.has(raw) ? raw : "open";
   const probability = num(row["probability"]);
   const closeOn = dayOf(row["expected_close_date"]);
   const openedOn = dayOf(row["add_time"]);
 
   const closedAt =
-    outcome === "won"
+    status === "won"
       ? timeOf(row["won_time"] ?? row["close_time"])
-      : outcome === "lost"
+      : status === "lost"
         ? timeOf(row["lost_time"] ?? row["close_time"])
         : undefined;
 
-  const lostReason = outcome === "lost" ? str(row["lost_reason"]) : undefined;
-  const owner = idOf(row["owner_id"] ?? row["user_id"]);
+  const lostReason = status === "lost" ? str(row["lost_reason"]) : undefined;
   const pipeline = idOf(row["pipeline_id"]);
   const stage = idOf(row["stage_id"]);
   const person = idOf(row["person_id"]);
@@ -180,7 +187,7 @@ export function mapDeal(row: Json): SourceItem | undefined {
     key: id,
     data: {
       name,
-      outcome: outcome ?? "open",
+      status,
       source: "pipedrive",
       ...(currency === undefined ? {} : { currency }),
       ...(value === undefined || currency === undefined
@@ -191,7 +198,7 @@ export function mapDeal(row: Json): SourceItem | undefined {
       ...(openedOn === undefined ? {} : { openedOn }),
       ...(closedAt === undefined ? {} : { closedAt }),
       ...(lostReason === undefined ? {} : { lostReason }),
-      ...(owner === undefined ? {} : { externalOwnerId: owner }),
+      ...ownerOf(row),
     },
     refs: {
       ...(pipeline === undefined ? {} : { pipeline }),
@@ -205,8 +212,9 @@ export function mapDeal(row: Json): SourceItem | undefined {
 
 /**
  * Pipedrive activity types to the activities block's default types (`call`,
- * `email`, `meeting`, `note`, `task`). A custom type maps to `task` and keeps
- * its Pipedrive key in `externalType`.
+ * `email`, `meeting`, `note`, `task`); `log_activity` refuses any other type
+ * unless the app lists it in `blocks.activities.options.types`. A custom
+ * Pipedrive type maps to `task`.
  */
 const ACTIVITY_TYPES: Readonly<Record<string, string>> = {
   call: "call",
@@ -232,27 +240,27 @@ const secondsOf = (value: unknown): number | undefined => {
 
 /**
  * An activity. `dueAt` joins `due_date` and `due_time` (UTC in Pipedrive); an
- * activity without a time is due at the start of its day. `doneAt` is set for a
- * done activity. Persons beyond the first participant travel as
- * `participantKeys`, party import keys, because a ref holds one key.
+ * activity without a time is due at the start of its day. A done activity sends
+ * `done: true` and `doneAt` when Pipedrive has the time. The person is the
+ * activity's own person, else its first participant; other participants are
+ * left out, because the target's `subjects` takes record ids, not import keys.
  */
 export function mapActivity(row: Json): SourceItem | undefined {
   const id = idOf(row["id"]);
   const title = str(row["subject"]);
 
-  if (id === undefined || title === undefined || deleted(row)) {
+  if (id === undefined || deleted(row)) {
     return undefined;
   }
 
-  const rawType = str(row["type"]) ?? "task";
-  const type = ACTIVITY_TYPES[rawType] ?? "task";
+  const type = ACTIVITY_TYPES[str(row["type"]) ?? "task"] ?? "task";
   const day = dayOf(row["due_date"]);
   const time = str(row["due_time"]);
   const duration = secondsOf(row["duration"]);
   const body = str(row["note"]) ?? str(row["public_description"]);
   const done = row["done"] === true || row["done"] === 1;
   const doneAt = done ? timeOf(row["marked_as_done_time"]) : undefined;
-  const owner = idOf(row["owner_id"] ?? row["user_id"]);
+  const createdAt = timeOf(row["add_time"]);
   const deal = idOf(row["deal_id"]);
   const org = idOf(row["org_id"]);
 
@@ -260,16 +268,11 @@ export function mapActivity(row: Json): SourceItem | undefined {
     ? row["participants"]
     : [];
 
-  const people = participants.flatMap((entry) => {
-    const person = idOf(obj(entry)["person_id"]);
-
-    return person === undefined ? [] : [personKey(person)];
-  });
-
-  const own = idOf(row["person_id"]);
-  const person = own === undefined ? people[0] : personKey(own);
-
-  const others = people.filter((key) => key !== person);
+  const person =
+    idOf(row["person_id"]) ??
+    participants
+      .map((entry) => idOf(obj(entry)["person_id"]))
+      .find((value) => value !== undefined);
 
   const dueAt =
     day === undefined
@@ -280,22 +283,21 @@ export function mapActivity(row: Json): SourceItem | undefined {
     key: id,
     data: {
       type,
-      title,
-      externalRef: `pipedrive:activity:${id}`,
-      ...(type === rawType ? {} : { externalType: rawType }),
+      ...(title === undefined ? {} : { title }),
       ...(body === undefined ? {} : { body }),
       ...(dueAt === undefined ? {} : { dueAt }),
+      ...(done ? { done: true } : {}),
+      ...(doneAt === undefined ? {} : { doneAt }),
       ...(duration === undefined || duration === 0
         ? {}
         : { durationSeconds: duration }),
-      ...(done ? { doneAt: doneAt ?? dueAt ?? null } : {}),
-      ...(owner === undefined ? {} : { externalOwnerId: owner }),
-      ...(others.length === 0 ? {} : { participantKeys: others }),
+      ...(createdAt === undefined ? {} : { createdAt }),
+      ...ownerOf(row),
     },
     refs: {
       ...(deal === undefined ? {} : { deal }),
+      ...(person === undefined ? {} : { person: personKey(person) }),
       ...(org === undefined ? {} : { company: organizationKey(org) }),
-      ...(person === undefined ? {} : { person }),
     },
     ...stamp(row),
   };
@@ -328,7 +330,7 @@ export function mapCrm(input: {
 }): CrmItems {
   return {
     pipeline: each(input.pipelines, mapPipeline),
-    pipeline_stage: each(input.stages, mapStage),
+    pipeline_stage: each(stageOrder(input.stages), mapStage),
     deal: each(input.deals, mapDeal),
     activity: each(input.activities, mapActivity),
   };

@@ -14,8 +14,8 @@ export default defineConfig({
   rules: {
     // The source reads Pipedrive's JSON off `unknown` through small readers,
     // and an optional field stays absent under exactOptionalPropertyTypes.
-    // Findings when measured: no-conditional-empty-object-spread 43,
-    // no-known-value-widening 18, no-unknown-parameters 8,
+    // Findings when measured: no-conditional-empty-object-spread 40,
+    // no-known-value-widening 17, no-unknown-parameters 8,
     // no-runtime-typeof 5, no-unsafe-dictionary-type 2
     // (see docs/agents/providers.md).
     "anti-slop/no-conditional-empty-object-spread": "off",

@@ -86,27 +86,40 @@ Pipedrive stores an address's country as a name, such as `Netherlands`, so the
 location carries `country` only when it is already a two-letter code. `region`
 is the `region` option, which the contacts block reads phone numbers in.
 
-Pipelines, stages, deals and activities go to `pipeline`, `pipeline_stage`,
-`deal` and `activity`, keyed by their Pipedrive id. The field names follow the
-logical columns of the pipelines, deals and activities blocks:
+Pipelines, stages, deals and activities go to the `pipeline`,
+`pipeline_stage`, `deal` and `activity` targets of the
+[pipelines](/docs/blocks/pipelines), [deals](/docs/blocks/deals) and
+[activities](/docs/blocks/activities) blocks, keyed by their Pipedrive id:
 
-| Target           | Data                                                                                                                                                                                    | Refs                                     |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `pipeline`       | `subjectType: "deal"`, `key` (`pipedrive-<id>`), `name`, `position`, `archivedAt`                                                                                                       | none                                     |
-| `pipeline_stage` | `key`, `name`, `category: "open"`, `position`, `probability`, `rottingAfterDays`, `archivedAt`                                                                                          | `pipeline`                               |
-| `deal`           | `name`, `outcome` (`open`, `won`, `lost`), `source: "pipedrive"`, `currency`, `amount` (minor units), `probability`, `closeOn`, `openedOn`, `closedAt`, `lostReason`, `externalOwnerId` | `pipeline`, `stage`, `company`, `person` |
-| `activity`       | `type`, `title`, `externalRef`, `externalType`, `body`, `dueAt`, `durationSeconds`, `doneAt`, `externalOwnerId`, `participantKeys`                                                      | `deal`, `company`, `person`              |
+| Target           | Data                                                                                                                                                                              | Refs                                     |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `pipeline`       | `name`, `archived`                                                                                                                                                                | none                                     |
+| `pipeline_stage` | `name`, `probability`, `rottingAfterDays`, `archived`                                                                                                                             | `pipeline`                               |
+| `deal`           | `name`, `status` (`open`, `won`, `lost`), `source: "pipedrive"`, `currency`, `amount` (minor units), `probability`, `closeOn`, `openedOn`, `closedAt`, `lostReason`, `ownerEmail` | `pipeline`, `stage`, `company`, `person` |
+| `activity`       | `type`, `title`, `body`, `dueAt`, `done`, `doneAt`, `durationSeconds`, `createdAt`, `ownerEmail`                                                                                  | `deal`, `person`, `company`              |
 
-Every stage maps to category `open`, because a Pipedrive deal is won or lost by
-its status, not by its stage. A deal's `value` becomes `amount` in minor units
-of its currency (`1234.5` EUR is `"123450"`). Pipedrive user ids do not match
-your users, so owners travel as `externalOwnerId` for the target to map or
-drop. An activity type outside `call`, `email`, `meeting` and `task` maps to
-`task` (`lunch` to `meeting`, `deadline` to `task`) and keeps the Pipedrive
-type in `externalType`. Persons beyond an activity's first participant travel
-as `participantKeys`, party import keys, since a ref holds one key. Deleted
-deals and activities are skipped, and each item carries the row's
-`update_time` as `sourceUpdatedAt`.
+The pipeline target derives the pipeline's key from its name and its subject
+type from the deals block, so a pipeline that already exists with that name is
+adopted on the first import. A deleted pipeline or stage arrives with
+`archived: true`. Stages carry no category, so each lands in the first open
+category: a Pipedrive deal is won or lost by its status, not by its stage, and
+the deal target moves a won or lost deal to its pipeline's won or lost stage,
+adding one when the pipeline has none. The stage target appends a new stage
+after the pipeline's other open stages, so the source emits stages in
+Pipedrive's `order_nr` order and the board keeps Pipedrive's order.
+
+A deal's `value` becomes `amount` in minor units of its currency (`1234.5` EUR
+is `"123450"`). Pipedrive's v2 API sends owners as user ids, which do not match
+your users, so the owner is left out; when a row carries the owner as an object
+with an email (the v1 shape), it goes as `ownerEmail`, which the targets match
+to a member of the organization or drop with `IMPORT_OWNER_UNKNOWN`. An
+activity type outside `call`, `email`, `meeting` and `task` maps to `task`
+(`lunch` to `meeting`, `deadline` to `task`), because the activities block
+refuses a type the app has not listed. An activity's person is its own person,
+else its first participant; other participants are left out, since the
+target's `subjects` takes record ids rather than import keys. Deleted deals and
+activities are skipped, and each item carries the row's `update_time` as
+`sourceUpdatedAt`.
 
 The waves run `party` and `pipeline` first, then the contacts links and
 `pipeline_stage`, then `deal`, then `activity`. `describe` counts the items of

@@ -83,6 +83,7 @@ export const deal: object = {
 export const activity: object = {
   id: 200,
   subject: "Kick-off call",
+  add_time: "2026-12-01T08:00:00Z",
   type: "call",
   due_date: "2026-12-12",
   due_time: "09:30",

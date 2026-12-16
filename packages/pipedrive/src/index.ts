@@ -24,6 +24,7 @@ export {
   mapPipeline,
   mapStage,
   minorUnits,
+  stageOrder,
   type CrmItems,
 } from "./crm.ts";
 
