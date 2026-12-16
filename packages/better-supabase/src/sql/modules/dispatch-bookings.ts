@@ -1,8 +1,10 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { transitionName } from "../machines.ts";
 import { loadRecordUnguarded, whenUntouched } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { DISPATCH_MACHINES } from "./dispatch-machines.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -125,7 +127,7 @@ export function bookingFunctions(ctx: BlockSqlContext): string {
   if v_from is distinct from v_status then
     ${ctx.record({
       type: "work_order.status_changed",
-      payload: `jsonb_build_object('organizationId', v_order.${w("tenant")}::text, 'id', v_order.${w("id")}, 'from', v_from, 'to', v_status, 'technicianId', v_order.${w("technician")}, 'startsAt', v_order.${w("startsAt")})`,
+      payload: `jsonb_build_object('organizationId', v_order.${w("tenant")}::text, 'id', v_order.${w("id")}, 'from', v_from, 'to', v_status, 'transition', ${transitionName(ctx, DISPATCH_MACHINES, "workOrders", "v_from", "v_status")}, 'technicianId', v_order.${w("technician")}, 'startsAt', v_order.${w("startsAt")})`,
       subject: `'work-orders/' || v_order.${w("id")}::text`,
       tenant: `v_order.${w("tenant")}`,
       audit: {
@@ -188,7 +190,7 @@ export function bookingFunctions(ctx: BlockSqlContext): string {
     type: "dispatch_booking.status_changed",
     payload: bookingEvent(
       "v_row",
-      `, 'from', v_from_booking, 'to', v_row.${b("status")}, 'completesWorkOrder', v_row.${b("completesWorkOrder")}`,
+      `, 'from', v_from_booking, 'to', v_row.${b("status")}, 'transition', ${transitionName(ctx, DISPATCH_MACHINES, "workOrderBookings", "v_from_booking", `v_row.${b("status")}`)}, 'completesWorkOrder', v_row.${b("completesWorkOrder")}`,
     ),
     subject: bookingSubject("v_row"),
     tenant: `v_row.${b("tenant")}`,

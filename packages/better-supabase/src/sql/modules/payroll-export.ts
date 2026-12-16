@@ -9,6 +9,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
@@ -21,6 +22,7 @@ import {
 import { leaveTypeKey } from "./leave-feed.ts";
 import { leaveByEmployee } from "./leave-owner.ts";
 import { openItemsSql } from "./payroll-export-checks.ts";
+import { PAYROLL_MACHINES } from "./payroll-export-machines.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import { byEmployee, entryEnded, entryLive } from "./time-entries-owner.ts";
 
@@ -67,6 +69,7 @@ const EVENTS: BlockSqlEvents<PayrollExportEvents> = {
       "checksum",
     ],
   },
+  "payroll_run.status_changed": statusEvent("payroll-runs"),
 };
 
 const NAMES: BlockSqlNames = {
@@ -469,7 +472,7 @@ create table if not exists ${runs} (
   ${r("periodFrom")} date not null,
   ${r("periodTo")} date not null,
   ${r("label")} text check (${r("label")} is null or length(${r("label")}) between 1 and 200),
-  ${r("status")} text not null default 'draft' check (${r("status")} in ('draft', 'exported')),
+  ${r("status")} text not null default 'draft' check (${statesCheck(ctx, PAYROLL_MACHINES, "runs")}),
   ${r("format")} text check (${r("format")} is null or length(${r("format")}) between 1 and 100),
   -- The hex SHA-256 of the exported file.
   ${r("checksum")} text check (${r("checksum")} is null or ${r("checksum")} ~ '^[0-9a-f]{64}$'),
@@ -774,5 +777,6 @@ export const PAYROLL_EXPORT: BlockSqlDefinition = {
   modes: ["managed", "custom"],
   names: NAMES,
   contract,
+  machines: PAYROLL_MACHINES,
   build,
 };

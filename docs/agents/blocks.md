@@ -157,6 +157,12 @@ codemod; a new block uses the convention from the start.
   (with `credentialSubject: "user"` when the ref is stored per user): exports
   leave it out and the organization purger revokes it before the purge.
   `tests/sql/credential-columns.test.ts` fails on one that isn't declared.
+- A status column is declared in the module's `machines`
+  (`<module>-machines.ts`, ADR 1434): the check comes from `statesCheck`, the
+  guard, the history and `<entity>.status_changed` from the generator. A
+  function still raises its own code first; the guard is what holds for a
+  direct update. `tests/sql/status-columns.test.ts` fails on a hand-written
+  status check outside `status-columns.json`, which only gets shorter.
 - Events go through `ctx.record({ type, payload, subject, tenant, key, audit })`,
   which is `null;` without the `outbox` and `audit` modules, so it can stand
   alone as a statement. Never pad a helper with `|| "null;"`, and compare

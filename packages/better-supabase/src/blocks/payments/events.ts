@@ -1,3 +1,4 @@
+import type { StatusChangedEventData } from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -107,6 +108,10 @@ export type PaymentsEvents = {
   readonly "payment_mandate.revoked": PaymentMandateEventData;
   readonly "payment_mandate.collected": PaymentMandateEventData;
   readonly "payment_mandate.reversed": PaymentMandateEventData;
+  readonly "payment.status_changed": StatusChangedEventData;
+  readonly "payment_refund.status_changed": StatusChangedEventData;
+  readonly "payment_dispute.status_changed": StatusChangedEventData;
+  readonly "payment_mandate.status_changed": StatusChangedEventData;
 };
 
 /** The `payments` block's event types, for its manifest and `onBlockEvent`. */
@@ -131,4 +136,8 @@ export const paymentsEvents: Events<PaymentsEvents> = defineEvents({
   "payment_mandate.revoked": event<PaymentMandateEventData>(),
   "payment_mandate.collected": event<PaymentMandateEventData>(),
   "payment_mandate.reversed": event<PaymentMandateEventData>(),
+  "payment.status_changed": event<StatusChangedEventData>(),
+  "payment_refund.status_changed": event<StatusChangedEventData>(),
+  "payment_dispute.status_changed": event<StatusChangedEventData>(),
+  "payment_mandate.status_changed": event<StatusChangedEventData>(),
 });

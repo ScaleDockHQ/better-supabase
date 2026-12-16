@@ -7,6 +7,7 @@ import type {
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
+import { statusEvent } from "../machines.ts";
 import { extraFieldsArg, schemaPreamble } from "../shared.ts";
 import { accountingBudgets, budgetsOn } from "./accounting-budgets.ts";
 import {
@@ -37,6 +38,7 @@ import {
   accountingLedgerReports,
   accountingOpeningFunctions,
 } from "./accounting-ledger.ts";
+import { ACCOUNTING_MACHINES } from "./accounting-machines.ts";
 import {
   postingSetupFunctions,
   postingSetupTables,
@@ -167,6 +169,7 @@ const EVENTS: BlockSqlEvents<AccountingEvents> = {
       "currency",
     ],
   },
+  "accounting_entry.status_changed": statusEvent("accounting-entries"),
 };
 
 const tenantTable = { tenant: "tenant", export: true } as const;
@@ -982,6 +985,7 @@ export const ACCOUNTING: BlockSqlDefinition = {
   modes: ["managed", "custom"],
   names: NAMES,
   contract,
+  machines: ACCOUNTING_MACHINES,
   build,
   data: accountingData,
   seeds: accountingSeeds,

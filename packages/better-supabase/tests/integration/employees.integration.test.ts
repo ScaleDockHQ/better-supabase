@@ -343,6 +343,7 @@ describe.skipIf(!live)("employees", () => {
       expect(new Set(events.map((row) => row.type))).toEqual(
         new Set([
           "employee.created",
+          "employee.status_changed",
           "employee.updated",
           "employee.manager_changed",
           "employee.offboarded",

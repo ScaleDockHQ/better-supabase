@@ -18,6 +18,7 @@ export {
   type OrderParty,
   type OrderPayment,
   type OrderRefund,
+  type OrderPaymentStatus,
   type OrderRefundStatus,
   type OrderReturn,
   type OrderStatus,

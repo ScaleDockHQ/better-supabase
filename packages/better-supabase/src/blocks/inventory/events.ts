@@ -1,6 +1,7 @@
 import type {
   CommerceEventData,
   CommerceSubjectEventData,
+  StatusChangedEventData,
 } from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
@@ -30,6 +31,10 @@ export type InventoryEvents = {
   readonly "purchase_requisition.created": CommerceEventData;
   readonly "purchase_requisition.approved": CommerceEventData;
   readonly "inventory_receipt.created": CommerceEventData;
+  readonly "purchase_order.status_changed": StatusChangedEventData;
+  readonly "purchase_requisition.status_changed": StatusChangedEventData;
+  readonly "transfer.status_changed": StatusChangedEventData;
+  readonly "stock_count.status_changed": StatusChangedEventData;
 };
 
 /** The `inventory` block's event types, for its manifest and `onBlockEvent`. */
@@ -56,4 +61,8 @@ export const inventoryEvents: Events<InventoryEvents> = defineEvents({
   "purchase_requisition.created": event<CommerceEventData>(),
   "purchase_requisition.approved": event<CommerceEventData>(),
   "inventory_receipt.created": event<CommerceEventData>(),
+  "purchase_order.status_changed": event<StatusChangedEventData>(),
+  "purchase_requisition.status_changed": event<StatusChangedEventData>(),
+  "transfer.status_changed": event<StatusChangedEventData>(),
+  "stock_count.status_changed": event<StatusChangedEventData>(),
 });

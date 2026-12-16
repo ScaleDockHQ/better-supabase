@@ -2131,6 +2131,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "inspections",
         "templates",
         "orders",
+        "state-machine",
         "imports"
       ],
       "modes": [
@@ -2148,17 +2149,21 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "purchase_order.line_cancelled",
         "purchase_order.placed",
         "purchase_order.received",
+        "purchase_order.status_changed",
         "purchase_order.updated",
         "purchase_requisition.approved",
         "purchase_requisition.created",
+        "purchase_requisition.status_changed",
         "reservation.committed",
         "reservation.created",
         "reservation.released",
         "stock.adjusted",
         "stock.reorder_point_reached",
+        "stock_count.status_changed",
         "transfer.cancelled",
         "transfer.received",
-        "transfer.shipped"
+        "transfer.shipped",
+        "transfer.status_changed"
       ],
       "subpath": "better-supabase/blocks/inventory",
       "react": null,
@@ -2279,8 +2284,10 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "cart.status_changed",
         "fulfillment.delivered",
         "fulfillment.shipped",
+        "fulfillment.status_changed",
         "order.cancelled",
         "order.completed",
         "order.drafted",
@@ -2290,8 +2297,12 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "order.paid",
         "order.placed",
         "order.refunded",
+        "order.status_changed",
+        "order_payment.status_changed",
+        "order_refund.status_changed",
         "return.received",
-        "return.requested"
+        "return.requested",
+        "return.status_changed"
       ],
       "subpath": "better-supabase/blocks/orders",
       "react": null,
@@ -2754,6 +2765,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "invoices",
         "inventory",
         "templates",
+        "state-machine",
         "imports"
       ],
       "modes": [
@@ -2768,6 +2780,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "quote.rejected",
         "quote.revised",
         "quote.sent",
+        "quote.status_changed",
         "quote.updated",
         "quote.viewed",
         "quote.withdrawn"
@@ -2810,6 +2823,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "time-entries",
         "templates",
         "tasks",
+        "state-machine",
         "imports"
       ],
       "modes": [
@@ -2840,6 +2854,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "invoice.paid",
         "invoice.payment_recorded",
         "invoice.payment_reversed",
+        "invoice.status_changed",
         "invoice.unallocated",
         "invoice.uncollected",
         "invoice.updated",
@@ -2918,6 +2933,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "automations",
         "employees",
+        "state-machine",
         "document-links",
         "pipelines"
       ],
@@ -2930,9 +2946,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "application.hired",
         "application.rejected",
         "application.retracted",
+        "application.status_changed",
         "interview.scheduled",
         "job_opening.closed",
         "job_opening.opened",
+        "job_opening.status_changed",
         "scorecard.submitted"
       ],
       "subpath": "better-supabase/blocks/hiring",
@@ -2957,7 +2975,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "approvals",
         "teams",
         "enrollments",
-        "shifts"
+        "shifts",
+        "state-machine"
       ],
       "modes": [
         "managed",
@@ -2968,6 +2987,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "employee.manager_changed",
         "employee.offboarded",
         "employee.purged",
+        "employee.status_changed",
         "employee.updated"
       ],
       "subpath": "better-supabase/blocks/employees",
@@ -3475,7 +3495,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "audit",
         "tasks",
-        "accounting"
+        "accounting",
+        "state-machine"
       ],
       "modes": [
         "managed",
@@ -3484,9 +3505,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [
         "billing_charge.approved",
         "billing_charge.invoiced",
+        "billing_charge.status_changed",
         "hours_approval.approved",
         "hours_approval.rejected",
         "hours_approval.requested",
+        "hours_approval.status_changed",
         "hours_card.credited",
         "hours_card.debited",
         "time_entry.invoiced"
@@ -3618,6 +3641,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "catalog",
         "inventory",
         "contracts",
+        "state-machine",
         "document-links"
       ],
       "modes": [
@@ -3655,6 +3679,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "assets",
         "inventory",
         "data-lifecycle",
+        "state-machine",
         "document-links"
       ],
       "modes": [
@@ -3691,7 +3716,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "document-links",
         "quotes",
         "outbox",
-        "audit"
+        "audit",
+        "state-machine"
       ],
       "modes": [
         "managed",
@@ -4319,7 +4345,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "approvals",
         "notifications",
         "outbox",
-        "audit"
+        "audit",
+        "state-machine"
       ],
       "modes": [
         "managed",
@@ -4329,11 +4356,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "shift.cancelled",
         "shift.created",
         "shift.published",
+        "shift.status_changed",
         "shift.updated",
         "shift_assignment.created",
         "shift_assignment.released",
+        "shift_assignment.status_changed",
         "shift_swap.decided",
         "shift_swap.requested",
+        "shift_swap.status_changed",
         "shift_template.archived",
         "shift_template.restored"
       ],
@@ -4357,6 +4387,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "data-lifecycle",
         "banking",
         "periods",
+        "state-machine",
         "imports",
         "accounting"
       ],
@@ -4371,6 +4402,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "accounting_budget.updated",
         "accounting_entry.posted",
         "accounting_entry.reversed",
+        "accounting_entry.status_changed",
         "accounting_interentity.posted",
         "accounting_period.closed",
         "accounting_period.locked",
@@ -4706,7 +4738,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "expenses",
         "attachments",
         "outbox",
-        "audit"
+        "audit",
+        "state-machine"
       ],
       "modes": [
         "managed",
@@ -4716,6 +4749,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "bank_connection.renewal_requested",
         "bank_statement.imported",
         "bank_transaction.matched",
+        "bank_transaction.status_changed",
         "bank_transaction.unmatched"
       ],
       "subpath": "better-supabase/blocks/banking",
@@ -4855,7 +4889,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "time-rules",
         "employees",
         "outbox",
-        "audit"
+        "audit",
+        "state-machine"
       ],
       "modes": [
         "managed",
@@ -4863,7 +4898,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "events": [
         "payroll_run.created",
-        "payroll_run.exported"
+        "payroll_run.exported",
+        "payroll_run.status_changed"
       ],
       "subpath": "better-supabase/blocks/payroll-export",
       "react": null,
@@ -5164,7 +5200,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "inventory",
         "numbering",
         "outbox",
-        "audit"
+        "audit",
+        "state-machine"
       ],
       "modes": [
         "managed",
@@ -5176,9 +5213,12 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rfq.closed",
         "rfq.created",
         "rfq.opened",
+        "rfq.status_changed",
         "rfq.updated",
+        "rfq_quote.status_changed",
         "rfq_quote.submitted",
-        "rfq_quote.withdrawn"
+        "rfq_quote.withdrawn",
+        "rfq_supplier.status_changed"
       ],
       "subpath": "better-supabase/blocks/rfqs",
       "react": null,
@@ -6215,7 +6255,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "outbox",
         "audit",
-        "public-holidays"
+        "public-holidays",
+        "state-machine"
       ],
       "modes": [
         "managed",
@@ -6225,7 +6266,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "time_rule_profile.deleted",
         "time_rule_profile.updated",
         "time_rule_run.applied",
-        "time_rule_run.reversed"
+        "time_rule_run.reversed",
+        "time_rule_run.status_changed"
       ],
       "subpath": "better-supabase/blocks/time-rules",
       "react": null,
@@ -6332,7 +6374,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "audit",
         "invoices",
-        "orders"
+        "orders",
+        "state-machine"
       ],
       "modes": [
         "managed",
@@ -6343,21 +6386,25 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "payment.cancelled",
         "payment.created",
         "payment.failed",
+        "payment.status_changed",
         "payment.succeeded",
         "payment_account.created",
         "payment_account.updated",
         "payment_dispute.closed",
         "payment_dispute.created",
+        "payment_dispute.status_changed",
         "payment_dispute.updated",
         "payment_mandate.activated",
         "payment_mandate.collected",
         "payment_mandate.created",
         "payment_mandate.reversed",
         "payment_mandate.revoked",
+        "payment_mandate.status_changed",
         "payment_method.created",
         "payment_method.deleted",
         "payment_refund.created",
         "payment_refund.failed",
+        "payment_refund.status_changed",
         "payment_refund.succeeded"
       ],
       "subpath": "better-supabase/blocks/payments",

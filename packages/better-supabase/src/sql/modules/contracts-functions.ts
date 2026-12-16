@@ -9,6 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { transitionName } from "../machines.ts";
 import {
   loadRecord,
   loadRecordUnguarded,
@@ -28,6 +29,7 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
+import { CONTRACT_MACHINES } from "./contracts-machines.ts";
 import { CONTRACT_RESERVED, keepsContract } from "./contracts-shared.ts";
 import { keysetBefore } from "./keyset.ts";
 import { asText } from "./over-app.ts";
@@ -291,10 +293,11 @@ export function contractsFunctions(ctx: BlockSqlContext): string {
     type: string,
     row: string,
     summary: string,
+    extra = "",
   ): string =>
     ctx.record({
       type,
-      payload: `jsonb_build_object('organizationId', ${row}.${o("tenant")}, 'obligationId', ${row}.${o("id")}, 'contractId', ${row}.${o("contract")}, 'status', ${row}.${o("status")})`,
+      payload: `jsonb_build_object('organizationId', ${row}.${o("tenant")}, 'obligationId', ${row}.${o("id")}, 'contractId', ${row}.${o("contract")}, 'status', ${row}.${o("status")}${extra})`,
       subject: `'obligations/' || ${row}.${o("id")}::text`,
       tenant: `${row}.${o("tenant")}`,
       audit: {
@@ -477,7 +480,7 @@ begin
   perform ${fn("contract_schedule_renewal")}(v_row.${c("id")});
   ${ctx.record({
     type: "contract.status_changed",
-    payload: `jsonb_build_object('organizationId', v_row.${c("tenant")}, 'contractId', v_row.${c("id")}, 'status', v_row.${c("status")}, 'previousStatus', v_from)`,
+    payload: `jsonb_build_object('organizationId', v_row.${c("tenant")}, 'contractId', v_row.${c("id")}, 'status', v_row.${c("status")}, 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', ${transitionName(ctx, CONTRACT_MACHINES, "contracts", "v_from", "contract_apply_status.status")})`,
     subject: `'contracts/' || v_row.${c("id")}::text`,
     tenant: `v_row.${c("tenant")}`,
     audit: {
@@ -907,6 +910,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row ${obligations}%rowtype;
+  v_from text;
 begin
   ${loadRecord(`select * into v_row from ${obligations} x where x.${o("id")} = set_contract_obligation_status.obligation_id for update;`, obligationMissing, obligationHidden("v_row"))}
   if not (${allowed(`v_row.${o("tenant")}`, write)} or coalesce(v_row.${o("owner")} = auth.uid(), false)) then
@@ -915,6 +919,7 @@ begin
   if set_contract_obligation_status.status is null or set_contract_obligation_status.status not in ('open', 'done', 'waived') then
     ${invalid("status must be open, done or waived")}
   end if;
+  v_from := ${ctx.label("obligations", "status", `v_row.${o("status")}::text`)};
   update ${obligations} x set ${[
     `${o("status")} = ${ctx.cast("obligations", "status", "set_contract_obligation_status.status")}`,
     ...(
@@ -935,7 +940,7 @@ begin
   ].join(",\n    ")}
     where x.${o("id")} = v_row.${o("id")}
     returning * into v_row;
-  ${obligationRecord("contract_obligation.status_changed", "v_row", "marked obligation")}
+  ${obligationRecord("contract_obligation.status_changed", "v_row", "marked obligation", `, 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', ${transitionName(ctx, CONTRACT_MACHINES, "obligations", "v_from", "set_contract_obligation_status.status")}`)}
   return ${obligationJson("v_row")};
 end;
 $$;

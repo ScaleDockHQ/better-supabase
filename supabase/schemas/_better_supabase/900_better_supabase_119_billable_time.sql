@@ -1,6 +1,6 @@
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:2626fcb41eb9bad71da9a1ee60ca125354c62c6feb963b578c458a95c0064683
+-- @bsb-hash sha256:08acb913816e090da49e995158915b9642182c6a076d30d00881849ca2b38413
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2643,6 +2643,143 @@ end;
 $$;
 revoke execute on function "better_supabase"."wip_valuation"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."wip_valuation"(uuid, date) to authenticated, service_role;
+
+-- The billing_charge status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_billing_charge_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'approved>invoiced' then 'invoice' when 'invoiced>approved' then 'release' when 'pending>voided' then 'void' when 'approved>voided' then 'void' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('approve') then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the billing charge can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('approve') then coalesce(better_supabase.can('tenant', new."tenant_id", 'billable_time.approve'), false) when v_move in ('invoice') then coalesce(better_supabase.can('tenant', new."tenant_id", 'billable_time.invoice'), false) when v_move in ('void') then coalesce(better_supabase.can('tenant', new."tenant_id", 'billable_time.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_billing_charge_status"() from public, anon, authenticated;
+create trigger "bsb_billing_charge_status_guard" after update on "better_supabase"."billing_charges"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_billing_charge_status"();
+-- Records each billing_charge status change. An import records none.
+create or replace function "better_supabase"."record_billing_charge_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('billing_charge.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'billing_charge', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'approved>invoiced' then 'invoice' when 'invoiced>approved' then 'release' when 'pending>voided' then 'void' when 'approved>voided' then 'void' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'charges/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/billable-time');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'billing_charge', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_billing_charge_status"() from public, anon, authenticated;
+create trigger "bsb_billing_charge_status_record" after update on "better_supabase"."billing_charges"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_billing_charge_status"();
+
+-- The hours_approval status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_hours_approval_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('approve', 'reject') or (v_move is null and v_to in ('approved', 'rejected')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the hours approval can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('approve', 'reject') then coalesce(better_supabase.can('tenant', new."tenant_id", 'billable_time.approve'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_hours_approval_status"() from public, anon, authenticated;
+create trigger "bsb_hours_approval_status_guard" after update on "better_supabase"."hours_approvals"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_hours_approval_status"();
+create trigger "bsb_hours_approval_status_insert_guard" after insert on "better_supabase"."hours_approvals"
+for each row when (new."status"::text in ('approved', 'rejected'))
+execute function "better_supabase"."guard_hours_approval_status"();
+-- Records each hours_approval status change. An import records none.
+create or replace function "better_supabase"."record_hours_approval_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('hours_approval.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'hours_approval', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'hours-approvals/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/billable-time');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'hours_approval', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_hours_approval_status"() from public, anon, authenticated;
+create trigger "bsb_hours_approval_status_record" after update on "better_supabase"."hours_approvals"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_hours_approval_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

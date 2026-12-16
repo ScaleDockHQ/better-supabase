@@ -10,7 +10,6 @@ import type { Machine } from "./state-machine-options.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { lowerCheck } from "../codes.ts";
 import { asColumnType } from "../column-type.ts";
-import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   fail,
@@ -35,6 +34,13 @@ import {
   stampWrite,
 } from "./state-machine-guards.ts";
 import {
+  ACTOR_ID,
+  ACTOR_SETTING,
+  actorText,
+  historyInsert,
+  REASON,
+} from "./state-machine-history.ts";
+import {
   insertCheckFunction,
   insertCheckTrigger,
 } from "./state-machine-insert.ts";
@@ -47,7 +53,12 @@ import {
   workflowState,
 } from "./state-machine-lifecycle.ts";
 import { cascades, lockGate } from "./state-machine-lock.ts";
-import { ACTOR_FIELDS, machines } from "./state-machine-options.ts";
+import { ACTOR_FIELDS, declared, machines } from "./state-machine-options.ts";
+import {
+  idMatches,
+  readPolicy,
+  recordVisibleFunction,
+} from "./state-machine-visible.ts";
 
 const NAMES: BlockSqlNames = {
   events: EVENTS,
@@ -127,36 +138,12 @@ const OP_SETTING = "better_supabase.lifecycle_op";
 /** Set by the trigger when a lifecycle call changed the row. */
 const CHANGED_SETTING = "better_supabase.lifecycle_changed";
 
-/** The actor `transition()` passes to the trigger: name, email, ip, userAgent. */
-const ACTOR_SETTING = "better_supabase.transition_actor";
-
-const REASON =
-  "nullif(current_setting('better_supabase.transition_reason', true), '')";
-
-/**
- * The acting user: the signed-in user, else the actor's `id`, which the service
- * role passes for the user it acts for.
- */
-const ACTOR_ID = `coalesce(auth.uid(), nullif(nullif(current_setting('${ACTOR_SETTING}', true), '')::jsonb ->> 'id', '')::uuid)`;
-
-/** One field of the actor `transition()` passed, as text SQL. */
 /**
  * The changes before list_status_history's cursor: by time, then by id as text
  * in byte order. Without before_id, the changes strictly before `before`.
  */
 function historyBefore(at: string, id: string): string {
   return `(list_status_history.before is null or (${at}, ${id} collate "C") < (list_status_history.before, coalesce(list_status_history.before_id, '')))`;
-}
-
-function actorText(field: string): string {
-  const text = `nullif(nullif(current_setting('${ACTOR_SETTING}', true), '')::jsonb ->> ${sqlString(field)}, '')`;
-
-  return field === "email" ? `lower(${text})` : text;
-}
-
-/** One field of the actor `transition()` passed, as SQL of its column type. */
-function actorField(field: string): string {
-  return field === "ip" ? `${actorText(field)}::inet` : actorText(field);
 }
 
 /** The history columns and values a transition writes. */
@@ -198,35 +185,14 @@ function historyWrite(
         values (${columns.map(([, value]) => value).join(", ")});`;
   }
 
-  const h = (column: string): string => ctx.col("history", column);
-
-  const columns: [string, string][] = [
-    [h("tenant"), `new.${sqlIdent(item.tenantColumn)}`],
-    [h("subjectType"), sqlString(item.name)],
-    [h("subjectId"), `new.${sqlIdent(item.idColumn)}::text`],
-    [h("fromStatus"), ctx.cast("history", "fromStatus", from)],
-    [h("toStatus"), ctx.cast("history", "toStatus", to)],
-    [h("actor"), ACTOR_ID],
-    [h("reason"), reason],
-    ...ACTOR_FIELDS.flatMap(([key, field]): [string, string][] =>
-      ctx.has("history", key) ? [[h(key), actorField(field)]] : [],
-    ),
-  ];
-
-  return `insert into ${ctx.table("history")} (${columns.map(([column]) => column).join(", ")})
-        values (${columns.map(([, value]) => value).join(", ")});`;
-}
-
-/**
- * `<alias>.<id> = <value>`, on the id column's own type when the machine names
- * it.
- */
-function idMatches(item: Machine, alias: string, value: string): string {
-  const column = `${alias}.${sqlIdent(item.idColumn)}`;
-
-  return item.idType === undefined
-    ? `${column}::text = ${value}`
-    : `${column} = (${value})::${item.idType}`;
+  return historyInsert(ctx, {
+    name: item.name,
+    tenant: `new.${sqlIdent(item.tenantColumn)}`,
+    id: `new.${sqlIdent(item.idColumn)}::text`,
+    from,
+    to,
+    reason,
+  });
 }
 
 const textArray = (items: readonly string[]): string =>
@@ -328,9 +294,22 @@ function changedRecord(
     return "null;";
   }
 
+  const from = `old.${sqlIdent(item.column)}::text`;
+  const to = `new.${sqlIdent(item.column)}::text`;
+
+  // Only a machine a block contributes names its moves.
+  const move =
+    item.moves === undefined
+      ? "null"
+      : `case ${from} || '>' || ${to} ${Object.entries(item.moves)
+          .map(
+            ([pair, name]) => `when ${sqlString(pair)} then ${sqlString(name)}`,
+          )
+          .join(" ")} end`;
+
   return ctx.record({
     type,
-    payload: `jsonb_build_object('organizationId', ${tenant}, 'subjectType', ${sqlString(item.name)}, 'subjectId', ${subjectId}, 'id', ${subjectId}, 'from', old.${sqlIdent(item.column)}::text, 'to', new.${sqlIdent(item.column)}::text, 'reason', ${REASON})`,
+    payload: `jsonb_build_object('organizationId', ${tenant}, 'subjectType', ${sqlString(item.name)}, 'subjectId', ${subjectId}, 'id', ${subjectId}, 'from', ${from}, 'to', ${to}, 'transition', ${move}, 'reason', ${REASON})`,
     tenant,
     subject: `'statuses/${item.name}/' || ${subjectId}`,
     audit: false,
@@ -592,78 +571,6 @@ const NOT_FOUND = fail(
   "P0002",
 );
 
-/**
- * Whether the caller sees the record a history row belongs to. A machine
- * contributed by a block that installs later reads its table through a helper,
- * because a policy can't name a table that doesn't exist yet.
- */
-function visibleRow(item: Machine, subjectId: string): string {
-  if (item.contributed !== true) {
-    return `exists (select 1 from ${quotedTable(item.table)} s where ${idMatches(item, "s", subjectId)})`;
-  }
-
-  return `better_supabase.bsb_record_visible(${sqlString(quotedTable(item.table))}, ${sqlString(item.idColumn)}, ${subjectId})`;
-}
-
-/**
- * The helper `visibleRow` calls, created once when a contributed machine
- * exists.
- */
-function recordVisibleFunction(list: readonly Machine[]): string {
-  if (!list.some((item) => item.contributed === true)) {
-    return "";
-  }
-
-  return `create or replace function better_supabase.bsb_record_visible(p_table text, p_column text, p_id text)
-returns boolean
-language plpgsql
-stable
-set search_path = ''
-as $$
-declare
-  v_found boolean;
-begin
-  execute format('select exists (select 1 from %s s where s.%I::text = $1)', p_table::regclass, p_column)
-    into v_found using p_id;
-  return coalesce(v_found, false);
-end;
-$$;
-revoke execute on function better_supabase.bsb_record_visible(text, text, text) from public, anon;
-grant execute on function better_supabase.bsb_record_visible(text, text, text) to authenticated, service_role;
-`;
-}
-
-/**
- * The read policy of a module table: the caller sees a row when they can see
- * the record it belongs to, through the record table's own policies.
- */
-function readPolicy(
-  table: string,
-  name: string,
-  subjectType: string,
-  subjectId: string,
-  list: readonly Machine[],
-): string {
-  const visible =
-    list.length === 0
-      ? "false"
-      : `case ${table}.${subjectType}
-${list.map((item) => `      when ${sqlString(item.name)} then ${visibleRow(item, `${table}.${subjectId}`)}`).join("\n")}
-      else false
-    end`;
-
-  return renderPolicy(
-    makePolicy({
-      table,
-      name,
-      command: "select",
-      roles: ["authenticated"],
-      using: visible,
-    }),
-    { target: table },
-  );
-}
-
 const ACTOR_TYPES: Readonly<Record<(typeof ACTOR_FIELDS)[number][0], string>> =
   { actorName: "text", actorEmail: "text", ip: "inet", userAgent: "text" };
 
@@ -677,7 +584,11 @@ function actorColumns(ctx: BlockSqlContext): string {
     .join("");
 }
 
-function tables(ctx: BlockSqlContext, list: readonly Machine[]): string {
+function tables(
+  ctx: BlockSqlContext,
+  list: readonly Machine[],
+  recorded: readonly Machine[],
+): string {
   if (!ctx.manages) {
     return "";
   }
@@ -738,9 +649,9 @@ ${readPolicy(ctx.table("lifecycles"), "subject_lifecycles_read", l("subjectType"
   ${h("reason")} text,
   ${h("createdAt")} timestamptz not null default now()
 );
-${recordVisibleFunction(list)}create index if not exists status_history_subject_idx on ${history} (${h("subjectType")}, ${h("subjectId")}, ${h("createdAt")} desc, ${h("id")} desc);
+${recordVisibleFunction(recorded)}create index if not exists status_history_subject_idx on ${history} (${h("subjectType")}, ${h("subjectId")}, ${h("createdAt")} desc, ${h("id")} desc);
 ${lockTable(history, { read: true })}
-${readPolicy(history, "status_history_read", h("subjectType"), h("subjectId"), list)}
+${readPolicy(history, "status_history_read", h("subjectType"), h("subjectId"), recorded)}
 ${stages}${lifecycles}`;
 }
 
@@ -783,7 +694,11 @@ begin
 end;`;
 }
 
-function readers(ctx: BlockSqlContext, list: readonly Machine[]): string {
+function readers(
+  ctx: BlockSqlContext,
+  list: readonly Machine[],
+  others: readonly Machine[],
+): string {
   const visible = (item: Machine, fn: string): string =>
     `      if not exists (select 1 from ${quotedTable(item.table)} s where ${idMatches(item, "s", `${fn}.subject_id`)}) then
         ${NOT_FOUND}
@@ -871,7 +786,11 @@ ${life}${graph?.load ?? ""}${next}
 
   const limit = pageSize("list_status_history.max_rows", 50, 500);
 
-  const history = (item: Machine): string => {
+  const history = (
+    item: Machine,
+    subjectType = sqlString(item.name),
+    seen = visible(item, "list_status_history"),
+  ): string => {
     const hist = item.history;
 
     if (hist === "app") {
@@ -907,19 +826,44 @@ ${life}${graph?.load ?? ""}${next}
       : `select h.${ctx.col("history", "id")}::text as id, h.${ctx.col("history", "fromStatus")} as from_status, h.${ctx.col("history", "toStatus")} as to_status,
           h.${ctx.col("history", "actor")}::text as actor, ${details}, h.${ctx.col("history", "reason")} as reason, h.${ctx.col("history", "createdAt")} as created_at
         from ${ctx.table("history")} h
-        where h.${ctx.col("history", "subjectType")} = ${sqlString(item.name)}
+        where h.${ctx.col("history", "subjectType")} = ${subjectType}
           and h.${ctx.col("history", "subjectId")} = list_status_history.subject_id
           and ${historyBefore(`h.${ctx.col("history", "createdAt")}`, `h.${ctx.col("history", "id")}::text`)}
         order by h.${ctx.col("history", "createdAt")} desc, h.${ctx.col("history", "id")} desc
         limit ${limit}`;
 
-    return `${visible(item, "list_status_history")}${readLine(ctx.read("list_status_history.subject_type", "list_status_history.subject_id", "list_status_history"), "      ")}
+    return `${seen}${readLine(ctx.read("list_status_history.subject_type", "list_status_history.subject_id", "list_status_history"), "      ")}
       return coalesce((
         select jsonb_agg(jsonb_build_object('id', r.id, 'from', r.from_status, 'to', r.to_status,
           'actorId', r.actor, 'actorName', r."actorName", 'actorEmail', r."actorEmail", 'ip', r.ip, 'userAgent', r."userAgent",
           'reason', r.reason, 'createdAt', r.created_at) order by r.created_at desc, r.id collate "C" desc)
         from (${rows}) r
       ), '[]'::jsonb);`;
+  };
+
+  // The machines other blocks declare differ only in where the record is.
+  const declaredHistory = (): string => {
+    const [first] = others;
+
+    if (first === undefined) {
+      return "";
+    }
+
+    const type = "list_status_history.subject_type";
+
+    const by = (value: (item: Machine) => string): string =>
+      `case ${type} ${others.map((item) => `when ${sqlString(item.name)} then ${sqlString(value(item))}`).join(" ")} end`;
+
+    return `if ${type} in (${others.map((item) => sqlString(item.name)).join(", ")}) then
+${history(
+  first,
+  type,
+  `      if not better_supabase.bsb_record_visible(${by((item) => quotedTable(item.table))}, ${by((item) => item.idColumn)}, list_status_history.subject_id) then
+        ${NOT_FOUND}
+      end if;`,
+)}
+  end if;
+  `;
   };
 
   const st = (column: string): string => ctx.col("stages", column);
@@ -979,7 +923,7 @@ security invoker
 set search_path = ''
 as $$
 begin
-  ${byMachine(list, "list_status_history.subject_type", history)}
+  ${declaredHistory()}${byMachine(list, "list_status_history.subject_type", (item) => history(item))}
 end;
 $$;
 ${userGrant(`${ctx.fn("list_status_history")}(text, text, timestamptz, text, integer)`)}
@@ -1007,6 +951,7 @@ function build(ctx: BlockSqlContext): string {
   }
 
   const list = machines(ctx);
+  const others = declared(ctx);
 
   for (const item of list) {
     if (item.stages && !ctx.hasTable("stages")) {
@@ -1031,7 +976,7 @@ function build(ctx: BlockSqlContext): string {
   );
 
   return `${schemaPreamble(ctx)}
-${tables(ctx, list)}${lifecycleWorkflowSql(ctx, list)}
+${tables(ctx, list, [...list, ...others])}${lifecycleWorkflowSql(ctx, list)}
 ${list.map((item) => trigger(ctx, item)).join("\n")}
 ${cascades(ctx, list)}
 
@@ -1108,7 +1053,7 @@ as $$
 ${lifecycleCall(list, "set_lifecycle_flag", "jsonb_build_object('machine', set_lifecycle_flag.subject_type, 'id', set_lifecycle_flag.subject_id, 'op', 'flag', 'flag', set_lifecycle_flag.flag, 'enabled', coalesce(set_lifecycle_flag.enabled, false))")}
 $$;
 ${userGrant(`${ctx.fn("set_lifecycle_flag")}(text, text, text, boolean)`)}
-${readers(ctx, list)}`;
+${readers(ctx, list, others)}`;
 }
 
 function contract(): readonly BlockSqlContractFunction[] {

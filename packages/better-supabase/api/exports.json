@@ -11490,6 +11490,7 @@
       "OrderMetricsOptions",
       "OrderParty",
       "OrderPayment",
+      "OrderPaymentStatus",
       "OrderReads",
       "OrderRefund",
       "OrderRefundStatus",

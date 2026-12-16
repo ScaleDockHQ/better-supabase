@@ -1,11 +1,10 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import {
-  BOOKING_STATUSES,
-  JOURNAL_KINDS,
-} from "../../blocks/dispatch/booking-statuses.ts";
+import { JOURNAL_KINDS } from "../../blocks/dispatch/booking-statuses.ts";
 import { sqlIdent } from "../../core/template.ts";
+import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { DISPATCH_MACHINES } from "./dispatch-machines.ts";
 import { list } from "./dispatch-tables.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -59,7 +58,7 @@ create table if not exists ${bookings} (
   ${b("technician")} uuid references auth.users (id) on delete set null,
   ${b("startsAt")} timestamptz not null,
   ${b("endsAt")} timestamptz not null,
-  ${b("status")} text not null default 'scheduled' check (${b("status")} in (${list(BOOKING_STATUSES)})),
+  ${b("status")} text not null default 'scheduled' check (${statesCheck(ctx, DISPATCH_MACHINES, "workOrderBookings")}),
   ${b("substatus")} text check (${b("substatus")} is null or length(${b("substatus")}) between 1 and 60),
   ${b("completesWorkOrder")} boolean not null default false,
   ${b("enRouteAt")} timestamptz,

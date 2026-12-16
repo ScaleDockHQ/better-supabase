@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -16,6 +17,7 @@ import {
   TIME_RULE_RESERVED,
   timeRuleFunctions,
 } from "./time-rules-functions.ts";
+import { TIME_RULE_MACHINES } from "./time-rules-machines.ts";
 
 const PROFILE_PAYLOAD = ["organizationId", "id", "name", "rules"] as const;
 
@@ -40,6 +42,7 @@ const EVENTS: BlockSqlEvents<TimeRulesEvents> = {
   },
   "time_rule_run.applied": { subject: "time-rule-runs", payload: RUN_PAYLOAD },
   "time_rule_run.reversed": { subject: "time-rule-runs", payload: RUN_PAYLOAD },
+  "time_rule_run.status_changed": statusEvent("time-rule-runs"),
 };
 
 const NAMES: BlockSqlNames = {
@@ -200,7 +203,7 @@ create table if not exists ${runs} (
   ${n("userId")} uuid,
   ${n("fromDate")} date not null,
   ${n("toDate")} date not null,
-  ${n("status")} text not null default 'applied' check (${n("status")} in ('applied', 'reversed')),
+  ${n("status")} text not null default 'applied' check (${statesCheck(ctx, TIME_RULE_MACHINES, "runs")}),
   ${n("minutes")} integer not null default 0 check (${n("minutes")} >= 0),
   ${n("createdBy")} uuid,
   ${n("createdAt")} timestamptz not null default now(),
@@ -311,6 +314,7 @@ export const TIME_RULES: BlockSqlDefinition = {
   version: 1,
   names: NAMES,
   contract,
+  machines: TIME_RULE_MACHINES,
   build,
   internal: ["time_rules_evaluate"],
 };

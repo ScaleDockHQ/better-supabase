@@ -24,6 +24,7 @@ import {
   totalColumnsSql,
 } from "../line-items-sql.ts";
 import { link } from "../links.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { searchColumnSql } from "../search-column.ts";
 import { extraFieldsArg, schemaPreamble, triggerGrant } from "../shared.ts";
@@ -82,6 +83,7 @@ import {
   invoiceImportFunctions,
   invoiceImportTargets,
 } from "./invoices-import.ts";
+import { INVOICE_MACHINES } from "./invoices-machines.ts";
 import {
   ALLOCATIONS_TABLE,
   allocationTableSql,
@@ -181,6 +183,7 @@ const EVENTS: BlockSqlEvents<InvoicesEvents> = {
   ...OPEN_ITEM_EVENTS,
   ...APPROVAL_EVENTS,
   ...E_DELIVERY_EVENTS,
+  "invoice.status_changed": statusEvent("invoices"),
 };
 
 const NAMES: BlockSqlNames = {
@@ -581,7 +584,7 @@ create table if not exists ${t("invoices")} (
   ${i("original")} uuid references ${t("invoices")} (${i("id")}) on delete no action,
   ${i("title")} text not null check (length(${i("title")}) between 1 and 300),${column("companyType", "text")}${column("companyId", "text")}${column("contactType", "text")}${column("contactId", "text")}
   ${i("currency")} char(3) not null check (${i("currency")} ~ '^[A-Z]{3}$'),
-  ${i("status")} text not null default 'draft' check (${i("status")} in ('draft', 'issued', 'partially_paid', 'paid', 'void', 'uncollectible'${ctx.flag("creditedStatus", false) ? ", 'credited'" : ""})),
+  ${i("status")} text not null default 'draft' check (${statesCheck(ctx, INVOICE_MACHINES, "invoices")}),
   ${i("termsDays")} integer not null default 30 check (${i("termsDays")} >= 0),
   ${i("issuedOn")} date,${column("suppliedOn", "date")}
   ${i("dueOn")} date,
@@ -1049,5 +1052,6 @@ export const INVOICES: BlockSqlDefinition = {
     },
   },
   contract,
+  machines: INVOICE_MACHINES,
   build,
 };

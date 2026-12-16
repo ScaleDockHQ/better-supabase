@@ -1,3 +1,4 @@
+import type { StatusChangedEventData } from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -83,6 +84,9 @@ export type BankingEvents = {
   readonly "payment_batch.created": PaymentBatchEventData;
   readonly "payment_batch.posted": PaymentBatchEventData;
   readonly "payment_batch.cancelled": PaymentBatchEventData;
+  readonly "payment_batch.status_changed": StatusChangedEventData;
+  readonly "payment_batch_item.status_changed": StatusChangedEventData;
+  readonly "bank_transaction.status_changed": StatusChangedEventData;
 };
 
 /** The `banking` block's event types, for its manifest and `onBlockEvent`. */
@@ -95,4 +99,7 @@ export const bankingEvents: Events<BankingEvents> = defineEvents({
   "payment_batch.created": event<PaymentBatchEventData>(),
   "payment_batch.posted": event<PaymentBatchEventData>(),
   "payment_batch.cancelled": event<PaymentBatchEventData>(),
+  "payment_batch.status_changed": event<StatusChangedEventData>(),
+  "payment_batch_item.status_changed": event<StatusChangedEventData>(),
+  "bank_transaction.status_changed": event<StatusChangedEventData>(),
 });

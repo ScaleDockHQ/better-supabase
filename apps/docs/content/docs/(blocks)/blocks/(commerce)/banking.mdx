@@ -460,6 +460,9 @@ returns.
 
 ## Events
 
+`payment_batch.status_changed`, `payment_batch_item.status_changed` and `bank_transaction.status_changed` name each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 `bank_statement.imported`, `bank_transaction.matched`,
 `bank_transaction.unmatched`, `bank_connection.renewal_requested`,
 `payment_batch.created`, `payment_batch.posted` and `payment_batch.cancelled`. The payment batch events also write an audit

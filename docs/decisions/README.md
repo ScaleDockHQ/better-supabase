@@ -784,6 +784,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1431](1431-verify-signed-agents-in-the-agent-checkout-block.md) | `verifyAgentSignature` reads Web Bot Auth signatures, and `requireSignedAgent` refuses a checkout without one | accepted | 2026-12-15 |
 | [1432](1432-describe-exports-from-the-database-catalog.md) | The exporter reads the types and keys of an export from Postgres and writes DCAT, CSVW and JSON Schema files next to the data, without database comments | accepted | 2026-12-15 |
 | [1433](1433-say-when-the-budget-picks-a-cheaper-model.md) | A budget tier returns the cheaper model with a downgrade record, tags the call and drops the old fallbacks, so no answer changes model in silence | accepted | 2026-12-15 |
+| [1434](1434-declare-the-status-machines-of-a-block.md) | Declare the status machines of a block | accepted | 2026-12-16 |
 
 ## Archive
 

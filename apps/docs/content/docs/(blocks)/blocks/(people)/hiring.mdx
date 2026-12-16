@@ -376,6 +376,9 @@ export default defineConfig({
 
 ## Events
 
+`application.status_changed` and `job_opening.status_changed` name each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 | Event                                                                                       | Data                                                                                                             |
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `job_opening.opened`, `job_opening.closed`                                                  | `organizationId`, `jobId`, `title`                                                                               |

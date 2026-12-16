@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:51d7defab534215671f93dfc9d093be67cc82a119bd6356c205c205a4478f3bb
+-- @bsb-hash sha256:693ea4fdb4f5700054cdf6a8bee96f1b59c4a02fcd8adf9e47522098db2d6560
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2503,6 +2503,55 @@ $$;
 revoke execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The quote status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_quote_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>sent' then 'send' when 'changes_requested>sent' then 'send' when 'rejected>sent' then 'send' when 'withdrawn>sent' then 'send' when 'expired>sent' then 'send' when 'sent>viewed' then 'view' when 'sent>accepted' then 'accept' when 'viewed>accepted' then 'accept' when 'sent>rejected' then 'reject' when 'viewed>rejected' then 'reject' when 'sent>changes_requested' then 'request_changes' when 'viewed>changes_requested' then 'request_changes' when 'sent>expired' then 'expire' when 'viewed>expired' then 'expire' when 'sent>draft' then 'revise' when 'viewed>draft' then 'revise' when 'rejected>draft' then 'revise' when 'changes_requested>draft' then 'revise' when 'expired>draft' then 'revise' when 'withdrawn>draft' then 'revise' when 'draft>withdrawn' then 'withdraw' when 'sent>withdrawn' then 'withdraw' when 'viewed>withdrawn' then 'withdraw' when 'changes_requested>withdrawn' then 'withdraw' when 'expired>withdrawn' then 'withdraw' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('accept', 'reject', 'request_changes') or (v_move is null and v_to in ('accepted', 'rejected', 'changes_requested')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the quote can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('send', 'revise', 'withdraw') then coalesce(better_supabase.can('tenant', new."tenant_id", 'quotes.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_quote_status"() from public, anon, authenticated;
+create trigger "bsb_quote_status_guard" after update on "better_supabase"."quotes"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_quote_status"();
+create trigger "bsb_quote_status_insert_guard" after insert on "better_supabase"."quotes"
+for each row when (new."status"::text in ('accepted', 'rejected', 'changes_requested'))
+execute function "better_supabase"."guard_quote_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2662,7 +2711,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:7042ce306885bb46a1ad9043c4376a35e1947cbe28a437ad1bc1040c2b03ca66
+-- @bsb-hash sha256:527cf7b1d6563f5258cc07e86c21491e52207f8a3592caf0db5d5aa54ad13b12
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5277,6 +5326,79 @@ $$;
 revoke execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The quote status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_quote_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>sent' then 'send' when 'changes_requested>sent' then 'send' when 'rejected>sent' then 'send' when 'withdrawn>sent' then 'send' when 'expired>sent' then 'send' when 'sent>viewed' then 'view' when 'sent>accepted' then 'accept' when 'viewed>accepted' then 'accept' when 'sent>rejected' then 'reject' when 'viewed>rejected' then 'reject' when 'sent>changes_requested' then 'request_changes' when 'viewed>changes_requested' then 'request_changes' when 'sent>expired' then 'expire' when 'viewed>expired' then 'expire' when 'sent>draft' then 'revise' when 'viewed>draft' then 'revise' when 'rejected>draft' then 'revise' when 'changes_requested>draft' then 'revise' when 'expired>draft' then 'revise' when 'withdrawn>draft' then 'revise' when 'draft>withdrawn' then 'withdraw' when 'sent>withdrawn' then 'withdraw' when 'viewed>withdrawn' then 'withdraw' when 'changes_requested>withdrawn' then 'withdraw' when 'expired>withdrawn' then 'withdraw' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('accept', 'reject', 'request_changes') or (v_move is null and v_to in ('accepted', 'rejected', 'changes_requested')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the quote can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('send', 'revise', 'withdraw') then coalesce(better_supabase.can('tenant', new."tenant_id", 'quotes.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_quote_status"() from public, anon, authenticated;
+create trigger "bsb_quote_status_guard" after update on "better_supabase"."quotes"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_quote_status"();
+create trigger "bsb_quote_status_insert_guard" after insert on "better_supabase"."quotes"
+for each row when (new."status"::text in ('accepted', 'rejected', 'changes_requested'))
+execute function "better_supabase"."guard_quote_status"();
+-- Records each quote status change. An import records none.
+create or replace function "better_supabase"."record_quote_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('quote.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'quote', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>sent' then 'send' when 'changes_requested>sent' then 'send' when 'rejected>sent' then 'send' when 'withdrawn>sent' then 'send' when 'expired>sent' then 'send' when 'sent>viewed' then 'view' when 'sent>accepted' then 'accept' when 'viewed>accepted' then 'accept' when 'sent>rejected' then 'reject' when 'viewed>rejected' then 'reject' when 'sent>changes_requested' then 'request_changes' when 'viewed>changes_requested' then 'request_changes' when 'sent>expired' then 'expire' when 'viewed>expired' then 'expire' when 'sent>draft' then 'revise' when 'viewed>draft' then 'revise' when 'rejected>draft' then 'revise' when 'changes_requested>draft' then 'revise' when 'expired>draft' then 'revise' when 'withdrawn>draft' then 'revise' when 'draft>withdrawn' then 'withdraw' when 'sent>withdrawn' then 'withdraw' when 'viewed>withdrawn' then 'withdraw' when 'changes_requested>withdrawn' then 'withdraw' when 'expired>withdrawn' then 'withdraw' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'quotes/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/quotes');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'quote', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_quote_status"() from public, anon, authenticated;
+create trigger "bsb_quote_status_record" after update on "better_supabase"."quotes"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_quote_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -5447,7 +5569,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:083582607fdde6b9af493ed2b87233856c786412c1688d354127ae8ca94ab6d1
+-- @bsb-hash sha256:4e94aadfa57a6bfd21b9c5c6128e36c4f160a39d2d0b335cc7ee535d7a17f94d
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7954,6 +8076,55 @@ $$;
 revoke execute on function "app_private"."quote_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "app_private"."quote_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The quote status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_quote_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>sent' then 'send' when 'changes_requested>sent' then 'send' when 'rejected>sent' then 'send' when 'withdrawn>sent' then 'send' when 'expired>sent' then 'send' when 'sent>viewed' then 'view' when 'sent>accepted' then 'accept' when 'viewed>accepted' then 'accept' when 'sent>rejected' then 'reject' when 'viewed>rejected' then 'reject' when 'sent>changes_requested' then 'request_changes' when 'viewed>changes_requested' then 'request_changes' when 'sent>expired' then 'expire' when 'viewed>expired' then 'expire' when 'sent>draft' then 'revise' when 'viewed>draft' then 'revise' when 'rejected>draft' then 'revise' when 'changes_requested>draft' then 'revise' when 'expired>draft' then 'revise' when 'withdrawn>draft' then 'revise' when 'draft>withdrawn' then 'withdraw' when 'sent>withdrawn' then 'withdraw' when 'viewed>withdrawn' then 'withdraw' when 'changes_requested>withdrawn' then 'withdraw' when 'expired>withdrawn' then 'withdraw' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('accept', 'reject', 'request_changes') or (v_move is null and v_to in ('accepted', 'rejected', 'changes_requested')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the quote can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('send', 'revise', 'withdraw') then coalesce(better_supabase.can('tenant', new."tenant_id", 'quotes.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_quote_status"() from public, anon, authenticated;
+create trigger "bsb_quote_status_guard" after update on "app_private"."quotes"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_quote_status"();
+create trigger "bsb_quote_status_insert_guard" after insert on "app_private"."quotes"
+for each row when (new."status"::text in ('accepted', 'rejected', 'changes_requested'))
+execute function "app_private"."guard_quote_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -8113,7 +8284,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:bce2934f26a2816087be1ce0c6a212f9744aae82167c587d3abaec4388a0be44
+-- @bsb-hash sha256:cde998cddcb3c090f045edcd7e1b8967076ec7521f883884f2e825ed95617a06
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10615,6 +10786,55 @@ $$;
 revoke execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The quote status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_quote_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>sent' then 'send' when 'changes_requested>sent' then 'send' when 'rejected>sent' then 'send' when 'withdrawn>sent' then 'send' when 'expired>sent' then 'send' when 'sent>viewed' then 'view' when 'sent>accepted' then 'accept' when 'viewed>accepted' then 'accept' when 'sent>rejected' then 'reject' when 'viewed>rejected' then 'reject' when 'sent>changes_requested' then 'request_changes' when 'viewed>changes_requested' then 'request_changes' when 'sent>expired' then 'expire' when 'viewed>expired' then 'expire' when 'sent>draft' then 'revise' when 'viewed>draft' then 'revise' when 'rejected>draft' then 'revise' when 'changes_requested>draft' then 'revise' when 'expired>draft' then 'revise' when 'withdrawn>draft' then 'revise' when 'draft>withdrawn' then 'withdraw' when 'sent>withdrawn' then 'withdraw' when 'viewed>withdrawn' then 'withdraw' when 'changes_requested>withdrawn' then 'withdraw' when 'expired>withdrawn' then 'withdraw' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('accept', 'reject', 'request_changes') or (v_move is null and v_to in ('accepted', 'rejected', 'changes_requested')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the quote can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('send', 'revise', 'withdraw') then coalesce(better_supabase.can('tenant', new."tenant_id", 'quotes.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_quote_status"() from public, anon, authenticated;
+create trigger "bsb_quote_status_guard" after update on "better_supabase"."quotes"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_quote_status"();
+create trigger "bsb_quote_status_insert_guard" after insert on "better_supabase"."quotes"
+for each row when (new."status"::text in ('accepted', 'rejected', 'changes_requested'))
+execute function "better_supabase"."guard_quote_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -11076,7 +11296,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:89997fbd2034b27d25d8b45c2db0933bde9e93771abc0c6bc4a09dd4805f0fcf
+-- @bsb-hash sha256:2b4c3f39bfab96c25a5f0c690b6a84c44f90861a83233fbc0c5b3d643835bc91
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13576,6 +13796,45 @@ $$;
 revoke execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The quote status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_quote_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>sent' then 'send' when 'changes_requested>sent' then 'send' when 'rejected>sent' then 'send' when 'withdrawn>sent' then 'send' when 'expired>sent' then 'send' when 'sent>viewed' then 'view' when 'sent>accepted' then 'accept' when 'viewed>accepted' then 'accept' when 'sent>rejected' then 'reject' when 'viewed>rejected' then 'reject' when 'sent>changes_requested' then 'request_changes' when 'viewed>changes_requested' then 'request_changes' when 'sent>expired' then 'expire' when 'viewed>expired' then 'expire' when 'sent>draft' then 'revise' when 'viewed>draft' then 'revise' when 'rejected>draft' then 'revise' when 'changes_requested>draft' then 'revise' when 'expired>draft' then 'revise' when 'withdrawn>draft' then 'revise' when 'draft>withdrawn' then 'withdraw' when 'sent>withdrawn' then 'withdraw' when 'viewed>withdrawn' then 'withdraw' when 'changes_requested>withdrawn' then 'withdraw' when 'expired>withdrawn' then 'withdraw' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('accept', 'reject', 'request_changes') or (v_move is null and v_to in ('accepted', 'rejected', 'changes_requested')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_quote_status"() from public, anon, authenticated;
+create trigger "bsb_quote_status_guard" after update on "better_supabase"."quotes"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_quote_status"();
+create trigger "bsb_quote_status_insert_guard" after insert on "better_supabase"."quotes"
+for each row when (new."status"::text in ('accepted', 'rejected', 'changes_requested'))
+execute function "better_supabase"."guard_quote_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -13735,7 +13994,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:42b6e4a1e05bc130b3cf4c451e1be1c0a4a54b364b150dfb9170a7c9e3688736
+-- @bsb-hash sha256:34443e39610b9d53a6d04eff7188fd00471bdf5ecd4f4c23313b7bbe47dd2848
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16236,6 +16495,55 @@ as $$
 $$;
 revoke execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) to authenticated, service_role;
+
+-- The quote status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_quote_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>sent' then 'send' when 'changes_requested>sent' then 'send' when 'rejected>sent' then 'send' when 'withdrawn>sent' then 'send' when 'expired>sent' then 'send' when 'sent>viewed' then 'view' when 'sent>accepted' then 'accept' when 'viewed>accepted' then 'accept' when 'sent>rejected' then 'reject' when 'viewed>rejected' then 'reject' when 'sent>changes_requested' then 'request_changes' when 'viewed>changes_requested' then 'request_changes' when 'sent>expired' then 'expire' when 'viewed>expired' then 'expire' when 'sent>draft' then 'revise' when 'viewed>draft' then 'revise' when 'rejected>draft' then 'revise' when 'changes_requested>draft' then 'revise' when 'expired>draft' then 'revise' when 'withdrawn>draft' then 'revise' when 'draft>withdrawn' then 'withdraw' when 'sent>withdrawn' then 'withdraw' when 'viewed>withdrawn' then 'withdraw' when 'changes_requested>withdrawn' then 'withdraw' when 'expired>withdrawn' then 'withdraw' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('accept', 'reject', 'request_changes') or (v_move is null and v_to in ('accepted', 'rejected', 'changes_requested')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the quote can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('send', 'revise', 'withdraw') then coalesce(better_supabase.can('tenant', new."org_id", 'quotes.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_quote_status"() from public, anon, authenticated;
+create trigger "bsb_quote_status_guard" after update on "better_supabase"."quotes"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_quote_status"();
+create trigger "bsb_quote_status_insert_guard" after insert on "better_supabase"."quotes"
+for each row when (new."status"::text in ('accepted', 'rejected', 'changes_requested'))
+execute function "better_supabase"."guard_quote_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

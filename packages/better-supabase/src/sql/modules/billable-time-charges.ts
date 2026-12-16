@@ -2,11 +2,13 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { percentToBpsStep, RUN_DEFERRED_TRIGGERS } from "../codes.ts";
+import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { loadRecordUnguarded } from "../record-guard.ts";
 import { guarded } from "../rename-sql.ts";
 import { conflict, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { subjectTenant } from "../subject-check-sql.ts";
+import { BILLABLE_TIME_MACHINES } from "./billable-time-machines.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { projectType, taskType } from "./tasks.ts";
@@ -19,9 +21,6 @@ const CHARGE_TRIGGERS = ["completion", "date", "percent", "source"] as const;
 
 /** How often a date rule repeats. */
 const CHARGE_RECURRENCES = ["monthly", "quarterly", "yearly"] as const;
-
-/** Where a charge is in review. */
-const CHARGE_STATUSES = ["pending", "approved", "invoiced", "voided"] as const;
 
 const list = (values: readonly string[]): string =>
   values.map((value) => sqlString(value)).join(", ");
@@ -112,7 +111,7 @@ create table if not exists ${charges} (
   ${c("cost")} bigint check (${c("cost")} >= 0),
   ${c("currency")} char(3) not null check (${c("currency")} ~ '^[A-Z]{3}$'),
   ${c("description")} text not null,
-  ${c("status")} text not null default 'pending' check (${c("status")} in (${list(CHARGE_STATUSES)})),
+  ${c("status")} text not null default 'pending' check (${statesCheck(ctx, BILLABLE_TIME_MACHINES, "charges")}),
   ${c("invoice")} uuid references ${invoices.table("invoices")} (${invoices.col("invoices", "id")}) on delete set null,
   ${c("approvedBy")} uuid,
   ${c("approvedAt")} timestamptz,

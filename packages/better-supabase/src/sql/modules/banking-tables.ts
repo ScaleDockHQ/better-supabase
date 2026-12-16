@@ -1,19 +1,17 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable } from "../shared.ts";
+import { BANKING_MACHINES } from "./banking-machines.ts";
 import {
   bankingSql,
   linked,
   optionalCurrency,
   primaryPerOrganization,
 } from "./banking-sql.ts";
-import {
-  MATCH_TARGETS,
-  STATEMENT_FORMATS,
-  TRANSACTION_STATUSES,
-} from "./banking-statuses.ts";
+import { MATCH_TARGETS, STATEMENT_FORMATS } from "./banking-statuses.ts";
 
 const list = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
@@ -163,7 +161,7 @@ create table if not exists ${q.transactions} (
   ${t("endToEndId")} text check (${t("endToEndId")} is null or length(${t("endToEndId")}) <= 100),
   -- The bank's id of the entry; importing it again adds nothing.
   ${t("externalId")} text not null check (length(${t("externalId")}) between 1 and 200),
-  ${t("status")} text not null default 'unmatched' check (${t("status")} in (${list(TRANSACTION_STATUSES)})),
+  ${t("status")} text not null default 'unmatched' check (${statesCheck(ctx, BANKING_MACHINES, "transactions")}),
   -- The bank rule that matched or ignored it.
   ${t("rule")} uuid,
   ${t("matchedAt")} timestamptz,
