@@ -336,6 +336,42 @@ vectors in topics. Random vectors all lie about equally far apart, which is the
 worst case for any index. Embeddings of real text group by subject, but how
 strongly depends on the model and the content, so measure your own.
 
+### When the index is used
+
+An HNSW index covers the whole table, and a scan gives up after
+`hnsw.max_scan_tuples` rows (20,000 by default). A small organization whose
+chunks lie far from the question would then get too few of them, or none. So
+`knowledge_search` uses the index only when the documents it searches, after the
+`collections`, `filter` and `scopes`, have more than 10,000 chunks. With fewer it
+compares every chunk, which finds all of them. It also does that when the index
+returns too few.
+
+We measured this with 110,320 chunks of 1,536 dimensions over 98 organizations.
+Every organization of up to 10,000 chunks, and every filter on a large one, got
+all of its nearest chunks, in 1 to 84 ms. An organization with 60,000 chunks took
+27 ms for a signed-in caller and 3 ms for the service role, with a recall of
+100% at `k: 8`.
+
+One limit remains. With more than 10,000 chunks that all lie far from the
+question, the index can return enough chunks that are not the nearest. To see how
+bad it gets, we made Postgres use the index for an organization of 10,000 such
+chunks, with 10 queries and `k: 8`:
+
+| Search through the index                | Recall |
+| --------------------------------------- | ------ |
+| `full`, `efSearch` 40 or 200            | 70%    |
+| `binary`, `rescore: 4`                  | 69-70% |
+| `binary`, `rescore: 25`                 | 75-76% |
+| `full`, 128 candidates, as with `k: 32` | 84-85% |
+
+A higher `efSearch` did not help there, and a higher `rescore` little. What does:
+
+- Narrow the search with `collections`, `filter` or `scopes` to 10,000 chunks or
+  fewer, which makes it exact.
+- Ask for a larger `k` and keep the first hits.
+
+Then measure the recall on your own chunks.
+
 ### Measure and tune the recall
 
 `recallProbe` searches a sample of your stored chunks twice, through the index
@@ -353,8 +389,8 @@ if (recall.indexUsed && (recall.recallBps ?? 0) < 9500) {
 }
 ```
 
-`indexUsed` is `false` when Postgres chose an exact scan, as it does for a small
-table; the recall is then 100% and says nothing about the index. `worstBps` is
+`indexUsed` is `false` when the search compared every chunk, as it does for up to
+10,000 chunks; the recall is then 100% and says nothing about the index. `worstBps` is
 the lowest recall of one sampled chunk. The queries are stored chunks, and a
 question is usually further from the text than that, so questions can have a
 lower recall.

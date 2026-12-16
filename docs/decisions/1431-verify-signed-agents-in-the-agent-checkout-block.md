@@ -28,12 +28,15 @@ not of the signature, because an ECDSA signature has a second valid form.
 A component parameter that the code can't evaluate refuses the signature. It is
 never skipped, so a signature always covers what it claims.
 
-A key belongs to the URL that published it. Directory reads go through the
+A key belongs to the full URL that published it, with the query, so two URLs are
+never the same agent. An `allowAgents` origin allows its key directory only, because
+another file on that origin can be a user's upload. Directory reads go through the
 existing safe fetch, with no redirects and limits on time, size and number of
 reads. A failed read never removes cached keys; a directory without the key does.
 
 `createAgentCheckout` takes the result and recognizes the object itself. A value
-built from request fields has the same shape, and would be the easy mistake.
+built from request fields has the same shape, and would be the easy mistake. This
+runs in TypeScript. A direct call of the SQL functions has no request to check.
 
 `signedFetch` in `signing-keys` is the other half. It throws on a redirect to
 another origin.

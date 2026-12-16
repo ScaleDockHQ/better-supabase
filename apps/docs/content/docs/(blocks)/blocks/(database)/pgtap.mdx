@@ -39,6 +39,8 @@ rollback;
 | ------------------------------------------------------- | ------------------------------------------------------------------------ |
 | `tests.create_user(email, app_metadata, user_metadata)` | Inserts a confirmed user and returns its id                              |
 | `tests.authenticate_as(user_id, claims)`                | Switches to `authenticated` with the user's claims                       |
+| `tests.set_claims(user_id, claims)`                     | Sets the user's claims and keeps the current role                        |
+| `tests.set_service_claims(claims)`                      | Sets the service role's claims and keeps the current role                |
 | `tests.authenticate_as_anon()`                          | Switches to `anon`                                                       |
 | `tests.authenticate_as_service()`                       | Switches to `service_role` with its claims                               |
 | `tests.clear_authentication()`                          | Switches back to the test runner's role                                  |
@@ -50,6 +52,17 @@ rollback;
 | `tests.partitions_have_rls(schema)`                     | Lists every partition of an RLS table that has row level security off    |
 
 Each check fails the test and names what it found.
+
+`tests.set_claims` sets the same `request.jwt.claims` as `tests.authenticate_as`,
+and `tests.set_service_claims` the same as `tests.authenticate_as_service`, but
+neither switches the role. Use them when a test runs as the table owner and
+calls a security definer function, or reads past the policies, while the code
+under test reads `auth.uid()` or the claims:
+
+```sql
+select tests.set_claims(tests.create_user('alice@example.com'), '{"tenant_id": "00000000-0000-4000-8000-000000000001"}');
+select is(public.my_tenant_id(), '00000000-0000-4000-8000-000000000001'::uuid, 'reads the tenant from the claims');
+```
 
 With the imports block installed, the file also holds import fixtures:
 `tests.import_run_fixture(source, entities, state)` inserts a run in a given

@@ -941,17 +941,89 @@ const recorded = (args: Row) => ({
   }),
 });
 
+/** The fields that tie a response to invoice INV-1 of the buyer. */
+const from = { sender: buyer, documentId: "INV-1" };
+
+const numbered = () => ({ ...BILL, id: "i1", identifier: "INV-1" });
+
 describe("applyInvoiceResponse", () => {
+  it("refuses a response that is not the buyer's, or not about this invoice", async () => {
+    const other = { scheme: "0106", id: "99999999" };
+
+    for (const [over, response] of [
+      [{}, { sender: other, documentId: "INV-1" }],
+      [{}, { documentId: "INV-1" }],
+      [{}, { sender: buyer, documentId: "INV-2" }],
+      [{}, { sender: buyer }],
+      [{}, { kind: "message_level_response", documentId: "INV-2" }],
+      [{ direction: "inbound", state: "received" }, from],
+      [{ invoiceId: null }, from],
+    ] as const) {
+      const { t, invoices } = client({
+        find_e_invoice_delivery: () =>
+          delivery({ state: "delivered", ...over }),
+        get_invoice: numbered,
+      });
+
+      const applied = await invoices.applyInvoiceResponse({
+        channel: "memory",
+        messageId: "m-1",
+        response: { code: "AP", reasons: [], ...response },
+      });
+
+      expect(applied.ok ? "" : applied.error.hint).toBe(
+        "E_INVOICE_RESPONSE_MISMATCH",
+      );
+      expect(t.calls.map(([fn]) => fn)).not.toContain(
+        "record_e_invoice_response",
+      );
+    }
+  });
+
+  it("reports an unknown message id, and reads that fail", async () => {
+    const down = () => Promise.reject(new Error("db down"));
+
+    const apply = (over: Record<string, (args: Row) => unknown>) =>
+      client({
+        find_e_invoice_delivery: () => delivery({ state: "delivered" }),
+        get_invoice: numbered,
+        ...over,
+      }).invoices.applyInvoiceResponse({
+        channel: "memory",
+        messageId: "m-1",
+        response: { ...from, code: "AP", reasons: [] },
+      });
+
+    const unknown = await apply({ find_e_invoice_delivery: () => null });
+
+    expect(unknown.ok ? "" : unknown.error.hint).toBe(
+      "E_INVOICE_DELIVERY_NOT_FOUND",
+    );
+
+    for (const fn of [
+      "find_e_invoice_delivery",
+      "get_invoice",
+      "e_invoice_endpoints",
+    ]) {
+      expect((await apply({ [fn]: down })).ok).toBe(false);
+    }
+  });
+
   it("records the code and reasons the response gives", async () => {
     const { t, invoices } = client({
       find_e_invoice_delivery: () => delivery({ state: "delivered" }),
+      get_invoice: numbered,
       record_e_invoice_response: recorded,
     });
 
     const applied = await invoices.applyInvoiceResponse({
       channel: "memory",
       messageId: "m-1",
-      response: { code: "RE", reasons: [{ code: "REF", text: "Wrong PO" }] },
+      response: {
+        ...from,
+        code: "RE",
+        reasons: [{ code: "REF", text: "Wrong PO" }],
+      },
     });
 
     expect(applied.ok && applied.data).toMatchObject({
@@ -967,13 +1039,14 @@ describe("applyInvoiceResponse", () => {
   it("records a query on an open delivery without a reason", async () => {
     const { t, invoices } = client({
       find_e_invoice_delivery: () => delivery({ state: "delivered" }),
+      get_invoice: numbered,
       record_e_invoice_response: recorded,
     });
 
     await invoices.applyInvoiceResponse({
       channel: "memory",
       messageId: "m-1",
-      response: { code: "IP", reasons: [] },
+      response: { ...from, code: "IP", reasons: [] },
     });
 
     expect(t.calls.at(-1)).toEqual([
@@ -986,21 +1059,25 @@ describe("applyInvoiceResponse", () => {
     const { t, invoices } = client({
       find_e_invoice_delivery: () =>
         delivery({ state: "approved", responseCode: "AP" }),
+      get_invoice: numbered,
     });
 
     const applied = await invoices.applyInvoiceResponse({
       channel: "memory",
       messageId: "m-1",
-      response: { code: "IP", reasons: [] },
+      response: { ...from, code: "IP", reasons: [] },
     });
 
     expect(applied.ok && applied.data.changed).toBe(false);
-    expect(t.calls).toHaveLength(1);
+    expect(t.calls.map(([fn]) => fn)).not.toContain(
+      "record_e_invoice_response",
+    );
   });
 
   it("takes a message level response as a delivery, not an approval", async () => {
     const { t, invoices } = client({
       find_e_invoice_delivery: () => delivery({ state: "pending" }),
+      get_invoice: numbered,
     });
 
     await invoices.applyInvoiceResponse({
@@ -1060,6 +1137,12 @@ describe("respondToEInvoice", () => {
 
     const { t, invoices } = client({
       list_e_invoice_deliveries: () => [inbound()],
+      reserve_e_invoice_response: () => ({
+        reserved: true,
+        responseId: "r-1",
+        delivery: inbound(),
+      }),
+      release_e_invoice_response: () => null,
       record_e_invoice_response: recorded,
       ...over,
     });
@@ -1114,6 +1197,7 @@ describe("respondToEInvoice", () => {
         {
           organizationId: "o",
           messageId: "m-1",
+          responseId: "r-1",
           endpoints: { seller: { scheme: "0106", id: "1" }, buyer },
           document,
           signal,
@@ -1123,6 +1207,53 @@ describe("respondToEInvoice", () => {
     expect(t.calls.at(-1)).toEqual([
       "record_e_invoice_response",
       { delivery: "d1", response_code: "RE", reason: "PRI: Agreed 100" },
+    ]);
+  });
+
+  it("sends nothing when the database refuses the answer", async () => {
+    const forbidden = {
+      code: "42501",
+      message: "Only the user may do this",
+      hint: "ACTOR_APPROVAL_FORBIDDEN",
+    };
+
+    const { answers, respond } = answering({
+      reserve_e_invoice_response: () =>
+        Promise.reject(Object.assign(new Error("refused"), forbidden)),
+    });
+
+    expect((await respond({ code: "AP" })).ok).toBe(false);
+    expect(answers).toEqual([]);
+
+    const late = answering({
+      reserve_e_invoice_response: () => ({
+        reserved: false,
+        responseId: null,
+        delivery: inbound({ state: "approved", responseCode: "AP" }),
+      }),
+    });
+
+    expect(await late.respond({ code: "AP" })).toMatchObject({
+      ok: true,
+      data: { changed: false, delivery: { state: "approved" } },
+    });
+    expect(late.answers).toEqual([]);
+  });
+
+  it("reserves the answer before it sends it", async () => {
+    const { t, respond } = answering();
+
+    await respond({ code: "AP" }, { replaceUnsent: true });
+
+    expect(t.calls.slice(-2)).toEqual([
+      [
+        "reserve_e_invoice_response",
+        { delivery: "d1", response_code: "AP", replace_unsent: true },
+      ],
+      [
+        "record_e_invoice_response",
+        { delivery: "d1", response_code: "AP", reason: "" },
+      ],
     ]);
   });
 
@@ -1182,11 +1313,15 @@ describe("respondToEInvoice", () => {
     }
   });
 
-  it("records nothing when the access point refuses the answer", async () => {
+  it("releases and records nothing when the access point refuses the answer", async () => {
     const { t, respond } = answering({}, true);
     const result = await respond({ code: "AP" });
 
     expect(result.ok).toBe(false);
+    expect(t.calls.at(-1)).toEqual([
+      "release_e_invoice_response",
+      { delivery: "d1", response_id: "r-1" },
+    ]);
     expect(t.calls.map(([fn]) => fn)).not.toContain(
       "record_e_invoice_response",
     );
@@ -1217,7 +1352,10 @@ describe("acceptEInvoice", () => {
   it("issues the draft bill and approves the received document", async () => {
     const { t, invoices } = client({
       list_e_invoice_deliveries: () => [received()],
-      issue_invoice: () => ({ ...BILL, status: "issued" }),
+      accept_e_invoice: () => ({
+        invoice: { ...BILL, status: "issued" },
+        delivery: received({ state: "approved" }),
+      }),
     });
 
     const accepted = await invoices.acceptEInvoice({
@@ -1229,8 +1367,7 @@ describe("acceptEInvoice", () => {
     expect(accepted.ok && accepted.data.invoice.status).toBe("issued");
     expect(t.calls.map(([fn]) => fn)).toEqual([
       "list_e_invoice_deliveries",
-      "issue_invoice",
-      "set_e_invoice_delivery_state",
+      "accept_e_invoice",
     ]);
   });
 
@@ -1258,6 +1395,6 @@ describe("acceptEInvoice", () => {
     });
 
     expect(!accepted.ok && accepted.error.hint).toBe("E_INVOICE_STATE_INVALID");
-    expect(t.calls.some(([fn]) => fn === "issue_invoice")).toBe(false);
+    expect(t.calls.some(([fn]) => fn === "accept_e_invoice")).toBe(false);
   });
 });

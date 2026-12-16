@@ -2,7 +2,7 @@
 -- of the AI notice in a chat. The Acme owner (…a1) publishes, the Acme member
 -- (…a2) writes, and Globex (…a3) sees nothing of it.
 begin;
-select plan(26);
+select plan(29);
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, anon, service_role;
@@ -166,6 +166,43 @@ select is(
     '{"type":"post","slug":"agent","title":"Agent","aiOrigin":{"model":"acme/writer-1","generatedAt":"2026-12-01T09:00:00Z"}}') -> 'aiOrigin' ->> 'model',
   'acme/writer-1',
   'an agent marks what it wrote'
+);
+
+-- Nobody who acts for the owner saw the notice.
+reset role;
+insert into better_supabase.support_sessions (
+  id, admin_id, target_id, reason, read_only, expires_at
+) values (
+  '00000000-0000-4000-8000-0000000005e2',
+  '00000000-0000-4000-8000-0000000000a2',
+  '00000000-0000-4000-8000-0000000000a1',
+  'ticket',
+  false,
+  now() + interval '1 hour'
+);
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"*","act":{"kind":"agent","sub":"agent-1","read_only":false},"app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}', true);
+set local role authenticated;
+select throws_ok(
+  format($$select better_supabase.record_ai_notice(%L, '2027-01')$$, (select id from ids where name = 'chat')),
+  '42501', 'Only the user may decide this, not an agent or client acting for them',
+  'an agent leaves no receipt, because nobody saw the notice'
+);
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"*","client_id":"oauth-client","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}', true);
+set local role authenticated;
+select throws_ok(
+  format($$select better_supabase.record_ai_notice(%L, '2027-01')$$, (select id from ids where name = 'chat')),
+  '42501', 'Only the user may decide this, not an agent or client acting for them',
+  'an OAuth client leaves no receipt, because nobody saw the notice'
+);
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"*","act":{"kind":"support","sub":"00000000-0000-4000-8000-0000000000a2","session_id":"00000000-0000-4000-8000-0000000005e2","read_only":false},"app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}', true);
+set local role authenticated;
+select throws_ok(
+  format($$select better_supabase.record_ai_notice(%L, '2027-01')$$, (select id from ids where name = 'chat')),
+  '42501', 'Only the user may decide this, not an agent or client acting for them',
+  'a support session leaves no receipt, because nobody saw the notice'
 );
 
 -- The service role.

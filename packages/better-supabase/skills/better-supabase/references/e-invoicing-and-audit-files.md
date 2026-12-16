@@ -38,7 +38,13 @@ await invoices.receiveEInvoices({ organizationId, channel }).orThrow();
 - `respondToEInvoice({ organizationId, invoiceId, channel, answer: { code,
   reasons, actions } })` answers the seller of a received invoice (Peppol
   Invoice Response: `UQ`, `CA`, `AP`, `RE`, `PD`). The log keeps the last code
-  as `responseCode`, for sent and received documents.
+  as `responseCode`, for sent and received documents. The answer is reserved
+  before the send: `E_INVOICE_RESPONSE_PENDING` means another answer is on its
+  way or may have arrived, so retry with the same answer. `AP`, `CA`, `RE`, `PD`
+  and `acceptEInvoice` need a person, not an agent.
+- `applyInvoiceResponse({ channel, messageId, response })` takes the parsed
+  document and refuses one that is not from the buyer or not about that invoice
+  (`E_INVOICE_RESPONSE_MISMATCH`).
 - The delivery log is `e_invoice_deliveries`. Docs:
   `https://bettersupabase.com/docs/concepts/e-invoicing`.
 

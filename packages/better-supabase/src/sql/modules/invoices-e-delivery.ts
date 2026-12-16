@@ -17,7 +17,13 @@ import {
 } from "../../blocks/invoices/e-delivery-states.ts";
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { actorApprovalForbidden, fail, userGrant } from "../shared.ts";
+import {
+  actorApprovalForbidden,
+  conflict,
+  fail,
+  raise,
+  userGrant,
+} from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
 const INVOICE = [
@@ -51,6 +57,9 @@ export const E_DELIVERY_EVENTS: BlockSqlEvents<InvoicesEvents> = {
     payload: [...DELIVERY, "responseCode", "direction"],
   },
 };
+
+/** How long an answer that is being sent keeps other answers out. */
+const RESPONSE_LEASE = "interval '5 minutes'";
 
 const sqlList = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
@@ -136,6 +145,9 @@ export const E_DELIVERIES_TABLE: BlockSqlTableSpec = {
     state: "state",
     reason: "reason",
     responseCode: "response_code",
+    pendingResponseCode: "pending_response_code",
+    pendingResponseId: "pending_response_id",
+    pendingResponseAt: "pending_response_at",
     documentHash: "document_hash",
     retentionRequired: "retention_required",
     createdAt: "created_at",
@@ -209,6 +221,11 @@ create table if not exists ${deliveries} (
   ${d("reason")} text check (${d("reason")} is null or length(${d("reason")}) <= 2000),
   -- The last invoice response (UNCL4343): the buyer's, or ours on an inbound one.
   ${d("responseCode")} text check (${d("responseCode")} is null or ${d("responseCode")} in (${sqlList(Object.keys(E_INVOICE_RESPONSE_RANKS))})),
+  -- The answer of ours that is being sent, or whose sending failed (a null
+  -- time). A retry sends it with the same id.
+  ${d("pendingResponseCode")} text,
+  ${d("pendingResponseId")} uuid,
+  ${d("pendingResponseAt")} timestamptz,
   ${d("documentHash")} text check (${d("documentHash")} is null or ${d("documentHash")} ~ '^[0-9a-f]{64}$'),
   -- Kept for the fiscal retention period: set once the document has a message id.
   ${d("retentionRequired")} boolean not null default false,
@@ -218,6 +235,9 @@ create table if not exists ${deliveries} (
   constraint ${ctx.naming.rename("e_invoice_deliveries_message_check")} check (${d("messageId")} is not null or ${d("state")} = 'ready')
 );
 alter table ${deliveries} add column if not exists ${d("responseCode")} text check (${d("responseCode")} is null or ${d("responseCode")} in (${sqlList(Object.keys(E_INVOICE_RESPONSE_RANKS))}));
+alter table ${deliveries} add column if not exists ${d("pendingResponseCode")} text;
+alter table ${deliveries} add column if not exists ${d("pendingResponseId")} uuid;
+alter table ${deliveries} add column if not exists ${d("pendingResponseAt")} timestamptz;
 create unique index if not exists ${ctx.naming.rename("e_invoice_deliveries_message_key")} on ${deliveries} (${d("tenant")}, ${d("channel")}, ${d("messageId")});
 create index if not exists ${ctx.naming.rename("e_invoice_deliveries_invoice_idx")} on ${deliveries} (${d("invoice")}, ${d("tenant")});
 create index if not exists ${ctx.naming.rename("e_invoice_deliveries_state_idx")} on ${deliveries} (${d("tenant")}, ${d("direction")}, ${d("state")});
@@ -270,6 +290,44 @@ export function eDeliverySql(
 
   const eventExtra = (alias: string): string =>
     `, 'channel', ${alias}.${d("channel")}, 'messageId', ${alias}.${d("messageId")}, 'status', ${alias}.${d("state")}, 'reason', ${alias}.${d("reason")}`;
+
+  const codes = sqlList(Object.keys(E_INVOICE_RESPONSE_RANKS));
+  const decisions = sqlList(["CA", "RE", "AP", "PD"]);
+
+  /** Loads and locks `v_delivery` for a response code, or refuses. */
+  const loadForResponse = (name: string): string =>
+    `if v_code is null or v_code not in (${codes}) then
+    ${fail("E_INVOICE_RESPONSE_INVALID", "a response code is AB, IP, UQ, CA, RE, AP or PD", "22023")}
+  end if;
+  select * into v_delivery from ${deliveries} x
+  where x.${d("id")} = ${name}.delivery and ${allowed(`x.${d("tenant")}`, n.send)} for update;
+  if v_delivery.${d("id")} is null then
+    ${fail("E_INVOICE_DELIVERY_NOT_FOUND", "no such delivery you can update", "P0002")}
+  end if;
+  v_from := v_delivery.${d("state")};
+  if v_from in ('ready', 'unmatched') then
+    ${fail("E_INVOICE_DELIVERY_STATE", "only a document that was sent or received has a response", "55000")}
+  end if;
+  if v_delivery.${d("direction")} = 'inbound' and v_code in (${decisions}) then
+    -- To accept or reject a supplier's invoice is a decision.
+    ${actorApprovalForbidden()}
+  end if;
+  v_to := case
+    when v_code = 'RE' then 'rejected'
+    when v_code in ('CA', 'AP', 'PD') then 'approved'
+    when v_from in ('queued', 'pending') then 'delivered'
+    else v_from end;
+  v_changes := not coalesce(v_code = v_delivery.${d("responseCode")}, false)
+    and ${rankSql("v_code")} >= ${rankSql(`v_delivery.${d("responseCode")}`)}
+    and not (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from));`;
+
+  /** Refuses while another answer is on its way to the seller. */
+  const refuseWhileSending = (other = ""): string =>
+    `if v_delivery.${d("pendingResponseAt")} > now() - ${RESPONSE_LEASE}${other} then
+    ${raise("the answer % is being sent to the seller", "PT409", "E_INVOICE_RESPONSE_PENDING", `v_delivery.${d("pendingResponseCode")}`)}
+  end if;`;
+
+  const noPending = `${d("pendingResponseCode")} = null, ${d("pendingResponseId")} = null, ${d("pendingResponseAt")} = null`;
 
   return `
 -- Sets the Peppol participant id of an organization ('organization' with the
@@ -441,7 +499,8 @@ ${userGrant(`${fn("record_e_invoice_delivery")}(${ctx.idType}, text, text, text,
 -- delivered or rejected; pending to delivered or rejected; delivered or
 -- received to approved or rejected by an invoice response; unmatched to
 -- received (with the invoice it became) or unmatched again with a new reason.
--- Needs invoices.send. Returns the delivery.
+-- Needs invoices.send; only a person approves or rejects a received one.
+-- Returns the delivery.
 drop function if exists ${fn("set_e_invoice_delivery_state")}(uuid, text, text, uuid);
 create or replace function ${fn("set_e_invoice_delivery_state")}(delivery uuid, state text, reason text default null, invoice uuid default null, message_id text default null)
 returns jsonb
@@ -461,6 +520,14 @@ begin
   where x.${d("id")} = set_e_invoice_delivery_state.delivery and ${allowed(`x.${d("tenant")}`, n.send)} for update;
   if v_delivery.${d("id")} is null then
     ${fail("E_INVOICE_DELIVERY_NOT_FOUND", "no such delivery you can update", "P0002")}
+  end if;
+  if v_delivery.${d("direction")} = 'inbound' and v_to in ('approved', 'rejected') then
+    -- To accept or reject a supplier's invoice is a decision.
+    ${actorApprovalForbidden()}
+    if v_delivery.${d("pendingResponseCode")} in (${decisions})
+      and (v_delivery.${d("pendingResponseCode")} = 'RE') <> (v_to = 'rejected') then
+      ${conflict("E_INVOICE_RESPONSE_PENDING", "another answer is being sent to the seller, or may have reached them; send it again first")}
+    end if;
   end if;
   v_from := v_delivery.${d("state")};
   if not (
@@ -517,7 +584,8 @@ ${userGrant(`${fn("set_e_invoice_delivery_state")}(uuid, text, text, uuid, text)
 -- ours on a received one. CA, AP and PD approve it, RE rejects it, and AB, IP
 -- and UQ leave it open (a sent one is then delivered). A repeated or older
 -- code, and one that contradicts an approval or a rejection, changes nothing.
--- Needs invoices.send. Returns { changed, delivery }.
+-- It ends the reservation of reserve_e_invoice_response. Needs invoices.send.
+-- Returns { changed, delivery }.
 create or replace function ${fn("record_e_invoice_response")}(delivery uuid, response_code text, reason text default null)
 returns jsonb
 language plpgsql
@@ -531,36 +599,19 @@ declare
   v_from text;
   v_code text := upper(trim(record_e_invoice_response.response_code));
   v_to text;
+  v_changes boolean;
 begin
-  if v_code is null or v_code not in (${sqlList(Object.keys(E_INVOICE_RESPONSE_RANKS))}) then
-    ${fail("E_INVOICE_RESPONSE_INVALID", "a response code is AB, IP, UQ, CA, RE, AP or PD", "22023")}
-  end if;
-  select * into v_delivery from ${deliveries} x
-  where x.${d("id")} = record_e_invoice_response.delivery and ${allowed(`x.${d("tenant")}`, n.send)} for update;
-  if v_delivery.${d("id")} is null then
-    ${fail("E_INVOICE_DELIVERY_NOT_FOUND", "no such delivery you can update", "P0002")}
-  end if;
-  v_from := v_delivery.${d("state")};
-  if v_from in ('ready', 'unmatched') then
-    ${fail("E_INVOICE_DELIVERY_STATE", "only a document that was sent or received has a response", "55000")}
-  end if;
-  if v_delivery.${d("direction")} = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
-    -- To accept or reject a supplier's invoice is a decision.
-    ${actorApprovalForbidden()}
-  end if;
-  v_to := case
-    when v_code = 'RE' then 'rejected'
-    when v_code in ('CA', 'AP', 'PD') then 'approved'
-    when v_from in ('queued', 'pending') then 'delivered'
-    else v_from end;
-  if v_code = v_delivery.${d("responseCode")}
-    or ${rankSql("v_code")} < ${rankSql(`v_delivery.${d("responseCode")}`)}
-    or (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from)) then
+  ${loadForResponse("record_e_invoice_response")}
+  ${refuseWhileSending(` and v_delivery.${d("pendingResponseCode")} <> v_code`)}
+  if not v_changes then
+    update ${deliveries} x set ${noPending}
+    where x.${d("id")} = v_delivery.${d("id")} and x.${d("pendingResponseCode")} = v_code;
     return jsonb_build_object('changed', false, 'delivery', ${deliveryJson("v_delivery")});
   end if;
   update ${deliveries} x set
     ${d("state")} = v_to,
     ${d("responseCode")} = v_code,
+    ${noPending},
     ${d("reason")} = left(nullif(trim(record_e_invoice_response.reason), ''), 2000),
     ${d("updatedAt")} = now()
   where x.${d("id")} = v_delivery.${d("id")}
@@ -581,6 +632,89 @@ begin
 end;
 $$;
 ${userGrant(`${fn("record_e_invoice_response")}(uuid, text, text)`)}
+
+-- Reserves the answer to a received document before it is sent, with every
+-- check record_e_invoice_response makes, so a caller it would refuse sends
+-- nothing. While one answer is being sent, every other is refused
+-- (E_INVOICE_RESPONSE_PENDING). After a failed or lost send the seller may have
+-- it, so the same code is reserved again with the same id, and another one only
+-- with replace_unsent. Needs invoices.send. Returns { reserved, responseId,
+-- delivery }; reserved is false when the answer would change nothing.
+create or replace function ${fn("reserve_e_invoice_response")}(delivery uuid, response_code text, replace_unsent boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_delivery ${deliveries};
+  v_from text;
+  v_code text := upper(trim(reserve_e_invoice_response.response_code));
+  v_to text;
+  v_changes boolean;
+begin
+  ${loadForResponse("reserve_e_invoice_response")}
+  if v_delivery.${d("direction")} <> 'inbound' then
+    ${fail("E_INVOICE_DELIVERY_INVALID", "only a received document is answered", "22023")}
+  end if;
+  if not v_changes then
+    return jsonb_build_object('reserved', false, 'responseId', null, 'delivery', ${deliveryJson("v_delivery")});
+  end if;
+  ${refuseWhileSending()}
+  if v_delivery.${d("pendingResponseCode")} <> v_code and not coalesce(reserve_e_invoice_response.replace_unsent, false) then
+    ${raise("the answer % failed to send but may have reached the seller; send it again, or replace it when you know it did not", "PT409", "E_INVOICE_RESPONSE_PENDING", `v_delivery.${d("pendingResponseCode")}`)}
+  end if;
+  update ${deliveries} x set
+    ${d("pendingResponseId")} = case when x.${d("pendingResponseCode")} = v_code then x.${d("pendingResponseId")} else gen_random_uuid() end,
+    ${d("pendingResponseCode")} = v_code,
+    ${d("pendingResponseAt")} = now()
+  where x.${d("id")} = v_delivery.${d("id")}
+  returning * into v_delivery;
+  return jsonb_build_object('reserved', true, 'responseId', v_delivery.${d("pendingResponseId")}, 'delivery', ${deliveryJson("v_delivery")});
+end;
+$$;
+${userGrant(`${fn("reserve_e_invoice_response")}(uuid, text, boolean)`)}
+
+-- Says the sending of a reserved answer failed, so it can be tried again at
+-- once. Needs invoices.send.
+create or replace function ${fn("release_e_invoice_response")}(delivery uuid, response_id uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update ${deliveries} x set ${d("pendingResponseAt")} = null
+  where x.${d("id")} = release_e_invoice_response.delivery
+    and x.${d("pendingResponseId")} = release_e_invoice_response.response_id
+    and ${allowed(`x.${d("tenant")}`, n.send)};
+$$;
+${userGrant(`${fn("release_e_invoice_response")}(uuid, uuid)`)}
+
+-- Accepts a purchase bill that arrived over the network: issues the draft and
+-- moves its document to approved, both or neither. Needs what issue_invoice and
+-- set_e_invoice_delivery_state need. Returns { invoice, delivery }.
+-- @bsb-human-only
+create or replace function ${fn("accept_e_invoice")}(delivery uuid, issued_on date default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_delivery ${deliveries};
+  v_invoice jsonb;
+begin
+  select * into v_delivery from ${deliveries} x
+  where x.${d("id")} = accept_e_invoice.delivery and x.${d("direction")} = 'inbound' and ${allowed(`x.${d("tenant")}`, n.send)} for update;
+  if v_delivery.${d("invoice")} is null then
+    ${fail("E_INVOICE_DELIVERY_NOT_FOUND", "no such received bill you can accept", "P0002")}
+  end if;
+  v_invoice := ${fn("issue_invoice")}(v_delivery.${d("invoice")}, accept_e_invoice.issued_on);
+  return jsonb_build_object('invoice', v_invoice, 'delivery', ${fn("set_e_invoice_delivery_state")}(v_delivery.${d("id")}, 'approved'));
+end;
+$$;
+${userGrant(`${fn("accept_e_invoice")}(uuid, date)`)}
 
 -- The delivery a channel knows by a message id, or null. A null tenant searches
 -- every organization and needs the service role: a status webhook names the
@@ -748,6 +882,17 @@ export function eDeliveryContract(
       args: ["uuid", "text", "text"],
       returns: "jsonb",
     },
+    {
+      name: "reserve_e_invoice_response",
+      args: ["uuid", "text", "boolean"],
+      returns: "jsonb",
+    },
+    {
+      name: "release_e_invoice_response",
+      args: ["uuid", "uuid"],
+      returns: "void",
+    },
+    { name: "accept_e_invoice", args: ["uuid", "date"], returns: "jsonb" },
     {
       name: "find_e_invoice_delivery",
       args: ["text", "text", "{id}"],

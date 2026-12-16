@@ -159,3 +159,57 @@ export const toResult = defineBetterResultErrors(
 An expected error type that leaves out one of the classes is a
 type error, so adding a kind to the mapping shows every place that has to
 handle it.
+
+### Error factories
+
+When your error classes take another constructor shape, such as
+`(message, code)`, pass a factory in place of a class. A factory gets the same
+`{ message, error }` and returns the error. Any kind, the fallback and a rule's
+`to` can be a factory, and you can mix factories and classes. The converter's
+error type is then the factories' return types:
+
+```ts title="src/lib/errors.ts"
+import { Result } from "better-result";
+import { defineBetterResultErrors } from "better-supabase";
+
+export class NotFoundError extends Error {
+  readonly code: string | undefined;
+  constructor(message: string, code: string | undefined) {
+    super(message);
+    this.code = code;
+  }
+}
+export class UnexpectedError extends Error {
+  readonly code: string | undefined;
+  constructor(message: string, code: string | undefined) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export const toResult = defineBetterResultErrors(
+  Result,
+  // The DbError hint names the domain code, such as CUSTOMER_NOT_FOUND.
+  { not_found: ({ message, error }) => new NotFoundError(message, error.hint) },
+  ({ message, error }) =>
+    new UnexpectedError(message, error.hint ?? error.code),
+  {
+    rules: [
+      {
+        when: (e) => e.hint === "OUT_OF_STOCK",
+        to: ({ message, error }) => new UnexpectedError(message, error.hint),
+      },
+    ],
+  },
+);
+// toResult(db.customers.get(id)): Result<Customer, NotFoundError | UnexpectedError>
+```
+
+Write a factory as an arrow function or a method. A value with its own
+`prototype`, which is a class or a `function` declaration, is called with
+`new`; a `function` declaration that returns an object works either way.
+Rules may build errors of different types, and each one joins the error type.
+When those rules mix a factory with other types, give the factory rule's `when`
+a typed parameter, `(e: DbError) => ...`, so TypeScript can infer each rule on
+its own. The types are `DbErrorFactory<K>`, `DbErrorClass<K>` and their
+union `DbErrorTarget<K>`, each taking a `DbErrorInput<K>`.
