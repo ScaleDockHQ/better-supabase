@@ -1,0 +1,58 @@
+{
+  "name": "@better-supabase/visma-eaccounting",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A better-supabase sync provider for Visma eAccounting: customers, customer invoices, vouchers and invoice payment status.",
+  "keywords": [
+    "accounting",
+    "better-supabase",
+    "sync",
+    "visma-eaccounting"
+  ],
+  "homepage": "https://bettersupabase.com/docs/blocks/visma-eaccounting",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ScaleDockHQ/better-supabase.git",
+    "directory": "packages/visma-eaccounting"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@better-supabase/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsdown",
+    "check:publish": "publint",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@better-supabase/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "better-supabase": "workspace:*",
+    "oxlint": "catalog:",
+    "publint": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "better-supabase": ">=0.113.0"
+  }
+}
