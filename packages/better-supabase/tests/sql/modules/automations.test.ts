@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
@@ -75,30 +76,21 @@ describe("automations block", () => {
   });
 
   it("ships every default automation a manifest declares", () => {
-    const sql = renderBlocks([
-      "automations",
-      "inbox",
-      "tasks",
-      "hiring",
-      "employees",
-      "deals",
-      "quotes",
-      "orders",
-      "invoices",
-    ])
-      .map((file) => file.contents)
-      .join("\n");
-
     const declared = Object.values(PRESET_CATALOG.manifests).flatMap(
-      (manifest) => manifest.automations ?? [],
+      ({ name, automations = [] }) => automations.map(({ key }) => [name, key]),
+    );
+
+    // The golden files hold what each block renders with every other installed.
+    const missing = declared.filter(
+      ([name = "", key = ""]) =>
+        !readFileSync(
+          new URL(`../__golden__/${name}.sql`, import.meta.url),
+          "utf-8",
+        ).includes(`values ('${key}'`),
     );
 
     expect(declared.length).toBeGreaterThan(3);
-    expect(
-      declared
-        .map(({ key }) => key)
-        .filter((key) => !sql.includes(`values ('${key}'`)),
-    ).toEqual([]);
+    expect(missing).toEqual([]);
   });
 
   describe("the enable and disable options", () => {
