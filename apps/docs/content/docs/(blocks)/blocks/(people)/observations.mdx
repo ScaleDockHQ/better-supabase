@@ -211,9 +211,9 @@ renders the latest values with their flags and a sparkline of each series.
 An observation belongs to a record, has a definition and is audited. A device that reports every few seconds needs less than that and more room. `options.telemetry` adds a narrow table for its points:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  observations: { options: { telemetry: { keepFor: "6 months" } } },
-},
+blocks: [
+  { block: "observations", options: { telemetry: { keepFor: "6 months" } } },
+],
 ```
 
 ```ts

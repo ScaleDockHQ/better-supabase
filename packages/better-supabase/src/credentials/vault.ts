@@ -26,7 +26,8 @@ import {
   verifySharedSecret,
   verifyWebhook,
 } from "../core/signatures.ts";
-import { readClientCertificate } from "./x509.ts";
+import { temporal } from "../core/temporal-required.ts";
+import { parseClientCertificate } from "./x509.ts";
 
 /** How a request the third party sends is signed with the stored secret. */
 export type VaultInboundScheme =
@@ -163,8 +164,8 @@ function storedCertificate(secret: string): ClientCertificate | undefined {
   return {
     certificate: textOf(value["certificate"]),
     privateKey: textOf(value["privateKey"]),
-    validFrom: Temporal.Instant.from(textOf(value["validFrom"])),
-    validTo: Temporal.Instant.from(textOf(value["validTo"])),
+    validFrom: temporal().Instant.from(textOf(value["validFrom"])),
+    validTo: temporal().Instant.from(textOf(value["validTo"])),
   };
 }
 
@@ -479,7 +480,7 @@ export function vaultCredentials(
       const { name } = resolved.data;
 
       return new AsyncResult(
-        readClientCertificate(input.certificate, input.privateKey),
+        parseClientCertificate(input.certificate, input.privateKey),
       ).andThen((details) => {
         const validFrom = details.validFrom.toString();
         const validTo = details.validTo.toString();
@@ -540,9 +541,9 @@ export function vaultCredentials(
             issuer: textOf(row["issuer"]),
             serialNumber: textOf(row["serialNumber"]),
             fingerprint: textOf(row["fingerprint"]),
-            validFrom: Temporal.Instant.from(textOf(row["validFrom"])),
-            validTo: Temporal.Instant.from(textOf(row["validTo"])),
-            updatedAt: Temporal.Instant.from(textOf(row["updatedAt"])),
+            validFrom: temporal().Instant.from(textOf(row["validFrom"])),
+            validTo: temporal().Instant.from(textOf(row["validTo"])),
+            updatedAt: temporal().Instant.from(textOf(row["updatedAt"])),
           })),
       ),
     verifyInbound(request, ref) {

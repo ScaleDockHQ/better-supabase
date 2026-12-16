@@ -612,9 +612,7 @@ The batch size adapts. A batch that takes longer than `targetBatchMs` (default 3
 `imports.options.revert: true` records what each run writes, so a finished run can be undone:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  imports: { options: { revert: { keepFor: "90 days" } } },
-},
+blocks: [{ block: "imports", options: { revert: { keepFor: "90 days" } } }],
 ```
 
 ```ts

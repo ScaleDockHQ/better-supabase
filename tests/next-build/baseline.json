@@ -27,7 +27,7 @@
   "/[locale]/(app)/announcements/page": {
     "raw": 1318744,
     "gzip": 420880,
-    "brotli": 365593
+    "brotli": 366534
   },
   "/[locale]/(app)/appraisals/[id]/page": {
     "raw": 1361335,
@@ -47,17 +47,17 @@
   "/[locale]/(app)/areas/[area]/page": {
     "raw": 1316745,
     "gzip": 420635,
-    "brotli": 365389
+    "brotli": 366330
   },
   "/[locale]/(app)/areas/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/assets/[id]/page": {
     "raw": 1321914,
     "gzip": 422417,
-    "brotli": 366881
+    "brotli": 367826
   },
   "/[locale]/(app)/assets/page": {
     "raw": 1658068,
@@ -67,12 +67,12 @@
   "/[locale]/(app)/assistant/[id]/page": {
     "raw": 1321473,
     "gzip": 422892,
-    "brotli": 367386
+    "brotli": 368324
   },
   "/[locale]/(app)/assistant/activity/page": {
     "raw": 1319477,
     "gzip": 422046,
-    "brotli": 366624
+    "brotli": 367565
   },
   "/[locale]/(app)/assistant/agents/[id]/page": {
     "raw": 1425742,
@@ -87,7 +87,7 @@
   "/[locale]/(app)/assistant/agents/memory/page": {
     "raw": 1337329,
     "gzip": 426946,
-    "brotli": 370801
+    "brotli": 371741
   },
   "/[locale]/(app)/assistant/agents/page": {
     "raw": 1596436,
@@ -97,7 +97,7 @@
   "/[locale]/(app)/assistant/agents/runs/[id]/page": {
     "raw": 1322505,
     "gzip": 423056,
-    "brotli": 367492
+    "brotli": 368430
   },
   "/[locale]/(app)/assistant/agents/runs/page": {
     "raw": 1573680,
@@ -147,12 +147,12 @@
   "/[locale]/(app)/assistant/tasks/page": {
     "raw": 1336327,
     "gzip": 426361,
-    "brotli": 370309
+    "brotli": 371242
   },
   "/[locale]/(app)/assistant/tour/page": {
     "raw": 1318667,
     "gzip": 421643,
-    "brotli": 366312
+    "brotli": 367256
   },
   "/[locale]/(app)/assistant/usage/page": {
     "raw": 1483139,
@@ -187,7 +187,7 @@
   "/[locale]/(app)/beta/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/calendar/availability/page": {
     "raw": 1368136,
@@ -197,7 +197,7 @@
   "/[locale]/(app)/calendar/front-desk/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/calendar/page": {
     "raw": 1429609,
@@ -252,12 +252,12 @@
   "/[locale]/(app)/community/page": {
     "raw": 1359950,
     "gzip": 435779,
-    "brotli": 378625
+    "brotli": 379588
   },
   "/[locale]/(app)/compliance/[framework]/page": {
     "raw": 1318744,
     "gzip": 420880,
-    "brotli": 365593
+    "brotli": 366534
   },
   "/[locale]/(app)/compliance/controls/[id]/page": {
     "raw": 1360106,
@@ -267,7 +267,7 @@
   "/[locale]/(app)/compliance/page": {
     "raw": 1324530,
     "gzip": 423216,
-    "brotli": 367635
+    "brotli": 368576
   },
   "/[locale]/(app)/content/[id]/page": {
     "raw": 1503688,
@@ -357,7 +357,7 @@
   "/[locale]/(app)/crm/page": {
     "raw": 1319371,
     "gzip": 421162,
-    "brotli": 365830
+    "brotli": 366771
   },
   "/[locale]/(app)/crm/pipelines/[id]/page": {
     "raw": 1395496,
@@ -447,7 +447,7 @@
   "/[locale]/(app)/deadlines/[id]/page": {
     "raw": 1320605,
     "gzip": 422061,
-    "brotli": 366610
+    "brotli": 367550
   },
   "/[locale]/(app)/deadlines/page": {
     "raw": 1631302,
@@ -462,12 +462,12 @@
   "/[locale]/(app)/documents/page": {
     "raw": 1319371,
     "gzip": 421162,
-    "brotli": 365830
+    "brotli": 366771
   },
   "/[locale]/(app)/documents/register/[id]/page": {
     "raw": 1319767,
     "gzip": 421637,
-    "brotli": 366236
+    "brotli": 367177
   },
   "/[locale]/(app)/documents/register/page": {
     "raw": 1630405,
@@ -477,7 +477,7 @@
   "/[locale]/(app)/documents/templates/[id]/page": {
     "raw": 1320589,
     "gzip": 422047,
-    "brotli": 366592
+    "brotli": 367533
   },
   "/[locale]/(app)/documents/templates/page": {
     "raw": 1629702,
@@ -497,7 +497,7 @@
   "/[locale]/(app)/field/day/page": {
     "raw": 1318474,
     "gzip": 421376,
-    "brotli": 366046
+    "brotli": 366980
   },
   "/[locale]/(app)/field/dispatch/[id]/page": {
     "raw": 1514970,
@@ -572,7 +572,7 @@
   "/[locale]/(app)/finance/page": {
     "raw": 1318744,
     "gzip": 420880,
-    "brotli": 365593
+    "brotli": 366534
   },
   "/[locale]/(app)/finance/payables/[id]/page": {
     "raw": 1802710,
@@ -617,7 +617,7 @@
   "/[locale]/(app)/forbidden/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/forms/[id]/page": {
     "raw": 1421608,
@@ -737,12 +737,12 @@
   "/[locale]/(app)/medications/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/meetings/[id]/page": {
     "raw": 1337342,
     "gzip": 426355,
-    "brotli": 370291
+    "brotli": 371240
   },
   "/[locale]/(app)/meetings/page": {
     "raw": 1495036,
@@ -752,42 +752,42 @@
   "/[locale]/(app)/members/invitations/page": {
     "raw": 1316534,
     "gzip": 420546,
-    "brotli": 365314
+    "brotli": 366255
   },
   "/[locale]/(app)/metrics/[key]/page": {
     "raw": 1318744,
     "gzip": 420880,
-    "brotli": 365593
+    "brotli": 366534
   },
   "/[locale]/(app)/metrics/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/moderation/[type]/[id]/page": {
     "raw": 1317473,
     "gzip": 421076,
-    "brotli": 365762
+    "brotli": 366685
   },
   "/[locale]/(app)/moderation/page": {
     "raw": 1320864,
     "gzip": 421844,
-    "brotli": 366401
+    "brotli": 367338
   },
   "/[locale]/(app)/my-work/page": {
     "raw": 1317917,
     "gzip": 421302,
-    "brotli": 365964
+    "brotli": 366904
   },
   "/[locale]/(app)/notifications/page": {
     "raw": 1320924,
     "gzip": 422489,
-    "brotli": 366989
+    "brotli": 367924
   },
   "/[locale]/(app)/observations/page": {
     "raw": 1318744,
     "gzip": 420880,
-    "brotli": 365593
+    "brotli": 366534
   },
   "/[locale]/(app)/page": {
     "raw": 1341878,
@@ -827,7 +827,7 @@
   "/[locale]/(app)/people/leave/[id]/page": {
     "raw": 1321639,
     "gzip": 422449,
-    "brotli": 366915
+    "brotli": 367853
   },
   "/[locale]/(app)/people/leave/page": {
     "raw": 1657974,
@@ -877,12 +877,12 @@
   "/[locale]/(app)/projects/portfolio/page": {
     "raw": 1317586,
     "gzip": 421041,
-    "brotli": 365736
+    "brotli": 366677
   },
   "/[locale]/(app)/property/leases/[id]/page": {
     "raw": 1328355,
     "gzip": 424482,
-    "brotli": 368637
+    "brotli": 369575
   },
   "/[locale]/(app)/property/leases/page": {
     "raw": 1659203,
@@ -892,7 +892,7 @@
   "/[locale]/(app)/qualifications/[id]/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/qualifications/page": {
     "raw": 1631282,
@@ -927,12 +927,12 @@
   "/[locale]/(app)/rules/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/search/page": {
     "raw": 1325647,
     "gzip": 423843,
-    "brotli": 368144
+    "brotli": 369085
   },
   "/[locale]/(app)/settings/access-requests/page": {
     "raw": 1417633,
@@ -947,7 +947,7 @@
   "/[locale]/(app)/settings/api-keys/[id]/page": {
     "raw": 1318406,
     "gzip": 421487,
-    "brotli": 366147
+    "brotli": 367083
   },
   "/[locale]/(app)/settings/api-keys/page": {
     "raw": 1446138,
@@ -962,12 +962,12 @@
   "/[locale]/(app)/settings/billing/account/page": {
     "raw": 1318744,
     "gzip": 420880,
-    "brotli": 365593
+    "brotli": 366534
   },
   "/[locale]/(app)/settings/billing/credits/[id]/page": {
     "raw": 1318744,
     "gzip": 420880,
-    "brotli": 365593
+    "brotli": 366534
   },
   "/[locale]/(app)/settings/billing/credits/page": {
     "raw": 1627095,
@@ -997,7 +997,7 @@
   "/[locale]/(app)/settings/integrations/[id]/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/settings/integrations/page": {
     "raw": 1366957,
@@ -1022,17 +1022,17 @@
   "/[locale]/(app)/settings/marketplace/[resource]/page": {
     "raw": 1328997,
     "gzip": 423769,
-    "brotli": 368059
+    "brotli": 368996
   },
   "/[locale]/(app)/settings/marketplace/page": {
     "raw": 1328997,
     "gzip": 423769,
-    "brotli": 368059
+    "brotli": 368996
   },
   "/[locale]/(app)/settings/members/[userId]/page": {
     "raw": 1317118,
     "gzip": 420812,
-    "brotli": 365538
+    "brotli": 366479
   },
   "/[locale]/(app)/settings/members/page": {
     "raw": 1616417,
@@ -1047,7 +1047,7 @@
   "/[locale]/(app)/settings/oauth-apps/[id]/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/settings/oauth-apps/page": {
     "raw": 1627012,
@@ -1072,7 +1072,7 @@
   "/[locale]/(app)/settings/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/settings/preferences/page": {
     "raw": 1442133,
@@ -1092,7 +1092,7 @@
   "/[locale]/(app)/settings/roles/[roleId]/page": {
     "raw": 1330769,
     "gzip": 425693,
-    "brotli": 369824
+    "brotli": 370766
   },
   "/[locale]/(app)/settings/roles/page": {
     "raw": 1474318,
@@ -1107,7 +1107,7 @@
   "/[locale]/(app)/settings/security/events/[id]/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/settings/security/events/page": {
     "raw": 1630839,
@@ -1162,7 +1162,7 @@
   "/[locale]/(app)/shifts/[id]/page": {
     "raw": 1316001,
     "gzip": 420159,
-    "brotli": 364990
+    "brotli": 365931
   },
   "/[locale]/(app)/shifts/page": {
     "raw": 1568040,
@@ -1172,7 +1172,7 @@
   "/[locale]/(app)/shop/checkout-sessions/[id]/page": {
     "raw": 1321367,
     "gzip": 422228,
-    "brotli": 366728
+    "brotli": 367669
   },
   "/[locale]/(app)/shop/checkout-sessions/page": {
     "raw": 1630405,
@@ -1192,7 +1192,7 @@
   "/[locale]/(app)/shop/donations/[id]/page": {
     "raw": 1321076,
     "gzip": 422148,
-    "brotli": 366667
+    "brotli": 367611
   },
   "/[locale]/(app)/shop/donations/page": {
     "raw": 1656770,
@@ -1247,7 +1247,7 @@
   "/[locale]/(app)/shop/passes/[id]/page": {
     "raw": 1321334,
     "gzip": 422320,
-    "brotli": 366802
+    "brotli": 367748
   },
   "/[locale]/(app)/shop/passes/page": {
     "raw": 1652012,
@@ -1262,7 +1262,7 @@
   "/[locale]/(app)/shop/reviews/[id]/page": {
     "raw": 1362840,
     "gzip": 436515,
-    "brotli": 379172
+    "brotli": 380126
   },
   "/[locale]/(app)/shop/reviews/page": {
     "raw": 1630451,
@@ -1337,7 +1337,7 @@
   "/[locale]/(app)/workflows/[definition]/page": {
     "raw": 1323838,
     "gzip": 422826,
-    "brotli": 367301
+    "brotli": 368242
   },
   "/[locale]/(app)/workflows/builder/[definition]/page": {
     "raw": 1317377,
@@ -1377,7 +1377,7 @@
   "/[locale]/(auth)/invite/[token]/page": {
     "raw": 836840,
     "gzip": 278861,
-    "brotli": 243859
+    "brotli": 244471
   },
   "/[locale]/(auth)/login/page": {
     "raw": 674960,
@@ -1407,7 +1407,7 @@
   "/[locale]/(auth)/send/[token]/page": {
     "raw": 838311,
     "gzip": 276626,
-    "brotli": 241800
+    "brotli": 242407
   },
   "/[locale]/(auth)/share/[token]/page": {
     "raw": 650299,

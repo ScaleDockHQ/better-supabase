@@ -2,6 +2,7 @@ import type { Result } from "../core/result.ts";
 
 import { dbError } from "../core/errors.ts";
 import { err, ok } from "../core/result.ts";
+import { temporal } from "../core/temporal-required.ts";
 
 /** What a client certificate says about itself; none of it is secret. */
 export interface ClientCertificateDetails {
@@ -191,7 +192,7 @@ function instant(node: DerNode): Temporal.Instant {
       ? `${Number(raw.slice(0, 2)) < 50 ? 20 : 19}${raw}`
       : raw;
 
-  return Temporal.Instant.from(
+  return temporal().Instant.from(
     full.replace(
       /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/u,
       "$1-$2-$3T$4:$5:$6Z",
@@ -299,7 +300,7 @@ async function keyMatches(
  * belongs to it. The key is an unencrypted PKCS #8 PEM; RSA, ECDSA (P-256,
  * P-384, P-521) and Ed25519 keys work.
  */
-export async function readClientCertificate(
+export async function parseClientCertificate(
   certificate: string,
   privateKey: string,
 ): Promise<Result<ClientCertificateDetails>> {

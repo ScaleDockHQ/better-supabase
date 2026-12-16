@@ -67,6 +67,8 @@ const POSITIONAL = new Set<string>([
   "inventory/reads.ts:rowOf",
   "orders/reads.ts:rowOf",
   "maintenance/telemetry.ts:meterFor",
+  // A callback of the telemetry handler, called with (points, batch).
+  "maintenance/telemetry.ts:store",
   "qualifications/qualifications.ts:rowOf",
   "queue/leases.ts:claim",
   "queue/leases.ts:complete",

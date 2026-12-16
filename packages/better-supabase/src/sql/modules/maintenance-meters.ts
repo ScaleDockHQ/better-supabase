@@ -627,7 +627,7 @@ begin
     ${readingMissing}
   end if;
   if not ${q.allowed(`v_row.${m("tenant")}`, q.manage)}
-      and not (v_old.${r("readBy")} is not null and v_old.${r("readBy")} = auth.uid() and ${q.allowed(`v_row.${m("tenant")}`, q.record)}) then
+      and not (coalesce(v_old.${r("readBy")} = auth.uid(), false) and ${q.allowed(`v_row.${m("tenant")}`, q.record)}) then
     ${q.forbidden("not allowed to correct this meter reading")}
   end if;
   ${reasonCheck("correct_meter_reading")}

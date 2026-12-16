@@ -3,7 +3,7 @@ import type { ImportTargetContribution } from "../contributions.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { keepForOf } from "../keep-for.ts";
-import { AUTH_ROLE_SERVICE } from "../record-guard.ts";
+import { AUTH_ROLE_SERVICE, loadRecord } from "../record-guard.ts";
 import { conflict, fail, quotedTable, userGrant } from "../shared.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { importRunGuard } from "./imports-issues.ts";
@@ -514,11 +514,16 @@ declare
   v_count text;
   v_message text;
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = revert_import_run.id for update;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
-  ${importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to revert this import" })}
+  ${loadRecord(
+    `select * into v_run from ${runs} r where r.${r("id")} = revert_import_run.id for update;`,
+    fail("IMPORT_NOT_FOUND", "import not found", "P0002"),
+    importRunGuard(ctx, {
+      tenant: `v_run.${r("tenant")}`,
+      manage,
+      service: AUTH_ROLE_SERVICE,
+      forbidden: "not allowed to revert this import",
+    }),
+  )}
   select * into v_revert from ${reverts} v where v.${v("run")} = v_run.${r("id")} for update;
   if not found then
     ${conflict("IMPORT_REVERT_UNAVAILABLE", "this import can't be reverted: it was a dry run, ran before revert was on, or is too old")}

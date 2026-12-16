@@ -1,6 +1,6 @@
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:062879818ea14b5d5135d47857839b70f28c9c7f602ee2df7aeeb6648e682af8
+-- @bsb-hash sha256:d96b8df194930acde93f247e592d5e34de9bb271f346c3e8d60d3d0d1c2ee534
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1252,7 +1252,7 @@ begin
     raise exception 'no such meter reading' using errcode = 'P0002', hint = 'MAINTENANCE_METER_READING_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'maintenance.manage'), false)))
-      and not (v_old."read_by" is not null and v_old."read_by" = auth.uid() and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'maintenance.record'), false)))) then
+      and not (coalesce(v_old."read_by" = auth.uid(), false) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'maintenance.record'), false)))) then
     raise exception 'not allowed to correct this meter reading' using errcode = '42501', hint = 'MAINTENANCE_FORBIDDEN';
   end if;
   if coalesce(length(trim(correct_meter_reading.reason)), 0) not between 1 and 500 then

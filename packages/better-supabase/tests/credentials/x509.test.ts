@@ -1,15 +1,15 @@
 import { X509Certificate } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { readClientCertificate } from "../../src/credentials/x509.ts";
+import { parseClientCertificate } from "../../src/credentials/x509.ts";
 import { testCertificate } from "./client-certificate.ts";
 
-describe("readClientCertificate", () => {
+describe("parseClientCertificate", () => {
   it.each(["rsa", "P-256", "P-384", "Ed25519"] as const)(
     "reads a certificate with a %s key",
     async (type) => {
       const { certificate, privateKey } = await testCertificate(type);
-      const read = await readClientCertificate(certificate, privateKey);
+      const read = await parseClientCertificate(certificate, privateKey);
 
       if (!read.ok) {
         throw new Error(read.error.message);
@@ -48,7 +48,7 @@ describe("readClientCertificate", () => {
     ];
 
     for (const [certificate, privateKey, message] of cases) {
-      const read = await readClientCertificate(certificate, privateKey);
+      const read = await parseClientCertificate(certificate, privateKey);
 
       expect(read).toMatchObject({
         ok: false,
