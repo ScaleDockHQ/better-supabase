@@ -168,6 +168,7 @@ describe("createDocumentLinks", () => {
       organizationId: "org-1",
       source: { type: "quote", id: "q1" },
       target: { type: "order", id: "o1" },
+      kind: "copy",
       createdAt: Temporal.Instant.from(AT),
     });
     expect(fake.calls[1]?.[1]).toMatchObject({ lines: null });

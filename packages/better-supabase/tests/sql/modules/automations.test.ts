@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 
 import { NEGATIVE } from "../../../src/list/filter-query.ts";
+import { PRESET_CATALOG } from "../../../src/preset/catalog.generated.ts";
 import { moduleBody, renderBlocks } from "../../../src/sql/render.ts";
 
 const body = (modules: AnyBlocksConfig = {}) =>
@@ -71,6 +72,33 @@ describe("automations block", () => {
     expect(sql).toContain("if v_count > 7 then");
     expect(sql).toContain("if depth > 2 then");
     expect(sql).toContain("jsonb_array_length(v_actions) > 3 then");
+  });
+
+  it("ships every default automation a manifest declares", () => {
+    const sql = renderBlocks([
+      "automations",
+      "inbox",
+      "tasks",
+      "hiring",
+      "employees",
+      "deals",
+      "quotes",
+      "orders",
+      "invoices",
+    ])
+      .map((file) => file.contents)
+      .join("\n");
+
+    const declared = Object.values(PRESET_CATALOG.manifests).flatMap(
+      (manifest) => manifest.automations ?? [],
+    );
+
+    expect(declared.length).toBeGreaterThan(3);
+    expect(
+      declared
+        .map(({ key }) => key)
+        .filter((key) => !sql.includes(`values ('${key}'`)),
+    ).toEqual([]);
   });
 
   describe("the enable and disable options", () => {

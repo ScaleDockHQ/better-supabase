@@ -30,6 +30,7 @@ import { DISPATCH_NAMES, dispatchContract } from "./dispatch-names.ts";
 import { planningFunctions, planningTables } from "./dispatch-planning.ts";
 import { proposalSql } from "./dispatch-proposals.ts";
 import { BUSY, dispatchTables, linked, list } from "./dispatch-tables.ts";
+import { workOrderDocuments } from "./document-contributions.ts";
 import { locationsOf } from "./inventory-stock.ts";
 import { keysetBefore } from "./keyset.ts";
 import { asText } from "./over-app.ts";
@@ -1039,6 +1040,7 @@ ${dispatchTables(ctx)}${bookingTables(ctx)}${planningTables(ctx)}${functions(ctx
 }
 
 export const DISPATCH: BlockSqlDefinition = {
+  contributes: { "document-links": workOrderDocuments },
   name: "dispatch",
   scopes: ["tenant"],
   title: "Dispatch",

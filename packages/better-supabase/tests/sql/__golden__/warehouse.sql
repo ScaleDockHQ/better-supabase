@@ -2970,7 +2970,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:73893418c2c1cb7928dd317862e704f39d07378a06e7b2f36cd9afd47254d2f3
+-- @bsb-hash sha256:092468ce9547748ebcba15084c602ef8a1ff0b6ebbae35ae9241e7a73a236e8d
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3209,7 +3209,8 @@ begin
     case when v_row."assignee_id" is null then '{}'::uuid[] else array[v_row."assignee_id"] end
   ) ->> 'id')::uuid;
   update "better_supabase"."pick_lists" x set "task_id" = v_task where x."id" = v_row."id";
-  insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
+  perform "better_supabase"."record_document_flow"(v_row."tenant_id", 'pick_list', v_row."id"::text, 'task', v_task::text, null, 'lineage', null);
+    insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
     select v_row."tenant_id", 'created_from', 'task', v_task::text, 'pick_list', v_row."id"::text, auth.uid()
     where not exists (
       select 1 from "better_supabase"."relations" x

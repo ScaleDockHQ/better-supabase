@@ -1,6 +1,6 @@
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:cd2c88f20cdd78eb280a73d86ade2b199686b616e75b22a8c553b79dca38a24f
+-- @bsb-hash sha256:4a8c329774d126269965f4d645855e9122347f487f3f2bf5f01fbaa77d96f28b
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -508,6 +508,7 @@ begin
     raise exception 'linking an employee to an account needs the sensitive read permission' using errcode = '42501', hint = 'EMPLOYEE_LINK_FORBIDDEN';
   end if;
   if v_row."origin_id" is not null then
+    perform "better_supabase"."record_document_flow"(v_row."tenant_id", v_row."origin_type", v_row."origin_id", 'employee', v_row."id"::text, null, 'lineage', null);
     insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
     select v_row."tenant_id", 'created_from', 'employee', v_row."id"::text, v_row."origin_type", v_row."origin_id", auth.uid()
     where not exists (

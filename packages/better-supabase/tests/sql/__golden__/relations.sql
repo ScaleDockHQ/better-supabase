@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:78e2afffd664147e9818b7b3797ab1f7f6e99d1989636caac178c80303bc76d2
+-- @bsb-hash sha256:05c739b218e54a8f3448a14bc67269560b723eee4e4a9b7119cbe196750ab4ae
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -54,6 +54,7 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_id uuid;
   v_created boolean := false;
   v_previous jsonb;
@@ -63,7 +64,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to link records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
   if link.data is not null and jsonb_typeof(link.data) <> 'object' then
@@ -177,12 +178,13 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_old "better_supabase"."relations";
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to unlink records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
 
@@ -449,7 +451,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:d8e97cee62f66807db99d849c1a2604f541ff5184c45a4774c749ab9fb5dc431
+-- @bsb-hash sha256:a7209e24af12f3ec7c5691a596fc4b10f3a61443ebc08025ef42ce46ea3263c2
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -502,6 +504,7 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_id uuid;
   v_created boolean := false;
   v_previous jsonb;
@@ -511,7 +514,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to link records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
   if link.data is not null and jsonb_typeof(link.data) <> 'object' then
@@ -664,12 +667,13 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_old "better_supabase"."relations";
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to unlink records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
 
@@ -939,7 +943,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:362a0dea73a9847974e266e3094d1cf4b752a3c0f72db5fda2e0ac14368fd4d0
+-- @bsb-hash sha256:9ccfd330afa6df0e8e58f250b340c0865cd3808a7eea006e96a8a33ada3ddca0
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -997,6 +1001,7 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_id uuid;
   v_created boolean := false;
   v_previous jsonb;
@@ -1006,7 +1011,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to link records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
   if link.data is not null and jsonb_typeof(link.data) <> 'object' then
@@ -1120,12 +1125,13 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_old "app_private"."relations";
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to unlink records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
 
@@ -1392,7 +1398,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:28e4105afc516be360adfe2e61791869e9370e889bc11018de148abb16ef6336
+-- @bsb-hash sha256:667f45ecf021e4acaa4b93a7c8cef8c380171b384b6582ad53d87f1b9d6c63fc
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1445,6 +1451,7 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_id uuid;
   v_created boolean := false;
   v_previous jsonb;
@@ -1454,7 +1461,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to link records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
   if link.data is not null and jsonb_typeof(link.data) <> 'object' then
@@ -1568,12 +1575,13 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_old "better_supabase"."relations";
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to unlink records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
 
@@ -1932,7 +1940,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:66583c4bbaf16e8f588ecc9ec48f4239952b70f55d7e0e733904c4b09dff650e
+-- @bsb-hash sha256:1947818f0d2b321266a5e552888cf099eaa08591572ac38ac90f16ccad4e4bd3
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1982,6 +1990,7 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_id uuid;
   v_created boolean := false;
   v_previous jsonb;
@@ -1991,7 +2000,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to link records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
   if link.data is not null and jsonb_typeof(link.data) <> 'object' then
@@ -2105,12 +2114,13 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_old "better_supabase"."relations";
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to unlink records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
 
@@ -2377,7 +2387,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:d6639d7412e00017f1cd0a91634ae5bed16a51280ace6f4618653e91f106e288
+-- @bsb-hash sha256:c67deba4089c268e3ffff99e7a54d6f79d08ce87ba3c7e3c589ca13d3b72201a
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2430,6 +2440,7 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_id uuid;
   v_created boolean := false;
   v_previous jsonb;
@@ -2439,7 +2450,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to link records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
   if link.data is not null and jsonb_typeof(link.data) <> 'object' then
@@ -2553,12 +2564,13 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_old "better_supabase"."relations";
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to unlink records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
 

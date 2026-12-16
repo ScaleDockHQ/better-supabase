@@ -1,6 +1,6 @@
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:90bc712a2e2ed9685e0cdaa448de13686aa95282cc92878ba6558992774fb9e3
+-- @bsb-hash sha256:ad628d84f1f13347efb7d2519062cafc975d347507850effd6b2ae60c9c73950
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -370,6 +370,7 @@ begin
     perform "better_supabase"."set_quote_lines"(v_row."id", create_quote.lines);
   end if;
   if v_row."origin_id" is not null then
+    perform "better_supabase"."record_document_flow"(v_row."tenant_id", v_row."origin_type", v_row."origin_id", 'quote', v_row."id"::text, null, 'lineage', null);
     insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
     select v_row."tenant_id", 'created_from', 'quote', v_row."id"::text, v_row."origin_type", v_row."origin_id", auth.uid()
     where not exists (

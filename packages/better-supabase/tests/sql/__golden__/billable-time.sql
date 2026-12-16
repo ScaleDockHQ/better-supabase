@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:922da665328656c05c93c6fc918fd828aa0650398f6c50a34459811581bdf57a
+-- @bsb-hash sha256:e9e6467c9ec6fdf3cac8bc35a7a30cce14456feba76b2729d7959f9e299a0905
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -949,6 +949,7 @@ begin
       and (v_scope ->> 'ends' is null or x."started_at" < (v_scope ->> 'ends')::timestamptz)
       and (v_scope -> 'entryIds' is null or x."id"::text in (select jsonb_array_elements_text(v_scope -> 'entryIds')))) u
   where u.id::text in (select jsonb_array_elements_text(v_entries));
+
   null;
   return jsonb_build_object('invoiceId', v_invoice ->> 'id', 'currency', v_currency, 'total', v_total::text, 'entryIds', v_entries);
 end;
@@ -1069,6 +1070,7 @@ begin
   if jsonb_array_length(v_claimed) <> v_expected then
     raise exception 'some time entries were billed in the meantime' using errcode = '55000', hint = 'BILLABLE_TIME_STALE';
   end if;
+
   return v_claimed;
 end;
 $$;
@@ -2075,7 +2077,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:3cc1702c0bb54db5c684830e8ae32006f20999b236b2b49cb667e5672251bb1e
+-- @bsb-hash sha256:a3ac672e2b84067b65dedd7d9d5c0da4180ed903b9d05cadaa8a4b14893d0aef
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2893,6 +2895,7 @@ declare
   v_entries jsonb;
   v_total bigint;
   v_invoice jsonb;
+  v_entry text;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3023,6 +3026,9 @@ begin
       and (v_scope ->> 'ends' is null or x."started_at" < (v_scope ->> 'ends')::timestamptz)
       and (v_scope -> 'entryIds' is null or x."id"::text in (select jsonb_array_elements_text(v_scope -> 'entryIds')))) u
   where u.id::text in (select jsonb_array_elements_text(v_entries));
+  for v_entry in select jsonb_array_elements_text(v_entries) loop
+    perform "better_supabase"."record_document_flow"(invoice_from_time.tenant, 'time_entry', v_entry, 'invoice', v_invoice ->> 'id', null, 'lineage', null);
+  end loop;
   perform "better_supabase".emit_event('time_entry.invoiced', jsonb_build_object('organizationId', invoice_from_time.tenant, 'invoiceId', v_invoice ->> 'id', 'entryIds', v_entries, 'currency', v_currency, 'total', v_total::text), 'invoices/' || (v_invoice ->> 'id'), (invoice_from_time.tenant::text)::text, null, 'better-supabase/billable-time');
   perform better_supabase.audit_event(
     event_type => 'time_entry.invoiced',
@@ -3116,6 +3122,7 @@ as $$
 declare
   v_claimed jsonb;
   v_expected integer := jsonb_array_length(claim_time_for_invoice.entry_ids);
+  v_entry text;
 begin
   perform pg_advisory_xact_lock(hashtextextended('billable_time:' || claim_time_for_invoice.tenant::text, 0));
   with claimed as (
@@ -3152,6 +3159,9 @@ begin
   if jsonb_array_length(v_claimed) <> v_expected then
     raise exception 'some time entries were billed in the meantime' using errcode = '55000', hint = 'BILLABLE_TIME_STALE';
   end if;
+  for v_entry in select jsonb_array_elements_text(claim_time_for_invoice.entry_ids) loop
+    perform "better_supabase"."record_document_flow"(claim_time_for_invoice.tenant, 'time_entry', v_entry, 'invoice', claim_time_for_invoice.invoice::text, null, 'lineage', null);
+  end loop;
   return v_claimed;
 end;
 $$;
@@ -4043,6 +4053,138 @@ $$;
 revoke execute on function "better_supabase"."list_hours_approvals"(uuid, text, integer) from public, anon;
 grant execute on function "better_supabase"."list_hours_approvals"(uuid, text, integer) to authenticated, service_role;
 
+-- The billable time of a posted work order: one time entry per billable
+-- journal line, on the work order, for the technician who worked it. Made
+-- once; calling it again returns the entries that exist. An entry that
+-- overlaps time the technician tracked by hand is refused, as log_time does.
+-- Needs the dispatch read permission and the time entries permission to log
+-- time for another member.
+create or replace function "better_supabase"."time_from_work_order"(work_order_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order record;
+  v_posting record;
+  v_journal record;
+  v_entry jsonb;
+  v_entries jsonb;
+begin
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = time_from_work_order.work_order_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.read'), false)) then
+    raise exception 'no such work order you can bill' using errcode = 'P0002', hint = 'BILLABLE_TIME_WORK_ORDER_NOT_FOUND';
+  end if;
+  select * into v_posting from "better_supabase"."work_order_postings" x where x."work_order_id" = v_order."id";
+  if v_posting."id" is null then
+    raise exception 'post the work order before it is billed' using errcode = '55000', hint = 'BILLABLE_TIME_WORK_ORDER_NOT_POSTED';
+  end if;
+  select jsonb_agg(x."id" order by x."started_at", x."id") into v_entries
+  from "better_supabase"."time_entries" x where x."id"::text in (select y."target_id" from "better_supabase"."document_links" y where y."tenant_id" = v_order."tenant_id" and y."source_type" = 'work_order' and y."source_id" = v_order."id"::text
+      and y."target_type" = 'time_entry' and y."released_at" is null);
+  if v_entries is not null then
+    return jsonb_build_object('workOrderId', v_order."id", 'entryIds', v_entries, 'created', false);
+  end if;
+  v_entries := '[]'::jsonb;
+  for v_journal in
+    select x."technician_id" as technician, z."started_at" as started_at, z."ended_at" as ended_at, z."kind" as kind
+    from "better_supabase"."dispatch_booking_journals" z join "better_supabase"."dispatch_bookings" x on x."id" = z."booking_id"
+    where x."work_order_id" = v_order."id" and z."billable" and z."ended_at" > z."started_at"
+    order by z."started_at", z."id"
+  loop
+    v_entry := "better_supabase"."log_time"(tenant => v_order."tenant_id", started_at => v_journal.started_at, ended_at => v_journal.ended_at,
+      subject_type => 'work_order', subject_id => v_order."id"::text, billable => true,
+      note => case v_journal.kind when 'working' then 'Labor' else initcap(v_journal.kind) end || ' on ' || left(v_order."title", 200), user_id => v_journal.technician);
+    perform "better_supabase"."record_document_flow"(v_order."tenant_id", 'work_order', v_order."id"::text, 'time_entry', v_entry ->> 'id', null, 'lineage', null);
+    v_entries := v_entries || jsonb_build_array(v_entry ->> 'id');
+  end loop;
+  return jsonb_build_object('workOrderId', v_order."id", 'entryIds', v_entries, 'created', jsonb_array_length(v_entries) > 0);
+end;
+$$;
+revoke execute on function "better_supabase"."time_from_work_order"(uuid) from public, anon;
+grant execute on function "better_supabase"."time_from_work_order"(uuid) to authenticated, service_role;
+
+-- The draft invoice of a posted work order: its billable time at the rate card
+-- and its parts. attrs.partAmounts maps a part's id to its unit amount (minor
+-- units as text); a part without one is refused, so nothing is billed for free
+-- by accident, and 0 bills it for nothing. The rest of attrs goes to
+-- create_invoice. Made once: a work order with a live invoice returns it, and
+-- voiding or deleting that invoice frees the work order. Needs the billable
+-- time invoice and the dispatch read permission.
+create or replace function "better_supabase"."invoice_from_work_order"(work_order_id uuid, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order record;
+  v_posting record;
+  v_attrs jsonb := coalesce(invoice_from_work_order.attrs, '{}'::jsonb);
+  v_amounts jsonb := coalesce(invoice_from_work_order.attrs -> 'partAmounts', '{}'::jsonb);
+  v_entries jsonb;
+  v_unbilled jsonb;
+  v_time jsonb;
+  v_parts jsonb;
+  v_currency text;
+  v_invoice jsonb;
+  v_id text;
+begin
+  select * into v_order from "better_supabase"."work_orders" x where x."id" = invoice_from_work_order.work_order_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'dispatch.read'), false)) or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'billable_time.invoice'), false)) then
+    raise exception 'no such work order you can bill' using errcode = 'P0002', hint = 'BILLABLE_TIME_WORK_ORDER_NOT_FOUND';
+  end if;
+  select * into v_posting from "better_supabase"."work_order_postings" x where x."work_order_id" = v_order."id";
+  if v_posting."id" is null then
+    raise exception 'post the work order before it is billed' using errcode = '55000', hint = 'BILLABLE_TIME_WORK_ORDER_NOT_POSTED';
+  end if;
+  select y."target_id" into v_id from "better_supabase"."document_links" y where y."tenant_id" = v_order."tenant_id" and y."source_type" = 'work_order' and y."source_id" = v_order."id"::text
+      and y."target_type" = 'invoice' and y."released_at" is null limit 1;
+  if v_id is not null then
+    return "better_supabase"."get_invoice"(v_id::uuid);
+  end if;
+  if jsonb_typeof(v_amounts) <> 'object' or exists (select 1 from jsonb_each_text(v_amounts) g where g.value !~ '^[0-9]{1,15}$') then
+    raise exception 'partAmounts maps a part id to its unit amount in minor units' using errcode = '22023', hint = 'BILLABLE_TIME_PART_AMOUNT';
+  end if;
+  if exists (select 1 from jsonb_array_elements(v_posting."lines") g where g ->> 'type' = 'part' and v_amounts ->> (g ->> 'partId') is null) then
+    raise exception 'a part has no unit amount; pass it in attrs.partAmounts' using errcode = '22023', hint = 'BILLABLE_TIME_PART_AMOUNT';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('billable_time:' || v_order."tenant_id"::text, 0));
+  v_entries := "better_supabase"."time_from_work_order"(v_order."id") -> 'entryIds';
+  select coalesce(jsonb_agg(g.id), '[]'::jsonb) into v_unbilled
+  from jsonb_array_elements_text(v_entries) g(id)
+  where not exists (select 1 from "better_supabase"."time_invoice_entries" d where d."entry_id"::text = g.id);
+  v_time := case when jsonb_array_length(v_unbilled) = 0 then '[]'::jsonb
+    else "better_supabase"."time_lines_for_invoice"(v_order."tenant_id", jsonb_build_object('entryIds', v_unbilled), 'member') end;
+  if (select count(*) from jsonb_array_elements(v_time) g, jsonb_array_elements(g -> 'entryIds') x) <> jsonb_array_length(v_unbilled) then
+    raise exception 'some billable entries have no rate; set one on the entry or the rate card' using errcode = '22023', hint = 'TIME_RATE_MISSING';
+  end if;
+  if (select count(distinct g ->> 'currency') from jsonb_array_elements(v_time) g) > 1 then
+    raise exception 'the entries are billed in several currencies; name one' using errcode = '22023', hint = 'BILLABLE_TIME_CURRENCIES';
+  end if;
+  v_currency := coalesce(v_time -> 0 ->> 'currency', upper(v_attrs ->> 'currency'));
+  if upper(v_attrs ->> 'currency') is distinct from v_currency and v_attrs ->> 'currency' is not null then
+    raise exception 'the time is rated in another currency than attrs.currency' using errcode = '22023', hint = 'BILLABLE_TIME_CURRENCIES';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('description', g ->> 'name', 'quantity', (g ->> 'quantity')::numeric, 'unitAmount', v_amounts ->> (g ->> 'partId')) order by n), '[]'::jsonb) into v_parts
+  from jsonb_array_elements(v_posting."lines") with ordinality as x(g, n) where g ->> 'type' = 'part';
+  if jsonb_array_length(v_time) + jsonb_array_length(v_parts) = 0 then
+    raise exception 'this work order has no billable time or parts' using errcode = 'P0002', hint = 'BILLABLE_TIME_EMPTY';
+  end if;
+  v_invoice := "better_supabase"."create_invoice"(v_order."tenant_id",
+    jsonb_build_object('title', v_order."title") || case when v_order."subject_type" = 'company' then jsonb_build_object('company', jsonb_build_object('type', v_order."subject_type", 'id', v_order."subject_id")) else '{}'::jsonb end || (v_attrs - 'partAmounts' - 'origin') || jsonb_build_object('currency', v_currency),
+    coalesce((select jsonb_agg(jsonb_build_object('description', g ->> 'description', 'quantity', (g ->> 'quantity')::numeric, 'unitAmount', g ->> 'unitAmount')) from jsonb_array_elements(v_time) g), '[]'::jsonb) || v_parts);
+  if jsonb_array_length(v_unbilled) > 0 then
+    perform "better_supabase"."claim_time_for_invoice"(v_order."tenant_id", (v_invoice ->> 'id')::uuid, v_unbilled);
+  end if;
+  perform "better_supabase"."record_document_flow"(v_order."tenant_id", 'work_order', v_order."id"::text, 'invoice', v_invoice ->> 'id', null, 'copy', null);
+  return v_invoice;
+end;
+$$;
+revoke execute on function "better_supabase"."invoice_from_work_order"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."invoice_from_work_order"(uuid, jsonb) to authenticated, service_role;
+
 -- What a project cost and earned, per currency: its time at the rate card's
 -- cost (on the project and its work items), the time billed on invoices at
 -- the billed rate (left out when the invoice's booked revenue is already on
@@ -4366,7 +4508,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:679a254a3f276ced53db4e21b8b308c86f1cb6fc86fd0add588805dac8d3ce0d
+-- @bsb-hash sha256:9e9c013ea43bbc3ccbd1593c34681fb09b4d5b6f8ffeab18f59437faf2507e89
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5319,6 +5461,7 @@ begin
       and (v_scope ->> 'ends' is null or x."started_at" < (v_scope ->> 'ends')::timestamptz)
       and (v_scope -> 'entryIds' is null or x."id"::text in (select jsonb_array_elements_text(v_scope -> 'entryIds')))) u
   where u.id::text in (select jsonb_array_elements_text(v_entries));
+
   null;
   return jsonb_build_object('invoiceId', v_invoice ->> 'id', 'currency', v_currency, 'total', v_total::text, 'entryIds', v_entries);
 end;
@@ -5439,6 +5582,7 @@ begin
   if jsonb_array_length(v_claimed) <> v_expected then
     raise exception 'some time entries were billed in the meantime' using errcode = '55000', hint = 'BILLABLE_TIME_STALE';
   end if;
+
   return v_claimed;
 end;
 $$;
@@ -6445,7 +6589,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:1d88954130b824651da9956d5feef9a4f19afd03bf5c4b766d4b9c1df53ea02e
+-- @bsb-hash sha256:9f857faac7709ef3209d0389cea037a027891633deb7e11348f09d7305671b52
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7393,6 +7537,7 @@ begin
       and (v_scope ->> 'ends' is null or x."started_at" < (v_scope ->> 'ends')::timestamptz)
       and (v_scope -> 'entryIds' is null or x."id"::text in (select jsonb_array_elements_text(v_scope -> 'entryIds')))) u
   where u.id::text in (select jsonb_array_elements_text(v_entries));
+
   null;
   return jsonb_build_object('invoiceId', v_invoice ->> 'id', 'currency', v_currency, 'total', v_total::text, 'entryIds', v_entries);
 end;
@@ -7513,6 +7658,7 @@ begin
   if jsonb_array_length(v_claimed) <> v_expected then
     raise exception 'some time entries were billed in the meantime' using errcode = '55000', hint = 'BILLABLE_TIME_STALE';
   end if;
+
   return v_claimed;
 end;
 $$;
@@ -8787,7 +8933,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:8a026f7db7c745130d6c88472feff799645864c0fb3f213f39c4b925e03dd3f0
+-- @bsb-hash sha256:6624e6b54e9b1a704df40b5a2b516d3d4cf3fcb50bd40ab54ba5d2131dea6107
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9708,6 +9854,7 @@ begin
       and (v_scope ->> 'ends' is null or x."started_at" < (v_scope ->> 'ends')::timestamptz)
       and (v_scope -> 'entryIds' is null or x."id"::text in (select jsonb_array_elements_text(v_scope -> 'entryIds')))) u
   where u.id::text in (select jsonb_array_elements_text(v_entries));
+
   null;
   return jsonb_build_object('invoiceId', v_invoice ->> 'id', 'currency', v_currency, 'total', v_total::text, 'entryIds', v_entries);
 end;
@@ -9828,6 +9975,7 @@ begin
   if jsonb_array_length(v_claimed) <> v_expected then
     raise exception 'some time entries were billed in the meantime' using errcode = '55000', hint = 'BILLABLE_TIME_STALE';
   end if;
+
   return v_claimed;
 end;
 $$;
@@ -10834,7 +10982,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:ffb0cfc0ff52ed04e1608d95bfe123e9aa69fdb0e9d48bc2adfb226a1f71b1b8
+-- @bsb-hash sha256:1721ab479a6fc8c3f7e441ff352deff113a69e735d5f85c87160c1ee02ac4601
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11782,6 +11930,7 @@ begin
       and (v_scope ->> 'ends' is null or x."started_at" < (v_scope ->> 'ends')::timestamptz)
       and (v_scope -> 'entryIds' is null or x."id"::text in (select jsonb_array_elements_text(v_scope -> 'entryIds')))) u
   where u.id::text in (select jsonb_array_elements_text(v_entries));
+
   null;
   return jsonb_build_object('invoiceId', v_invoice ->> 'id', 'currency', v_currency, 'total', v_total::text, 'entryIds', v_entries);
 end;
@@ -11902,6 +12051,7 @@ begin
   if jsonb_array_length(v_claimed) <> v_expected then
     raise exception 'some time entries were billed in the meantime' using errcode = '55000', hint = 'BILLABLE_TIME_STALE';
   end if;
+
   return v_claimed;
 end;
 $$;

@@ -1,6 +1,6 @@
 -- better-supabase module: orders
 -- @bsb-block orders@6 managed
--- @bsb-hash sha256:e2962ad1feab2390da2a6961e0048b4bad173d57f882034d9dca443f4e856405
+-- @bsb-hash sha256:d3a81b6ac2e6503eb2085242419ed7d6e5234b896ddd1b6338baf8adbbe303c5
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1384,6 +1384,7 @@ grant execute on function "better_supabase"."get_order"(uuid) to authenticated, 
 -- stock and records order.placed. With p_attrs.draft the order is a draft:
 -- it holds no stock and records order.drafted until confirm_draft_order.
 -- p_attrs carries the totals as text and an optional origin; an order with the same origin is returned instead.
+-- origin.lines are the source's lines the order takes, by position.
 -- Internal: order_from_lines and order_from_quote check first.
 create or replace function "better_supabase"."order_from_document"(p_tenant uuid, p_attrs jsonb, p_lines jsonb, p_location uuid)
 returns jsonb
@@ -1403,7 +1404,7 @@ declare
 begin
   if p_attrs -> 'origin' is not null then
     select x."id" into v_id from "better_supabase"."orders" x
-    where x."tenant_id" = p_tenant and x."origin_type" = p_attrs #>> '{origin,type}' and x."origin_id" = p_attrs #>> '{origin,id}'
+    where x."tenant_id" = p_tenant and x."origin_type" in (p_attrs #>> '{origin,type}', coalesce(p_attrs #>> '{origin,was}', p_attrs #>> '{origin,type}')) and x."origin_id" = p_attrs #>> '{origin,id}'
       and x."status" <> 'cancelled'
     limit 1;
     if v_id is not null then
@@ -1463,6 +1464,19 @@ begin
     (e.l ->> 'quantity')::numeric, (e.l ->> 'unitAmount')::bigint, (e.l ->> 'subtotal')::bigint, (e.l ->> 'discount')::bigint,
     (e.l ->> 'tax')::bigint, (e.l ->> 'total')::bigint, (e.l ->> 'requiresShipping')::boolean, nullif(e.l ->> 'unit', ''), nullif(e.l ->> 'description', ''), coalesce(nullif(e.l ->> 'lineType', ''), 'item')
   from jsonb_array_elements(p_lines) with ordinality as e(l, n);
+  if p_attrs -> 'origin' is not null then
+    perform "better_supabase"."record_document_flow"(p_tenant, p_attrs #>> '{origin,type}', p_attrs #>> '{origin,id}', 'order', v_id::text, (select jsonb_agg(g.value || jsonb_build_object('targetLineId', y."id"))
+        from jsonb_array_elements(coalesce(p_attrs #> '{origin,lines}', '[]'::jsonb)) g(value)
+        join "better_supabase"."order_lines" y on y."order_id" = v_id and y."position" = (g.value ->> 'position')::integer), case when (select jsonb_agg(g.value || jsonb_build_object('targetLineId', y."id"))
+        from jsonb_array_elements(coalesce(p_attrs #> '{origin,lines}', '[]'::jsonb)) g(value)
+        join "better_supabase"."order_lines" y on y."order_id" = v_id and y."position" = (g.value ->> 'position')::integer) is null then 'lineage' else 'copy' end, null);
+    insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
+    select p_tenant, 'created_from', 'order', v_id::text, p_attrs #>> '{origin,type}', p_attrs #>> '{origin,id}', auth.uid()
+    where not exists (
+      select 1 from "better_supabase"."relations" x
+      where x."kind" = 'created_from' and x."source_type" = 'order' and x."source_id" = v_id::text
+    );
+  end if;
   select x."id" as id, x."tenant_id" as tenant, x."number" as number, x."customer_id" as customer, x."status" as status, x."currency" as currency, x."total" as total, x."paid_total" as paid_total, x."refunded_total" as refunded_total, x."tax_total" as tax_total, x."tax_inclusive" as tax_inclusive, x."invoice_number" as invoice_number, x."placed_at" as placed_at into v_order from "better_supabase"."orders" x where x."id" = v_id;
   if not coalesce((p_attrs ->> 'draft')::boolean, false) then
   for v_line in
@@ -1615,6 +1629,7 @@ as $$
 declare
   v_quote record;
   v_lines jsonb;
+  v_taken jsonb;
   v_attrs jsonb := coalesce(order_from_quote.attrs, '{}'::jsonb);
 begin
   select * into v_quote from "better_supabase"."quotes" x where x."id" = order_from_quote.quote;
@@ -1651,7 +1666,7 @@ begin
       'tax', (case when v_quote."prices_include_tax" then (s.subtotal - s.discount) - round((s.subtotal - s.discount) * 10000.0 / (10000 + s.rate))
         else round((s.subtotal - s.discount) * s.rate / 10000.0) end)::bigint::text,
       'total', (s.subtotal - s.discount)::text,
-      'requiresShipping', coalesce(cp."kind" = 'physical', false)) || case when x."unit" is null then '{}'::jsonb else jsonb_build_object('unit', x."unit"::text) end order by x."position"), '[]'::jsonb)
+      'requiresShipping', coalesce(cp."kind" = 'physical', false)) || case when x."unit" is null then '{}'::jsonb else jsonb_build_object('unit', x."unit"::text) end order by x."position", x."id"), '[]'::jsonb)
   into v_lines
   from "better_supabase"."quote_lines" x
   cross join lateral (select round(x."quantity" * x."unit_amount")::bigint as subtotal,
@@ -1660,6 +1675,13 @@ begin
   left join "better_supabase"."product_variants" cv on x."product_type"::text = 'product_variant' and x."product_id" ~* '^[0-9a-f-]{36}$' and cv."id" = x."product_id"::uuid and cv."tenant_id" = v_quote."tenant_id"
   left join "better_supabase"."products" cp on cp."id" = cv."product_id"
   where x."parent_id" = v_quote."id" and (not x."optional" or x."selected") and not exists (select 1 from "better_supabase"."quote_line_terms" ct where ct."line_id" = x."id" and not ct."continues") and x."quantity" > 0;
+
+  select jsonb_agg(jsonb_build_object('sourceLineId', y.id, 'quantity', y.quantity, 'position', y.n)) into v_taken
+  from (
+    select x."id" as id, x."quantity" as quantity, row_number() over (order by x."position", x."id") as n
+    from "better_supabase"."quote_lines" x
+    where x."parent_id" = v_quote."id" and (not x."optional" or x."selected") and not exists (select 1 from "better_supabase"."quote_line_terms" ct where ct."line_id" = x."id" and not ct."continues") and x."quantity" > 0
+  ) y;
   if jsonb_array_length(v_lines) = 0 then
     raise exception 'the quote has no lines to order' using errcode = '55000', hint = 'ORDERS_LINES_INVALID';
   end if;
@@ -1667,7 +1689,7 @@ begin
     'currency', v_quote."currency", 'taxInclusive', v_quote."prices_include_tax",
     'subtotal', v_quote."list_total"::text, 'discountTotal', v_quote."discount_total"::text, 'shippingTotal', '0',
     'taxTotal', v_quote."tax_total"::text, 'total', v_quote."total"::text,
-    'origin', jsonb_build_object('type', 'quote', 'id', v_quote."id"::text), 'quoteId', v_quote."id"),
+    'origin', jsonb_build_object('type', 'quote', 'id', v_quote."id"::text, 'lines', v_taken), 'quoteId', v_quote."id"),
     v_lines, nullif(v_attrs ->> 'locationId', '')::uuid);
 end;
 $$;
@@ -2074,6 +2096,7 @@ begin
     purchase_order_from_order.supplier_id, v_order.currency, null, v_lines, 'Drop ship');
   update "better_supabase"."purchase_orders" x set "ship_to" = v_order.ship_to, "origin_type" = 'order', "origin_id" = v_order.id::text
   where x."id" = (v_purchase ->> 'id')::uuid;
+  perform "better_supabase"."record_document_flow"(v_order.tenant, 'order', v_order.id::text, 'purchase_order', v_purchase ->> 'id', null, 'lineage', null);
   return v_purchase || jsonb_build_object('orderId', v_order.id, 'shipTo', v_order.ship_to);
 end;
 $$;

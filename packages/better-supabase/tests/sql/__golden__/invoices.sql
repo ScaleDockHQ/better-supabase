@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:7038427fa0178ebdee69bb9121e32517290878352de5ba1def43cb003a8d0229
+-- @bsb-hash sha256:14668b2e79e50eaf6df68e82ee449d478462eebf8ca963bb2f7ee4912ab8acc4
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -377,6 +377,7 @@ begin
   if v_row."origin_id" is not null then
     
   end if;
+
   null;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
       'balance', (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total")::text,
@@ -1691,6 +1692,7 @@ begin
   else
     perform "better_supabase"."set_invoice_lines"(v_row."id", credit_invoice.lines);
   end if;
+  
   null;
   if credit_invoice.fixed_number is not null then
     perform "better_supabase"."issue_invoice"(v_row."id", coalesce(credit_invoice.issued_on, current_date), null, null, credit_invoice.fixed_number);
@@ -5101,7 +5103,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:ba7452764bd7cc3bcd67101781cda5d5d20b98f1f40c0db8fa867bbd656a11a2
+-- @bsb-hash sha256:2eed836edd83d38feda6a4005bfda07e61799a817899ee51bdcd8f18cf7bdb02
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5509,12 +5511,17 @@ begin
     perform "better_supabase"."set_invoice_lines"(v_row."id", create_invoice.lines);
   end if;
   if v_row."origin_id" is not null then
+    perform "better_supabase"."record_document_flow"(v_row."tenant_id", v_row."origin_type", v_row."origin_id"::text, 'invoice', v_row."id"::text, create_invoice.attrs #> '{origin,lines}', case when create_invoice.attrs #> '{origin,lines}' is null then 'lineage' else 'copy' end, null);
     insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
     select v_row."tenant_id", 'created_from', 'invoice', v_row."id"::text, v_row."origin_type", v_row."origin_id"::text, auth.uid()
     where not exists (
       select 1 from "better_supabase"."relations" x
       where x."kind" = 'created_from' and x."source_type" = 'invoice' and x."source_id" = v_row."id"::text
     );
+  end if;
+
+  if v_row."purchase_order_id" is not null then
+    perform "better_supabase"."record_document_flow"(v_row."tenant_id", 'purchase_order', v_row."purchase_order_id"::text, 'invoice', v_row."id"::text, null, 'lineage', null);
   end if;
   perform "better_supabase".emit_event('invoice.created', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
@@ -5667,6 +5674,7 @@ begin
   end if;
   delete from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id";
   delete from "better_supabase"."invoice_lines" y where y."parent_id" = v_row."id";
+  perform "better_supabase"."release_links_for"(v_row."tenant_id", 'invoice', v_row."id"::text, 'document deleted');
   delete from "better_supabase"."relations" y
   where y."kind" = 'created_from' and y."source_type" = 'invoice' and y."source_id" = v_row."id"::text;
   delete from "better_supabase"."invoices" x where x."id" = v_row."id";
@@ -6872,6 +6880,7 @@ begin
   else
     perform "better_supabase"."set_invoice_lines"(v_row."id", credit_invoice.lines);
   end if;
+  perform "better_supabase"."record_document_flow"(v_row."tenant_id", 'invoice', v_original."id"::text, 'invoice', v_row."id"::text, null, 'lineage', null);
   perform "better_supabase".emit_event('invoice.created', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
   if credit_invoice.fixed_number is not null then
     perform "better_supabase"."issue_invoice"(v_row."id", coalesce(credit_invoice.issued_on, current_date), null, null, credit_invoice.fixed_number);
@@ -7449,6 +7458,7 @@ declare
   v_quote "better_supabase"."quotes";
   v_row "better_supabase"."invoices";
   v_lines jsonb;
+  v_taken jsonb;
 begin
   select * into v_quote from "better_supabase"."quotes" x where x."id" = invoice_from_quote.quote;
   if v_quote."id" is null or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_quote."tenant_id", 'invoices.write'), false)) then
@@ -7495,6 +7505,8 @@ begin
         'product', case when x."product_type" is null then null else jsonb_build_object('type', x."product_type", 'id', x."product_id") end
       ) || case when x."unit" is null then '{}'::jsonb else jsonb_build_object('unit', x."unit"::text) end order by x."position"), '[]'::jsonb) into v_lines
     from "better_supabase"."quote_lines" x where x."parent_id" = v_quote."id" and (not x."optional" or x."selected") and not exists (select 1 from "better_supabase"."quote_line_terms" ct where ct."line_id" = x."id" and not ct."continues");
+    select jsonb_agg(jsonb_build_object('sourceLineId', x."id", 'quantity', x."quantity") order by x."position") into v_taken
+    from "better_supabase"."quote_lines" x where x."parent_id" = v_quote."id" and (not x."optional" or x."selected") and not exists (select 1 from "better_supabase"."quote_line_terms" ct where ct."line_id" = x."id" and not ct."continues") and x."quantity" > 0;
     select v_lines || coalesce(jsonb_agg(jsonb_build_object('description', 'Discount', 'quantity', 1, 'unitAmount', (-x."discount")::text,
         'taxRateBps', x."tax_rate_bps", 'taxCode', x."tax_code") order by x."tax_rate_bps"), '[]'::jsonb)
       into v_lines
@@ -7521,7 +7533,7 @@ begin
     'title', v_quote."title", 'currency', v_quote."currency", 'depositBps', invoice_from_quote.deposit_bps, 'pricesIncludeTax', v_quote."prices_include_tax",
     'company', case when v_quote."company_id" is null then null else jsonb_build_object('type', v_quote."company_type", 'id', v_quote."company_id") end,
     'contact', case when v_quote."contact_id" is null then null else jsonb_build_object('type', v_quote."contact_type", 'id', v_quote."contact_id") end,
-    'origin', jsonb_build_object('type', 'quote', 'id', v_quote."id"::text)), v_lines);
+    'origin', jsonb_build_object('type', 'quote', 'id', v_quote."id"::text) || case when v_taken is null then '{}'::jsonb else jsonb_build_object('lines', v_taken) end), v_lines);
 end;
 $$;
 revoke execute on function "better_supabase"."invoice_from_quote"(uuid, integer, bigint, text) from public, anon;
@@ -10229,6 +10241,7 @@ declare
   v_invoice jsonb;
   v_invoices jsonb := '[]'::jsonb;
   v_skipped jsonb := '[]'::jsonb;
+  v_link record;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -10396,6 +10409,21 @@ begin
     select invoice_from_sources.tenant, (v_invoice ->> 'id')::uuid, g.ordinality, g.value ->> 'sourceType', (g.value ->> 'sourceId')::uuid, (g.value ->> 'sourceLine')::uuid, (g.value ->> 'orderLine')::uuid, (g.value ->> 'qty')::numeric
     from jsonb_array_elements(v_group_rows) with ordinality g(value, ordinality)
     where g.value ->> 'sourceType' <> 'time';
+    for v_link in
+      select y."order_id"::text as id, jsonb_agg(jsonb_build_object('sourceLineId', z.line, 'quantity', z.quantity) order by y."position") as lines
+      from (
+        select (g.value ->> 'orderLine')::uuid as line, sum((g.value ->> 'qty')::numeric) as quantity
+        from jsonb_array_elements(v_group_rows) g(value) where g.value ->> 'sourceType' <> 'time' group by 1
+      ) z join "better_supabase"."order_lines" y on y."id" = z.line
+      group by 1 order by 1
+    loop
+      perform "better_supabase"."record_document_flow"(invoice_from_sources.tenant, 'order', v_link.id, 'invoice', (v_invoice ->> 'id'), v_link.lines, 'copy', null);
+    end loop;
+    for v_link in
+      select distinct g.value ->> 'sourceId' as id from jsonb_array_elements(v_group_rows) g(value) where g.value ->> 'sourceType' = 'shipment' order by 1
+    loop
+      perform "better_supabase"."record_document_flow"(invoice_from_sources.tenant, 'shipment', v_link.id, 'invoice', (v_invoice ->> 'id'), null, 'lineage', null);
+    end loop;
     if jsonb_array_length(v_time_ids) > 0 then
       v_claimed := "better_supabase"."claim_time_for_invoice"(invoice_from_sources.tenant, (v_invoice ->> 'id')::uuid, v_time_ids);
       insert into "better_supabase"."invoice_line_sources" ("tenant_id", "invoice_id", "position", "source", "source_id", "quantity")
@@ -10497,6 +10525,189 @@ end;
 $$;
 revoke execute on function "better_supabase"."sources_ready_to_invoice"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."sources_ready_to_invoice"(uuid, jsonb) to authenticated, service_role;
+
+-- The draft invoice of one order: the delivered, unreturned quantity of its
+-- lines that no live invoice has yet, through invoice_from_sources, with the
+-- order's buyer as the party, else attrs.party ({ type, id }), else the company
+-- or contact of the quote it came from. attrs: party, lines ([{ id, quantity }], a part of it), title and the keys of
+-- create_invoice. An order whose quote was invoiced is refused. Needs the
+-- invoices create and the orders read permission.
+create or replace function "better_supabase"."invoice_from_order"(order_id uuid, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order record;
+  v_attrs jsonb := coalesce(invoice_from_order.attrs, '{}'::jsonb);
+  v_party jsonb;
+begin
+  select * into v_order from "better_supabase"."orders" x where x."id" = invoice_from_order.order_id for update;
+  if not found or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'orders.read'), false)) then
+    raise exception 'no such order you can invoice' using errcode = 'P0002', hint = 'INVOICE_SOURCE_NOT_FOUND';
+  end if;
+  v_party := coalesce(case when v_order."buyer" ->> 'id' is not null and v_order."buyer" ->> 'type' is not null then v_order."buyer" - 'name' end, v_attrs -> 'party');
+  if v_party is null then
+    select coalesce(case when q."company_id" is not null then jsonb_build_object('type', q."company_type", 'id', q."company_id") end, case when q."contact_id" is not null then jsonb_build_object('type', q."contact_type", 'id', q."contact_id") end) into v_party
+    from "better_supabase"."quotes" q
+    where q."tenant_id" = v_order."tenant_id" and q."id"::text = coalesce(v_order."quote_id"::text, case when v_order."origin_type" = 'quote' then v_order."origin_id" end);
+  end if;
+  if v_party is null then
+    raise exception 'this order names no buyer; pass attrs.party' using errcode = '22023', hint = 'INVOICE_SOURCE_PARTY';
+  end if;
+  if exists (
+    select 1 from "better_supabase"."document_links" a join "better_supabase"."document_links" b on b."tenant_id" = a."tenant_id" and b."source_type" = a."source_type" and b."source_id" = a."source_id"
+    join "better_supabase"."invoices" y on y."id"::text = b."target_id"
+    where a."tenant_id" = v_order."tenant_id" and a."target_type" = 'order' and a."target_id" = v_order."id"::text
+      and a."source_type" = 'quote' and b."target_type" = 'invoice'
+      and a."released_at" is null and b."released_at" is null
+      and y."status" <> 'void'
+  ) then
+    raise exception 'the quote this order came from has its own invoice; bill the rest with invoice_from_quote' using errcode = '55000', hint = 'INVOICE_SOURCE_BILLED';
+  end if;
+  return "better_supabase"."invoice_from_sources"(v_order."tenant_id", v_party,
+    jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('type', 'order', 'id', v_order."id", 'lines', v_attrs -> 'lines'))),
+    jsonb_strip_nulls(jsonb_build_object('title', v_attrs ->> 'title', 'attrs', v_attrs - 'party' - 'lines' - 'title')));
+end;
+$$;
+revoke execute on function "better_supabase"."invoice_from_order"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."invoice_from_order"(uuid, jsonb) to authenticated, service_role;
+
+-- A draft invoice for a part of an active contract's value. attrs.amount
+-- (minor units as text) is what this invoice bills, before tax, and what is
+-- left without it; description and taxRateBps shape the line, and the rest
+-- goes to create_invoice. A contract is never billed for more than its value
+-- per term, and a voided invoice hands its amount back. A contract without a
+-- value has no cap and needs an amount. Needs the invoices create and the
+-- contracts read permission.
+create or replace function "better_supabase"."invoice_from_contract"(contract uuid, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_contract record;
+  v_attrs jsonb := coalesce(invoice_from_contract.attrs, '{}'::jsonb);
+  v_amount bigint;
+  v_left bigint;
+  v_invoice jsonb;
+begin
+  select * into v_contract from "better_supabase"."contracts" x where x."id" = invoice_from_contract.contract for update;
+  if not found or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_contract."tenant_id", 'contracts.read'), false))
+    or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_contract."tenant_id", 'invoices.write'), false)) then
+    raise exception 'no such contract you can invoice' using errcode = 'P0002', hint = 'INVOICE_ORIGIN_NOT_FOUND';
+  end if;
+  if v_contract."status" <> 'active' then
+    raise exception 'only an active contract is invoiced' using errcode = '55000', hint = 'INVOICE_CONTRACT_NOT_ACTIVE';
+  end if;
+  if v_attrs ->> 'amount' is not null and v_attrs ->> 'amount' !~ '^[0-9]{1,18}$' then
+    raise exception 'amount is a whole number of minor units' using errcode = '22023', hint = 'INVOICE_CONTRACT_AMOUNT';
+  end if;
+  if upper(v_attrs ->> 'currency') is distinct from v_contract."currency" and v_attrs ->> 'currency' is not null and v_contract."currency" is not null then
+    raise exception 'the amount is in another currency than the contract' using errcode = '22023', hint = 'INVOICE_CONTRACT_AMOUNT';
+  end if;
+  v_left := v_contract."value" * (coalesce(v_contract."renewed_count", 0) + 1) - coalesce((
+    select sum(y."amount") from "better_supabase"."document_links" y
+    where y."tenant_id" = v_contract."tenant_id" and y."source_type" = 'contract' and y."source_id" = v_contract."id"::text
+      and y."target_type" = 'invoice' and y."released_at" is null), 0);
+  v_amount := coalesce((v_attrs ->> 'amount')::bigint, v_left);
+  if v_amount is null then
+    raise exception 'this contract has no value; pass attrs.amount' using errcode = '22023', hint = 'INVOICE_CONTRACT_AMOUNT';
+  end if;
+  if v_amount <= 0 or v_amount > v_left then
+    raise exception 'the amount is more than the contract has left to bill' using errcode = '22023', hint = 'INVOICE_CONTRACT_AMOUNT';
+  end if;
+  v_invoice := "better_supabase"."create_invoice"(v_contract."tenant_id",
+    jsonb_build_object('title', v_contract."title", 'currency', coalesce(v_contract."currency", v_attrs ->> 'currency')) || case when v_contract."counterparty_id" is null then '{}'::jsonb when v_contract."counterparty_type" = 'person' then jsonb_build_object('contact', jsonb_build_object('type', v_contract."counterparty_type", 'id', v_contract."counterparty_id")) else jsonb_build_object('company', jsonb_build_object('type', v_contract."counterparty_type", 'id', v_contract."counterparty_id")) end
+      || (v_attrs - 'amount' - 'description' - 'taxRateBps' - 'currency' - 'origin'),
+    jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('description', coalesce(nullif(trim(v_attrs ->> 'description'), ''), v_contract."title"),
+      'quantity', 1, 'unitAmount', v_amount::text, 'taxRateBps', v_attrs -> 'taxRateBps'))));
+  perform "better_supabase"."record_document_flow"(v_contract."tenant_id", 'contract', v_contract."id"::text, 'invoice', v_invoice ->> 'id', null, 'copy', v_amount);
+  return v_invoice;
+end;
+$$;
+revoke execute on function "better_supabase"."invoice_from_contract"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."invoice_from_contract"(uuid, jsonb) to authenticated, service_role;
+
+-- The draft purchase bill of a purchase order: what it received and no live
+-- bill has yet, at the order's unit costs, or the quantities in attrs.lines
+-- ([{ id, quantity }], never more than that). Bills that name the order but
+-- were entered by hand count by product. attrs takes supplierReference,
+-- termsDays and the other keys of create_invoice. Needs the invoices purchase
+-- and the inventory read permission.
+create or replace function "better_supabase"."invoice_from_purchase_order"(purchase_order uuid, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order record;
+  v_attrs jsonb := coalesce(invoice_from_purchase_order.attrs, '{}'::jsonb);
+  v_wanted jsonb := invoice_from_purchase_order.attrs -> 'lines';
+  v_open jsonb;
+  v_lines jsonb;
+  v_taken jsonb;
+  v_invoice jsonb;
+begin
+  select * into v_order from "better_supabase"."purchase_orders" x where x."id" = invoice_from_purchase_order.purchase_order for update;
+  if not found or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'inventory.read'), false))
+    or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_order."tenant_id", 'invoices.purchase'), false)) then
+    raise exception 'no such purchase order you can bill' using errcode = 'P0002', hint = 'INVOICE_PURCHASE_ORDER_NOT_FOUND';
+  end if;
+  if v_wanted is not null and (jsonb_typeof(v_wanted) <> 'array' or exists (
+    select 1 from jsonb_array_elements(v_wanted) w where jsonb_typeof(w) is distinct from 'object' or (w ->> 'id') is null
+      or coalesce(w ->> 'quantity', '') !~ '^[0-9]{1,12}([.][0-9]{1,6})?$' or (w ->> 'quantity')::numeric <= 0)) then
+    raise exception 'lines is a list of { id, quantity } with a positive quantity' using errcode = '22023', hint = 'INVOICE_SOURCE_INVALID';
+  end if;
+  -- Per line: received less billed. A bill entered by hand has no link, so its
+  -- quantity is spread over the product's lines in their order.
+  with billed as (
+    select z."product_id"::text as variant, sum(z."quantity") as quantity
+    from "better_supabase"."invoice_lines" z join "better_supabase"."invoices" b on b."id" = z."parent_id"
+    where b."purchase_order_id" = v_order."id" and b."kind" = 'invoice'
+      and b."status" <> 'void'
+    group by 1
+  ), rows as (
+    select y."id" as id, y."variant_id"::text as variant, least(y."quantity_received", y."quantity_ordered")::numeric as received,
+      coalesce(sum(least(y."quantity_received", y."quantity_ordered")) over (partition by y."variant_id" order by y."id" rows between unbounded preceding and 1 preceding), 0)::numeric as earlier,
+      coalesce((select sum(k."quantity") from "better_supabase"."document_links" k where k."source_type" = 'purchase_order' and k."source_line_id" = y."id"::text
+        and k."target_type" = 'invoice' and k."released_at" is null), 0)::numeric as taken
+    from "better_supabase"."purchase_order_lines" y where y."purchase_order_id" = v_order."id"
+  )
+  select coalesce(jsonb_object_agg(r.id, r.received - greatest(r.taken, least(r.received, greatest(coalesce(b.quantity, 0) - r.earlier, 0)))), '{}'::jsonb)
+    into v_open
+  from rows r left join billed b on b.variant = r.variant;
+  if exists (select 1 from jsonb_array_elements(coalesce(v_wanted, '[]'::jsonb)) w
+    where (w ->> 'quantity')::numeric > coalesce((v_open ->> (w ->> 'id'))::numeric, 0)) then
+    raise exception 'a line is billed for more than was received and not yet billed' using errcode = '22023', hint = 'INVOICE_SOURCE_QUANTITY';
+  end if;
+  select jsonb_agg(jsonb_build_object('description', coalesce((select v."sku" from "better_supabase"."product_variants" v where v."id" = y."variant_id"), y."variant_id"::text),
+      'quantity', q.quantity, 'unitAmount', y."unit_cost"::text, 'product', jsonb_build_object('type', 'product_variant', 'id', y."variant_id"::text), 'taxRateBps', y."tax_rate_bps", 'taxCode', y."tax_code") order by y."id"),
+    jsonb_agg(jsonb_build_object('sourceLineId', y."id", 'quantity', q.quantity) order by y."id")
+    into v_lines, v_taken
+  from "better_supabase"."purchase_order_lines" y
+  cross join lateral (
+    select case when v_wanted is null then (v_open ->> y."id"::text)::numeric
+      else (select sum((w ->> 'quantity')::numeric) from jsonb_array_elements(v_wanted) w where w ->> 'id' = y."id"::text) end as quantity
+  ) q
+  where y."purchase_order_id" = v_order."id" and q.quantity > 0;
+  if v_lines is null then
+    raise exception 'nothing was received that is not billed yet' using errcode = '55000', hint = 'INVOICE_SOURCE_NOT_READY';
+  end if;
+  v_invoice := "better_supabase"."create_invoice"(v_order."tenant_id",
+    jsonb_build_object('title', 'Purchase order' || coalesce(' ' || v_order."number"::text, ''), 'company', jsonb_build_object('type', v_order."supplier_type", 'id', v_order."supplier_id"))
+      || (v_attrs - 'lines' - 'origin')
+      || jsonb_build_object('direction', 'purchase', 'purchaseOrderId', v_order."id", 'currency', v_order."currency"),
+    v_lines);
+  perform "better_supabase"."record_document_flow"(v_order."tenant_id", 'purchase_order', v_order."id"::text, 'invoice', v_invoice ->> 'id', v_taken, 'copy', null);
+  return v_invoice;
+end;
+$$;
+revoke execute on function "better_supabase"."invoice_from_purchase_order"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."invoice_from_purchase_order"(uuid, jsonb) to authenticated, service_role;
 
 -- The shared body of the invoice and credit_note import targets (ADR 0141).
 -- item.data is { number, issuedOn, dueOn?, status?, title?, currency, termsDays?, note?,
@@ -11357,7 +11568,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:ba0e886a243bb25a66a0fb9f9c781c95259af5bc0da6821dddd5c03555a793b8
+-- @bsb-hash sha256:8dcfe122465039b745a17a17ffff830e45f6c178dd59856296d3c81ae0cb3af7
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -11370,6 +11581,11 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
   select "tenant_id" from "better_supabase"."ledger_accounts" where "managed_by" = 'invoices' and "holder_type" = 'invoice_party'
 ) x;
 
+
+insert into "better_supabase"."automation_defaults" ("key", "block", "subject_type", "trigger", "name", "description", "actions", "enabled")
+values ('invoices.order_to_invoice', 'invoices', 'order', 'order.fulfilled', 'Invoice each fulfilled order', 'Creates a draft invoice for what the order delivered and no invoice has yet, for the order''s buyer.', '[{"kind":"invoices.from_order"}]'::jsonb, false)
+on conflict ("key") do update set "subject_type" = excluded."subject_type", "trigger" = excluded."trigger", "name" = excluded."name", "description" = excluded."description", "actions" = excluded."actions", "enabled" = excluded."enabled", "block" = excluded."block", "updated_at" = now();
+
 insert into better_supabase.blocks (name, version, mode)
 values ('invoices', 6, 'managed')
 on conflict (name) do update
@@ -11378,7 +11594,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:454c29a501d0a77304a84325c6fbdf8dad740df089600a5caca454aaed406efd
+-- @bsb-hash sha256:3ca03e7dcee977fcb95659d1570241011ff55d3f27598463c5cb8ad86ede0e17
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11759,6 +11975,7 @@ begin
   if v_row."origin_id" is not null then
     
   end if;
+
   null;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
       'balance', (x."total" + coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total")::text,
@@ -13073,6 +13290,7 @@ begin
   else
     perform "app_private"."set_invoice_lines"(v_row."id", credit_invoice.lines);
   end if;
+  
   null;
   if credit_invoice.fixed_number is not null then
     perform "app_private"."issue_invoice"(v_row."id", coalesce(credit_invoice.issued_on, current_date), null, null, credit_invoice.fixed_number);
@@ -16483,7 +16701,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:92eb8bf6bc80a8cfc67d7e313e3afcf4d5dd6d6d3d2257147cc451f91c197d38
+-- @bsb-hash sha256:f9eac5e564179beadd588aae459f9710614ae2ec94de98eaaef68d4d011f98b9
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16859,6 +17077,7 @@ begin
   if v_row."origin_id" is not null then
     
   end if;
+
   null;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
       'balance', (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total")::text,
@@ -18173,6 +18392,7 @@ begin
   else
     perform "better_supabase"."set_invoice_lines"(v_row."id", credit_invoice.lines);
   end if;
+  
   null;
   if credit_invoice.fixed_number is not null then
     perform "better_supabase"."issue_invoice"(v_row."id", coalesce(credit_invoice.issued_on, current_date), null, null, credit_invoice.fixed_number);
@@ -22189,7 +22409,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:18c489a59053b211f4a4fa20888b0a0ef3366732b363e1fae3828af1d77bd58f
+-- @bsb-hash sha256:8a119ee17cf039b6b7784673e97bf54cb75f1f7cea95e528858c3aa4e15407b4
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22540,6 +22760,7 @@ begin
   if v_row."origin_id" is not null then
     
   end if;
+
   null;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
       'balance', (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total")::text,
@@ -23855,6 +24076,7 @@ begin
   else
     perform "better_supabase"."set_invoice_lines"(v_row."id", credit_invoice.lines);
   end if;
+  
   null;
   if credit_invoice.fixed_number is not null then
     perform "better_supabase"."issue_invoice"(v_row."id", coalesce(credit_invoice.issued_on, current_date), null, null, credit_invoice.fixed_number);
@@ -27262,7 +27484,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:d6164064c9e8c8b50909c1ab4bb70a3e94f6adedf4d88292d6294ec72c7e44f2
+-- @bsb-hash sha256:2f1801ce498680b5adbf5767e6f7eb6ee3cd88a2041f6fce246ec723bd4fc07e
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27638,6 +27860,7 @@ begin
   if v_row."origin_id" is not null then
     
   end if;
+
   null;
   return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text, 'paid_total', x."paid_total"::text, 'credited_total', x."credited_total"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount_early', x."discount_amount_early"::text) || jsonb_build_object(
       'balance', (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total")::text,
@@ -28952,6 +29175,7 @@ begin
   else
     perform "better_supabase"."set_invoice_lines"(v_row."id", credit_invoice.lines);
   end if;
+  
   null;
   if credit_invoice.fixed_number is not null then
     perform "better_supabase"."issue_invoice"(v_row."id", coalesce(credit_invoice.issued_on, current_date), null, null, credit_invoice.fixed_number);

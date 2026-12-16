@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { isDocumentType, storedType } from "../document-type.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   ensureCheck,
@@ -159,6 +160,7 @@ function dealWon(ctx: BlockSqlContext, row: string): string {
   }
 
   const deals = ctx.of("deals");
+  const deal = storedType(deals, "deals", "deal");
   const r = (column: string): string => ctx.col("requests", column);
 
   const quoteLookup =
@@ -166,17 +168,17 @@ function dealWon(ctx: BlockSqlContext, row: string): string {
     ctx.of("quotes").mode !== "custom" &&
     ctx.of("quotes").has("quotes", "originType")
       ? `
-  elsif ${row}.${r("subjectType")} = 'quote' and ${row}.${r("subjectId")} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+  elsif ${isDocumentType(`${row}.${r("subjectType")}`, storedType(ctx.of("quotes"), "quotes", "quote"))} and ${row}.${r("subjectId")} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     select x.${ctx.of("quotes").col("quotes", "originId")} into v_origin from ${ctx.of("quotes").table("quotes")} x
     where x.${ctx.of("quotes").col("quotes", "id")} = ${row}.${r("subjectId")}::uuid
-      and x.${ctx.of("quotes").col("quotes", "originType")} = 'deal';
+      and ${isDocumentType(`x.${ctx.of("quotes").col("quotes", "originType")}`, deal)};
     if v_origin ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
       v_deal := v_origin::uuid;
     end if;`
       : "";
 
   return `
-  if ${row}.${r("subjectType")} = 'deal' and ${row}.${r("subjectId")} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+  if ${isDocumentType(`${row}.${r("subjectType")}`, deal)} and ${row}.${r("subjectId")} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     v_deal := ${row}.${r("subjectId")}::uuid;${quoteLookup}
   end if;
   if v_deal is not null then

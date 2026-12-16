@@ -9,6 +9,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 
+import { ORDER_TO_INVOICE } from "../../blocks/invoices/automations.ts";
 import { sqlString } from "../../core/template.ts";
 import {
   accountingContributions,
@@ -32,6 +33,7 @@ import {
   templateColumnSql,
   templateGuardSql,
 } from "../template-rows-sql.ts";
+import { invoiceDocuments } from "./document-contributions.ts";
 import { invoiceAccountingSources } from "./invoices-accounting.ts";
 import {
   APPROVAL_EVENTS,
@@ -50,6 +52,10 @@ import {
   DUNNING_LEVELS_TABLE,
   dunningTableSql,
 } from "./invoices-collections.ts";
+import {
+  invoiceConversions,
+  invoiceConversionsSql,
+} from "./invoices-conversions.ts";
 import {
   DUNNING_HISTORY_TABLE,
   DUNNING_RUN_ITEMS_TABLE,
@@ -187,7 +193,38 @@ const NAMES: BlockSqlNames = {
       "quote",
       "invoice_from_quote",
     ),
-    link("fromOrder", "conversion", "invoice", "orders", "order"),
+    link(
+      "fromOrder",
+      "conversion",
+      "invoice",
+      "orders",
+      "order",
+      "invoice_from_order",
+    ),
+    link(
+      "fromContract",
+      "conversion",
+      "invoice",
+      "contracts",
+      "contract",
+      "invoice_from_contract",
+    ),
+    link(
+      "fromPurchaseOrder",
+      "conversion",
+      "invoice",
+      "inventory",
+      "purchase_order",
+      "invoice_from_purchase_order",
+    ),
+    link(
+      "fromWorkOrder",
+      "conversion",
+      "invoice",
+      "dispatch",
+      "work_order",
+      "invoice_from_work_order",
+    ),
   ],
   entities: {
     invoice: {
@@ -800,7 +837,7 @@ function build(ctx: BlockSqlContext): string {
 -- Invoices an organization sends its own customers and the bills its
 -- suppliers send it: drafts with lines, a number on issue, payments, credit
 -- notes, void and write-off, aging and the three-way match of a bill.
-${tables(ctx, n)}${invoiceFunctions(ctx, n)}${sourceFunctions(ctx, n)}${invoiceImportFunctions(ctx, n)}${billingPartyReportSql(ctx, { name: n.fn("document_totals_by_billing_party"), argument: "document", lines: "lines" })}${accountingSourcesSql(ctx, invoiceAccountingSources(ctx))}`;
+${tables(ctx, n)}${invoiceFunctions(ctx, n)}${sourceFunctions(ctx, n)}${invoiceConversionsSql(ctx, n)}${invoiceImportFunctions(ctx, n)}${billingPartyReportSql(ctx, { name: n.fn("document_totals_by_billing_party"), argument: "document", lines: "lines" })}${accountingSourcesSql(ctx, invoiceAccountingSources(ctx))}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -918,6 +955,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     ...eDeliveryContract(ctx),
     ...repairContract(ctx),
     ...taskMaterialsContract(ctx),
+    ...invoiceConversions(ctx),
   ];
 }
 
@@ -929,6 +967,8 @@ export const INVOICES: BlockSqlDefinition = {
     "Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.",
   requires: ["memberships", "permissions", "subjects", "ledger"],
   integrates: [
+    "automations",
+    "document-links",
     "outbox",
     "promotions",
     "audit",
@@ -937,6 +977,7 @@ export const INVOICES: BlockSqlDefinition = {
     "numbering",
     "legal-entities",
     "quotes",
+    "contracts",
     "relations",
     "accounting",
     "tax",
@@ -945,6 +986,7 @@ export const INVOICES: BlockSqlDefinition = {
     "orders",
     "shipments",
     "billable-time",
+    "time-entries",
     "templates",
     "tasks",
   ],
@@ -960,9 +1002,16 @@ export const INVOICES: BlockSqlDefinition = {
       sql: () => "",
     },
   ],
-  data: (ctx) => (openItemsEnabled(ctx) ? rebuildOpenItemsData(ctx) : ""),
+  data: (ctx) =>
+    [
+      openItemsEnabled(ctx) ? rebuildOpenItemsData(ctx) : "",
+      ctx.mode === "custom" ? "" : ctx.automation(ORDER_TO_INVOICE),
+    ]
+      .filter((sql) => sql !== "")
+      .join("\n\n"),
   names: NAMES,
   contributes: {
+    "document-links": invoiceDocuments,
     accounting: (own) =>
       accountingContributions(own, invoiceAccountingSources(own)),
     imports: invoiceImportTargets,

@@ -27,6 +27,7 @@ import type {
   InvoiceCollection,
   InvoicePaymentTerms,
 } from "./collections.ts";
+import type { InvoiceConversions } from "./conversions.ts";
 import type {
   EInvoiceDelivery,
   InvoiceEDelivery,
@@ -73,6 +74,7 @@ import {
   invoiceCollections,
   paymentTermsOf,
 } from "./collections.ts";
+import { invoiceConversions } from "./conversions.ts";
 import { invoiceEDelivery } from "./e-delivery.ts";
 import { invoiceListSurface } from "./lists.ts";
 import { invoiceOpenItems } from "./open-items.ts";
@@ -355,6 +357,7 @@ export interface Invoices<F extends object = Record<never, never>>
     InvoiceCollections<Invoice<F>>,
     InvoiceOpenItems<Invoice<F>>,
     InvoiceEDelivery<Invoice<F>>,
+    InvoiceConversions<Invoice<F>>,
     InvoiceSources {
   create(input: {
     organizationId: string;
@@ -1135,6 +1138,7 @@ export function createInvoices<
       (input) => client.create(input),
       (input) => client.issue(input),
     ),
+    ...invoiceConversions(call, invoice),
     ...invoiceSources(call),
     match: (invoiceId) =>
       call("purchase_bill_match", { invoice: invoiceId }, matchOf),

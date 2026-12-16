@@ -27,6 +27,7 @@ import {
 } from "../shared.ts";
 import { subjectReadable, subjectsOption } from "../subjects.ts";
 import { writerCall } from "./direct-approver.ts";
+import { timeEntryDocuments } from "./document-contributions.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
@@ -103,7 +104,17 @@ const EVENTS: BlockSqlEvents<TimeEntriesEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
-  links: [link("task", "reference", "time_entry", "tasks", "task")],
+  links: [
+    link("task", "reference", "time_entry", "tasks", "task"),
+    link(
+      "fromWorkOrder",
+      "conversion",
+      "time_entry",
+      "dispatch",
+      "work_order",
+      "time_from_work_order",
+    ),
+  ],
   entities: {
     time_entry: {
       table: "entries",
@@ -1083,7 +1094,10 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 const REQUIRES = ["memberships", "permissions", "approvals"] as const;
 
 export const TIME_ENTRIES: BlockSqlDefinition = {
-  contributes: TIME_ENTRIES_CONTRIBUTES,
+  contributes: {
+    ...TIME_ENTRIES_CONTRIBUTES,
+    "document-links": timeEntryDocuments,
+  },
   name: "time-entries",
   providerOptional: {
     approverFor:

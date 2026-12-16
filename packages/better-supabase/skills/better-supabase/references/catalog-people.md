@@ -13,7 +13,7 @@ Time entries with one running timer per member and no overlaps, on any record, b
 - Client: `timeEntriesBlock` from `better-supabase/blocks/time-entries`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `approvals`
-- Works with: `outbox`, `audit`, `employees`, `approvals`
+- Works with: `outbox`, `audit`, `employees`, `approvals`, `document-links`
 - Entities: `time_entry`, `timesheet`
 - Tables: `time_entries`, `timesheets`
 - Permission keys: `time_entries.read`, `time_entries.track`, `time_entries.approve`, `time_entries.manage`
@@ -28,7 +28,7 @@ Jobs and applications on a pipeline per job, candidates from config.recordTypes,
 - Client: `hiringBlock` from `better-supabase/blocks/hiring`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `outbox`, `automations`, `employees`, `pipelines`
+- Works with: `outbox`, `automations`, `employees`, `document-links`, `pipelines`
 - Entities: `job_opening`, `application`, `interview`
 - Tables: `job_openings`, `applications`, `interviews`
 - Permission keys: `hiring.read`, `hiring.write`, `hiring.manage`
@@ -43,7 +43,7 @@ Employees with or without an account, a manager, team, job title, employment typ
 - Client: `employeesBlock` from `better-supabase/blocks/employees`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `relations`, `hiring`, `time-entries`, `approvals`, `teams`, `enrollments`, `shifts`
+- Works with: `document-links`, `outbox`, `relations`, `hiring`, `time-entries`, `approvals`, `teams`, `enrollments`, `shifts`
 - Entities: `employee`
 - Tables: `employees`
 - Permission keys: `employees.read`, `employees.write`, `employees.read_sensitive`

@@ -71,6 +71,17 @@ export type {
   PaymentAllocationLine,
 } from "./open-items.ts";
 
+export {
+  invoiceFromOrderAction,
+  type InvoiceFromOrderClients,
+  type InvoiceFromOrderOptions,
+  type InvoiceFromOrderOutcome,
+} from "./actions.ts";
+
+export { INVOICES_AUTOMATIONS, ORDER_TO_INVOICE } from "./automations.ts";
+
+export type { ConversionLine, InvoiceConversions } from "./conversions.ts";
+
 export type {
   InvoicedSources,
   InvoiceSource,

@@ -184,6 +184,29 @@ export interface TimeInvoice {
   readonly entryIds: readonly string[];
 }
 
+/** The time entries of a posted work order. */
+export interface WorkOrderTime {
+  readonly workOrderId: string;
+  readonly entryIds: readonly string[];
+  /** `false` when an earlier call had logged them. */
+  readonly created: boolean;
+}
+
+export interface InvoiceFromWorkOrderInput extends Omit<
+  InvoiceFromTimeInput,
+  keyof BillableTimeQuery
+> {
+  readonly workOrderId: string;
+  /** The unit amount of each part on the work order, by part id. */
+  readonly partAmounts?: Readonly<Record<string, Money>>;
+}
+
+/** The draft invoice `invoiceWorkOrder` created or found. */
+export interface WorkOrderInvoice {
+  readonly invoiceId: string;
+  readonly total: Money;
+}
+
 /** A time entry on an invoice, with what it was billed at. */
 export interface InvoicedTimeEntry {
   readonly entryId: string;
@@ -404,6 +427,22 @@ export interface BillableTime extends BillableTimeHours {
    * `TIME_RATE_MISSING`, `BILLABLE_TIME_CURRENCIES` or `BILLABLE_TIME_EMPTY`.
    */
   invoice(input?: InvoiceFromTimeInput): AsyncResult<TimeInvoice>;
+  /**
+   * Logs the billable journal lines of a posted work order as time entries of
+   * the technicians, once. With the dispatch and document-links blocks. Needs
+   * `dispatch.read` and the permission to log time for others.
+   */
+  logWorkOrder(workOrderId: string): AsyncResult<WorkOrderTime>;
+  /**
+   * Bills a posted work order once: its billable time at the rate card and its
+   * parts at `partAmounts`. A second call returns the invoice, until that is
+   * voided or deleted. Fails with `BILLABLE_TIME_PART_AMOUNT` for a part
+   * without an amount. Needs `billable_time.invoice`, `invoices.write` and
+   * `dispatch.read`.
+   */
+  invoiceWorkOrder(
+    input: InvoiceFromWorkOrderInput,
+  ): AsyncResult<WorkOrderInvoice>;
   /** The entries an invoice billed. */
   invoicedEntries(
     input: { invoiceId: string } & { readonly pageSize?: number },
@@ -645,6 +684,20 @@ function fireArg(input: FireChargesInput): Record<string, unknown> {
 }
 
 /** A scope as the `jsonb` the SQL reads; absent fields stay absent. */
+/** The `create_invoice` attributes of an invoice from time. */
+function invoiceAttrs(
+  input: Omit<InvoiceFromTimeInput, keyof BillableTimeQuery>,
+): Record<string, unknown> {
+  return {
+    ...optional("currency", input.currency),
+    ...optional("title", input.title),
+    ...optional("company", input.company),
+    ...optional("contact", input.contact),
+    ...optional("termsDays", input.termsDays),
+    ...optional("note", input.note),
+  };
+}
+
 function scopeArg(scope: BillableTimeScope): Record<string, unknown> {
   return {
     ...optional("subject", scope.subject),
@@ -756,14 +809,7 @@ export function createBillableTime(options: BillableTimeOptions): BillableTime {
           "invoice_charges",
           {
             tenant: organizationId,
-            attrs: {
-              ...optional("currency", input.currency),
-              ...optional("title", input.title),
-              ...optional("company", input.company),
-              ...optional("contact", input.contact),
-              ...optional("termsDays", input.termsDays),
-              ...optional("note", input.note),
-            },
+            attrs: invoiceAttrs(input),
             scope: {
               ...optional("subject", input.subject),
               ...optional("chargeIds", input.chargeIds),
@@ -896,6 +942,40 @@ export function createBillableTime(options: BillableTimeOptions): BillableTime {
             };
           },
         ),
+      ),
+    logWorkOrder: (workOrderId) =>
+      call("time_from_work_order", { work_order_id: workOrderId }, (value) => {
+        const row = recordOf(value, "time_from_work_order");
+
+        return {
+          workOrderId: textOf(row["workOrderId"]),
+          entryIds: idsOf(row["entryIds"], "entryIds"),
+          created: row["created"] === true,
+        };
+      }),
+    invoiceWorkOrder: ({ workOrderId, partAmounts = {}, ...input }) =>
+      call(
+        "invoice_from_work_order",
+        {
+          work_order_id: workOrderId,
+          attrs: {
+            ...invoiceAttrs(input),
+            partAmounts: Object.fromEntries(
+              Object.entries(partAmounts).map(([part, amount]) => [
+                part,
+                amountText(amount),
+              ]),
+            ),
+          },
+        },
+        (value) => {
+          const row = recordOf(value, "invoice_from_work_order");
+
+          return {
+            invoiceId: textOf(row["id"]),
+            total: moneyOf(row["total"], row["currency"], "total"),
+          };
+        },
       ),
     invoicedEntries: ({ invoiceId, ...list }) =>
       call(
