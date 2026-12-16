@@ -4,6 +4,7 @@ import { CHUNK_CONTRACT } from "./imports-chunks.ts";
 import { HASH_CONTRACT } from "./imports-hashes.ts";
 import { mappingContract } from "./imports-mappings.ts";
 import { pullContract } from "./imports-pulls.ts";
+import { revertContract } from "./imports-revert.ts";
 
 /** The functions the imports module grants. */
 export function importContract(
@@ -90,5 +91,6 @@ export function importContract(
     ...HASH_CONTRACT,
     ...pullContract(ctx),
     ...mappingContract(ctx),
+    ...revertContract(ctx),
   ];
 }

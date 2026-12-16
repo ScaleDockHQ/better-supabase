@@ -8,7 +8,12 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { schemaPreamble, SERVICE_CALLER, serviceGrant } from "../shared.ts";
+import {
+  lockTable,
+  schemaPreamble,
+  SERVICE_CALLER,
+  serviceGrant,
+} from "../shared.ts";
 
 const EVENTS: BlockSqlEvents<CredentialsEvents> = {
   "credential.updated": {
@@ -43,8 +48,27 @@ const NAMES: BlockSqlNames = {
       },
       optional: ["tenant", "scope", "vaultId", "secret", "updatedAt"],
     },
+    certificates: {
+      name: "credential_certificates",
+      app: {},
+      optionalTable: true,
+      omitUnless: { option: "certificates", value: true },
+      lifecycle: { tenant: "tenant" },
+      columns: {
+        provider: "provider",
+        name: "name",
+        tenant: "tenant",
+        subject: "subject",
+        issuer: "issuer",
+        serialNumber: "serial_number",
+        fingerprint: "fingerprint",
+        validFrom: "valid_from",
+        validTo: "valid_to",
+        updatedAt: "updated_at",
+      },
+    },
   },
-  options: ["secretStorage"],
+  options: ["certificates", "secretStorage"],
   events: EVENTS,
 };
 
@@ -212,6 +236,113 @@ create trigger ${trigger} after delete or update of ${id} on ${t}
   for each row execute function ${ctx.fn("drop_credential_vault_secret")}();`;
 }
 
+const certificatesOn = (ctx: BlockSqlContext): boolean =>
+  ctx.option("certificates") === true;
+
+/**
+ * Forgets what `credential_certificates` said about a replaced or deleted
+ * secret.
+ */
+function forgetCertificate(ctx: BlockSqlContext, name: string): string {
+  if (!certificatesOn(ctx)) {
+    return "";
+  }
+
+  const c = (logical: string): string => ctx.col("certificates", logical);
+
+  return `
+  delete from ${ctx.table("certificates")} c where c.${c("provider")} = ${name}.provider and c.${c("name")} = ${name}.name;`;
+}
+
+/**
+ * `options.certificates`: what a client certificate says about itself, beside
+ * the secret that holds it, so listing what expires decrypts nothing.
+ */
+function certificates(ctx: BlockSqlContext): string {
+  if (!certificatesOn(ctx)) {
+    return "";
+  }
+
+  const fn = (name: string): string => ctx.fn(name);
+  const t = ctx.table("certificates");
+  const c = (logical: string): string => ctx.col("certificates", logical);
+
+  const index = ctx.naming.rename("credential_certificates_valid_to_idx");
+
+  return `
+
+create table if not exists ${t} (
+  ${c("provider")} text not null,
+  ${c("name")} text not null,
+  ${c("tenant")} text,
+  ${c("subject")} text not null,
+  ${c("issuer")} text not null,
+  ${c("serialNumber")} text not null,
+  ${c("fingerprint")} text not null,
+  ${c("validFrom")} timestamptz not null,
+  ${c("validTo")} timestamptz not null,
+  ${c("updatedAt")} timestamptz not null default now(),
+  primary key (${c("provider")}, ${c("name")}),
+  check (${c("validTo")} > ${c("validFrom")})
+);
+create index if not exists ${index} on ${t} (${c("validTo")});
+${lockTable(t)}
+
+-- Stores a client certificate with its private key as one credential, and what
+-- the certificate says about itself in ${t.replaceAll('"', "")}.
+create or replace function ${fn("credential_certificate_set")}(provider text, name text, secret text, details jsonb, description text default null)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid;
+begin${guard("credential_certificate_set")}
+  v_id := ${fn("credential_set")}(credential_certificate_set.provider, credential_certificate_set.name, credential_certificate_set.secret, credential_certificate_set.description);
+  insert into ${t} (${["provider", "name", "tenant", "subject", "issuer", "serialNumber", "fingerprint", "validFrom", "validTo"].map(c).join(", ")})
+  values (
+    credential_certificate_set.provider, credential_certificate_set.name,
+    substring(credential_certificate_set.name from '^tenant/([^/]+)/.'),
+    details ->> 'subject', details ->> 'issuer', details ->> 'serialNumber', details ->> 'fingerprint',
+    (details ->> 'validFrom')::timestamptz, (details ->> 'validTo')::timestamptz
+  );
+  return v_id;
+end;
+$$;
+${serviceGrant(`${fn("credential_certificate_set")}(text, text, text, jsonb, text)`)}
+
+-- The stored client certificates, first to expire first, without their keys.
+create or replace function ${fn("credential_certificates")}(provider text, tenant text default null, expires_before timestamptz default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (${SERVICE_CALLER}) then
+    raise exception 'only the service role reads and writes credentials'
+      using errcode = '42501', hint = 'CREDENTIALS_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'secret', case when c.${c("tenant")} is null then c.${c("name")} else substr(c.${c("name")}, length(c.${c("tenant")}) + 9) end,
+      'tenant', c.${c("tenant")}, 'subject', c.${c("subject")}, 'issuer', c.${c("issuer")},
+      'serialNumber', c.${c("serialNumber")}, 'fingerprint', c.${c("fingerprint")},
+      'validFrom', c.${c("validFrom")}, 'validTo', c.${c("validTo")}, 'updatedAt', c.${c("updatedAt")}
+    ) order by c.${c("validTo")}, c.${c("name")}), '[]'::jsonb)
+    from ${t} c
+    where c.${c("provider")} = credential_certificates.provider
+      and (credential_certificates.tenant is null or c.${c("tenant")} = credential_certificates.tenant)
+      and (credential_certificates.expires_before is null or c.${c("validTo")} < credential_certificates.expires_before)
+      and ${fn("credential_get")}(c.${c("provider")}, c.${c("name")}) is not null
+  );
+end;
+$$;
+${serviceGrant(`${fn("credential_certificates")}(text, text, timestamptz)`)}`;
+}
+
 /** The three functions over an app's own secrets table. */
 function adopted(ctx: BlockSqlContext): string {
   const fn = (name: string): string => ctx.fn(name);
@@ -325,7 +456,7 @@ begin${guard("credential_set")}
     insert into ${t} (${insertColumns.join(", ")})
     values (${insertValues.join(", ")});
   end if;
-  ${credentialEvent(ctx, "credential.updated", "credential_set")}
+  ${credentialEvent(ctx, "credential.updated", "credential_set")}${forgetCertificate(ctx, "credential_set")}
   return v_vault;
 end;
 $$;
@@ -339,7 +470,7 @@ security definer
 set search_path = ''
 as $$
 declare${del.declare}
-begin${guard("credential_delete")}${del.parse}
+begin${guard("credential_delete")}${forgetCertificate(ctx, "credential_delete")}${del.parse}
   delete from ${t} s where ${del.match};
   if not found then
     return false;
@@ -349,7 +480,7 @@ begin${guard("credential_delete")}${del.parse}
 end;
 $$;
 ${serviceGrant(`${fn("credential_delete")}(text, text)`)}
-${vaultCleanup(ctx, vault)}`;
+${vaultCleanup(ctx, vault)}${certificates(ctx)}`;
 }
 
 function build(ctx: BlockSqlContext): string {
@@ -415,7 +546,7 @@ begin${guard("credential_set")}
   else
     perform vault.update_secret(v_id, credential_set.secret);
   end if;
-  ${credentialEvent(ctx, "credential.updated", "credential_set")}
+  ${credentialEvent(ctx, "credential.updated", "credential_set")}${forgetCertificate(ctx, "credential_set")}
   return v_id;
 end;
 $$;
@@ -428,7 +559,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-begin${guard("credential_delete")}
+begin${guard("credential_delete")}${forgetCertificate(ctx, "credential_delete")}
   delete from vault.secrets s where s.name = ${secretName("credential_delete")};
   if not found then
     return false;
@@ -437,10 +568,10 @@ begin${guard("credential_delete")}
   return true;
 end;
 $$;
-${serviceGrant(`${fn("credential_delete")}(text, text)`)}`;
+${serviceGrant(`${fn("credential_delete")}(text, text)`)}${certificates(ctx)}`;
 }
 
-function contract(): readonly BlockSqlContractFunction[] {
+function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   return [
     { name: "credential_get", args: ["text", "text"], returns: "text" },
     {
@@ -449,6 +580,20 @@ function contract(): readonly BlockSqlContractFunction[] {
       returns: "uuid",
     },
     { name: "credential_delete", args: ["text", "text"], returns: "boolean" },
+    ...(certificatesOn(ctx)
+      ? [
+          {
+            name: "credential_certificate_set",
+            args: ["text", "text", "text", "jsonb", "text"],
+            returns: "uuid",
+          },
+          {
+            name: "credential_certificates",
+            args: ["text", "text", "timestamptz"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
   ];
 }
 

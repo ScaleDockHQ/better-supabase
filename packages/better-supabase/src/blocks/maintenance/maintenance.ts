@@ -114,10 +114,39 @@ export interface MaintenanceMeter {
   readonly name: string;
   readonly unit: string;
   readonly assetId?: string;
-  /** The latest reading, a decimal string. */
+  /** The latest reading as the meter shows it, a decimal string. */
   readonly reading: string;
+  /**
+   * The lifetime total over every replacement, a decimal string. Plans count in
+   * it, so a replaced meter never moves them.
+   */
+  readonly total: string;
+  /**
+   * The unit of the asset's own readings the meter follows: a reading of either
+   * one reaches both.
+   */
+  readonly assetUnit?: string;
   readonly readAt?: Temporal.Instant;
   readonly createdAt: Temporal.Instant;
+}
+
+/** One reading in a meter's history. */
+export interface MaintenanceMeterReading {
+  readonly id: string;
+  readonly meterId: string;
+  /** A decimal string. */
+  readonly value: string;
+  readonly readAt: Temporal.Instant;
+  readonly readBy?: string;
+  /** Whether it is the first reading of a new or reset meter. */
+  readonly replaced: boolean;
+  /** Why the meter was replaced or the reading corrected. */
+  readonly reason?: string;
+  /** The wrong reading this one stands in for. */
+  readonly correctsId?: string;
+  /** Set when the reading was corrected or taken back. */
+  readonly voidedAt?: Temporal.Instant;
+  readonly voidedBy?: string;
 }
 
 /** A calibration of an instrument. */
@@ -287,16 +316,64 @@ export interface Maintenance {
     readonly name: string;
     readonly unit: string;
     readonly assetId?: string;
+    /**
+     * The unit of the asset's own readings to follow, such as `km`. Default:
+     * the meter's unit, unless another meter follows it; `null` follows none.
+     * Needs the `assets` block.
+     */
+    readonly assetUnit?: string | null;
   }): AsyncResult<MaintenanceMeter>;
   /**
-   * Records a reading, never below the previous one; needs
-   * `maintenance.record`.
+   * Records a reading; needs `maintenance.record`. It is never below the
+   * reading before it, nor above the one after it. After a wrong high reading,
+   * use `correctReading`; after a new meter, `replaceMeter`.
    */
   recordReading(input: {
     meterId: string;
     value: string | number;
     readAt?: Temporal.Instant | undefined;
   }): AsyncResult<MaintenanceMeter>;
+  /**
+   * Corrects a reading, or takes it back with `value: null`. The wrong one
+   * stays in `listReadings({ voided: true })`. Needs `maintenance.manage`, or
+   * `maintenance.record` for a reading the caller recorded.
+   */
+  correctReading(input: {
+    readingId: string;
+    value: string | number | null;
+    /** 1 to 500 characters. */
+    reason: string;
+  }): AsyncResult<MaintenanceMeter>;
+  /**
+   * Starts a new or reset meter. The lifetime `total` goes on, so plans keep
+   * their place. Needs `maintenance.manage`.
+   */
+  replaceMeter(input: {
+    meterId: string;
+    /** 1 to 500 characters. */
+    reason: string;
+    /** What the new meter shows. Default 0. */
+    startValue?: string | number | undefined;
+    /** What the old meter showed last. Default: its latest reading. */
+    finalValue?: string | number | undefined;
+    replacedAt?: Temporal.Instant | undefined;
+  }): AsyncResult<MaintenanceMeter>;
+  /**
+   * Makes a meter follow the readings of its asset in `assetUnit`, or stop with
+   * `null`. Needs the `assets` block and `maintenance.manage`.
+   */
+  followAsset(input: {
+    meterId: string;
+    assetUnit: string | null;
+  }): AsyncResult<MaintenanceMeter>;
+  /** A meter's readings, newest first; needs `maintenance.read`. */
+  listReadings(input: {
+    meterId: string;
+    /** `true` includes the corrected readings. */
+    voided?: boolean | undefined;
+    /** 1 to 200. Default 50. */
+    limit?: number | undefined;
+  }): AsyncResult<readonly MaintenanceMeterReading[]>;
   /**
    * One keyset page of meters, by name unless `sort` says otherwise, with
    * `hasMore` and a `nextCursor` to pass as `after`.
@@ -431,9 +508,28 @@ function meterOf(value: unknown, fn: string): MaintenanceMeter {
     name: textOf(row["name"]),
     unit: textOf(row["unit"]),
     reading: textOf(row["reading"]),
+    total: optionalText(row["total"]) ?? textOf(row["reading"]),
+    ...optional("assetUnit", optionalText(row["assetUnit"])),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
     ...optional("assetId", optionalText(row["assetId"])),
     ...optional("readAt", optionalInstant(row["readAt"])),
+  };
+}
+
+function readingOf(value: unknown, fn: string): MaintenanceMeterReading {
+  const row = recordOf(value, fn);
+
+  return {
+    id: textOf(row["id"]),
+    meterId: textOf(row["meterId"]),
+    value: textOf(row["value"]),
+    readAt: requiredInstant(row["readAt"], "readAt"),
+    replaced: row["replaced"] === true,
+    ...optional("readBy", optionalText(row["readBy"])),
+    ...optional("reason", optionalText(row["reason"])),
+    ...optional("correctsId", optionalText(row["correctsId"])),
+    ...optional("voidedAt", optionalInstant(row["voidedAt"])),
+    ...optional("voidedBy", optionalText(row["voidedBy"])),
   };
 }
 
@@ -613,9 +709,51 @@ export function createMaintenance(options: MaintenanceOptions): Maintenance {
             name: input.name,
             unit: input.unit,
             asset_id: input.assetId ?? null,
+            // Left out unless given: without the assets block the function has
+            // no such argument.
+            ...(input.assetUnit === undefined
+              ? {}
+              : { asset_unit: input.assetUnit ?? "" }),
           },
           meter("create_maintenance_meter"),
         ),
+      ),
+    correctReading: ({ readingId, value, reason }) =>
+      call(
+        "correct_meter_reading",
+        {
+          reading_id: readingId,
+          value: value === null ? null : String(value),
+          reason,
+        },
+        meter("correct_meter_reading"),
+      ),
+    replaceMeter: ({ meterId, reason, startValue, finalValue, replacedAt }) =>
+      call(
+        "replace_maintenance_meter",
+        {
+          meter_id: meterId,
+          reason,
+          start_value: String(startValue ?? 0),
+          final_value: finalValue === undefined ? null : String(finalValue),
+          replaced_at: replacedAt?.toString() ?? null,
+        },
+        meter("replace_maintenance_meter"),
+      ),
+    followAsset: ({ meterId, assetUnit }) =>
+      call(
+        "follow_asset_readings",
+        { meter_id: meterId, asset_unit: assetUnit },
+        meter("follow_asset_readings"),
+      ),
+    listReadings: ({ meterId, voided, limit }) =>
+      call(
+        "list_meter_readings",
+        { meter_id: meterId, filters: definedOf({ voided, limit }) },
+        (value) =>
+          recordsOf(value, "list_meter_readings").map((row) =>
+            readingOf(row, "list_meter_readings"),
+          ),
       ),
     recordReading: ({ meterId, value, readAt }) =>
       call(

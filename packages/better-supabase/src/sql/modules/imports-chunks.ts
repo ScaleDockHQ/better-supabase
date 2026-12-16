@@ -9,6 +9,7 @@ import {
   serviceGrant,
 } from "../shared.ts";
 import { dryRunCleanup } from "./imports-dry-run.ts";
+import { revertHooks } from "./imports-revert.ts";
 
 /** How long a chunk of a later wave waits before a worker tries it again. */
 const WAVE_WAIT_SECONDS = 10;
@@ -535,7 +536,7 @@ ${ending}  update ${chunks} x set ${c("items")} = null
           or (r.${r("status")} = 'failed' and r.${r("finishedAt")} < now() - interval '${keepFailedItems}'))
       or (x.${c("status")} = 'failed' and x.${c("doneAt")} < now() - interval '${keepFailedItems}'));
   get diagnostics v_cleared = row_count;
-  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled, 'failed', v_failed);
+${revertHooks(ctx).maintenance}  return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled, 'failed', v_failed);
 end;
 $$;
 ${serviceGrant(`${ctx.fn("import_chunk_maintenance")}()`)}

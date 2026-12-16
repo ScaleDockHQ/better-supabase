@@ -203,7 +203,7 @@ Field service work orders at asset locations: a schedule board of technicians' s
 - Client: `dispatchBlock` from `better-supabase/blocks/dispatch`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`, `contracts`
+- Works with: `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`, `contracts`, `row-scopes`
 - Entities: `work_order`, `dispatch_route`, `work_order_part`
 - Tables: `work_orders`, `dispatch_routes`, `work_order_parts`
 - Permission keys: `dispatch.read`, `dispatch.manage`, `dispatch.work`
@@ -297,7 +297,7 @@ Preventive maintenance plans that fall due by time, by a meter or by an RRULE, m
 - Entities: `maintenance_plan`, `maintenance_plan_part`, `maintenance_meter`, `maintenance_meter_reading`, `maintenance_calibration`
 - Tables: `maintenance_plans`, `maintenance_plan_parts`, `maintenance_meters`, `maintenance_meter_readings`, `maintenance_calibrations`
 - Permission keys: `maintenance.read`, `maintenance.record`, `maintenance.manage`
-- Events (`MaintenanceEvents`): `maintenance_calibration.recorded`, `maintenance_meter_reading.recorded`, `maintenance_plan.archived`, `maintenance_plan.created`, `maintenance_plan.purged`, `maintenance_plan.restored`, `maintenance_plan.updated`
+- Events (`MaintenanceEvents`): `maintenance_calibration.recorded`, `maintenance_meter.replaced`, `maintenance_meter_reading.corrected`, `maintenance_meter_reading.recorded`, `maintenance_plan.archived`, `maintenance_plan.created`, `maintenance_plan.purged`, `maintenance_plan.restored`, `maintenance_plan.updated`
 
 ## warranty
 

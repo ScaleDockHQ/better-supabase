@@ -206,6 +206,66 @@ pass `includeAll: true`. `limit` defaults to 100, at most 1,000. `series`,
 The [observation chart](/docs/registry/ui-recipes/observation-chart) recipe
 renders the latest values with their flags and a sparkline of each series.
 
+## Raw telemetry
+
+An observation belongs to a record, has a definition and is audited. A device that reports every few seconds needs less than that and more room. `options.telemetry` adds a narrow table for its points:
+
+```ts title="better-supabase.config.ts"
+blocks: {
+  observations: { options: { telemetry: { keepFor: "6 months" } } },
+},
+```
+
+```ts
+const result = await observations.telemetry
+  .ingest({
+    organizationId,
+    batchKey: request.headers.get("idempotency-key") ?? undefined,
+    points: [{ device: "pump-17", metric: "oil_temperature", value: 81.4, at }],
+  })
+  .orThrow();
+// { inserted: 1, duplicates: 0, skipped: 0, replayed: false }
+```
+
+`ingest` needs the service role and takes up to 5,000 points. Sending a batch again is safe in two ways:
+
+- With a `batchKey`, a second call answers the first call's counts with `replayed: true`. The same key with other points fails with `TELEMETRY_BATCH_REUSED`. Keys are kept for a week.
+- A point is kept once per device, metric and time, so a batch cut differently adds only what is new. The first value stays.
+
+A point more than 10 minutes ahead of the database clock, or older than `keepFor`, counts as `skipped`.
+
+```ts
+await observations.telemetry.latest({ organizationId, devices: ["pump-17"] });
+// [{ device, metric, value, at }]
+
+await observations.telemetry.series({
+  organizationId,
+  device: "pump-17",
+  metric: "oil_temperature",
+  since: Temporal.Now.instant().subtract({ hours: 24 }),
+});
+
+await observations.telemetry.buckets({
+  organizationId,
+  device: "pump-17",
+  metric: "oil_temperature",
+  since: Temporal.Now.instant().subtract({ hours: 24 * 30 }),
+  bucket: "day",
+});
+```
+
+Reads need `observations.read` in the organization. A device is a plain id, not a record, so access is per organization and not per device.
+
+| Table               | Holds                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `telemetry_points`  | the points, partitioned by month of `observed_at`, with a BRIN index on that column     |
+| `telemetry_latest`  | one row per device and metric, updated only by a newer point; it outlives the retention |
+| `telemetry_batches` | the batch keys of the last week                                                         |
+
+The hourly `telemetry` job of [housekeeping](/docs/blocks/housekeeping) creates the next months, drops each month that is past `keepFor` (13 months by default) and deletes older points that were stored outside a month partition. Without housekeeping, call `purge_telemetry()` from your own schedule. The retention is separate from audit retention. With [data lifecycle](/docs/blocks/data-lifecycle), a policy or a legal hold on the kind `telemetry` overrides it. Ingesting writes no events and no audit rows.
+
+To keep every point that a gateway posts and also drive maintenance meters, pass `store` to [`createTelemetryHandler`](/docs/blocks/maintenance).
+
 ## From a form
 
 With [forms](/docs/blocks/forms) installed, a form field maps to a definition
@@ -242,6 +302,7 @@ stored as `corrected`.
 | Option        | Default | Does                                                                                         |
 | ------------- | ------- | -------------------------------------------------------------------------------------------- |
 | `defaults`    | `none`  | `vitals` installs the nine system definitions above                                          |
+| `telemetry`   | `false` | `true` or `{ keepFor }` keeps [raw telemetry](#raw-telemetry)                                |
 | `partitioned` | `false` | Partitions the observations table by month; amendments keep their link without a foreign key |
 
 Pass a Standard Schema as `fields` to type the extra columns, parse them on
@@ -304,6 +365,9 @@ same transaction as the change. See [extending blocks](/docs/extending/blocks).
 | `OBSERVATION_VALUE_INVALID`        | a value of the wrong type, outside the valid range, or missing a component |
 | `OBSERVATION_INVALID`              | a bad record, a future `observedAt`, too many items, or a bad filter       |
 | `OBSERVATION_NOT_FOUND`            | no observation or form submission the caller can change                    |
+| `TELEMETRY_INVALID`                | a malformed or too large batch, or a series without a range                |
+| `TELEMETRY_BATCH_REUSED`           | a batch key sent again with other points                                   |
+| `TELEMETRY_FORBIDDEN`              | only the service role ingests telemetry                                    |
 | `ACTOR_READ_ONLY`                  | a read-only support session tried a write                                  |
 
 ## Without the client

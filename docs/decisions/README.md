@@ -770,6 +770,9 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1410](1410-start-once-on-start-hooks.md) | `startOnce` without a `registry` claims its key with an atomic start hook on Worlds that have them | accepted | 2026-12-15 |
 | [1411](1411-unchecked-purchase-order-functions.md) | `purchaseOrderFunctions: "unchecked"` renders the purchase order writes under `_unchecked` names for the service role only, and the options that fit them to an app's own tables | accepted | 2026-12-15 |
 | [1412](1412-webhook-authority-follows-who-points-the-endpoint.md) | Pointing an endpoint makes the caller its owner, and a delivery's payload needs the permission its event was published with | accepted | 2026-12-15 |
+| [1413](1413-an-import-revert-restores-recorded-rows.md) | With options.revert on, the block records each row an import writes as it was, and a revert undoes only rows that are still as the import left them | accepted | 2026-12-16 |
+| [1414](1414-raw-telemetry-is-a-narrow-table-in-observations.md) | options.telemetry adds partitioned points, the latest value and batch keys to the observations block, without definitions, events or audit rows | accepted | 2026-12-16 |
+| [1415](1415-maintenance-meters-follow-the-readings-of-their-asset.md) | A meter on an asset reads and writes the asset's own readings, a wrong reading is voided instead of changed, and plans count in a meter's lifetime total | accepted | 2026-12-16 |
 
 ## Archive
 

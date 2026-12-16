@@ -134,6 +134,7 @@ export function meterImportTargets(
         {
           entity: "meter_reading",
           subjectType: "meter_reading",
+          table: plain(own.table("meterReadings")),
           write: plain(own.fn("import_meter_reading")),
         },
       ];

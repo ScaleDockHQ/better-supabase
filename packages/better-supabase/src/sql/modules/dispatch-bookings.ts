@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { rowScopeFilter } from "../row-scope-checks.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -16,6 +17,7 @@ export function bookingFunctions(ctx: BlockSqlContext): string {
   }
 
   const orders = ctx.table("workOrders");
+  const scopes = rowScopeFilter(ctx, orders);
   const bookings = ctx.table("workOrderBookings");
   const journals = ctx.table("bookingJournals");
   const postings = ctx.table("postings");
@@ -328,7 +330,7 @@ begin
       where y.${b("workOrder")} = v_order.${w("id")} and y.${b("technician")} = auth.uid()
         and ${ctx.can("tenant", `y.${b("tenant")}`, work)}
     )
-  ) then
+  )${scopes.hidden("v_order")} then
     return '[]'::jsonb;
   end if;
   return (
@@ -360,7 +362,7 @@ declare
   v_seconds bigint;
 begin
   select * into v_order from ${orders} x where x.${w("id")} = get_work_order_progress.work_order_id;
-  if not found or not ${allowed(`v_order.${w("tenant")}`, read)} then
+  if not found or not ${allowed(`v_order.${w("tenant")}`, read)}${scopes.hidden("v_order")} then
     return null;
   end if;
   select
@@ -440,7 +442,7 @@ declare
   v_booking ${bookings}%rowtype;
 begin
   select * into v_booking from ${bookings} y where y.${b("id")} = list_booking_journals.booking_id;
-  if not found or not (${allowed(`v_booking.${b("tenant")}`, read)} or ${worker("v_booking")}) then
+  if not found or not (${allowed(`v_booking.${b("tenant")}`, read)} or ${worker("v_booking")})${scopes.hiddenId(`v_booking.${b("workOrder")}`)} then
     return '[]'::jsonb;
   end if;
   return (
@@ -564,7 +566,7 @@ declare
   v_row ${postings}%rowtype;
 begin
   select * into v_row from ${postings} po where po.${p("workOrder")} = get_work_order_posting.work_order_id;
-  if not found or not ${allowed(`v_row.${p("tenant")}`, read)} then
+  if not found or not ${allowed(`v_row.${p("tenant")}`, read)}${scopes.hiddenId(`v_row.${p("workOrder")}`)} then
     return null;
   end if;
   return ${postingJson("v_row", "false")};

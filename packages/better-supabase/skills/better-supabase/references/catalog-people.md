@@ -119,7 +119,7 @@ Typed measurements of a record against definitions with a UCUM unit, a code (LOI
 - Client: `observationsBlock` from `better-supabase/blocks/observations`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `forms`, `notifications`, `outbox`, `audit`
+- Works with: `forms`, `notifications`, `outbox`, `audit`, `housekeeping`, `data-lifecycle`
 - Entities: `observation`, `observation_definition`
 - Tables: `observations`, `observation_definitions`
 - Permission keys: `observations.read`, `observations.record`, `observations.manage`

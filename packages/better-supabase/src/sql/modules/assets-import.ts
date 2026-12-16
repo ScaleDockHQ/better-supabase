@@ -127,6 +127,7 @@ export function assetImportTargets(
     {
       entity: "asset_identifier",
       subjectType: "asset_identifier",
+      table: plain(own.table("identifiers")),
       write: plain(own.fn("import_asset_identifier")),
       updatedAt: plain(own.fn("asset_identifier_updated_at")),
       refs: { asset: "asset" },

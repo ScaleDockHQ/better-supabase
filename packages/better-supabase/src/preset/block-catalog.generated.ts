@@ -2372,7 +2372,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "audit",
         "deals",
-        "quotes"
+        "quotes",
+        "qualifications"
       ],
       "modes": [
         "managed",
@@ -3599,7 +3600,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "bookings",
         "catalog",
         "inventory",
-        "contracts"
+        "contracts",
+        "row-scopes"
       ],
       "modes": [
         "managed",
@@ -4443,7 +4445,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "forms",
         "notifications",
         "outbox",
-        "audit"
+        "audit",
+        "housekeeping",
+        "data-lifecycle"
       ],
       "modes": [
         "managed",
@@ -4871,6 +4875,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "events": [
         "maintenance_calibration.recorded",
+        "maintenance_meter.replaced",
+        "maintenance_meter_reading.corrected",
         "maintenance_meter_reading.recorded",
         "maintenance_plan.archived",
         "maintenance_plan.created",

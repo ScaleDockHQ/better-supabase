@@ -183,6 +183,11 @@ const NAMES: BlockSqlNames = {
         role: "role",
         createdAt: "created_at",
       },
+      membership: {
+        check: "inspection_role",
+        parent: "inspection",
+        user: "user",
+      },
     },
     findings: {
       name: "inspection_findings",

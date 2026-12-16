@@ -1,6 +1,6 @@
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:5e878034458069ba7cde03485b4a87d0be5194a91b8f793db12e9f9c094fe800
+-- @bsb-hash sha256:062879818ea14b5d5135d47857839b70f28c9c7f602ee2df7aeeb6648e682af8
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,12 +15,17 @@ create table "better_supabase"."maintenance_meters" (
   "name" text not null constraint bsb_maintenance_meters_name_check check (length("name") >= 1 and length("name") <= 200),
   "unit" text not null constraint bsb_maintenance_meters_unit_check check (length("unit") >= 1 and length("unit") <= 30),
   "asset_id" uuid,
-  -- The latest reading. Readings only go up, so a plan can count from it.
+  -- The unit of the asset's own readings this meter follows, if it does.
+  "asset_unit" text,
+  -- The latest reading, as the meter shows it.
   "reading" numeric not null default 0 constraint bsb_maintenance_meters_reading_check check ("reading" >= 0),
+  -- What earlier meters counted, so reading + carried is the lifetime total.
+  "carried" numeric not null default 0,
   "read_at" timestamptz,
   "created_at" timestamptz not null default now(),
   unique ("tenant_id", "id")
 );
+create unique index "maintenance_meters_asset_unit_key" on "better_supabase"."maintenance_meters" ("asset_id", "asset_unit") where "asset_unit" is not null;
 create index "maintenance_meters_asset_idx" on "better_supabase"."maintenance_meters" ("tenant_id", "asset_id");
 alter table "better_supabase"."maintenance_meters" enable row level security;
 revoke all on "better_supabase"."maintenance_meters" from public, anon, authenticated;
@@ -39,6 +44,18 @@ create table "better_supabase"."maintenance_meter_readings" (
   "read_by" uuid,
   foreign key ("tenant_id", "meter_id") references "better_supabase"."maintenance_meters" ("tenant_id", "id") on delete cascade
 );
+-- replaced marks the first reading of a new or reset meter, and reason says
+-- why. A corrected reading stays, voided, and the row that replaces it points
+-- at it. asset_reading_id is the asset's own reading this row mirrors.
+alter table "better_supabase"."maintenance_meter_readings" add column "replaced" boolean not null default false;
+alter table "better_supabase"."maintenance_meter_readings" add column "reason" text;
+alter table "better_supabase"."maintenance_meter_readings" add column "asset_reading_id" uuid;
+alter table "better_supabase"."maintenance_meter_readings" add column "corrects_id" uuid;
+alter table "better_supabase"."maintenance_meter_readings" add column "voided_at" timestamptz;
+alter table "better_supabase"."maintenance_meter_readings" add column "voided_by" uuid;
+alter table "better_supabase"."maintenance_meter_readings" add column "created_at" timestamptz;
+alter table "better_supabase"."maintenance_meter_readings" alter column "created_at" set default clock_timestamp();
+create index "maintenance_meter_readings_asset_reading_idx" on "better_supabase"."maintenance_meter_readings" ("asset_reading_id") where "asset_reading_id" is not null;
 create index "maintenance_meter_readings_meter_idx" on "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "read_at" desc);
 alter table "better_supabase"."maintenance_meter_readings" enable row level security;
 revoke all on "better_supabase"."maintenance_meter_readings" from public, anon, authenticated;
@@ -148,6 +165,177 @@ create policy bsb_maintenance_calibrations_read on "better_supabase"."maintenanc
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
+
+-- Sets a meter from its readings: the latest one, and in carried what earlier
+-- meters counted. A reading below the one before it starts a new meter, as
+-- does one marked replaced. A plan done at a reading that was too high counts
+-- from the corrected total.
+create or replace function "better_supabase"."refresh_maintenance_meter"(meter_id uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  with series as (
+    select x."value" as value, x."read_at" as read_at, x."replaced" as replaced,
+      lag(x."value") over w as previous, row_number() over w as n
+    from "better_supabase"."maintenance_meter_readings" x
+    where x."meter_id" = refresh_maintenance_meter.meter_id and x."voided_at" is null
+    window w as (order by x."read_at", coalesce(x."created_at", '-infinity'::timestamptz), x."value")
+  ), latest as (
+    select s.value, s.read_at from series s order by s.n desc limit 1
+  ), moved as (
+    update "better_supabase"."maintenance_meters" z set
+      "reading" = coalesce((select l.value from latest l), 0),
+      "read_at" = (select l.read_at from latest l),
+      "carried" = coalesce((
+        select sum(s.previous - s.value) from series s
+        where s.previous is not null and (s.replaced or s.value < s.previous)
+      ), 0)
+    where z."id" = refresh_maintenance_meter.meter_id
+    returning z."id" as id, z."reading" + z."carried" as total
+  )
+  update "better_supabase"."maintenance_plans" x set "last_done_value" = v.total
+  from moved v
+  where x."meter_id" = v.id and x."last_done_value" > v.total;
+$$;
+revoke execute on function "better_supabase"."refresh_maintenance_meter"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."refresh_maintenance_meter"(uuid) to service_role;
+
+-- Raises unless a reading fits its place in the series: not below the reading
+-- before it and not above the one after it on the same meter.
+create or replace function "better_supabase"."check_meter_reading"(meter_id uuid, value numeric, read_at timestamptz, recorded_at timestamptz)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_previous numeric;
+  v_next numeric;
+begin
+  select x."value" into v_previous from "better_supabase"."maintenance_meter_readings" x
+  where x."meter_id" = check_meter_reading.meter_id and x."voided_at" is null
+    and (x."read_at", coalesce(x."created_at", '-infinity'::timestamptz)) < (check_meter_reading.read_at, check_meter_reading.recorded_at)
+  order by x."read_at" desc, coalesce(x."created_at", '-infinity'::timestamptz) desc, x."value" desc
+  limit 1;
+  if check_meter_reading.value < v_previous then
+    raise exception 'a reading is not below the previous one; correct that reading or replace the meter' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+  -- A lower reading after this one belongs to the next meter.
+  select x."value" into v_next from "better_supabase"."maintenance_meter_readings" x
+  where x."meter_id" = check_meter_reading.meter_id and x."voided_at" is null and not x."replaced"
+    and (x."read_at", coalesce(x."created_at", '-infinity'::timestamptz)) > (check_meter_reading.read_at, check_meter_reading.recorded_at)
+    and not exists (
+      select 1 from "better_supabase"."maintenance_meter_readings" y
+      where y."meter_id" = x."meter_id" and y."voided_at" is null and y."replaced"
+        and y."read_at" <= x."read_at"
+        and (y."read_at", coalesce(y."created_at", '-infinity'::timestamptz)) > (check_meter_reading.read_at, check_meter_reading.recorded_at)
+    )
+  order by x."read_at", coalesce(x."created_at", '-infinity'::timestamptz), x."value"
+  limit 1;
+  if check_meter_reading.value > v_next and v_next >= coalesce(v_previous, 0) then
+    raise exception 'a reading is not above the next one' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz) to service_role;
+
+-- Copies a reading of an asset, from an import or your own code, to the meter
+-- that follows its unit, so a plan counts from the same readings. Deleting an
+-- asset keeps the meter's history.
+create or replace function "better_supabase"."maintenance_asset_reading"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_meter "better_supabase"."maintenance_meters";
+  v_row "better_supabase"."maintenance_meter_readings";
+begin
+  if tg_op = 'INSERT' then
+    select * into v_meter from "better_supabase"."maintenance_meters" x
+    where x."asset_id" = new."asset_id" and x."asset_unit" = new."unit" and x."tenant_id" = new."tenant_id"
+    for update;
+    if not found or new."value" < 0
+        or exists (select 1 from "better_supabase"."maintenance_meter_readings" x where x."asset_reading_id" = new."id") then
+      return null;
+    end if;
+    insert into "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "value", "read_at", "read_by", "reason", "asset_reading_id")
+    values (v_meter."tenant_id", v_meter."id", new."value", new."read_at", auth.uid(), new."reason", new."id");
+    if new."value" >= v_meter."reading" and new."read_at" >= coalesce(v_meter."read_at", '-infinity'::timestamptz) then
+      update "better_supabase"."maintenance_meters" x set "reading" = new."value", "read_at" = new."read_at"
+      where x."id" = v_meter."id";
+    else
+      perform "better_supabase"."refresh_maintenance_meter"(v_meter."id");
+    end if;
+    if not better_supabase.import_run() is not null then
+      perform "better_supabase".emit_event('maintenance_meter_reading.recorded', jsonb_build_object('organizationId', v_meter."tenant_id", 'meterId', v_meter."id", 'value', new."value"::text, 'readAt', new."read_at"), 'maintenance-meters/' || v_meter."id"::text, (v_meter."tenant_id")::text, null, 'better-supabase/maintenance');
+    end if;
+    return null;
+  end if;
+  for v_row in select * from "better_supabase"."maintenance_meter_readings" x where x."asset_reading_id" = old."id" loop
+    if tg_op = 'DELETE' then
+      if exists (select 1 from "better_supabase"."assets" x where x."id" = old."asset_id") then
+        delete from "better_supabase"."maintenance_meter_readings" x where x."id" = v_row."id";
+      else
+        update "better_supabase"."maintenance_meter_readings" x set "asset_reading_id" = null where x."id" = v_row."id";
+        continue;
+      end if;
+    elsif new."value" >= 0 and (v_row."value", v_row."read_at") is distinct from (new."value", new."read_at") then
+      update "better_supabase"."maintenance_meter_readings" x set "value" = new."value", "read_at" = new."read_at", "reason" = new."reason"
+      where x."id" = v_row."id";
+    else
+      continue;
+    end if;
+    perform "better_supabase"."refresh_maintenance_meter"(v_row."meter_id");
+  end loop;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."maintenance_asset_reading"() from public, anon, authenticated;
+create trigger bsb_maintenance_asset_reading after insert or update or delete on "better_supabase"."asset_meter_readings"
+  for each row execute function "better_supabase"."maintenance_asset_reading"();
+
+-- Points a meter at the asset's readings in one unit, or at none, and takes
+-- over the readings the asset already has. One meter per asset and unit.
+create or replace function "better_supabase"."set_meter_asset_unit"(meter_id uuid, asset_unit text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  update "better_supabase"."maintenance_meter_readings" x set "asset_reading_id" = null
+  where x."meter_id" = set_meter_asset_unit.meter_id and x."asset_reading_id" is not null;
+  begin
+    update "better_supabase"."maintenance_meters" x set "asset_unit" = set_meter_asset_unit.asset_unit
+    where x."id" = set_meter_asset_unit.meter_id;
+  exception when unique_violation then
+    raise exception 'another meter already follows these readings of the asset' using errcode = 'PT409', hint = 'MAINTENANCE_METER_FOLLOWED';
+  end;
+  insert into "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "value", "read_at", "reason", "asset_reading_id", "created_at")
+  select x."tenant_id", x."id", s."value", s."read_at", s."reason", s."id", s."created_at"
+  from "better_supabase"."maintenance_meters" x
+  join "better_supabase"."asset_meter_readings" s on s."tenant_id" = x."tenant_id" and s."asset_id" = x."asset_id" and s."unit" = x."asset_unit"
+  where x."id" = set_meter_asset_unit.meter_id and s."value" >= 0
+    and not exists (
+      select 1 from "better_supabase"."maintenance_meter_readings" y
+      where y."meter_id" = x."id" and y."voided_at" is null
+        and y."read_at" = s."read_at" and y."value" = s."value"
+    );
+  if found then
+    perform "better_supabase"."refresh_maintenance_meter"(set_meter_asset_unit.meter_id);
+  end if;
+end;
+$$;
+revoke execute on function "better_supabase"."set_meter_asset_unit"(uuid, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_meter_asset_unit"(uuid, text) to service_role;
 
 -- The first occurrence of an RRULE strictly after an instant, or null when
 -- the rule has ended (COUNT or UNTIL) or has none within ten years.
@@ -267,7 +455,7 @@ begin
     raise exception 'the priority is low, normal, high or urgent' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
   end if;
   if v_meter is not null then
-    select z."reading" into v_reading from "better_supabase"."maintenance_meters" z
+    select (z."reading" + z."carried") into v_reading from "better_supabase"."maintenance_meters" z
     where z."id" = v_meter and z."tenant_id" = create_maintenance_plan.tenant;
     if not found then
       raise exception 'no such meter' using errcode = 'P0002', hint = 'MAINTENANCE_METER_NOT_FOUND';
@@ -327,10 +515,10 @@ begin
       (v_row."kind" in ('time', 'rrule', 'time_or_meter') and v_row."next_due_at" - v_row."lead_days" * interval '1 day' <= now())
       or (v_row."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = v_row."meter_id" and z."reading" + 0 >= coalesce(v_row."last_done_value", 0) + v_row."every_value"
+        where z."id" = v_row."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(v_row."last_done_value", 0) + v_row."every_value"
       ))
     )),
-    'nextDueValue', case when v_row."kind" in ('meter', 'time_or_meter') then (coalesce(v_row."last_done_value", 0) + v_row."every_value")::text end,
+    'nextDueValue', case when v_row."kind" in ('meter', 'time_or_meter') then (select (coalesce(v_row."last_done_value", 0) + v_row."every_value" - z."carried")::text from "better_supabase"."maintenance_meters" z where z."id" = v_row."meter_id") end,
     'meterReading', (select z."reading"::text from "better_supabase"."maintenance_meters" z where z."id" = v_row."meter_id"),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'variantId', y."variant_id") order by y."name", y."id")
@@ -507,10 +695,10 @@ begin
       (v_row."kind" in ('time', 'rrule', 'time_or_meter') and v_row."next_due_at" - v_row."lead_days" * interval '1 day' <= now())
       or (v_row."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = v_row."meter_id" and z."reading" + 0 >= coalesce(v_row."last_done_value", 0) + v_row."every_value"
+        where z."id" = v_row."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(v_row."last_done_value", 0) + v_row."every_value"
       ))
     )),
-    'nextDueValue', case when v_row."kind" in ('meter', 'time_or_meter') then (coalesce(v_row."last_done_value", 0) + v_row."every_value")::text end,
+    'nextDueValue', case when v_row."kind" in ('meter', 'time_or_meter') then (select (coalesce(v_row."last_done_value", 0) + v_row."every_value" - z."carried")::text from "better_supabase"."maintenance_meters" z where z."id" = v_row."meter_id") end,
     'meterReading', (select z."reading"::text from "better_supabase"."maintenance_meters" z where z."id" = v_row."meter_id"),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'variantId', y."variant_id") order by y."name", y."id")
@@ -655,8 +843,11 @@ revoke execute on function "better_supabase"."purge_maintenance_plan"(uuid) from
 grant execute on function "better_supabase"."purge_maintenance_plan"(uuid) to authenticated, service_role;
 
 -- Adds a meter, for example hours run or kilometres, optionally on an asset.
--- Needs maintenance.manage.
-create or replace function "better_supabase"."create_maintenance_meter"(tenant uuid, name text, unit text, asset_id uuid default null)
+-- A meter on an asset follows the asset's own readings in asset_unit (the
+-- meter's unit by default, '' for none): it starts from them, and a reading of
+-- either one reaches both. Needs maintenance.manage.
+
+create or replace function "better_supabase"."create_maintenance_meter"(tenant uuid, name text, unit text, asset_id uuid default null, asset_unit text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -665,6 +856,7 @@ as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_meters";
+  v_unit text;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -679,14 +871,28 @@ begin
   exception when check_violation or not_null_violation then
     raise exception 'a meter needs a name of 1 to 200 characters and a unit of 1 to 30' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
   end;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
+  -- Without asset_unit the meter follows the asset's readings in its own unit,
+  -- unless another meter already does.
+  v_unit := coalesce(create_maintenance_meter.asset_unit, v_row."unit");
+  if v_row."asset_id" is not null and v_unit ~ '^[a-z][a-z0-9_]{0,40}$' and exists (select 1 from "better_supabase"."assets" s where s."id" = v_row."asset_id" and s."tenant_id" = v_row."tenant_id")
+    and (create_maintenance_meter.asset_unit is not null or not exists (
+      select 1 from "better_supabase"."maintenance_meters" x where x."asset_id" = v_row."asset_id" and x."asset_unit" = v_unit
+    )) then
+    perform "better_supabase"."set_meter_asset_unit"(v_row."id", v_unit);
+    select * into v_row from "better_supabase"."maintenance_meters" x where x."id" = v_row."id";
+  elsif nullif(create_maintenance_meter.asset_unit, '') is not null then
+    raise exception 'asset_unit needs an asset of this organization and a unit in lower case' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_maintenance_meter"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."create_maintenance_meter"(uuid, text, text, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."create_maintenance_meter"(uuid, text, text, uuid, text) from public, anon;
+grant execute on function "better_supabase"."create_maintenance_meter"(uuid, text, text, uuid, text) to authenticated, service_role;
 
--- Records a reading. A reading never goes below the meter's latest one, and
--- one taken earlier than the latest is kept in the history only. Needs
+-- Records a reading. A reading never goes below the one before it nor above
+-- the one after it, and one taken earlier than the latest only adds history.
+-- Correct a wrong reading with correct_meter_reading. The same value at the same
+-- read_at counts once. Needs
 -- maintenance.record.
 create or replace function "better_supabase"."record_meter_reading"(meter_id uuid, value numeric, read_at timestamptz default null)
 returns jsonb
@@ -698,6 +904,7 @@ as $$
 declare
   v_row "better_supabase"."maintenance_meters";
   v_at timestamptz := coalesce(record_meter_reading.read_at, now());
+  v_asset_reading uuid;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -712,18 +919,31 @@ begin
   if record_meter_reading.value is null or record_meter_reading.value < 0 then
     raise exception 'a reading is a number of 0 or more' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
   end if;
-  if (v_row."read_at" is null or v_at >= v_row."read_at") and record_meter_reading.value < v_row."reading" then
+  -- A device that lost the answer sends the same reading again.
+  if record_meter_reading.read_at is not null and exists (
+    select 1 from "better_supabase"."maintenance_meter_readings" r where r."meter_id" = v_row."id" and r."read_at" = v_at and r."value" = record_meter_reading.value and r."voided_at" is null
+  ) then
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
+  end if;
+  if v_row."read_at" is not null then
+    perform "better_supabase"."check_meter_reading"(v_row."id", record_meter_reading.value, v_at, clock_timestamp());
+  elsif record_meter_reading.value < v_row."reading" then
     raise exception 'a reading is not below the previous one' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
   end if;
-  insert into "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "value", "read_at", "read_by")
-  values (v_row."tenant_id", v_row."id", record_meter_reading.value, v_at, auth.uid());
+  v_asset_reading := case when v_row."asset_unit" is not null then gen_random_uuid() end;
+  insert into "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "value", "read_at", "read_by", "asset_reading_id")
+  values (v_row."tenant_id", v_row."id", record_meter_reading.value, v_at, auth.uid(), v_asset_reading);
+  if v_asset_reading is not null then
+    insert into "better_supabase"."asset_meter_readings" ("id", "tenant_id", "asset_id", "unit", "value", "read_at", "reason")
+    values (v_asset_reading, v_row."tenant_id", v_row."asset_id", v_row."asset_unit", record_meter_reading.value, v_at, null);
+  end if;
   if v_row."read_at" is null or v_at >= v_row."read_at" then
     update "better_supabase"."maintenance_meters" x set "reading" = record_meter_reading.value, "read_at" = v_at
     where x."id" = v_row."id"
     returning * into v_row;
   end if;
   perform "better_supabase".emit_event('maintenance_meter_reading.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'meterId', v_row."id", 'value', record_meter_reading.value::text, 'readAt', v_at), 'maintenance-meters/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/maintenance');
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."record_meter_reading"(uuid, numeric, timestamptz) from public, anon;
@@ -743,7 +963,7 @@ begin
     raise exception 'not allowed to read maintenance' using errcode = '42501', hint = 'MAINTENANCE_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'readAt', x."read_at", 'createdAt', x."created_at") order by x."name", x."id")
+    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'total', (x."reading" + x."carried")::text, 'assetUnit', x."asset_unit", 'readAt', x."read_at", 'createdAt', x."created_at") order by x."name", x."id")
     from "better_supabase"."maintenance_meters" x where x."tenant_id" = list_maintenance_meters.tenant
   ), '[]'::jsonb);
 end;
@@ -834,7 +1054,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'total', (x."reading" + x."carried")::text, 'assetUnit', x."asset_unit", 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."maintenance_meters" x
       where x."tenant_id" = page_maintenance_meters.tenant
@@ -855,7 +1075,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'total', (x."reading" + x."carried")::text, 'assetUnit', x."asset_unit", 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."maintenance_meters" x
       where x."tenant_id" = page_maintenance_meters.tenant
@@ -876,7 +1096,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'total', (x."reading" + x."carried")::text, 'assetUnit', x."asset_unit", 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."maintenance_meters" x
       where x."tenant_id" = page_maintenance_meters.tenant
@@ -897,7 +1117,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'total', (x."reading" + x."carried")::text, 'assetUnit', x."asset_unit", 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."maintenance_meters" x
       where x."tenant_id" = page_maintenance_meters.tenant
@@ -918,7 +1138,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."read_at", '-infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'total', (x."reading" + x."carried")::text, 'assetUnit', x."asset_unit", 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."read_at", '-infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."maintenance_meters" x
       where x."tenant_id" = page_maintenance_meters.tenant
@@ -939,7 +1159,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."read_at", '-infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'total', (x."reading" + x."carried")::text, 'assetUnit', x."asset_unit", 'readAt', x."read_at", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."read_at", '-infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."maintenance_meters" x
       where x."tenant_id" = page_maintenance_meters.tenant
@@ -986,7 +1206,7 @@ declare
   v_tenant uuid;
   v_row jsonb;
 begin
-  select x."tenant_id", jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'readAt', x."read_at", 'createdAt', x."created_at")
+  select x."tenant_id", jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'unit', x."unit", 'assetId', x."asset_id", 'reading', x."reading"::text, 'total', (x."reading" + x."carried")::text, 'assetUnit', x."asset_unit", 'readAt', x."read_at", 'createdAt', x."created_at")
     into v_tenant, v_row
     from "better_supabase"."maintenance_meters" x
     where x."id" = get_maintenance_meter.meter_id;
@@ -1001,6 +1221,258 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_maintenance_meter"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_maintenance_meter"(uuid) to authenticated, service_role;
+
+-- Corrects a reading, or takes it back when value is null. The old row stays
+-- in the history, voided, and the meter and its plans count from what is left.
+-- Needs maintenance.manage, or maintenance.record for a reading the caller
+-- recorded.
+create or replace function "better_supabase"."correct_meter_reading"(reading_id uuid, value numeric, reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."maintenance_meters";
+  v_old "better_supabase"."maintenance_meter_readings";
+  v_meter uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."meter_id" into v_meter from "better_supabase"."maintenance_meter_readings" x where x."id" = correct_meter_reading.reading_id;
+  -- The meter locks first, as record_meter_reading does.
+  select * into v_row from "better_supabase"."maintenance_meters" x where x."id" = v_meter for update;
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'maintenance.read'), false))) then
+    raise exception 'no such meter reading' using errcode = 'P0002', hint = 'MAINTENANCE_METER_READING_NOT_FOUND';
+  end if;
+  select * into v_old from "better_supabase"."maintenance_meter_readings" x where x."id" = correct_meter_reading.reading_id for update;
+  if v_old."id" is null then
+    raise exception 'no such meter reading' using errcode = 'P0002', hint = 'MAINTENANCE_METER_READING_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'maintenance.manage'), false)))
+      and not (v_old."read_by" is not null and v_old."read_by" = auth.uid() and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'maintenance.record'), false)))) then
+    raise exception 'not allowed to correct this meter reading' using errcode = '42501', hint = 'MAINTENANCE_FORBIDDEN';
+  end if;
+  if coalesce(length(trim(correct_meter_reading.reason)), 0) not between 1 and 500 then
+    raise exception 'a reason of 1 to 500 characters is required' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+  if v_old."voided_at" is not null then
+    raise exception 'the reading is already corrected' using errcode = 'PT409', hint = 'MAINTENANCE_METER_READING_VOIDED';
+  end if;
+  if correct_meter_reading.value < 0 then
+    raise exception 'a reading is a number of 0 or more' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+  update "better_supabase"."maintenance_meter_readings" x set "voided_at" = now(), "voided_by" = auth.uid(), "reason" = trim(correct_meter_reading.reason), "asset_reading_id" = null
+  where x."id" = v_old."id";
+  if correct_meter_reading.value is not null then
+    if not v_old."replaced" then
+      perform "better_supabase"."check_meter_reading"(v_row."id", correct_meter_reading.value, v_old."read_at", coalesce(v_old."created_at", '-infinity'::timestamptz));
+    end if;
+    insert into "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "value", "read_at", "read_by", "replaced", "reason", "asset_reading_id", "corrects_id", "created_at")
+    values (v_old."tenant_id", v_old."meter_id", correct_meter_reading.value, v_old."read_at", auth.uid(), v_old."replaced",
+      case when v_old."replaced" then v_old."reason" end, v_old."asset_reading_id", v_old."id", v_old."created_at");
+  end if;
+  if v_old."asset_reading_id" is not null then
+    if correct_meter_reading.value is null then
+      delete from "better_supabase"."asset_meter_readings" s where s."id" = v_old."asset_reading_id";
+    else
+      update "better_supabase"."asset_meter_readings" s set
+        "value" = correct_meter_reading.value,
+        "reason" = trim(correct_meter_reading.reason)
+      where s."id" = v_old."asset_reading_id";
+    end if;
+  end if;
+  perform "better_supabase"."refresh_maintenance_meter"(v_row."id");
+  select * into v_row from "better_supabase"."maintenance_meters" x where x."id" = v_row."id";
+  perform "better_supabase".emit_event('maintenance_meter_reading.corrected', jsonb_build_object('organizationId', v_row."tenant_id", 'meterId', v_row."id", 'readingId', v_old."id", 'value', correct_meter_reading.value::text, 'reason', trim(correct_meter_reading.reason)), 'maintenance-meters/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/maintenance');
+  perform better_supabase.audit_event(
+    event_type => 'maintenance_meter_reading.corrected',
+    category => 'data',
+    target_type => 'maintenance_meter',
+    record_id => v_row."id"::text,
+    target_label => v_row."name",
+    summary => 'meter reading corrected',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'meterId', v_row."id", 'readingId', v_old."id", 'value', correct_meter_reading.value::text, 'reason', trim(correct_meter_reading.reason))
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."correct_meter_reading"(uuid, numeric, text) from public, anon;
+grant execute on function "better_supabase"."correct_meter_reading"(uuid, numeric, text) to authenticated, service_role;
+
+-- Starts a new or reset meter at start_value. final_value is what the old one
+-- showed last, when that is higher than its latest reading. The total goes on,
+-- so plans stay where they were. Needs maintenance.manage.
+create or replace function "better_supabase"."replace_maintenance_meter"(meter_id uuid, reason text, start_value numeric default 0, final_value numeric default null, replaced_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."maintenance_meters";
+  v_at timestamptz := coalesce(replace_maintenance_meter.replaced_at, now());
+  v_value numeric := coalesce(replace_maintenance_meter.start_value, 0);
+  v_final uuid := gen_random_uuid();
+  v_start uuid := gen_random_uuid();
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."maintenance_meters" x where x."id" = replace_maintenance_meter.meter_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'maintenance.read'), false))) then
+    raise exception 'no such meter' using errcode = 'P0002', hint = 'MAINTENANCE_METER_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'maintenance.manage'), false))) then
+    raise exception 'not allowed to replace meters' using errcode = '42501', hint = 'MAINTENANCE_FORBIDDEN';
+  end if;
+  if coalesce(length(trim(replace_maintenance_meter.reason)), 0) not between 1 and 500 then
+    raise exception 'a reason of 1 to 500 characters is required' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+  if v_value < 0 or replace_maintenance_meter.final_value < v_row."reading" then
+    raise exception 'the start value is 0 or more and the final value is not below the latest reading' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+  if v_at < v_row."read_at" then
+    raise exception 'a meter is replaced after its latest reading' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+  -- Leaves room for the final reading between the latest one and the new meter.
+  v_at := greatest(v_at, v_row."read_at" + interval '2 microseconds');
+  if replace_maintenance_meter.final_value is not null then
+    insert into "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "value", "read_at", "read_by", "asset_reading_id")
+    values (v_row."tenant_id", v_row."id", replace_maintenance_meter.final_value, v_at - interval '1 microsecond', auth.uid(), case when v_row."asset_unit" is not null then v_final end);
+  end if;
+  insert into "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "value", "read_at", "read_by", "replaced", "reason", "asset_reading_id")
+  values (v_row."tenant_id", v_row."id", v_value, v_at, auth.uid(), true, trim(replace_maintenance_meter.reason), case when v_row."asset_unit" is not null then v_start end);
+  if v_row."asset_unit" is not null then
+    if replace_maintenance_meter.final_value is not null then
+      insert into "better_supabase"."asset_meter_readings" ("id", "tenant_id", "asset_id", "unit", "value", "read_at", "reason")
+    values (v_final, v_row."tenant_id", v_row."asset_id", v_row."asset_unit", replace_maintenance_meter.final_value, v_at - interval '1 microsecond', null);
+    end if;
+    insert into "better_supabase"."asset_meter_readings" ("id", "tenant_id", "asset_id", "unit", "value", "read_at", "reason")
+    values (v_start, v_row."tenant_id", v_row."asset_id", v_row."asset_unit", v_value, v_at, trim(replace_maintenance_meter.reason));
+  end if;
+  perform "better_supabase"."refresh_maintenance_meter"(v_row."id");
+  select * into v_row from "better_supabase"."maintenance_meters" x where x."id" = v_row."id";
+  perform "better_supabase".emit_event('maintenance_meter.replaced', jsonb_build_object('organizationId', v_row."tenant_id", 'meterId', v_row."id", 'value', v_value::text, 'readAt', v_at, 'reason', trim(replace_maintenance_meter.reason)), 'maintenance-meters/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/maintenance');
+  perform better_supabase.audit_event(
+    event_type => 'maintenance_meter.replaced',
+    category => 'data',
+    target_type => 'maintenance_meter',
+    record_id => v_row."id"::text,
+    target_label => v_row."name",
+    summary => 'meter replaced',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'meterId', v_row."id", 'value', v_value::text, 'readAt', v_at, 'reason', trim(replace_maintenance_meter.reason))
+  );
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz) from public, anon;
+grant execute on function "better_supabase"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz) to authenticated, service_role;
+
+-- The readings of a meter, newest first. filters is { voided: true to include
+-- the corrected ones, limit, after, paged }. Needs maintenance.read.
+create or replace function "better_supabase"."list_meter_readings"(meter_id uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_meter_readings.filters, '{}'::jsonb);
+  v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
+  v_after jsonb := v_filters -> 'after';
+  v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
+  v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
+  v_items jsonb;
+  v_more boolean;
+  v_next jsonb;
+  v_total integer;
+begin
+  if not exists (
+    select 1 from "better_supabase"."maintenance_meters" x where x."id" = list_meter_readings.meter_id and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'maintenance.read'), false)))
+  ) then
+    raise exception 'no such meter' using errcode = 'P0002', hint = 'MAINTENANCE_METER_NOT_FOUND';
+  end if;
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+  if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 3) then
+    raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+  select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
+    count(*) > v_limit,
+    (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
+  into v_items, v_more, v_next
+  from (
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'meterId', x."meter_id", 'value', x."value"::text, 'readAt', x."read_at", 'readBy', x."read_by", 'replaced', x."replaced", 'reason', x."reason", 'correctsId', x."corrects_id", 'voidedAt', x."voided_at", 'voidedBy', x."voided_by") as j, jsonb_build_array((x."read_at")::text, (coalesce(x."created_at", '-infinity'::timestamptz))::text, (x."id")::text) as k
+    from (
+      select * from "better_supabase"."maintenance_meter_readings" x
+      where x."meter_id" = list_meter_readings.meter_id
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'voided') = 'array' then v_filters #>> '{voided,0}' else v_filters ->> 'voided' end, '') = 'true', false) or x."voided_at" is null)
+        and (v_after is null or (x."read_at" <= (v_after ->> 0)::timestamptz and ((x."read_at" < (v_after ->> 0)::timestamptz) or (x."read_at" = (v_after ->> 0)::timestamptz and coalesce(x."created_at", '-infinity'::timestamptz) < (v_after ->> 1)::timestamptz) or (x."read_at" = (v_after ->> 0)::timestamptz and coalesce(x."created_at", '-infinity'::timestamptz) = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+      order by x."read_at" desc, coalesce(x."created_at", '-infinity'::timestamptz) desc, x."id" asc
+      limit v_limit + 1
+    ) x
+  ) p;
+  if not v_paged then
+    return v_items;
+  end if;
+  if coalesce((v_filters ->> 'total')::boolean, false) then
+    select count(*) into v_total from (
+      select 1 from "better_supabase"."maintenance_meter_readings" x
+      where x."meter_id" = list_meter_readings.meter_id
+        and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'voided') = 'array' then v_filters #>> '{voided,0}' else v_filters ->> 'voided' end, '') = 'true', false) or x."voided_at" is null)
+      limit v_total_cap + 1
+    ) c;
+  end if;
+  return jsonb_build_object('items', v_items, 'hasMore', v_more, 'nextCursor', case when v_more then v_next end)
+    || case when v_total is null then '{}'::jsonb
+      else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_meter_readings"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_meter_readings"(uuid, jsonb) to authenticated, service_role;
+
+-- Makes a meter follow its asset's own readings in asset_unit, or stop when it
+-- is null. It takes over the readings the asset already has. Needs
+-- maintenance.manage.
+create or replace function "better_supabase"."follow_asset_readings"(meter_id uuid, asset_unit text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."maintenance_meters";
+begin
+  select * into v_row from "better_supabase"."maintenance_meters" x where x."id" = follow_asset_readings.meter_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'maintenance.read'), false))) then
+    raise exception 'no such meter' using errcode = 'P0002', hint = 'MAINTENANCE_METER_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'maintenance.manage'), false))) then
+    raise exception 'not allowed to manage maintenance plans' using errcode = '42501', hint = 'MAINTENANCE_FORBIDDEN';
+  end if;
+  if follow_asset_readings.asset_unit is not null and (
+    v_row."asset_id" is null or follow_asset_readings.asset_unit !~ '^[a-z][a-z0-9_]{0,40}$'
+    or not exists (select 1 from "better_supabase"."assets" s where s."id" = v_row."asset_id" and s."tenant_id" = v_row."tenant_id")
+  ) then
+    raise exception 'asset_unit needs an asset of this organization and a unit in lower case' using errcode = '22023', hint = 'MAINTENANCE_INVALID';
+  end if;
+  perform "better_supabase"."set_meter_asset_unit"(v_row."id", follow_asset_readings.asset_unit);
+  select * into v_row from "better_supabase"."maintenance_meters" x where x."id" = v_row."id";
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."follow_asset_readings"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."follow_asset_readings"(uuid, text) to authenticated, service_role;
 
 -- Records a calibration. input is { assetId, instrument, performedAt, dueAt,
 -- result: 'pass' | 'fail' | 'adjusted', reference, qualifications }. The
@@ -1336,10 +1808,10 @@ begin
       (v_row."kind" in ('time', 'rrule', 'time_or_meter') and v_row."next_due_at" - v_row."lead_days" * interval '1 day' <= now())
       or (v_row."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = v_row."meter_id" and z."reading" + 0 >= coalesce(v_row."last_done_value", 0) + v_row."every_value"
+        where z."id" = v_row."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(v_row."last_done_value", 0) + v_row."every_value"
       ))
     )),
-    'nextDueValue', case when v_row."kind" in ('meter', 'time_or_meter') then (coalesce(v_row."last_done_value", 0) + v_row."every_value")::text end,
+    'nextDueValue', case when v_row."kind" in ('meter', 'time_or_meter') then (select (coalesce(v_row."last_done_value", 0) + v_row."every_value" - z."carried")::text from "better_supabase"."maintenance_meters" z where z."id" = v_row."meter_id") end,
     'meterReading', (select z."reading"::text from "better_supabase"."maintenance_meters" z where z."id" = v_row."meter_id"),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'variantId', y."variant_id") order by y."name", y."id")
@@ -1402,14 +1874,14 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and ((nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '') is null and nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '') is null) or (x."status" = 'active' and x."archived_at" is null and x."work_order_id" is null and (
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now() + coalesce(nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '')::integer, 0) * interval '1 day')
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
@@ -1435,14 +1907,14 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and ((nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '') is null and nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '') is null) or (x."status" = 'active' and x."archived_at" is null and x."work_order_id" is null and (
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now() + coalesce(nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '')::integer, 0) * interval '1 day')
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
@@ -1470,10 +1942,10 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )),
-    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (coalesce(x."last_done_value", 0) + x."every_value")::text end,
+    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (select (coalesce(x."last_done_value", 0) + x."every_value" - z."carried")::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id") end,
     'meterReading', (select z."reading"::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id"),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'variantId', y."variant_id") order by y."name", y."id")
@@ -1490,14 +1962,14 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and ((nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '') is null and nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '') is null) or (x."status" = 'active' and x."archived_at" is null and x."work_order_id" is null and (
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now() + coalesce(nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '')::integer, 0) * interval '1 day')
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
@@ -1520,10 +1992,10 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )),
-    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (coalesce(x."last_done_value", 0) + x."every_value")::text end,
+    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (select (coalesce(x."last_done_value", 0) + x."every_value" - z."carried")::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id") end,
     'meterReading', (select z."reading"::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id"),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'variantId', y."variant_id") order by y."name", y."id")
@@ -1540,14 +2012,14 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and ((nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '') is null and nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '') is null) or (x."status" = 'active' and x."archived_at" is null and x."work_order_id" is null and (
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now() + coalesce(nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '')::integer, 0) * interval '1 day')
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
@@ -1570,10 +2042,10 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )),
-    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (coalesce(x."last_done_value", 0) + x."every_value")::text end,
+    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (select (coalesce(x."last_done_value", 0) + x."every_value" - z."carried")::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id") end,
     'meterReading', (select z."reading"::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id"),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'variantId', y."variant_id") order by y."name", y."id")
@@ -1590,14 +2062,14 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and ((nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '') is null and nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '') is null) or (x."status" = 'active' and x."archived_at" is null and x."work_order_id" is null and (
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now() + coalesce(nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '')::integer, 0) * interval '1 day')
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
@@ -1620,10 +2092,10 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )),
-    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (coalesce(x."last_done_value", 0) + x."every_value")::text end,
+    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (select (coalesce(x."last_done_value", 0) + x."every_value" - z."carried")::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id") end,
     'meterReading', (select z."reading"::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id"),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'variantId', y."variant_id") order by y."name", y."id")
@@ -1640,14 +2112,14 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and ((nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '') is null and nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '') is null) or (x."status" = 'active' and x."archived_at" is null and x."work_order_id" is null and (
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now() + coalesce(nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '')::integer, 0) * interval '1 day')
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
@@ -1670,10 +2142,10 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )),
-    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (coalesce(x."last_done_value", 0) + x."every_value")::text end,
+    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (select (coalesce(x."last_done_value", 0) + x."every_value" - z."carried")::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id") end,
     'meterReading', (select z."reading"::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id"),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'variantId', y."variant_id") order by y."name", y."id")
@@ -1690,14 +2162,14 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and ((nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '') is null and nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '') is null) or (x."status" = 'active' and x."archived_at" is null and x."work_order_id" is null and (
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now() + coalesce(nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '')::integer, 0) * interval '1 day')
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
@@ -1720,10 +2192,10 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )),
-    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (coalesce(x."last_done_value", 0) + x."every_value")::text end,
+    'nextDueValue', case when x."kind" in ('meter', 'time_or_meter') then (select (coalesce(x."last_done_value", 0) + x."every_value" - z."carried")::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id") end,
     'meterReading', (select z."reading"::text from "better_supabase"."maintenance_meters" z where z."id" = x."meter_id"),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'variantId', y."variant_id") order by y."name", y."id")
@@ -1740,14 +2212,14 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and ((nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '') is null and nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '') is null) or (x."status" = 'active' and x."archived_at" is null and x."work_order_id" is null and (
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now() + coalesce(nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '')::integer, 0) * interval '1 day')
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
@@ -1772,14 +2244,14 @@ begin
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now())
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and ((nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '') is null and nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '') is null) or (x."status" = 'active' and x."archived_at" is null and x."work_order_id" is null and (
       (x."kind" in ('time', 'rrule', 'time_or_meter') and x."next_due_at" - x."lead_days" * interval '1 day' <= now() + coalesce(nullif(case when jsonb_typeof(v_filters -> 'dueWithinDays') = 'array' then v_filters #>> '{dueWithinDays,0}' else v_filters ->> 'dueWithinDays' end, '')::integer, 0) * interval '1 day')
       or (x."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = x."meter_id" and z."reading" + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
+        where z."id" = x."meter_id" and (z."reading" + z."carried") + coalesce(nullif(case when jsonb_typeof(v_filters -> 'meterMargin') = 'array' then v_filters #>> '{meterMargin,0}' else v_filters ->> 'meterMargin' end, '')::numeric, 0) >= coalesce(x."last_done_value", 0) + x."every_value"
       ))
     )))
         and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
@@ -1829,10 +2301,10 @@ begin
       (v_plan."kind" in ('time', 'rrule', 'time_or_meter') and v_plan."next_due_at" - v_plan."lead_days" * interval '1 day' <= now())
       or (v_plan."kind" in ('meter', 'time_or_meter') and exists (
         select 1 from "better_supabase"."maintenance_meters" z
-        where z."id" = v_plan."meter_id" and z."reading" + 0 >= coalesce(v_plan."last_done_value", 0) + v_plan."every_value"
+        where z."id" = v_plan."meter_id" and (z."reading" + z."carried") + 0 >= coalesce(v_plan."last_done_value", 0) + v_plan."every_value"
       ))
     )),
-    'nextDueValue', case when v_plan."kind" in ('meter', 'time_or_meter') then (coalesce(v_plan."last_done_value", 0) + v_plan."every_value")::text end,
+    'nextDueValue', case when v_plan."kind" in ('meter', 'time_or_meter') then (select (coalesce(v_plan."last_done_value", 0) + v_plan."every_value" - z."carried")::text from "better_supabase"."maintenance_meters" z where z."id" = v_plan."meter_id") end,
     'meterReading', (select z."reading"::text from "better_supabase"."maintenance_meters" z where z."id" = v_plan."meter_id"),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name", 'quantity', y."quantity"::text, 'variantId', y."variant_id") order by y."name", y."id")
@@ -1899,7 +2371,7 @@ begin
     return new;
   end if;
   v_done := coalesce(new."completed_at", now());
-  select z."reading" into v_reading from "better_supabase"."maintenance_meters" z where z."id" = v_plan."meter_id";
+  select (z."reading" + z."carried") into v_reading from "better_supabase"."maintenance_meters" z where z."id" = v_plan."meter_id";
   update "better_supabase"."maintenance_plans" x set
     "work_order_id" = null,
     "last_done_at" = v_done,
@@ -2068,6 +2540,34 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
 
+create or replace function "api"."refresh_maintenance_meter"(meter_id uuid)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."refresh_maintenance_meter"($1) $$;
+revoke execute on function "api"."refresh_maintenance_meter"(uuid) from public, anon, authenticated;
+grant execute on function "api"."refresh_maintenance_meter"(uuid) to service_role;
+
+create or replace function "api"."check_meter_reading"(meter_id uuid, value numeric, read_at timestamptz, recorded_at timestamptz)
+returns void
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."check_meter_reading"($1, $2, $3, $4) $$;
+revoke execute on function "api"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz) from public, anon, authenticated;
+grant execute on function "api"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz) to service_role;
+
+create or replace function "api"."set_meter_asset_unit"(meter_id uuid, asset_unit text)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_meter_asset_unit"($1, $2) $$;
+revoke execute on function "api"."set_meter_asset_unit"(uuid, text) from public, anon, authenticated;
+grant execute on function "api"."set_meter_asset_unit"(uuid, text) to service_role;
+
 create or replace function "api"."maintenance_next_occurrence"(dtstart timestamptz, tz text, rrule text, after timestamptz)
 returns timestamptz
 language sql
@@ -2123,14 +2623,14 @@ as $$ select "better_supabase"."purge_maintenance_plan"($1) $$;
 revoke execute on function "api"."purge_maintenance_plan"(uuid) from public, anon;
 grant execute on function "api"."purge_maintenance_plan"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_maintenance_meter"(tenant uuid, name text, unit text, asset_id uuid default null)
+create or replace function "api"."create_maintenance_meter"(tenant uuid, name text, unit text, asset_id uuid default null, asset_unit text default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."create_maintenance_meter"($1, $2, $3, $4) $$;
-revoke execute on function "api"."create_maintenance_meter"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."create_maintenance_meter"(uuid, text, text, uuid) to authenticated, service_role;
+as $$ select "better_supabase"."create_maintenance_meter"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."create_maintenance_meter"(uuid, text, text, uuid, text) from public, anon;
+grant execute on function "api"."create_maintenance_meter"(uuid, text, text, uuid, text) to authenticated, service_role;
 
 create or replace function "api"."record_meter_reading"(meter_id uuid, value numeric, read_at timestamptz default null)
 returns jsonb
@@ -2170,6 +2670,43 @@ set search_path = ''
 as $$ select "better_supabase"."get_maintenance_meter"($1) $$;
 revoke execute on function "api"."get_maintenance_meter"(uuid) from public, anon;
 grant execute on function "api"."get_maintenance_meter"(uuid) to authenticated, service_role;
+
+create or replace function "api"."correct_meter_reading"(reading_id uuid, value numeric, reason text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."correct_meter_reading"($1, $2, $3) $$;
+revoke execute on function "api"."correct_meter_reading"(uuid, numeric, text) from public, anon;
+grant execute on function "api"."correct_meter_reading"(uuid, numeric, text) to authenticated, service_role;
+
+create or replace function "api"."replace_maintenance_meter"(meter_id uuid, reason text, start_value numeric default 0, final_value numeric default null, replaced_at timestamptz default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."replace_maintenance_meter"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz) from public, anon;
+grant execute on function "api"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz) to authenticated, service_role;
+
+create or replace function "api"."list_meter_readings"(meter_id uuid, filters jsonb default '{}')
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_meter_readings"($1, $2) $$;
+revoke execute on function "api"."list_meter_readings"(uuid, jsonb) from public, anon;
+grant execute on function "api"."list_meter_readings"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."follow_asset_readings"(meter_id uuid, asset_unit text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."follow_asset_readings"($1, $2) $$;
+revoke execute on function "api"."follow_asset_readings"(uuid, text) from public, anon;
+grant execute on function "api"."follow_asset_readings"(uuid, text) to authenticated, service_role;
 
 create or replace function "api"."record_calibration"(tenant uuid, input jsonb)
 returns jsonb
