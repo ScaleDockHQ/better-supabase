@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
 import { archiveRestoreFunctions } from "../archive-sql.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { policyOf, policySnapshot } from "./approvals-policies.ts";
 import { funderCheck } from "./funding-functions.ts";
@@ -404,11 +405,7 @@ as $$
 declare
   v_claim ${claims}%rowtype;
 begin
-  select * into v_claim from ${claims} x where x.${c("id")} = get_funding_claim.claim_id;
-  if not found then
-    ${claimNotFound}
-  end if;
-  ${fundingGuard(ctx, `v_claim.${c("tenant")}`, claimNotFound, read)}
+  ${loadRecord(`select * into v_claim from ${claims} x where x.${c("id")} = get_funding_claim.claim_id;`, claimNotFound, fundingGuard(ctx, `v_claim.${c("tenant")}`, claimNotFound, read))}
   return ${claimBody("v_claim")};
 end;
 $$;
@@ -622,11 +619,7 @@ declare
   v_lines jsonb;
   v_invoice jsonb;
 begin
-  select * into v_claim from ${claims} x where x.${c("id")} = invoice_funding_claim.claim_id for update;
-  if not found then
-    ${fail("FUNDING_CLAIM_NOT_FOUND", "funding claim not found", "P0002")}
-  end if;
-  ${fundingGuard(ctx, `v_claim.${c("tenant")}`, fail("FUNDING_CLAIM_NOT_FOUND", "funding claim not found", "P0002"), claim, fail("FUNDING_FORBIDDEN", "not allowed to claim funding"))}
+  ${loadRecord(`select * into v_claim from ${claims} x where x.${c("id")} = invoice_funding_claim.claim_id for update;`, fail("FUNDING_CLAIM_NOT_FOUND", "funding claim not found", "P0002"), fundingGuard(ctx, `v_claim.${c("tenant")}`, fail("FUNDING_CLAIM_NOT_FOUND", "funding claim not found", "P0002"), claim, fail("FUNDING_FORBIDDEN", "not allowed to claim funding")))}
   if v_claim.${c("status")} not in ('accepted', 'partially_accepted') then
     ${fail("FUNDING_CLAIM_STATUS_INVALID", "only a claim the funder accepted is invoiced", "22023")}
   end if;${ctx.has("claims", "archivedAt") ? `\n  if v_claim.${c("archivedAt")} is not null then\n    ${fail("FUNDING_CLAIM_STATUS_INVALID", "restore the archived claim before invoicing it", "22023")}\n  end if;` : ""}

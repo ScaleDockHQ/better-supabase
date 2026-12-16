@@ -1224,7 +1224,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
--- @bsb-hash sha256:b3a01317af10d740bfbbbef43305d7b6857a8d216c9819f04abf928352fb56b8
+-- @bsb-hash sha256:97f35d8cbc88dcdb312acab5592ccfd9bcad428d45ab5f8ded80b0283b3b668c
 -- Ed25519 or ES256 signing keys per owner: the private JWK in Supabase Vault, one active key per owner, rotation that keeps a retired kid in the JWKS until the latest exp a signer noted, and a purge. Only the service role calls it; createSigningKeys() in better-supabase/blocks/signing-keys generates keys and signs with WebCrypto.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1246,6 +1246,8 @@ alter table "better_supabase"."signing_keys" add column if not exists "state" te
 alter table "better_supabase"."signing_keys" add column if not exists "publish_expires_at" timestamptz;
 alter table "better_supabase"."signing_keys" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."signing_keys" add column if not exists "retired_at" timestamptz;
+create index if not exists "signing_keys_id_idx" on "better_supabase"."signing_keys" ("id");
+create index if not exists "signing_keys_kid_idx" on "better_supabase"."signing_keys" ("kid");
 create unique index if not exists signing_keys_active_idx on "better_supabase"."signing_keys" ("owner_type", "owner_id") where "state" = 'active';
 create index if not exists signing_keys_owner_idx on "better_supabase"."signing_keys" ("owner_type", "owner_id", "created_at" desc);
 alter table "better_supabase"."signing_keys" enable row level security;

@@ -619,7 +619,7 @@ ${
   ${ctx.col("views", "viewCount")} integer not null default 1,
   unique (${ctx.col("views", "tenant")}, ${ctx.col("views", "subjectType")}, ${ctx.col("views", "subjectId")}, ${ctx.col("views", "viewerKind")}, ${ctx.col("views", "viewer")})
 );
-${lockTable(views, { read: true })}
+${lockTable(views)}
 `
     : ""
 }
@@ -634,7 +634,7 @@ ${
   primary key (${ctx.col("state", "subjectType")}, ${ctx.col("state", "subjectId")}, ${ctx.col("state", "user")})
 );
 create index if not exists ${sqlIdent(`${ctx.tableName("state").name}_user_idx`)} on ${state} (${ctx.col("state", "user")}, ${ctx.col("state", "subjectType")});
-${lockTable(state, { read: true })}
+${lockTable(state)}
 `
     : ""
 }

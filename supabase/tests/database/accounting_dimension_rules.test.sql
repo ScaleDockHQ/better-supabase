@@ -3,31 +3,43 @@
 -- rolls them up, then adds a required rule, a blocked pair, defaults and a
 -- rent allocation; the member (…00a2) can't run it.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(12);
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
-select better_supabase.setup_accounting('00000000-0000-4000-8000-000000000001', 'EUR');
-select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000000001', 2026);
+select better_supabase.setup_accounting('00000000-0000-4000-8000-000000f10001', 'EUR');
+select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000f10001', 2026);
 select set_config('test.gen', (
   select id::text from better_supabase.accounting_journals
-  where tenant_id = '00000000-0000-4000-8000-000000000001' and code = 'GEN'
+  where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = 'GEN'
 ), true);
 
 -- Dimensions: location (NL with children AMS and RTM), unit, project, region.
-select better_supabase.upsert_accounting_dimension('00000000-0000-4000-8000-000000000001', 'location', 'Location');
-select better_supabase.upsert_accounting_dimension('00000000-0000-4000-8000-000000000001', 'unit', 'Unit');
-select better_supabase.upsert_accounting_dimension('00000000-0000-4000-8000-000000000001', 'project', 'Project');
-select better_supabase.upsert_accounting_dimension('00000000-0000-4000-8000-000000000001', 'region', 'Region');
-select set_config('test.location', (select id::text from better_supabase.accounting_dimensions where tenant_id = '00000000-0000-4000-8000-000000000001' and key = 'location'), true);
-select set_config('test.unit', (select id::text from better_supabase.accounting_dimensions where tenant_id = '00000000-0000-4000-8000-000000000001' and key = 'unit'), true);
-select set_config('test.project', (select id::text from better_supabase.accounting_dimensions where tenant_id = '00000000-0000-4000-8000-000000000001' and key = 'project'), true);
-select set_config('test.region', (select id::text from better_supabase.accounting_dimensions where tenant_id = '00000000-0000-4000-8000-000000000001' and key = 'region'), true);
+select better_supabase.upsert_accounting_dimension('00000000-0000-4000-8000-000000f10001', 'location', 'Location');
+select better_supabase.upsert_accounting_dimension('00000000-0000-4000-8000-000000f10001', 'unit', 'Unit');
+select better_supabase.upsert_accounting_dimension('00000000-0000-4000-8000-000000f10001', 'project', 'Project');
+select better_supabase.upsert_accounting_dimension('00000000-0000-4000-8000-000000f10001', 'region', 'Region');
+select set_config('test.location', (select id::text from better_supabase.accounting_dimensions where tenant_id = '00000000-0000-4000-8000-000000f10001' and key = 'location'), true);
+select set_config('test.unit', (select id::text from better_supabase.accounting_dimensions where tenant_id = '00000000-0000-4000-8000-000000f10001' and key = 'unit'), true);
+select set_config('test.project', (select id::text from better_supabase.accounting_dimensions where tenant_id = '00000000-0000-4000-8000-000000f10001' and key = 'project'), true);
+select set_config('test.region', (select id::text from better_supabase.accounting_dimensions where tenant_id = '00000000-0000-4000-8000-000000f10001' and key = 'region'), true);
 select better_supabase.upsert_accounting_dimension_value(current_setting('test.location')::uuid, 'NL', 'Netherlands');
 select better_supabase.upsert_accounting_dimension_value(current_setting('test.location')::uuid, 'AMS', 'Amsterdam');
 select better_supabase.upsert_accounting_dimension_value(current_setting('test.location')::uuid, 'RTM', 'Rotterdam');
@@ -62,20 +74,20 @@ select better_supabase.post_accounting_entry((better_supabase.upsert_accounting_
   '[{"accountCode":"6000","debit":"20000","dimensions":{"location":"RTM"}},{"accountCode":"1000","credit":"20000"}]') ->> 'id')::uuid);
 
 select is(
-  better_supabase.accounting_profit_and_loss('00000000-0000-4000-8000-000000000001', null, null, '{"location":{"rollup":"NL"}}') ->> 'totalExpenses',
+  better_supabase.accounting_profit_and_loss('00000000-0000-4000-8000-000000f10001', null, null, '{"location":{"rollup":"NL"}}') ->> 'totalExpenses',
   '30000',
   'a profit and loss by a parent value equals the sum of its children'
 );
 select is(
-  better_supabase.accounting_profit_and_loss('00000000-0000-4000-8000-000000000001', null, null, '{"location":"NL"}') ->> 'totalExpenses',
+  better_supabase.accounting_profit_and_loss('00000000-0000-4000-8000-000000f10001', null, null, '{"location":"NL"}') ->> 'totalExpenses',
   '0',
   'an exact filter on the parent still matches only lines tagged with it'
 );
 
 -- A location is required on operating expenses; Amsterdam and project P1 can't mix.
-select set_config('test.opex', (select id::text from better_supabase.accounting_accounts where tenant_id = '00000000-0000-4000-8000-000000000001' and code = '6000'), true);
-select better_supabase.upsert_accounting_dimension_rule('00000000-0000-4000-8000-000000000001', 'account', current_setting('test.opex'), 'location', 'code_mandatory');
-select better_supabase.upsert_accounting_dimension_block('00000000-0000-4000-8000-000000000001', 'location', 'AMS', 'project', 'P1');
+select set_config('test.opex', (select id::text from better_supabase.accounting_accounts where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = '6000'), true);
+select better_supabase.upsert_accounting_dimension_rule('00000000-0000-4000-8000-000000f10001', 'account', current_setting('test.opex'), 'location', 'code_mandatory');
+select better_supabase.upsert_accounting_dimension_block('00000000-0000-4000-8000-000000f10001', 'location', 'AMS', 'project', 'P1');
 
 select set_config('test.bare', better_supabase.upsert_accounting_entry(
   current_setting('test.gen')::uuid, '2026-03-07',
@@ -98,8 +110,8 @@ select throws_ok(
 );
 
 -- A party defaults the location, and the location presets a region.
-select better_supabase.upsert_accounting_dimension_default('00000000-0000-4000-8000-000000000001', 'party', '00000000-0000-4000-8000-00000000c001', 'location', 'AMS');
-select better_supabase.upsert_accounting_dimension_default('00000000-0000-4000-8000-000000000001', 'dimension_value', current_setting('test.ams'), 'region', 'EU');
+select better_supabase.upsert_accounting_dimension_default('00000000-0000-4000-8000-000000f10001', 'party', '00000000-0000-4000-8000-00000000c001', 'location', 'AMS');
+select better_supabase.upsert_accounting_dimension_default('00000000-0000-4000-8000-000000f10001', 'dimension_value', current_setting('test.ams'), 'region', 'EU');
 select set_config('test.inherit', better_supabase.upsert_accounting_entry(
   current_setting('test.gen')::uuid, '2026-03-08',
   '[{"accountCode":"6000","debit":"7000","partyId":"00000000-0000-4000-8000-00000000c001"},{"accountCode":"1000","credit":"7000"}]') ->> 'id', true);
@@ -116,10 +128,10 @@ select is(
 select better_supabase.post_accounting_entry((better_supabase.upsert_accounting_entry(
   current_setting('test.gen')::uuid, '2026-03-10',
   '[{"accountCode":"6800","debit":"300000"},{"accountCode":"1000","credit":"300000"}]') ->> 'id')::uuid);
-select set_config('test.rent', (select id::text from better_supabase.accounting_accounts where tenant_id = '00000000-0000-4000-8000-000000000001' and code = '6800'), true);
-select set_config('test.march', (select id::text from better_supabase.accounting_periods where tenant_id = '00000000-0000-4000-8000-000000000001' and fiscal_year = 2026 and number = 3), true);
+select set_config('test.rent', (select id::text from better_supabase.accounting_accounts where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = '6800'), true);
+select set_config('test.march', (select id::text from better_supabase.accounting_periods where tenant_id = '00000000-0000-4000-8000-000000f10001' and fiscal_year = 2026 and number = 3), true);
 select set_config('test.rule', better_supabase.upsert_accounting_allocation_rule(
-  '00000000-0000-4000-8000-000000000001', 'Rent by square meters', current_setting('test.rent')::uuid, 'unit',
+  '00000000-0000-4000-8000-000000f10001', 'Rent by square meters', current_setting('test.rent')::uuid, 'unit',
   '[{"code":"U1","weight":50},{"code":"U2","weight":30},{"code":"U3","weight":20}]') ->> 'id', true);
 select set_config('test.run', better_supabase.run_accounting_allocation(current_setting('test.rule')::uuid, current_setting('test.march')::uuid)::text, true);
 
@@ -135,7 +147,7 @@ select is(
   'the allocation entry takes the cost off the source and books one line per unit'
 );
 select is(
-  better_supabase.accounting_profit_and_loss('00000000-0000-4000-8000-000000000001', null, null, '{"unit":"U1"}') ->> 'totalExpenses',
+  better_supabase.accounting_profit_and_loss('00000000-0000-4000-8000-000000f10001', null, null, '{"unit":"U1"}') ->> 'totalExpenses',
   '150000',
   'the first unit carries its half of the rent'
 );
@@ -148,7 +160,7 @@ select is(
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select throws_ok(

@@ -4207,7 +4207,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@3 managed
--- @bsb-hash sha256:a5de9692381408203b3ddb12a9f74f839cce03f588793465c46ba9855383ecd0
+-- @bsb-hash sha256:131c854d14fdaf745f92e415673387030912000488dc44b1a63816fa07397794
 -- A tenant's own provider keys as credential_ref rows, and a registry of provider batch jobs with their results and a poll claim. Sandboxes live in ai-chat.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4230,6 +4230,7 @@ alter table "better_supabase"."ai_provider_keys" add column if not exists "creat
 alter table "better_supabase"."ai_provider_keys" add column if not exists "last_used_at" timestamptz;
 alter table "better_supabase"."ai_provider_keys" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ai_provider_keys" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "ai_provider_keys_id_idx" on "better_supabase"."ai_provider_keys" ("id");
 create unique index if not exists "bsb_ai_provider_keys_name_key" on "better_supabase"."ai_provider_keys" ("tenant_id", "provider", "name");
 create index if not exists ai_provider_keys_created_by_idx on "better_supabase"."ai_provider_keys" ("created_by");
 alter table "better_supabase"."ai_provider_keys" enable row level security;
@@ -4260,6 +4261,7 @@ alter table "better_supabase"."ai_batches" add column if not exists "expires_at"
 alter table "better_supabase"."ai_batches" add column if not exists "completed_at" timestamptz;
 alter table "better_supabase"."ai_batches" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ai_batches" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "ai_batches_id_idx" on "better_supabase"."ai_batches" ("id");
 create index if not exists ai_batches_due_idx on "better_supabase"."ai_batches" ("next_poll_at") where "status" = 'pending' or not "results_saved";
 create index if not exists ai_batches_tenant_idx on "better_supabase"."ai_batches" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists ai_batches_user_idx on "better_supabase"."ai_batches" ("user_id");

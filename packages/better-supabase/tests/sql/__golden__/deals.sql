@@ -6844,7 +6844,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:e8187b95ca13f631a6259479d91ca243a3c62008ef3c761b16af9c1b2a649b28
+-- @bsb-hash sha256:c8541a22be25a3dbdaf5ea4724bc5d6b2295ddf432f707eab8bc9f3ef07d4b85
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6899,6 +6899,7 @@ alter table "better_supabase"."deals" add column if not exists "discount_total" 
 alter table "better_supabase"."deals" add column if not exists "subtotal" bigint not null default 0;
 alter table "better_supabase"."deals" add column if not exists "tax_total" bigint not null default 0;
 alter table "better_supabase"."deals" add column if not exists "total" bigint not null default 0;
+create index if not exists "deals_id_idx" on "better_supabase"."deals" ("id");
 create index if not exists deals_pipeline_stage_idx on "better_supabase"."deals" ("pipeline_id", "stage_id", "rank");
 create index if not exists deals_tenant_close_idx on "better_supabase"."deals" ("tenant_id", "expected_close_on") where "outcome" = 'open';
 create index if not exists deals_owner_idx on "better_supabase"."deals" ("owner_id");
@@ -7490,6 +7491,7 @@ alter table "better_supabase"."deal_lines" add column if not exists "tax_rate_bp
 alter table "better_supabase"."deal_lines" add column if not exists "tax_code" text;
 alter table "better_supabase"."deal_lines" add column if not exists "position" integer;
 alter table "better_supabase"."deal_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "deal_lines_id_idx" on "better_supabase"."deal_lines" ("id");
 create index if not exists "deal_lines_parent_idx" on "better_supabase"."deal_lines" ("parent_id", "position");
 create unique index if not exists "bsb_deal_lines_position_key" on "better_supabase"."deal_lines" ("parent_id", "position");
 alter table "better_supabase"."deal_lines" enable row level security;

@@ -622,7 +622,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
--- @bsb-hash sha256:248feb06715ac1947b534d7301c00dfa9370ebb8e55ee68bb2050b621268746e
+-- @bsb-hash sha256:8e1d34516805dfa521212907974e5ad4fd1c9b3752ed65f5cd4f2a9b20ade0e8
 -- Goals per period for a member, a team or the organization, with progress the database computes for won deals, completed work items and paid invoices, or a value the app keeps.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -644,6 +644,7 @@ alter table "better_supabase"."goals" add column if not exists "actual" bigint n
 alter table "better_supabase"."goals" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."goals" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."goals" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "goals_id_idx" on "better_supabase"."goals" ("id");
 create index if not exists "goals_period_idx" on "better_supabase"."goals" ("tenant_id", "period_start", "period_end") where "archived_at" is null;
 alter table "better_supabase"."goals" enable row level security;
 grant select on "better_supabase"."goals" to authenticated;

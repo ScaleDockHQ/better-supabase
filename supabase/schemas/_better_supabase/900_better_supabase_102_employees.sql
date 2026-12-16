@@ -1,6 +1,6 @@
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:311da5640e8a461295e3a55455db67560f63ff601d9db6016fa3d1907961c208
+-- @bsb-hash sha256:cd2c88f20cdd78eb280a73d86ade2b199686b616e75b22a8c553b79dca38a24f
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1003,12 +1003,13 @@ as $$
 declare
   v_employee jsonb;
   v_user uuid;
+  v_tenant uuid;
   v_id uuid;
   v_enrollments integer := 0;
   v_assignments integer := 0;
 begin
   v_employee := "better_supabase"."offboard_employee"(offboard_with_work.employee, offboard_with_work.end_date, offboard_with_work.reason);
-  select x."user_id" into v_user from "better_supabase"."employees" x where x."id" = offboard_with_work.employee;
+  select x."user_id", x."tenant_id" into v_user, v_tenant from "better_supabase"."employees" x where x."id" = offboard_with_work.employee;
   for v_id in
     select x."id" from "better_supabase"."enrollments" x
     where x."subject_type" = 'employee' and x."subject_id" = offboard_with_work.employee::text and x."status" = 'active'
@@ -1021,7 +1022,7 @@ begin
   if v_user is not null then
     for v_id in
       select x."id" from "better_supabase"."shift_assignments" x
-      where x."user_id" = v_user and x."status" in ('assigned', 'requested')
+      where x."tenant_id" = v_tenant and x."user_id" = v_user and x."status" in ('assigned', 'requested')
         and x."starts_at" >= current_date and x."starts_at" < current_date + offboard_with_work.window_days
       order by x."starts_at", x."id"
     loop

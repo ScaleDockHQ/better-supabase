@@ -5874,7 +5874,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:37eedb0e93070c343cecbf14f6793786b3e5e7919b8d3af9e8210ebc18b1e547
+-- @bsb-hash sha256:5193c0744f4045fd1eab6a04a63604a84b8060a9ff1f35934881748087a05668
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5896,6 +5896,7 @@ alter table "better_supabase"."medications" add column if not exists "high_risk"
 alter table "better_supabase"."medications" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."medications" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."medications" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "medications_id_idx" on "better_supabase"."medications" ("id");
 create unique index if not exists "bsb_medications_tenant_id_key" on "better_supabase"."medications" ("tenant_id", "id");
 create index if not exists "medications_tenant_idx" on "better_supabase"."medications" ("tenant_id", "name");
 create unique index if not exists "medications_code_idx" on "better_supabase"."medications" ("tenant_id", "code_system", "code") where "code" is not null;
@@ -5928,6 +5929,7 @@ alter table "better_supabase"."medication_orders" add column if not exists "sign
 alter table "better_supabase"."medication_orders" add column if not exists "created_by" uuid;
 alter table "better_supabase"."medication_orders" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."medication_orders" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "medication_orders_id_idx" on "better_supabase"."medication_orders" ("id");
 create unique index if not exists "bsb_medication_orders_tenant_id_key" on "better_supabase"."medication_orders" ("tenant_id", "id");
 create index if not exists "medication_orders_item_idx" on "better_supabase"."medication_orders" ("tenant_id", "medication_id");
 create index if not exists "medication_orders_subject_idx" on "better_supabase"."medication_orders" ("subject_type", "subject_id");
@@ -5956,6 +5958,7 @@ alter table "better_supabase"."medication_administrations" add column if not exi
 alter table "better_supabase"."medication_administrations" add column if not exists "reason" text constraint bsb_medication_administrations_reason_check check ("reason" is null or length("reason") <= 1000);
 alter table "better_supabase"."medication_administrations" add column if not exists "note" text constraint bsb_medication_administrations_note_check check ("note" is null or length("note") <= 2000);
 alter table "better_supabase"."medication_administrations" add column if not exists "signature_id" uuid;
+create index if not exists "medication_administrations_id_idx" on "better_supabase"."medication_administrations" ("id");
 create unique index if not exists "bsb_medication_administrations_order_time_key_key" on "better_supabase"."medication_administrations" ("order_id", "scheduled_at");
 create index if not exists "medication_administrations_order_idx" on "better_supabase"."medication_administrations" ("tenant_id", "order_id");
 create index if not exists "medication_administrations_planned_idx" on "better_supabase"."medication_administrations" ("scheduled_at") where "status" = 'planned';

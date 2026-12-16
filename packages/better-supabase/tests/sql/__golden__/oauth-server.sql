@@ -3529,7 +3529,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
--- @bsb-hash sha256:3746ac08453c2e96767903ab773e1b0c4f357d7e054c1de38571231a6fb19b33
+-- @bsb-hash sha256:250cdc7195580c81d8217402b28cdb02a208c42b60fe9b171c6372322182275a
 -- Storage for an OAuth 2.1 authorization server: registered clients (RFC 7591) with hashed secrets, a grant per user and client, single-use authorization codes bound to a PKCE S256 challenge, device codes (RFC 8628) and a revocation list of access token jtis. It issues no tokens. createOauthServer() in better-supabase/blocks/oauth-server hashes secrets and checks PKCE, and its isRevoked plugs into accessTokenResolver.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3552,6 +3552,7 @@ alter table "better_supabase"."oauth_clients" add column if not exists "metadata
 alter table "better_supabase"."oauth_clients" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."oauth_clients" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."oauth_clients" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "oauth_clients_id_idx" on "better_supabase"."oauth_clients" ("id");
 create index if not exists oauth_clients_created_by_idx on "better_supabase"."oauth_clients" ("created_by");
 create unique index if not exists "bsb_oauth_clients_client_id_key" on "better_supabase"."oauth_clients" ("client_id");
 alter table "better_supabase"."oauth_clients" enable row level security;
@@ -3566,6 +3567,7 @@ alter table "better_supabase"."oauth_grants" add column if not exists "resource"
 alter table "better_supabase"."oauth_grants" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."oauth_grants" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."oauth_grants" add column if not exists "revoked_at" timestamptz;
+create index if not exists "oauth_grants_id_idx" on "better_supabase"."oauth_grants" ("id");
 create unique index if not exists oauth_grants_active_idx on "better_supabase"."oauth_grants" ("user_id", "client_id") where "revoked_at" is null;
 create index if not exists oauth_grants_client_idx on "better_supabase"."oauth_grants" ("client_id");
 create index if not exists oauth_grants_user_idx on "better_supabase"."oauth_grants" ("user_id");
@@ -3585,6 +3587,7 @@ alter table "better_supabase"."oauth_authorization_codes" add column if not exis
 alter table "better_supabase"."oauth_authorization_codes" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."oauth_authorization_codes" add column if not exists "consumed_at" timestamptz;
 alter table "better_supabase"."oauth_authorization_codes" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "oauth_authorization_codes_code_hash_idx" on "better_supabase"."oauth_authorization_codes" ("code_hash");
 create index if not exists oauth_authorization_codes_expires_idx on "better_supabase"."oauth_authorization_codes" ("expires_at");
 create index if not exists oauth_authorization_codes_grant_idx on "better_supabase"."oauth_authorization_codes" ("grant_id");
 create index if not exists oauth_authorization_codes_client_idx on "better_supabase"."oauth_authorization_codes" ("client_id");
@@ -3606,6 +3609,7 @@ alter table "better_supabase"."oauth_device_codes" add column if not exists "las
 alter table "better_supabase"."oauth_device_codes" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."oauth_device_codes" add column if not exists "consumed_at" timestamptz;
 alter table "better_supabase"."oauth_device_codes" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "oauth_device_codes_device_code_hash_idx" on "better_supabase"."oauth_device_codes" ("device_code_hash");
 create unique index if not exists oauth_device_codes_user_code_idx on "better_supabase"."oauth_device_codes" ("user_code") where "status" = 'pending';
 create index if not exists oauth_device_codes_expires_idx on "better_supabase"."oauth_device_codes" ("expires_at");
 create index if not exists oauth_device_codes_grant_idx on "better_supabase"."oauth_device_codes" ("grant_id");

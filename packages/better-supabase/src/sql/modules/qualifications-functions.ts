@@ -7,7 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   activeMembership,
   extraFieldsArg,
@@ -483,11 +483,7 @@ as $$
 declare
   v_row ${types}%rowtype;
 begin
-  select * into v_row from ${types} x where x.${t("id")} = archive_qualification_type.type_id;
-  if not found then
-    ${typeNotFound}
-  end if;
-  ${hide(`v_row.${t("tenant")}`, typeNotFound)}
+  ${loadRecord(`select * into v_row from ${types} x where x.${t("id")} = archive_qualification_type.type_id;`, typeNotFound, hide(`v_row.${t("tenant")}`, typeNotFound))}
   if not ${allowed(`v_row.${t("tenant")}`, manage)} then
     ${forbidden("not allowed to manage qualifications")}
   end if;
@@ -514,11 +510,7 @@ as $$
 declare
   v_row ${types}%rowtype;
 begin
-  select * into v_row from ${types} x where x.${t("id")} = restore_qualification_type.type_id;
-  if not found then
-    ${typeNotFound}
-  end if;
-  ${hide(`v_row.${t("tenant")}`, typeNotFound)}
+  ${loadRecord(`select * into v_row from ${types} x where x.${t("id")} = restore_qualification_type.type_id;`, typeNotFound, hide(`v_row.${t("tenant")}`, typeNotFound))}
   if not ${allowed(`v_row.${t("tenant")}`, manage)} then
     ${forbidden("not allowed to manage qualifications")}
   end if;
@@ -616,11 +608,7 @@ declare
   v_row ${requirements}%rowtype;
   v_value text := nullif(trim(create_qualification_requirement.target_value), '');
 begin
-  select * into v_type from ${types} x where x.${t("id")} = create_qualification_requirement.type_id;
-  if not found then
-    ${typeNotFound}
-  end if;
-  ${hide(`v_type.${t("tenant")}`, typeNotFound)}
+  ${loadRecord(`select * into v_type from ${types} x where x.${t("id")} = create_qualification_requirement.type_id;`, typeNotFound, hide(`v_type.${t("tenant")}`, typeNotFound))}
   if not ${allowed(`v_type.${t("tenant")}`, manage)} then
     ${forbidden("not allowed to manage qualifications")}
   end if;
@@ -658,11 +646,7 @@ as $$
 declare
   v_row ${requirements}%rowtype;
 begin
-  select * into v_row from ${requirements} x where x.${r("id")} = delete_qualification_requirement.requirement_id;
-  if not found then
-    ${requirementNotFound}
-  end if;
-  ${hide(`v_row.${r("tenant")}`, requirementNotFound)}
+  ${loadRecord(`select * into v_row from ${requirements} x where x.${r("id")} = delete_qualification_requirement.requirement_id;`, requirementNotFound, hide(`v_row.${r("tenant")}`, requirementNotFound))}
   if not ${allowed(`v_row.${r("tenant")}`, manage)} then
     ${forbidden("not allowed to manage qualifications")}
   end if;
@@ -761,11 +745,16 @@ declare
   v_row ${holdings}%rowtype;
   v_type ${types}%rowtype;
 begin
-  select * into v_row from ${holdings} x where x.${q("id")} = revoke_qualification.qualification_id;
-  if not found then
-    ${holdingNotFound}
-  end if;
-  ${hide(`v_row.${q("tenant")}`, holdingNotFound, (scope) => `(${ctx.can("tenant", scope, read)} or coalesce(v_row.${q("holderType")} = 'member' and v_row.${q("holderId")} = (select auth.uid())::text, false)${ownEmployee})`)}
+  ${loadRecord(
+    `select * into v_row from ${holdings} x where x.${q("id")} = revoke_qualification.qualification_id;`,
+    holdingNotFound,
+    hide(
+      `v_row.${q("tenant")}`,
+      holdingNotFound,
+      (scope) =>
+        `(${ctx.can("tenant", scope, read)} or coalesce(v_row.${q("holderType")} = 'member' and v_row.${q("holderId")} = (select auth.uid())::text, false)${ownEmployee})`,
+    ),
+  )}
   if not ${allowed(`v_row.${q("tenant")}`, grant)} then
     ${forbidden("not allowed to revoke qualifications")}
   end if;

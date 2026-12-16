@@ -2176,7 +2176,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block security-events@2 managed
--- @bsb-hash sha256:a801301ac61733426aa15ab08209083c6dbe3d956afb523c283bfef6d79859f0
+-- @bsb-hash sha256:d2ab6e86870dc18f8d32ea7d1255e36c39724f465c3363abdd218c4d21d55f3d
 -- OpenID Shared Signals streams: stream configuration and status per receiver, push delivery through a webhooks endpoint with format 'set' (RFC 8935), a poll queue (RFC 8936), SETs held while a stream is paused, and a receiver replay table. Only the service role calls it; createSsfTransmitter() and createSsfReceiver() in better-supabase/blocks/security-events mint and verify the SETs.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2200,6 +2200,7 @@ alter table "better_supabase"."ssf_streams" add column if not exists "reason" te
 alter table "better_supabase"."ssf_streams" add column if not exists "verified_at" timestamptz;
 alter table "better_supabase"."ssf_streams" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ssf_streams" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "ssf_streams_id_idx" on "better_supabase"."ssf_streams" ("id");
 create index if not exists ssf_streams_receiver_idx on "better_supabase"."ssf_streams" ("receiver");
 create index if not exists ssf_streams_events_idx on "better_supabase"."ssf_streams" using gin ("events_delivered");
 create index if not exists ssf_streams_endpoint_idx on "better_supabase"."ssf_streams" ("endpoint_id") where "endpoint_id" is not null;

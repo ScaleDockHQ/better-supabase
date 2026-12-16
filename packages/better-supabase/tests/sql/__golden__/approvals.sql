@@ -9913,7 +9913,7 @@ rollback;
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:d87597342fb65dc4f47fe605a77bef691781b9b75df1f7ce1bb8fb4684bc83ef
+-- @bsb-hash sha256:73096ea8e1728c5dd32a93da6db7a459c9830cbe6600cf50cdb15a69991a57a6
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9936,6 +9936,7 @@ alter table "better_supabase"."approval_requests" add column if not exists "deci
 alter table "better_supabase"."approval_requests" add column if not exists "fingerprint" text constraint bsb_approval_requests_fingerprint_check check ("fingerprint" is null or "fingerprint" ~ '^[0-9a-f]{64}$');
 alter table "better_supabase"."approval_requests" add column if not exists "consumed_at" timestamptz;
 alter table "better_supabase"."approval_requests" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "approval_requests_id_idx" on "better_supabase"."approval_requests" ("id");
 alter table "better_supabase"."approval_requests" add column if not exists "fingerprint" text constraint bsb_approval_requests_fingerprint_check1 check ("fingerprint" is null or "fingerprint" ~ '^[0-9a-f]{64}$');
 alter table "better_supabase"."approval_requests" add column if not exists "consumed_at" timestamptz;
 create unique index if not exists "approval_requests_pending_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id", "action") where "status" = 'pending';
@@ -9958,6 +9959,7 @@ alter table "better_supabase"."approval_decisions" add column if not exists "dec
 alter table "better_supabase"."approval_decisions" add column if not exists "delegate_to" uuid;
 alter table "better_supabase"."approval_decisions" add column if not exists "comment" text constraint bsb_approval_decisions_comment_check check ("comment" is null or length("comment") <= 2000);
 alter table "better_supabase"."approval_decisions" add column if not exists "created_at" timestamptz not null default clock_timestamp();
+create index if not exists "approval_decisions_id_idx" on "better_supabase"."approval_decisions" ("id");
 create unique index if not exists "approval_decisions_request_id_step_approver_key" on "better_supabase"."approval_decisions" ("request_id", "step", "approver");
 create index if not exists "approval_decisions_delegate_idx" on "better_supabase"."approval_decisions" ("delegate_to") where "delegate_to" is not null;
 alter table "better_supabase"."approval_decisions" enable row level security;
@@ -9982,6 +9984,8 @@ alter table "better_supabase"."approval_items" add column if not exists "created
 alter table "better_supabase"."approval_items" add column if not exists "decided_by" uuid;
 alter table "better_supabase"."approval_items" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."approval_items" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "approval_items_id_idx" on "better_supabase"."approval_items" ("id");
+create index if not exists "approval_items_request_id_idx" on "better_supabase"."approval_items" ("request_id");
 create index if not exists "approval_items_tenant_idx" on "better_supabase"."approval_items" ("tenant_id", "status");
 alter table "better_supabase"."approval_items" enable row level security;
 grant select on "better_supabase"."approval_items" to authenticated;
@@ -10001,6 +10005,8 @@ alter table "better_supabase"."approval_links" add column if not exists "version
 alter table "better_supabase"."approval_links" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."approval_links" add column if not exists "used_at" timestamptz;
 alter table "better_supabase"."approval_links" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "approval_links_id_idx" on "better_supabase"."approval_links" ("id");
+create index if not exists "approval_links_token_hash_idx" on "better_supabase"."approval_links" ("token_hash");
 create index if not exists "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
 alter table "better_supabase"."approval_links" enable row level security;
 grant all on "better_supabase"."approval_links" to service_role;

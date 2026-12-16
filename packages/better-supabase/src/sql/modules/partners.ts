@@ -9,7 +9,14 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import { fillTemplate } from "../../core/access-sql.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
-import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
+import {
+  fail,
+  lockTable,
+  schemaPreamble,
+  SERVICE_CALLER,
+  serviceGrant,
+  userGrant,
+} from "../shared.ts";
 import {
   partnerChangedSql,
   partnerManagementSql,
@@ -300,7 +307,8 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     select x.id::text from ${providerPartnerIds(layout, "partner_tenant_ids.permission")} as x(id)
   )`;
 
-  return `-- Partners. A tenant's partner changes only through assign_tenant_partner.
+  return `${schemaPreamble(ctx)}
+-- Partners. A tenant's partner changes only through assign_tenant_partner.
 create table if not exists ${partners} (
   ${pc("id")} uuid primary key default gen_random_uuid(),
   ${pc("name")} text not null,
@@ -322,6 +330,9 @@ create table if not exists ${scopes} (
   ${ctx.col("scopes", "value")} text not null,
   primary key (${ctx.col("scopes", "partner")}, ${ctx.col("scopes", "scope")}, ${ctx.col("scopes", "value")})
 );
+${lockTable(partners)}
+${lockTable(members)}
+${lockTable(scopes)}
 
 alter table ${tenant.table}
   add column if not exists partner_id uuid references ${partners} (${pc("id")}) on delete set null;

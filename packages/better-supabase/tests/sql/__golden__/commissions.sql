@@ -8598,7 +8598,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:985ef11cb1da98d1311f14d1ecbf7df8520135529fa390c95de07b628806fbc1
+-- @bsb-hash sha256:01d9380394c3cf52483d8aa6b8bc973e7670d15f4d2739639ee1070e0db22124
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8616,6 +8616,7 @@ alter table "better_supabase"."commission_plans" add column if not exists "tiers
 alter table "better_supabase"."commission_plans" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."commission_plans" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."commission_plans" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "commission_plans_id_idx" on "better_supabase"."commission_plans" ("id");
 create index if not exists "commission_plans_tenant_idx" on "better_supabase"."commission_plans" ("tenant_id", "created_at" desc, "id" desc);
 alter table "better_supabase"."commission_plans" enable row level security;
 grant select on "better_supabase"."commission_plans" to authenticated;
@@ -8634,6 +8635,7 @@ alter table "better_supabase"."commission_assignments" add column if not exists 
 alter table "better_supabase"."commission_assignments" add column if not exists "starts_on" date not null default current_date;
 alter table "better_supabase"."commission_assignments" add column if not exists "ends_on" date;
 alter table "better_supabase"."commission_assignments" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "commission_assignments_id_idx" on "better_supabase"."commission_assignments" ("id");
 create index if not exists "commission_assignments_plan_idx" on "better_supabase"."commission_assignments" ("tenant_id", "plan_id");
 create index if not exists "commission_assignments_plan_lookup_idx" on "better_supabase"."commission_assignments" ("plan_id");
 create index if not exists "commission_assignments_seller_idx" on "better_supabase"."commission_assignments" ("tenant_id", "seller_id", "starts_on" desc);
@@ -8658,6 +8660,7 @@ alter table "better_supabase"."commission_statements" add column if not exists "
 alter table "better_supabase"."commission_statements" add column if not exists "paid_at" timestamptz;
 alter table "better_supabase"."commission_statements" add column if not exists "paid_by" uuid;
 alter table "better_supabase"."commission_statements" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "commission_statements_id_idx" on "better_supabase"."commission_statements" ("id");
 create index if not exists "commission_statements_range_idx" on "better_supabase"."commission_statements" ("tenant_id", "ends_on", "status");
 alter table "better_supabase"."commission_statements" enable row level security;
 grant select on "better_supabase"."commission_statements" to authenticated;
@@ -8682,6 +8685,7 @@ alter table "better_supabase"."commissions" add column if not exists "statement_
 alter table "better_supabase"."commissions" add column if not exists "ledger_transaction_id" uuid;
 alter table "better_supabase"."commissions" add column if not exists "reversed_at" timestamptz;
 alter table "better_supabase"."commissions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "commissions_id_idx" on "better_supabase"."commissions" ("id");
 create index if not exists "commissions_seller_idx" on "better_supabase"."commissions" ("tenant_id", "seller_id", "currency", "occurred_on");
 create index if not exists "commissions_statement_idx" on "better_supabase"."commissions" ("tenant_id", "statement_id");
 create index if not exists "commissions_statement_lookup_idx" on "better_supabase"."commissions" ("statement_id", "status") where "statement_id" is not null;
@@ -8714,6 +8718,7 @@ alter table "better_supabase"."commission_plan_versions" add column if not exist
 alter table "better_supabase"."commission_plan_versions" add column if not exists "tiers" jsonb;
 alter table "better_supabase"."commission_plan_versions" add column if not exists "clawback_days" integer;
 alter table "better_supabase"."commission_plan_versions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "commission_plan_versions_id_idx" on "better_supabase"."commission_plan_versions" ("id");
 create index if not exists "commission_plan_versions_tenant_idx" on "better_supabase"."commission_plan_versions" ("tenant_id", "plan_id");
 alter table "better_supabase"."commission_plan_versions" enable row level security;
 grant select on "better_supabase"."commission_plan_versions" to authenticated;
@@ -8732,6 +8737,7 @@ alter table "better_supabase"."commission_payout_plans" add column if not exists
 alter table "better_supabase"."commission_payout_plans" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."commission_payout_plans" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."commission_payout_plans" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "commission_payout_plans_id_idx" on "better_supabase"."commission_payout_plans" ("id");
 create index if not exists "commission_payout_plans_tenant_idx" on "better_supabase"."commission_payout_plans" ("tenant_id", "created_at" desc);
 alter table "better_supabase"."commission_payout_plans" enable row level security;
 grant select on "better_supabase"."commission_payout_plans" to authenticated;
@@ -8748,6 +8754,7 @@ alter table "better_supabase"."commission_payout_assignments" add column if not 
 alter table "better_supabase"."commission_payout_assignments" add column if not exists "starts_on" date not null default current_date;
 alter table "better_supabase"."commission_payout_assignments" add column if not exists "ends_on" date;
 alter table "better_supabase"."commission_payout_assignments" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "commission_payout_assignments_id_idx" on "better_supabase"."commission_payout_assignments" ("id");
 create index if not exists "commission_payout_assignments_seller_idx" on "better_supabase"."commission_payout_assignments" ("tenant_id", "seller_id", "starts_on" desc);
 create index if not exists "commission_payout_assignments_plan_idx" on "better_supabase"."commission_payout_assignments" ("tenant_id", "plan_id");
 alter table "better_supabase"."commission_payout_assignments" enable row level security;
@@ -8774,6 +8781,8 @@ alter table "better_supabase"."commission_clawbacks" add column if not exists "s
 alter table "better_supabase"."commission_clawbacks" add column if not exists "statement_id" uuid;
 alter table "better_supabase"."commission_clawbacks" add column if not exists "ledger_transaction_id" uuid;
 alter table "better_supabase"."commission_clawbacks" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "commission_clawbacks_id_idx" on "better_supabase"."commission_clawbacks" ("id");
+create index if not exists "commission_clawbacks_commission_id_idx" on "better_supabase"."commission_clawbacks" ("commission_id");
 create index if not exists "commission_clawbacks_seller_idx" on "better_supabase"."commission_clawbacks" ("tenant_id", "seller_id", "currency", "status");
 create index if not exists "commission_clawbacks_statement_idx" on "better_supabase"."commission_clawbacks" ("tenant_id", "statement_id");
 alter table "better_supabase"."commission_clawbacks" enable row level security;

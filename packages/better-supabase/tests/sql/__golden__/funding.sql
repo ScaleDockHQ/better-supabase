@@ -5624,7 +5624,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:f688af74a944ae1c9c83551cff777da3758821b4a5cd2177369ad1d8e17b1169
+-- @bsb-hash sha256:6616a8c65a00c05535591ca60f3e82810b7023f1377e2b34771fd5716bb3d3ea
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5645,6 +5645,7 @@ alter table "better_supabase"."funding_products" add column if not exists "valid
 alter table "better_supabase"."funding_products" add column if not exists "valid_until" date;
 alter table "better_supabase"."funding_products" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."funding_products" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "funding_products_id_idx" on "better_supabase"."funding_products" ("id");
 create unique index if not exists "bsb_funding_products_tenant_id_key" on "better_supabase"."funding_products" ("tenant_id", "id");
 create unique index if not exists "funding_products_code_idx" on "better_supabase"."funding_products" ("tenant_id", "code");
 alter table "better_supabase"."funding_products" enable row level security;
@@ -5670,6 +5671,7 @@ alter table "better_supabase"."funding_awards" add column if not exists "status"
 alter table "better_supabase"."funding_awards" add column if not exists "created_by" uuid;
 alter table "better_supabase"."funding_awards" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."funding_awards" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "funding_awards_id_idx" on "better_supabase"."funding_awards" ("id");
 create unique index if not exists "bsb_funding_awards_tenant_id_key" on "better_supabase"."funding_awards" ("tenant_id", "id");
 create index if not exists "funding_awards_product_idx" on "better_supabase"."funding_awards" ("tenant_id", "product_id");
 create index if not exists "funding_awards_subject_idx" on "better_supabase"."funding_awards" ("subject_type", "subject_id");
@@ -5702,6 +5704,7 @@ alter table "better_supabase"."funding_claims" add column if not exists "archive
 alter table "better_supabase"."funding_claims" add column if not exists "created_by" uuid;
 alter table "better_supabase"."funding_claims" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."funding_claims" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "funding_claims_id_idx" on "better_supabase"."funding_claims" ("id");
 create unique index if not exists "bsb_funding_claims_tenant_id_key" on "better_supabase"."funding_claims" ("tenant_id", "id");
 create unique index if not exists "funding_claims_number_idx" on "better_supabase"."funding_claims" ("tenant_id", "number");
 create index if not exists "funding_claims_funder_idx" on "better_supabase"."funding_claims" ("tenant_id", "funder_id", "status");
@@ -5722,6 +5725,7 @@ alter table "better_supabase"."funding_claim_lines" add column if not exists "un
 alter table "better_supabase"."funding_claim_lines" add column if not exists "amount" bigint;
 alter table "better_supabase"."funding_claim_lines" add column if not exists "status" text not null default 'pending' constraint bsb_funding_claim_lines_status_check check ("status" in ('pending', 'accepted', 'rejected'));
 alter table "better_supabase"."funding_claim_lines" add column if not exists "rejection_code" text constraint bsb_funding_claim_lines_rejection_code_check check ("rejection_code" is null or length("rejection_code") <= 100);
+create index if not exists "funding_claim_lines_id_idx" on "better_supabase"."funding_claim_lines" ("id");
 create index if not exists "funding_claim_lines_claim_idx" on "better_supabase"."funding_claim_lines" ("tenant_id", "claim_id");
 create index if not exists "funding_claim_lines_award_idx" on "better_supabase"."funding_claim_lines" ("tenant_id", "award_id");
 create index if not exists "funding_claim_lines_product_idx" on "better_supabase"."funding_claim_lines" ("tenant_id", "product_id");
@@ -5745,6 +5749,7 @@ alter table "better_supabase"."funding_deliveries" add column if not exists "sta
 alter table "better_supabase"."funding_deliveries" add column if not exists "claim_line_id" uuid references "better_supabase"."funding_claim_lines" ("id") on delete set null;
 alter table "better_supabase"."funding_deliveries" add column if not exists "note" text constraint bsb_funding_deliveries_note_check check ("note" is null or length("note") <= 2000);
 alter table "better_supabase"."funding_deliveries" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "funding_deliveries_id_idx" on "better_supabase"."funding_deliveries" ("id");
 create index if not exists "funding_deliveries_award_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "award_id", "delivered_on");
 create index if not exists "funding_deliveries_award_lookup_idx" on "better_supabase"."funding_deliveries" ("award_id", "delivered_on");
 create index if not exists "funding_deliveries_status_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "status", "delivered_on");

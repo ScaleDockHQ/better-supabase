@@ -2479,7 +2479,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
--- @bsb-hash sha256:a59b0d03b5f83a1136d410d83b16e4715e1cddc9f4b8e886dffc0b421a6e8499
+-- @bsb-hash sha256:3f6a46999a45bb9a62a32eafb1f62866edd5e68938c3beccaea6fc2aa24d4d84
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2503,6 +2503,7 @@ alter table "better_supabase"."dam_renditions" add column if not exists "path" t
 alter table "better_supabase"."dam_renditions" add column if not exists "error" text constraint bsb_dam_renditions_error_check check ("error" is null or length("error") <= 500);
 alter table "better_supabase"."dam_renditions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."dam_renditions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "dam_renditions_id_idx" on "better_supabase"."dam_renditions" ("id");
 create unique index if not exists "bsb_dam_renditions_tenant_node_kind_key" on "better_supabase"."dam_renditions" ("tenant_id", "node_id", "kind");
 
 -- The rendition's full media type (RFC 6838), such as image/webp.
@@ -2529,6 +2530,7 @@ alter table "better_supabase"."dam_usage_rights" add column if not exists "revok
 alter table "better_supabase"."dam_usage_rights" add column if not exists "reminded_for" date;
 alter table "better_supabase"."dam_usage_rights" add column if not exists "created_by" uuid;
 alter table "better_supabase"."dam_usage_rights" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "dam_usage_rights_id_idx" on "better_supabase"."dam_usage_rights" ("id");
 create unique index if not exists "bsb_dam_usage_rights_tenant_id_key" on "better_supabase"."dam_usage_rights" ("tenant_id", "id");
 
 -- A territory is an ISO 3166-1 alpha-2 code or EU. Rights from before the

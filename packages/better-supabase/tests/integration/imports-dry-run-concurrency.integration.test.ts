@@ -1,9 +1,10 @@
 import type { PoolClient } from "pg";
 
 import { Pool } from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dbUrl, reachable } from "./block-session.ts";
+import { fixtureFunctionsSql } from "./fixture-tenant.ts";
 
 const live = await reachable();
 
@@ -71,6 +72,29 @@ describe.skipIf(!live)("imports under concurrent sessions", () => {
 
     return run;
   }
+
+  // The runs import the fixture's customer and customer_note entities, and the
+  // count needs its default location; a default render committed by an
+  // earlier file has neither.
+  beforeAll(async () => {
+    const client = await pool.connect();
+
+    try {
+      await client.query("begin");
+      await client.query(
+        fixtureFunctionsSql([
+          "900_better_supabase_064_imports.sql",
+          "900_better_supabase_081_inventory.sql",
+        ]),
+      );
+      await client.query("commit");
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
 
   afterAll(async () => {
     await pool.query(

@@ -8,7 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -615,11 +615,7 @@ declare
   v_row ${reviews}%rowtype;
   v_mine boolean;
 begin
-  select * into v_row from ${reviews} x where x.${r("id")} = delete_review.review_id for update;
-  if not found then
-    return false;
-  end if;
-  ${hidden("return false;")}
+  ${loadRecord(`select * into v_row from ${reviews} x where x.${r("id")} = delete_review.review_id for update;`, `return false;`, hidden("return false;"))}
   v_mine := v_row.${r("author")} = auth.uid();
   if not (coalesce(v_mine, false) or ${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${r("tenant")}`, manage)}) then
     ${forbidden("not allowed to delete this review")}

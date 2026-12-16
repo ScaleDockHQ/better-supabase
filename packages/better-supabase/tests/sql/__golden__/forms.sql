@@ -7392,7 +7392,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:a561da31c64e17f4adf77545beaa48121011047f947ffb437a9867884d039e54
+-- @bsb-hash sha256:a72b041f29ceb126ae3527e63731a87694d8b692a1cf54ffc8274ff65dc047cb
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7408,6 +7408,7 @@ alter table "better_supabase"."forms" add column if not exists "current_version_
 alter table "better_supabase"."forms" add column if not exists "created_by" uuid;
 alter table "better_supabase"."forms" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."forms" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "forms_id_idx" on "better_supabase"."forms" ("id");
 alter table "better_supabase"."forms" enable row level security;
 grant select on "better_supabase"."forms" to authenticated;
 grant all on "better_supabase"."forms" to service_role;
@@ -7424,6 +7425,8 @@ alter table "better_supabase"."form_versions" add column if not exists "definiti
 alter table "better_supabase"."form_versions" add column if not exists "schema" jsonb;
 alter table "better_supabase"."form_versions" add column if not exists "created_by" uuid;
 alter table "better_supabase"."form_versions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "form_versions_id_idx" on "better_supabase"."form_versions" ("id");
+create index if not exists "form_versions_form_id_idx" on "better_supabase"."form_versions" ("form_id");
 alter table "better_supabase"."form_versions" enable row level security;
 grant select on "better_supabase"."form_versions" to authenticated;
 grant all on "better_supabase"."form_versions" to service_role;
@@ -7448,6 +7451,7 @@ alter table "better_supabase"."form_submissions" add column if not exists "archi
 alter table "better_supabase"."form_submissions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."form_submissions" add column if not exists "submitted_at" timestamptz;
 alter table "better_supabase"."form_submissions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "form_submissions_id_idx" on "better_supabase"."form_submissions" ("id");
 create index if not exists "form_submissions_form_idx" on "better_supabase"."form_submissions" ("form_id", "created_at" desc, "id" desc);
 create index if not exists "form_submissions_tenant_idx" on "better_supabase"."form_submissions" ("tenant_id", "created_at" desc);
 create index if not exists "form_submissions_version_idx" on "better_supabase"."form_submissions" ("version_id");

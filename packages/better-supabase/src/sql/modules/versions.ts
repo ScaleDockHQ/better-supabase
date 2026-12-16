@@ -17,6 +17,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   extraFieldsArg,
   fail,
@@ -702,11 +703,7 @@ as $$
 declare
   v_row ${versions}%rowtype;
 begin
-  select * into v_row from ${versions} where ${c("id")} = get_version.version_id;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden(`v_row.${c("tenant")}`, `v_row.${c("subjectType")}`)}
+  ${loadRecord(`select * into v_row from ${versions} where ${c("id")} = get_version.version_id;`, notFound, hidden(`v_row.${c("tenant")}`, `v_row.${c("subjectType")}`))}
   if not (${SERVICE_CALLER} or ${subjectReadable(ctx, subjects, { type: `v_row.${c("subjectType")}`, id: `v_row.${c("subjectId")}`, tenant: `v_row.${c("tenant")}` })}) then
     ${forbidden}
   end if;

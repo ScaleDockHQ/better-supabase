@@ -11,6 +11,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { TIME_LIMIT_GRACE } from "../../core/contracts/form-definition.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   extraFieldsJson,
   fail,
@@ -478,11 +479,7 @@ as $$
 declare
   v_row ${forms}%rowtype;
 begin
-  select * into v_row from ${forms} x where x.${f("id")} = update_form.form_id for update;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden(ctx, `v_row.${f("tenant")}`, ctx.can("tenant", `v_row.${f("tenant")}`, read), notFound)}
+  ${loadRecord(`select * into v_row from ${forms} x where x.${f("id")} = update_form.form_id for update;`, notFound, hidden(ctx, `v_row.${f("tenant")}`, ctx.can("tenant", `v_row.${f("tenant")}`, read), notFound))}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${f("tenant")}`, manage)}) then
     ${fail("FORM_FORBIDDEN", "not allowed to manage forms")}
   end if;
@@ -519,11 +516,7 @@ declare
   v_number integer;
   v_row ${versions}%rowtype;
 begin
-  select * into v_form from ${forms} x where x.${f("id")} = publish_form_version.form_id for update;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden(ctx, `v_form.${f("tenant")}`, ctx.can("tenant", `v_form.${f("tenant")}`, read), notFound)}
+  ${loadRecord(`select * into v_form from ${forms} x where x.${f("id")} = publish_form_version.form_id for update;`, notFound, hidden(ctx, `v_form.${f("tenant")}`, ctx.can("tenant", `v_form.${f("tenant")}`, read), notFound))}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_form.${f("tenant")}`, manage)}) then
     ${fail("FORM_FORBIDDEN", "not allowed to manage forms")}
   end if;
@@ -591,11 +584,7 @@ declare
   v_row ${forms}%rowtype;
   v_version ${versions}%rowtype;
 begin
-  select * into v_row from ${forms} x where x.${f("id")} = get_form.form_id;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden(ctx, `v_row.${f("tenant")}`, ctx.can("tenant", `v_row.${f("tenant")}`, read), notFound)}
+  ${loadRecord(`select * into v_row from ${forms} x where x.${f("id")} = get_form.form_id;`, notFound, hidden(ctx, `v_row.${f("tenant")}`, ctx.can("tenant", `v_row.${f("tenant")}`, read), notFound))}
   select * into v_version from ${versions} x where x.${v("id")} = v_row.${f("currentVersion")};
   return ${formJson("v_row")} || jsonb_build_object('version', case when v_version.${v("id")} is null then null else ${versionJson("v_version")} end);
 end;
@@ -612,11 +601,7 @@ as $$
 declare
   v_row ${versions}%rowtype;
 begin
-  select * into v_row from ${versions} x where x.${v("id")} = get_form_version.version_id;
-  if not found then
-    ${versionNotFound}
-  end if;
-  ${hidden(ctx, `v_row.${v("tenant")}`, ctx.can("tenant", `v_row.${v("tenant")}`, read), versionNotFound)}
+  ${loadRecord(`select * into v_row from ${versions} x where x.${v("id")} = get_form_version.version_id;`, versionNotFound, hidden(ctx, `v_row.${v("tenant")}`, ctx.can("tenant", `v_row.${v("tenant")}`, read), versionNotFound))}
   return ${versionJson("v_row")};
 end;
 $$;
@@ -734,11 +719,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select x.${f("tenant")} into v_tenant from ${forms} x where x.${f("id")} = submit_form.form_id;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden(ctx, "v_tenant", `(${ctx.can("tenant", "v_tenant", read)} or ${ctx.can("tenant", "v_tenant", submit)})`, notFound)}
+  ${loadRecord(`select x.${f("tenant")} into v_tenant from ${forms} x where x.${f("id")} = submit_form.form_id;`, notFound, hidden(ctx, "v_tenant", `(${ctx.can("tenant", "v_tenant", read)} or ${ctx.can("tenant", "v_tenant", submit)})`, notFound))}
   if not (${SERVICE_CALLER} or (auth.uid() is not null and ${ctx.can("tenant", "v_tenant", submit)})) then
     ${fail("FORM_FORBIDDEN", "not allowed to submit this form")}
   end if;
@@ -923,11 +904,7 @@ as $$
 declare
   v_row ${submissions}%rowtype;
 begin
-  select * into v_row from ${submissions} x where x.${s("id")} = review_form_submission.submission_id for update;
-  if not found then
-    ${submissionNotFound}
-  end if;
-  ${hidden(ctx, `v_row.${s("tenant")}`, submissionSeen(ctx, review, "v_row"), submissionNotFound)}
+  ${loadRecord(`select * into v_row from ${submissions} x where x.${s("id")} = review_form_submission.submission_id for update;`, submissionNotFound, hidden(ctx, `v_row.${s("tenant")}`, submissionSeen(ctx, review, "v_row"), submissionNotFound))}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${s("tenant")}`, review)}) then
     ${fail("FORM_FORBIDDEN", "not allowed to review submissions")}
   end if;
@@ -964,11 +941,7 @@ as $$
 declare
   v_row ${submissions}%rowtype;
 begin
-  select * into v_row from ${submissions} x where x.${s("id")} = purge_form_submission.submission_id for update;
-  if not found then
-    ${submissionNotFound}
-  end if;
-  ${hidden(ctx, `v_row.${s("tenant")}`, submissionSeen(ctx, review, "v_row"), submissionNotFound)}
+  ${loadRecord(`select * into v_row from ${submissions} x where x.${s("id")} = purge_form_submission.submission_id for update;`, submissionNotFound, hidden(ctx, `v_row.${s("tenant")}`, submissionSeen(ctx, review, "v_row"), submissionNotFound))}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${s("tenant")}`, purge)}
     or (coalesce(v_row.${s("respondent")} = auth.uid(), false) and v_row.${s("status")} = 'draft')) then
     ${fail("FORM_FORBIDDEN", "not allowed to purge this submission")}

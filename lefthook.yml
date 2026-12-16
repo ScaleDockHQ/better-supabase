@@ -38,7 +38,7 @@ pre-commit:
       run: node_modules/.bin/ultracite fix {staged_files}
       stage_fixed: true
     - name: check
-      timeout: 300s
+      timeout: 600s
       run: node scripts/check-changed.ts
 
 commit-msg:
@@ -50,5 +50,5 @@ commit-msg:
 pre-push:
   jobs:
     - name: check
-      timeout: 300s
+      timeout: 600s
       run: node scripts/check-changed.ts

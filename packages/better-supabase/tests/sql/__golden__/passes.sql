@@ -2572,7 +2572,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:30b3885c5992b95fd08d0eedb49d60891d73b4c5b0fb44cc7c55f85a96835483
+-- @bsb-hash sha256:04cfd377a61685a16ece55d0bb7c4981f4e581f59d565746e171e6d6a6f06371
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2604,6 +2604,8 @@ alter table "better_supabase"."passes" add column if not exists "issued_by" uuid
 alter table "better_supabase"."passes" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."passes" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."passes" add column if not exists "revoked_at" timestamptz;
+create index if not exists "passes_id_idx" on "better_supabase"."passes" ("id");
+create index if not exists "passes_nonce_idx" on "better_supabase"."passes" ("nonce");
 create index if not exists "passes_tenant_idx" on "better_supabase"."passes" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "passes_holder_idx" on "better_supabase"."passes" ("holder_id");
 create index if not exists "passes_booking_idx" on "better_supabase"."passes" ("booking_id");
@@ -2625,6 +2627,7 @@ alter table "better_supabase"."pass_check_ins" add column if not exists "admitte
 alter table "better_supabase"."pass_check_ins" add column if not exists "reason" text constraint bsb_pass_check_ins_reason_check check ("reason" is null or "reason" in ('invalid', 'revoked', 'not_yet_valid', 'expired', 'used_up', 'booking_cancelled', 'booking_unconfirmed', 'outside_window', 'wrong_resource', 'full'));
 alter table "better_supabase"."pass_check_ins" add column if not exists "checked_in_by" uuid;
 alter table "better_supabase"."pass_check_ins" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "pass_check_ins_id_idx" on "better_supabase"."pass_check_ins" ("id");
 create index if not exists "pass_check_ins_log_idx" on "better_supabase"."pass_check_ins" ("pass_id", "created_at" desc, "id" desc);
 create index if not exists "pass_check_ins_drop_in_idx" on "better_supabase"."pass_check_ins" ("resource_id", "created_at") where "admitted" and "booking_id" is null;
 alter table "better_supabase"."pass_check_ins" enable row level security;

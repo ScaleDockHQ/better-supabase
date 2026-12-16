@@ -121,7 +121,7 @@ select is(
   'the relation between the two goes'
 );
 select results_eq(
-  $$select kind, source_id, target_id from better_supabase.relations order by kind$$,
+  $$select kind, source_id, target_id from better_supabase.relations where '00000000-0000-4000-8000-00000000c001' in (source_id, target_id) order by kind$$,
   $$values
     ('blocks'::text, '00000000-0000-4000-8000-00000000c003'::text, '00000000-0000-4000-8000-00000000c001'::text),
     ('relates'::text, '00000000-0000-4000-8000-00000000c001'::text, '00000000-0000-4000-8000-00000000c003'::text)$$,

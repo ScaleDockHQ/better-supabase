@@ -6649,7 +6649,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:fd75c414508710108f69b93167ec6ba49f6e742abfe17b09a5ed9f59e642870b
+-- @bsb-hash sha256:46eab12713e082ef2114bfd3129530c2051ccd74b4cd830b2ae29051e98e8bf9
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6670,6 +6670,7 @@ alter table "better_supabase"."inspection_programs" add column if not exists "no
 alter table "better_supabase"."inspection_programs" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."inspection_programs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."inspection_programs" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "inspection_programs_id_idx" on "better_supabase"."inspection_programs" ("id");
 create unique index if not exists "bsb_inspection_programs_tenant_id_key" on "better_supabase"."inspection_programs" ("tenant_id", "id");
 create index if not exists "inspection_programs_tenant_idx" on "better_supabase"."inspection_programs" ("tenant_id", "period_start" desc);
 alter table "better_supabase"."inspection_programs" enable row level security;
@@ -6705,6 +6706,7 @@ alter table "better_supabase"."inspections" add column if not exists "summary" t
 alter table "better_supabase"."inspections" add column if not exists "created_by" uuid;
 alter table "better_supabase"."inspections" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."inspections" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "inspections_id_idx" on "better_supabase"."inspections" ("id");
 create unique index if not exists "bsb_inspections_tenant_number_key" on "better_supabase"."inspections" ("tenant_id", "number");
 create unique index if not exists "bsb_inspections_tenant_id_key" on "better_supabase"."inspections" ("tenant_id", "id");
 create index if not exists "inspections_tenant_idx" on "better_supabase"."inspections" ("tenant_id", "status", "planned_start" desc);
@@ -6769,6 +6771,7 @@ alter table "better_supabase"."inspection_findings" add column if not exists "ca
 alter table "better_supabase"."inspection_findings" add column if not exists "created_by" uuid;
 alter table "better_supabase"."inspection_findings" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."inspection_findings" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "inspection_findings_id_idx" on "better_supabase"."inspection_findings" ("id");
 create unique index if not exists "bsb_inspection_findings_inspection_number_key" on "better_supabase"."inspection_findings" ("inspection_id", "number");
 create index if not exists "inspection_findings_parent_idx" on "better_supabase"."inspection_findings" ("tenant_id", "inspection_id", "number");
 create index if not exists "inspection_findings_control_idx" on "better_supabase"."inspection_findings" ("control_id") where "control_id" is not null;

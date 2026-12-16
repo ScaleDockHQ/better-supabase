@@ -1149,7 +1149,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:351de13821d467e2b446690775e5d20b0cefc63ecb2831577bd1ff888225d414
+-- @bsb-hash sha256:61c73bc3b897bf7a5453b78ce6470918b5c1f52215d7e02f248104994466bb4a
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1167,6 +1167,7 @@ alter table "better_supabase"."row_scopes" add column if not exists "applies_to"
 alter table "better_supabase"."row_scopes" add column if not exists "is_default" boolean not null default false constraint bsb_row_scopes_check check (not "is_default" or "value_id" is not null);
 alter table "better_supabase"."row_scopes" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."row_scopes" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "row_scopes_id_idx" on "better_supabase"."row_scopes" ("id");
 create unique index if not exists row_scopes_unique_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind", (coalesce("value_id", '00000000-0000-0000-0000-000000000000'::uuid)));
 create unique index if not exists row_scopes_default_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind") where "is_default";
 create index if not exists row_scopes_user_idx on "better_supabase"."row_scopes" ("user_id", "kind");

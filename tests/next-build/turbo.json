@@ -4,7 +4,7 @@
   "tags": ["test"],
   "tasks": {
     "test": {
-      "env": ["NEXT_BUILD_UPDATE"],
+      "env": ["NEXT_BUILD_UPDATE", "NEXT_BUILD_OUT"],
       "dependsOn": ["@better-supabase/example-nextjs#build"]
     }
   }

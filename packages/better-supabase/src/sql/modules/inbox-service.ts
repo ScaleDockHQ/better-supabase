@@ -1,5 +1,6 @@
 import type { InboxSql } from "./inbox-names.ts";
 
+import { loadRecord } from "../record-guard.ts";
 import { serviceGrant, pageSize } from "../shared.ts";
 import { forbidden, hidden, missing } from "./inbox-names.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -309,11 +310,7 @@ as $$
 declare
   v_tenant ${id};
 begin
-  select ${tp("tenant")} into v_tenant from ${T("templates")} where ${tp("id")} = delete_message_template.template;
-  if not found then
-    return false;
-  end if;
-  ${hidden(q, "v_tenant", "return false;")}
+  ${loadRecord(`select ${tp("tenant")} into v_tenant from ${T("templates")} where ${tp("id")} = delete_message_template.template;`, `return false;`, hidden(q, "v_tenant", "return false;"))}
   if not (${service} or ${q.can("v_tenant", "manage")}) then
     ${forbidden("not allowed to manage templates")}
   end if;

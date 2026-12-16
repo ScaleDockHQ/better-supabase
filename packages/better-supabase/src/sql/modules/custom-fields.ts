@@ -18,6 +18,7 @@ import {
   formatValidatorSql,
 } from "../format-checks.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   ensureCheck,
   fail,
@@ -829,11 +830,7 @@ declare
   v_type text;
   v_key text;
 begin
-  select ${ctx.col("definitions", "tenant")}, ${ctx.col("definitions", "type")} into v_tenant, v_type from ${definitions} where ${id} = encrypt_field_definition.definition;
-  if not found then
-    ${fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")}
-  end if;
-  ${hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"))}
+  ${loadRecord(`select ${ctx.col("definitions", "tenant")}, ${ctx.col("definitions", "type")} into v_tenant, v_type from ${definitions} where ${id} = encrypt_field_definition.definition;`, fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"), hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
   end if;
@@ -884,11 +881,7 @@ begin
   if rank_field_definition.rank is null or rank_field_definition.rank !~ ${RANK_KEY_PATTERN} then
     ${fail("CUSTOM_FIELD_RANK_INVALID", "not a rank key", "22023")}
   end if;
-  select ${ctx.col("definitions", "tenant")} into v_tenant from ${definitions} where ${ctx.col("definitions", "id")} = rank_field_definition.definition;
-  if not found then
-    ${fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")}
-  end if;
-  ${hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"))}
+  ${loadRecord(`select ${ctx.col("definitions", "tenant")} into v_tenant from ${definitions} where ${ctx.col("definitions", "id")} = rank_field_definition.definition;`, fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"), hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
   end if;

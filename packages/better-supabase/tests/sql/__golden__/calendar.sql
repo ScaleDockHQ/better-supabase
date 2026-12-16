@@ -9691,7 +9691,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@2 managed
--- @bsb-hash sha256:f8e48a7db11d2fd3c3a5615f56a60a4c1f4a185e094544a0743a74a66e48eabe
+-- @bsb-hash sha256:711d3a1fa6322cdc0d3231ab4d93596720478f3ef9f364bc8a421dc7f2e07d6c
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9705,6 +9705,7 @@ alter table "better_supabase"."calendars" add column if not exists "color" text;
 alter table "better_supabase"."calendars" add column if not exists "owner_type" text;
 alter table "better_supabase"."calendars" add column if not exists "owner_id" text;
 alter table "better_supabase"."calendars" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "calendars_id_idx" on "better_supabase"."calendars" ("id");
 alter table "better_supabase"."calendars" enable row level security;
 grant select on "better_supabase"."calendars" to authenticated;
 grant all on "better_supabase"."calendars" to service_role;
@@ -9738,6 +9739,7 @@ alter table "better_supabase"."calendar_events" add column if not exists "auto_d
 alter table "better_supabase"."calendar_events" add column if not exists "created_by" uuid;
 alter table "better_supabase"."calendar_events" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."calendar_events" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "calendar_events_id_idx" on "better_supabase"."calendar_events" ("id");
 create index if not exists calendar_events_recurrence_idx on "better_supabase"."calendar_events" ("recurrence_id") where "recurrence_id" is not null;
 create index if not exists calendar_events_range_idx on "better_supabase"."calendar_events" ("calendar_id", "starts_at");
 alter table "better_supabase"."calendar_events" add column if not exists "kind" text not null default 'event';
@@ -9758,6 +9760,8 @@ alter table "better_supabase"."calendar_attendees" add column if not exists "nam
 alter table "better_supabase"."calendar_attendees" add column if not exists "user_id" uuid;
 alter table "better_supabase"."calendar_attendees" add column if not exists "role" text not null default 'required';
 alter table "better_supabase"."calendar_attendees" add column if not exists "response" text not null default 'needs-action' constraint bsb_calendar_attendees_response_check check ("response" in ('needs-action', 'accepted', 'declined', 'tentative'));
+create index if not exists "calendar_attendees_id_idx" on "better_supabase"."calendar_attendees" ("id");
+create index if not exists "calendar_attendees_event_id_idx" on "better_supabase"."calendar_attendees" ("event_id");
 alter table "better_supabase"."calendar_attendees" enable row level security;
 grant select on "better_supabase"."calendar_attendees" to authenticated;
 grant all on "better_supabase"."calendar_attendees" to service_role;
@@ -9779,6 +9783,7 @@ alter table "better_supabase"."calendar_event_alarms" add column if not exists "
 alter table "better_supabase"."calendar_event_alarms" add column if not exists "description" text;
 alter table "better_supabase"."calendar_event_alarms" add column if not exists "summary" text;
 alter table "better_supabase"."calendar_event_alarms" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "calendar_event_alarms_id_idx" on "better_supabase"."calendar_event_alarms" ("id");
 create index if not exists "calendar_event_alarms_event_idx" on "better_supabase"."calendar_event_alarms" ("event_id");
 alter table "better_supabase"."calendar_event_alarms" enable row level security;
 grant select on "better_supabase"."calendar_event_alarms" to authenticated;
@@ -9795,6 +9800,7 @@ alter table "better_supabase"."calendar_working_hours" add column if not exists 
 alter table "better_supabase"."calendar_working_hours" add column if not exists "starts_at" time;
 alter table "better_supabase"."calendar_working_hours" add column if not exists "ends_at" time;
 alter table "better_supabase"."calendar_working_hours" add column if not exists "tz" text not null default 'UTC';
+create index if not exists "calendar_working_hours_id_idx" on "better_supabase"."calendar_working_hours" ("id");
 alter table "better_supabase"."calendar_working_hours" enable row level security;
 grant select on "better_supabase"."calendar_working_hours" to authenticated;
 grant all on "better_supabase"."calendar_working_hours" to service_role;

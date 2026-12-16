@@ -1,5 +1,6 @@
 import type { InboxSql } from "./inbox-names.ts";
 
+import { loadRecord } from "../record-guard.ts";
 import { serviceGrant, fail } from "../shared.ts";
 import { conversationHidden, forbidden, missing } from "./inbox-names.ts";
 
@@ -140,11 +141,7 @@ declare
   v_row ${T("scheduled")}%rowtype;
   v_input jsonb := coalesce(input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller';
 begin
-  select * into v_conv from ${T("conversations")} where ${cv("id")} = schedule_inbox_message.conversation;
-  if not found then
-    ${missing("conversation", "CONVERSATION_NOT_FOUND")}
-  end if;
-  ${conversationHidden(q)}
+  ${loadRecord(`select * into v_conv from ${T("conversations")} where ${cv("id")} = schedule_inbox_message.conversation;`, missing("conversation", "CONVERSATION_NOT_FOUND"), conversationHidden(q))}
   if (select auth.uid()) is null or not ${q.command(`v_conv.${cv("tenant")}`, "reply", "reply")} then
     ${forbidden("not allowed to reply in this conversation")}
   end if;

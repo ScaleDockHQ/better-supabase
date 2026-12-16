@@ -7269,7 +7269,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:2b1db54fb023dcf9fe2a379f245ccde022d3929bb68f2b1255d70753c0f97cb7
+-- @bsb-hash sha256:6bc830718429c219fb6a9f53f68465bb1181e4e47a4b4d2b6eaba0e5320d320e
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7296,6 +7296,7 @@ alter table "better_supabase"."case_kinds" add column if not exists "requires_re
 alter table "better_supabase"."case_kinds" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."case_kinds" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."case_kinds" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "case_kinds_id_idx" on "better_supabase"."case_kinds" ("id");
 create unique index if not exists "bsb_case_kinds_tenant_key_key" on "better_supabase"."case_kinds" ("tenant_id", "key");
 create unique index if not exists "bsb_case_kinds_tenant_id_key" on "better_supabase"."case_kinds" ("tenant_id", "id");
 alter table "better_supabase"."case_kinds" enable row level security;
@@ -7340,6 +7341,7 @@ alter table "better_supabase"."cases" add column if not exists "archived_at" tim
 alter table "better_supabase"."cases" add column if not exists "created_by" uuid default auth.uid();
 alter table "better_supabase"."cases" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."cases" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "cases_id_idx" on "better_supabase"."cases" ("id");
 create unique index if not exists "bsb_cases_tenant_number_key" on "better_supabase"."cases" ("tenant_id", "number");
 create unique index if not exists "bsb_cases_tenant_id_key" on "better_supabase"."cases" ("tenant_id", "id");
 create index if not exists "cases_status_idx" on "better_supabase"."cases" ("tenant_id", "status");
@@ -7363,6 +7365,7 @@ alter table "better_supabase"."case_actions" add column if not exists "task_id" 
 alter table "better_supabase"."case_actions" add column if not exists "type" text constraint bsb_case_actions_type_check check ("type" in ('containment', 'correction', 'corrective', 'preventive', 'improvement'));
 alter table "better_supabase"."case_actions" add column if not exists "required" boolean not null default true;
 alter table "better_supabase"."case_actions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "case_actions_id_idx" on "better_supabase"."case_actions" ("id");
 create unique index if not exists "bsb_case_actions_case_task_key" on "better_supabase"."case_actions" ("case_id", "task_id");
 create index if not exists "case_actions_tenant_parent_idx" on "better_supabase"."case_actions" ("tenant_id", "case_id");
 create index if not exists "case_actions_task_idx" on "better_supabase"."case_actions" ("task_id");

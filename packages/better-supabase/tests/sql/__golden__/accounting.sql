@@ -28531,7 +28531,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:7ec0bfc576146a8301b802b43a9b7dd01c31e0718bdc46b46a79988ddb1d0803
+-- @bsb-hash sha256:c3fff2194587a9c6e84f683ce1a7634f3b2dec2524baa47a2bbadbf1c529f179
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28575,6 +28575,7 @@ alter table "better_supabase"."accounting_accounts" add column if not exists "ac
 alter table "better_supabase"."accounting_accounts" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."accounting_accounts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."accounting_accounts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "accounting_accounts_id_idx" on "better_supabase"."accounting_accounts" ("id");
 create unique index if not exists "accounting_accounts_tenant_id_code_key" on "better_supabase"."accounting_accounts" ("tenant_id", "code");
 create index if not exists "accounting_accounts_parent_idx" on "better_supabase"."accounting_accounts" ("parent_id") where "parent_id" is not null;
 create index if not exists "accounting_accounts_tax_idx" on "better_supabase"."accounting_accounts" ("default_tax_code_id") where "default_tax_code_id" is not null;
@@ -28611,6 +28612,7 @@ alter table "better_supabase"."accounting_journals" add column if not exists "co
 alter table "better_supabase"."accounting_journals" add column if not exists "bank_account_id" uuid;
 alter table "better_supabase"."accounting_journals" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."accounting_journals" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "accounting_journals_id_idx" on "better_supabase"."accounting_journals" ("id");
 create unique index if not exists "accounting_journals_tenant_id_code_key" on "better_supabase"."accounting_journals" ("tenant_id", "code");
 create index if not exists "accounting_journals_account_idx" on "better_supabase"."accounting_journals" ("default_account_id") where "default_account_id" is not null;
 create index if not exists "accounting_journals_contra_idx" on "better_supabase"."accounting_journals" ("contra_account_id") where "contra_account_id" is not null;
@@ -28634,6 +28636,7 @@ alter table "better_supabase"."accounting_periods" add column if not exists "clo
 alter table "better_supabase"."accounting_periods" add column if not exists "locked_at" timestamptz;
 alter table "better_supabase"."accounting_periods" add column if not exists "locked_by" uuid;
 alter table "better_supabase"."accounting_periods" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_periods_id_idx" on "better_supabase"."accounting_periods" ("id");
 create unique index if not exists "accounting_periods_tenant_id_fiscal_year_number_key" on "better_supabase"."accounting_periods" ("tenant_id", "fiscal_year", "number");
 create index if not exists "accounting_periods_dates_idx" on "better_supabase"."accounting_periods" ("tenant_id", "starts_on", "ends_on");
 alter table "better_supabase"."accounting_periods" enable row level security;
@@ -28663,6 +28666,7 @@ alter table "better_supabase"."accounting_entries" add column if not exists "pos
 alter table "better_supabase"."accounting_entries" add column if not exists "created_by" uuid;
 alter table "better_supabase"."accounting_entries" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."accounting_entries" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "accounting_entries_id_idx" on "better_supabase"."accounting_entries" ("id");
 alter table "better_supabase"."accounting_entries" add column if not exists "memo_key" text;
 alter table "better_supabase"."accounting_entries" add column if not exists "memo_params" jsonb;
 create unique index if not exists "accounting_entries_number_idx" on "better_supabase"."accounting_entries" ("journal_id", "fiscal_year", "sequence") where "sequence" is not null;
@@ -28684,6 +28688,7 @@ alter table "better_supabase"."accounting_dimensions" add column if not exists "
 alter table "better_supabase"."accounting_dimensions" add column if not exists "key" text constraint bsb_accounting_dimensions_key_check check ("key" ~ '^[a-z][a-z0-9_]{0,62}$');
 alter table "better_supabase"."accounting_dimensions" add column if not exists "name" text constraint bsb_accounting_dimensions_name_check check (length("name") >= 1 and length("name") <= 200);
 alter table "better_supabase"."accounting_dimensions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_dimensions_id_idx" on "better_supabase"."accounting_dimensions" ("id");
 create unique index if not exists "accounting_dimensions_tenant_id_key_key" on "better_supabase"."accounting_dimensions" ("tenant_id", "key");
 alter table "better_supabase"."accounting_dimensions" enable row level security;
 grant select on "better_supabase"."accounting_dimensions" to authenticated;
@@ -28699,6 +28704,7 @@ alter table "better_supabase"."accounting_dimension_values" add column if not ex
 alter table "better_supabase"."accounting_dimension_values" add column if not exists "code" text constraint bsb_accounting_dimension_values_code_check check (length("code") >= 1 and length("code") <= 100);
 alter table "better_supabase"."accounting_dimension_values" add column if not exists "name" text constraint bsb_accounting_dimension_values_name_check check (length("name") >= 1 and length("name") <= 200);
 alter table "better_supabase"."accounting_dimension_values" add column if not exists "archived_at" timestamptz;
+create index if not exists "accounting_dimension_values_id_idx" on "better_supabase"."accounting_dimension_values" ("id");
 create unique index if not exists "accounting_dimension_values_dimension_id_code_key" on "better_supabase"."accounting_dimension_values" ("dimension_id", "code");
 alter table "better_supabase"."accounting_dimension_values" enable row level security;
 grant select on "better_supabase"."accounting_dimension_values" to authenticated;
@@ -28738,6 +28744,7 @@ alter table "better_supabase"."accounting_entry_lines" add column if not exists 
 alter table "better_supabase"."accounting_entry_lines" add column if not exists "party_id" uuid;
 alter table "better_supabase"."accounting_entry_lines" add column if not exists "dimensions" jsonb not null default '{}'::jsonb constraint bsb_accounting_entry_lines_dimensions_check check (jsonb_typeof("dimensions") = 'object');
 alter table "better_supabase"."accounting_entry_lines" add column if not exists "description" text constraint bsb_accounting_entry_lines_description_check check ("description" is null or length("description") <= 500);
+create index if not exists "accounting_entry_lines_id_idx" on "better_supabase"."accounting_entry_lines" ("id");
 create index if not exists "accounting_entry_lines_entry_idx" on "better_supabase"."accounting_entry_lines" ("entry_id", "position");
 create index if not exists "accounting_entry_lines_account_idx" on "better_supabase"."accounting_entry_lines" ("account_id");
 create index if not exists "accounting_entry_lines_party_idx" on "better_supabase"."accounting_entry_lines" ("tenant_id", "party_id") where "party_id" is not null;
@@ -28759,6 +28766,7 @@ alter table "better_supabase"."accounting_opening_balances" add column if not ex
 alter table "better_supabase"."accounting_opening_balances" add column if not exists "source" text not null default 'imported' constraint bsb_accounting_opening_balances_source_check check ("source" in ('imported', 'carried'));
 alter table "better_supabase"."accounting_opening_balances" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."accounting_opening_balances" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "accounting_opening_balances_id_idx" on "better_supabase"."accounting_opening_balances" ("id");
 create unique index if not exists "accounting_opening_balances_key_idx" on "better_supabase"."accounting_opening_balances" ("tenant_id", "fiscal_year", "account_id", coalesce("party_id", '00000000-0000-0000-0000-000000000000'::uuid));
 create index if not exists "accounting_opening_balances_account_idx" on "better_supabase"."accounting_opening_balances" ("account_id");
 alter table "better_supabase"."accounting_opening_balances" enable row level security;
@@ -28862,6 +28870,7 @@ alter table "better_supabase"."accounting_dimension_defaults" add column if not 
 alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade;
 alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "priority" smallint not null default 10 constraint bsb_accounting_dimension_defaults_priority_check check ("priority" >= 1 and "priority" <= 100);
 alter table "better_supabase"."accounting_dimension_defaults" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_dimension_defaults_id_idx" on "better_supabase"."accounting_dimension_defaults" ("id");
 create unique index if not exists "accounting_dimension_defaults_tenant_id_source_kind_source_key_" on "better_supabase"."accounting_dimension_defaults" ("tenant_id", "source_kind", "source_key", "dimension_id");
 create index if not exists "accounting_dimension_defaults_value_idx" on "better_supabase"."accounting_dimension_defaults" ("value_id");
 create index if not exists "accounting_dimension_defaults_dimension_idx" on "better_supabase"."accounting_dimension_defaults" ("dimension_id");
@@ -28881,6 +28890,7 @@ alter table "better_supabase"."accounting_dimension_rules" add column if not exi
 alter table "better_supabase"."accounting_dimension_rules" add column if not exists "mode" text constraint bsb_accounting_dimension_rules_mode_check check ("mode" in ('code_mandatory', 'same_code', 'no_code'));
 alter table "better_supabase"."accounting_dimension_rules" add column if not exists "value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade;
 alter table "better_supabase"."accounting_dimension_rules" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_dimension_rules_id_idx" on "better_supabase"."accounting_dimension_rules" ("id");
 create unique index if not exists "accounting_dimension_rules_tenant_id_scope_kind_scope_key_dimen" on "better_supabase"."accounting_dimension_rules" ("tenant_id", "scope_kind", "scope_key", "dimension_id");
 create index if not exists "accounting_dimension_rules_dimension_idx" on "better_supabase"."accounting_dimension_rules" ("dimension_id");
 create index if not exists "accounting_dimension_rules_value_idx" on "better_supabase"."accounting_dimension_rules" ("value_id") where "value_id" is not null;
@@ -28897,6 +28907,7 @@ alter table "better_supabase"."accounting_dimension_blocks" add column if not ex
 alter table "better_supabase"."accounting_dimension_blocks" add column if not exists "value_a_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade;
 alter table "better_supabase"."accounting_dimension_blocks" add column if not exists "value_b_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete cascade;
 alter table "better_supabase"."accounting_dimension_blocks" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_dimension_blocks_id_idx" on "better_supabase"."accounting_dimension_blocks" ("id");
 create unique index if not exists "accounting_dimension_blocks_tenant_id_value_a_id_value_b_id_key" on "better_supabase"."accounting_dimension_blocks" ("tenant_id", "value_a_id", "value_b_id");
 create index if not exists "accounting_dimension_blocks_value_a_idx" on "better_supabase"."accounting_dimension_blocks" ("value_a_id");
 create index if not exists "accounting_dimension_blocks_value_b_idx" on "better_supabase"."accounting_dimension_blocks" ("value_b_id");
@@ -28918,6 +28929,7 @@ alter table "better_supabase"."accounting_allocation_rules" add column if not ex
 alter table "better_supabase"."accounting_allocation_rules" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."accounting_allocation_rules" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."accounting_allocation_rules" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "accounting_allocation_rules_id_idx" on "better_supabase"."accounting_allocation_rules" ("id");
 create unique index if not exists "accounting_allocation_rules_tenant_id_name_key" on "better_supabase"."accounting_allocation_rules" ("tenant_id", "name");
 create index if not exists "accounting_allocation_rules_source_account_idx" on "better_supabase"."accounting_allocation_rules" ("source_account_id");
 create index if not exists "accounting_allocation_rules_dimension_idx" on "better_supabase"."accounting_allocation_rules" ("dimension_id");
@@ -28934,6 +28946,7 @@ alter table "better_supabase"."accounting_allocation_targets" add column if not 
 alter table "better_supabase"."accounting_allocation_targets" add column if not exists "rule_id" uuid references "better_supabase"."accounting_allocation_rules" ("id") on delete cascade;
 alter table "better_supabase"."accounting_allocation_targets" add column if not exists "value_id" uuid references "better_supabase"."accounting_dimension_values" ("id") on delete restrict;
 alter table "better_supabase"."accounting_allocation_targets" add column if not exists "weight" numeric constraint bsb_accounting_allocation_targets_weight_check check ("weight" > 0);
+create index if not exists "accounting_allocation_targets_id_idx" on "better_supabase"."accounting_allocation_targets" ("id");
 create unique index if not exists "accounting_allocation_targets_rule_id_value_id_key" on "better_supabase"."accounting_allocation_targets" ("rule_id", "value_id");
 create index if not exists "accounting_allocation_targets_value_idx" on "better_supabase"."accounting_allocation_targets" ("value_id");
 alter table "better_supabase"."accounting_allocation_targets" enable row level security;
@@ -28952,6 +28965,7 @@ alter table "better_supabase"."accounting_allocation_runs" add column if not exi
 alter table "better_supabase"."accounting_allocation_runs" add column if not exists "amount" bigint;
 alter table "better_supabase"."accounting_allocation_runs" add column if not exists "created_by" uuid;
 alter table "better_supabase"."accounting_allocation_runs" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_allocation_runs_id_idx" on "better_supabase"."accounting_allocation_runs" ("id");
 create unique index if not exists "accounting_allocation_runs_rule_id_period_id_key" on "better_supabase"."accounting_allocation_runs" ("rule_id", "period_id");
 create index if not exists "accounting_allocation_runs_period_idx" on "better_supabase"."accounting_allocation_runs" ("period_id");
 create index if not exists "accounting_allocation_runs_entry_idx" on "better_supabase"."accounting_allocation_runs" ("entry_id") where "entry_id" is not null;
@@ -29700,6 +29714,7 @@ alter table "better_supabase"."accounting_import_reports" add column if not exis
 alter table "better_supabase"."accounting_import_reports" add column if not exists "skipped" jsonb not null default '[]'::jsonb constraint bsb_accounting_import_reports_skipped_check check (jsonb_typeof("skipped") = 'array');
 alter table "better_supabase"."accounting_import_reports" add column if not exists "created_by" uuid;
 alter table "better_supabase"."accounting_import_reports" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_import_reports_id_idx" on "better_supabase"."accounting_import_reports" ("id");
 create index if not exists "accounting_import_reports_tenant_date_idx" on "better_supabase"."accounting_import_reports" ("tenant_id", "report_date" desc);
 alter table "better_supabase"."accounting_import_reports" enable row level security;
 grant select on "better_supabase"."accounting_import_reports" to authenticated;
@@ -33242,6 +33257,7 @@ alter table "better_supabase"."accounting_budgets" add column if not exists "sta
 alter table "better_supabase"."accounting_budgets" add column if not exists "created_by" uuid;
 alter table "better_supabase"."accounting_budgets" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."accounting_budgets" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "accounting_budgets_id_idx" on "better_supabase"."accounting_budgets" ("id");
 create unique index if not exists "accounting_budgets_tenant_id_fiscal_year_name_key" on "better_supabase"."accounting_budgets" ("tenant_id", "fiscal_year", "name");
 alter table "better_supabase"."accounting_budgets" enable row level security;
 grant select on "better_supabase"."accounting_budgets" to authenticated;
@@ -33258,6 +33274,7 @@ alter table "better_supabase"."accounting_budget_lines" add column if not exists
 alter table "better_supabase"."accounting_budget_lines" add column if not exists "period_number" smallint constraint bsb_accounting_budget_lines_period_number_check check ("period_number" >= 1 and "period_number" <= 12);
 alter table "better_supabase"."accounting_budget_lines" add column if not exists "dimensions" jsonb not null default '{}'::jsonb constraint bsb_accounting_budget_lines_dimensions_check check (jsonb_typeof("dimensions") = 'object');
 alter table "better_supabase"."accounting_budget_lines" add column if not exists "amount" bigint;
+create index if not exists "accounting_budget_lines_id_idx" on "better_supabase"."accounting_budget_lines" ("id");
 create unique index if not exists "accounting_budget_lines_budget_id_account_id_period_number_dime" on "better_supabase"."accounting_budget_lines" ("budget_id", "account_id", "period_number", "dimensions");
 create index if not exists "accounting_budget_lines_account_idx" on "better_supabase"."accounting_budget_lines" ("account_id");
 alter table "better_supabase"."accounting_budget_lines" enable row level security;
@@ -33673,6 +33690,7 @@ alter table "better_supabase"."accounting_entities" add column if not exists "na
 alter table "better_supabase"."accounting_entities" add column if not exists "currency" text constraint bsb_accounting_entities_currency_check check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."accounting_entities" add column if not exists "legal_entity_id" uuid;
 alter table "better_supabase"."accounting_entities" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_entities_id_idx" on "better_supabase"."accounting_entities" ("id");
 create unique index if not exists "accounting_entities_tenant_id_code_key" on "better_supabase"."accounting_entities" ("tenant_id", "code");
 alter table "better_supabase"."accounting_entities" enable row level security;
 grant select on "better_supabase"."accounting_entities" to authenticated;
@@ -33689,6 +33707,7 @@ alter table "better_supabase"."accounting_interentity_accounts" add column if no
 alter table "better_supabase"."accounting_interentity_accounts" add column if not exists "due_from_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict;
 alter table "better_supabase"."accounting_interentity_accounts" add column if not exists "due_to_account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict;
 alter table "better_supabase"."accounting_interentity_accounts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "accounting_interentity_accounts_id_idx" on "better_supabase"."accounting_interentity_accounts" ("id");
 create unique index if not exists "accounting_interentity_accounts_key_idx" on "better_supabase"."accounting_interentity_accounts" ("tenant_id", "entity_code", coalesce("counterparty_code", ''));
 create index if not exists "accounting_interentity_accounts_due_from_idx" on "better_supabase"."accounting_interentity_accounts" ("due_from_account_id");
 create index if not exists "accounting_interentity_accounts_due_to_idx" on "better_supabase"."accounting_interentity_accounts" ("due_to_account_id");
@@ -33710,6 +33729,7 @@ alter table "better_supabase"."accounting_interentity_links" add column if not e
 alter table "better_supabase"."accounting_interentity_links" add column if not exists "currency" text constraint bsb_accounting_interentity_links_currency_check check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."accounting_interentity_links" add column if not exists "created_by" uuid;
 alter table "better_supabase"."accounting_interentity_links" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_interentity_links_id_idx" on "better_supabase"."accounting_interentity_links" ("id");
 create index if not exists "accounting_interentity_links_tenant_idx" on "better_supabase"."accounting_interentity_links" ("tenant_id", "created_at" desc);
 create index if not exists "accounting_interentity_links_from_entry_idx" on "better_supabase"."accounting_interentity_links" ("from_entry_id");
 create index if not exists "accounting_interentity_links_to_entry_idx" on "better_supabase"."accounting_interentity_links" ("to_entry_id");
@@ -33742,6 +33762,7 @@ alter table "better_supabase"."accounting_consolidation_groups" add column if no
 alter table "better_supabase"."accounting_consolidation_groups" add column if not exists "code" text constraint bsb_accounting_consolidation_groups_code_check check ("code" ~ '^[a-z0-9][a-z0-9_-]{0,62}$');
 alter table "better_supabase"."accounting_consolidation_groups" add column if not exists "name" text constraint bsb_accounting_consolidation_groups_name_check check (length("name") >= 1 and length("name") <= 200);
 alter table "better_supabase"."accounting_consolidation_groups" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_consolidation_groups_id_idx" on "better_supabase"."accounting_consolidation_groups" ("id");
 create unique index if not exists "accounting_consolidation_groups_tenant_id_code_key" on "better_supabase"."accounting_consolidation_groups" ("tenant_id", "code");
 alter table "better_supabase"."accounting_consolidation_groups" enable row level security;
 grant select on "better_supabase"."accounting_consolidation_groups" to authenticated;
@@ -34359,6 +34380,7 @@ alter table "better_supabase"."accounting_recognition_schedules" add column if n
 alter table "better_supabase"."accounting_recognition_schedules" add column if not exists "ends_on" date;
 alter table "better_supabase"."accounting_recognition_schedules" add column if not exists "deferral_entry_id" uuid;
 alter table "better_supabase"."accounting_recognition_schedules" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "accounting_recognition_schedules_id_idx" on "better_supabase"."accounting_recognition_schedules" ("id");
 alter table "better_supabase"."accounting_recognition_schedules" enable row level security;
 grant all on "better_supabase"."accounting_recognition_schedules" to service_role;
 
@@ -34373,6 +34395,7 @@ alter table "better_supabase"."accounting_recognition_rows" add column if not ex
 alter table "better_supabase"."accounting_recognition_rows" add column if not exists "status" text not null default 'pending' constraint bsb_accounting_recognition_rows_status_check check ("status" in ('pending', 'posted'));
 alter table "better_supabase"."accounting_recognition_rows" add column if not exists "entry_id" uuid;
 alter table "better_supabase"."accounting_recognition_rows" add column if not exists "posted_at" timestamptz;
+create index if not exists "accounting_recognition_rows_id_idx" on "better_supabase"."accounting_recognition_rows" ("id");
 create index if not exists accounting_recognition_rows_schedule_idx on "better_supabase"."accounting_recognition_rows" ("schedule_id");
 create index if not exists accounting_recognition_rows_due_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id", "due_on") where "status" = 'pending';
 alter table "better_supabase"."accounting_recognition_rows" enable row level security;

@@ -5083,7 +5083,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:2a5a4c881e2d80712d9bc9b8b2faee019e2aa761757cfd5a6bfaf4edba955ead
+-- @bsb-hash sha256:7e07395bee022c4c399a3888485a1ec393e65fb0a0876bf640bd779a0e05d9e6
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5115,6 +5115,7 @@ alter table "better_supabase"."value_wallets" add column if not exists "metadata
 alter table "better_supabase"."value_wallets" add column if not exists "created_by" uuid;
 alter table "better_supabase"."value_wallets" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."value_wallets" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "value_wallets_id_idx" on "better_supabase"."value_wallets" ("id");
 create unique index if not exists "value_wallets_party_key" on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
 create unique index if not exists "value_wallets_code_key" on "better_supabase"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
 create index if not exists "value_wallets_party_idx" on "better_supabase"."value_wallets" ("tenant_id", "party_type", "party_id");
@@ -5148,6 +5149,7 @@ alter table "better_supabase"."value_lots" add column if not exists "reference_i
 alter table "better_supabase"."value_lots" add column if not exists "note" text constraint bsb_value_lots_note_check check ("note" is null or length("note") <= 2000);
 alter table "better_supabase"."value_lots" add column if not exists "created_by" uuid;
 alter table "better_supabase"."value_lots" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "value_lots_id_idx" on "better_supabase"."value_lots" ("id");
 create index if not exists "value_lots_spend_idx" on "better_supabase"."value_lots" ("wallet_id", "expires_at") where "status" = 'active' and "remaining" > 0;
 create index if not exists "value_lots_wallet_idx" on "better_supabase"."value_lots" ("tenant_id", "wallet_id");
 create index if not exists "value_lots_expiry_idx" on "better_supabase"."value_lots" ("tenant_id", "expires_at") where "status" = 'active' and "remaining" > 0 and "expires_at" is not null;
@@ -5183,6 +5185,7 @@ alter table "better_supabase"."value_movements" add column if not exists "note" 
 alter table "better_supabase"."value_movements" add column if not exists "ledger_transaction_id" uuid;
 alter table "better_supabase"."value_movements" add column if not exists "actor_id" uuid;
 alter table "better_supabase"."value_movements" add column if not exists "created_at" timestamptz not null default clock_timestamp();
+create index if not exists "value_movements_id_idx" on "better_supabase"."value_movements" ("id");
 create unique index if not exists "value_movements_request_key" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
 create unique index if not exists "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
 create index if not exists "value_movements_wallet_idx" on "better_supabase"."value_movements" ("tenant_id", "wallet_id", "created_at" desc);

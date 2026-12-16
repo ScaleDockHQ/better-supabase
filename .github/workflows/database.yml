@@ -92,8 +92,8 @@ jobs:
           pnpm better-supabase dev keys --cwd .
 
       - name: Seed the library rows only
-        # The pgTAP files create their own fixtures next to the library seed. The example app's
-        # rows (seeds/example.sql, seeds/finance-demo.sql) reuse ids and names those files use.
+        # The pgTAP files create their own fixtures, and they pass with or without the example
+        # app's rows (seeds/*.sql); the job checks them on the library seed, the smaller reset.
         run: node scripts/set-config-value.ts . db.seed.sql_paths '["./seed.sql"]'
 
       - name: Start Supabase

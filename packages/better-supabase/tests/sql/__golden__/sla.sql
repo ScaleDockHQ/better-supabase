@@ -3489,7 +3489,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:c5841fe4e5c481f01d4e8b44939508039bfba034747b52c830fafdb9f3e088f9
+-- @bsb-hash sha256:63c482ef5aedb9f4b1e1f8009f03505f0b3e6550097f9384f451b6cddf5b4437
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3506,6 +3506,7 @@ alter table "better_supabase"."sla_calendars" add column if not exists "holidays
 alter table "better_supabase"."sla_calendars" add column if not exists "time_zone" text constraint bsb_sla_calendars_time_zone_check check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64);
 alter table "better_supabase"."sla_calendars" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."sla_calendars" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "sla_calendars_id_idx" on "better_supabase"."sla_calendars" ("id");
 alter table "better_supabase"."sla_calendars" add column if not exists "time_zone" text constraint bsb_sla_calendars_time_zone_check1 check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64);
 alter table "better_supabase"."sla_calendars" enable row level security;
 grant select on "better_supabase"."sla_calendars" to authenticated;
@@ -3533,6 +3534,7 @@ alter table "better_supabase"."sla_policies" add column if not exists "calendar_
 alter table "better_supabase"."sla_policies" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."sla_policies" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."sla_policies" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "sla_policies_id_idx" on "better_supabase"."sla_policies" ("id");
 alter table "better_supabase"."sla_policies" add column if not exists "priority_matrix" jsonb constraint bsb_sla_policies_priority_matrix_check1 check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object');
 create unique index if not exists sla_policies_match_idx on "better_supabase"."sla_policies" ("tenant_id", "subject_type", coalesce("priority", '')) where "archived_at" is null and "criteria" is null;
 create index if not exists sla_policies_calendar_idx on "better_supabase"."sla_policies" ("calendar_id");
@@ -3560,6 +3562,7 @@ alter table "better_supabase"."sla_clocks" add column if not exists "failed_at" 
 alter table "better_supabase"."sla_clocks" add column if not exists "priority" text;
 alter table "better_supabase"."sla_clocks" add column if not exists "met_at" timestamptz;
 alter table "better_supabase"."sla_clocks" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "sla_clocks_id_idx" on "better_supabase"."sla_clocks" ("id");
 create unique index if not exists sla_clocks_open_idx on "better_supabase"."sla_clocks" ("subject_type", "subject_id", "metric") where "met_at" is null;
 create index if not exists sla_clocks_due_idx on "better_supabase"."sla_clocks" ("due_at") where "met_at" is null and "paused_at" is null;
 create index if not exists sla_clocks_policy_idx on "better_supabase"."sla_clocks" ("policy_id");
@@ -3577,6 +3580,8 @@ alter table "better_supabase"."sla_escalations" add column if not exists "action
 alter table "better_supabase"."sla_escalations" add column if not exists "target" text;
 alter table "better_supabase"."sla_escalations" add column if not exists "result" text;
 alter table "better_supabase"."sla_escalations" add column if not exists "fired_at" timestamptz not null default now();
+create index if not exists "sla_escalations_id_idx" on "better_supabase"."sla_escalations" ("id");
+create index if not exists "sla_escalations_clock_id_idx" on "better_supabase"."sla_escalations" ("clock_id");
 alter table "better_supabase"."sla_escalations" enable row level security;
 grant select on "better_supabase"."sla_escalations" to authenticated;
 grant all on "better_supabase"."sla_escalations" to service_role;

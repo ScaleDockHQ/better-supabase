@@ -5469,7 +5469,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:a934e422fc2cf53af8efb85846a73add21c8da00f5a83b87b9034bf3fdf38369
+-- @bsb-hash sha256:a8b693c487d77a452292450ef79d4f33c7ae40cf57705fe89ef5d366d58deb7a
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5489,6 +5489,7 @@ alter table "better_supabase"."pipelines" add column if not exists "is_default" 
 alter table "better_supabase"."pipelines" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."pipelines" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."pipelines" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "pipelines_id_idx" on "better_supabase"."pipelines" ("id");
 create unique index if not exists "bsb_pipelines_key_key" on "better_supabase"."pipelines" ("tenant_id", "subject_type", "scope_id", "key") nulls not distinct;
 create unique index if not exists pipelines_default_idx on "better_supabase"."pipelines" ("tenant_id", "subject_type", coalesce("scope_id", ''))
   where "is_default" and "archived_at" is null;
@@ -5517,6 +5518,7 @@ alter table "better_supabase"."pipeline_stages" add column if not exists "wip_li
 alter table "better_supabase"."pipeline_stages" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."pipeline_stages" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."pipeline_stages" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "pipeline_stages_id_idx" on "better_supabase"."pipeline_stages" ("id");
 create unique index if not exists "bsb_pipeline_stages_key_key" on "better_supabase"."pipeline_stages" ("pipeline_id", "key");
 alter table "better_supabase"."pipeline_stages" add column if not exists "icon" text constraint bsb_pipeline_stages_icon_check1 check (length("icon") <= 100);
 create index if not exists pipeline_stages_pipeline_idx on "better_supabase"."pipeline_stages" ("pipeline_id", "rank");
@@ -5558,6 +5560,7 @@ alter table "better_supabase"."pipeline_stage_history" add column if not exists 
 alter table "better_supabase"."pipeline_stage_history" add column if not exists "actor_id" uuid;
 alter table "better_supabase"."pipeline_stage_history" add column if not exists "entered_at" timestamptz not null default now();
 alter table "better_supabase"."pipeline_stage_history" add column if not exists "exited_at" timestamptz;
+create index if not exists "pipeline_stage_history_id_idx" on "better_supabase"."pipeline_stage_history" ("id");
 create index if not exists pipeline_stage_history_subject_idx on "better_supabase"."pipeline_stage_history" ("subject_type", "subject_id", "entered_at");
 create index if not exists pipeline_stage_history_pipeline_idx on "better_supabase"."pipeline_stage_history" ("pipeline_id", "entered_at");
 create unique index if not exists pipeline_stage_history_open_idx on "better_supabase"."pipeline_stage_history" ("subject_type", "subject_id") where "exited_at" is null;

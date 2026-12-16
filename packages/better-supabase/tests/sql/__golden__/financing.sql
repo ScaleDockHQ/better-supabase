@@ -5388,7 +5388,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:2d675ec6801a7734521a9065b9e74661c2374716c7b3e7081d358889da0158b5
+-- @bsb-hash sha256:99ed98415a98efa41d1b0d31c8f6d24d53b5fb4105753757d2f09b9d60482aa1
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5434,6 +5434,7 @@ alter table "better_supabase"."financing_agreements" add column if not exists "m
 alter table "better_supabase"."financing_agreements" add column if not exists "created_by" uuid;
 alter table "better_supabase"."financing_agreements" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."financing_agreements" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "financing_agreements_id_idx" on "better_supabase"."financing_agreements" ("id");
 create index if not exists "financing_agreements_tenant_idx" on "better_supabase"."financing_agreements" ("tenant_id", "status", "starts_on" desc);
 create index if not exists "financing_agreements_asset_idx" on "better_supabase"."financing_agreements" ("asset_id") where "asset_id" is not null;
 create index if not exists "financing_agreements_party_idx" on "better_supabase"."financing_agreements" ("tenant_id", "party_type", "party_id");
@@ -5460,6 +5461,8 @@ alter table "better_supabase"."financing_installments" add column if not exists 
 alter table "better_supabase"."financing_installments" add column if not exists "status" text not null default 'scheduled' constraint bsb_financing_installments_status_check check ("status" in ('scheduled', 'posted', 'cancelled'));
 alter table "better_supabase"."financing_installments" add column if not exists "transaction_id" uuid;
 alter table "better_supabase"."financing_installments" add column if not exists "posted_at" timestamptz;
+create index if not exists "financing_installments_id_idx" on "better_supabase"."financing_installments" ("id");
+create index if not exists "financing_installments_agreement_id_idx" on "better_supabase"."financing_installments" ("agreement_id");
 create index if not exists "financing_installments_due_idx" on "better_supabase"."financing_installments" ("tenant_id", "status", "due_on");
 create index if not exists "financing_installments_transaction_idx" on "better_supabase"."financing_installments" ("transaction_id") where "transaction_id" is not null;
 alter table "better_supabase"."financing_installments" enable row level security;

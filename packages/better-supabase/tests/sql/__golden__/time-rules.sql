@@ -3155,7 +3155,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:67d2a3f1166c8b7637e972283a7c666b8828696cf6374329a91fb9d023e18e91
+-- @bsb-hash sha256:ec63a13105ccc95d831ab414b7aacb29d8aa8df3e34192e28dc3a42c9d4c278e
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3181,6 +3181,7 @@ alter table "better_supabase"."time_rule_profiles" add column if not exists "reg
 alter table "better_supabase"."time_rule_profiles" add column if not exists "created_by" uuid;
 alter table "better_supabase"."time_rule_profiles" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."time_rule_profiles" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "time_rule_profiles_id_idx" on "better_supabase"."time_rule_profiles" ("id");
 create unique index if not exists "time_rule_profiles_name_key" on "better_supabase"."time_rule_profiles" ("tenant_id", lower("name"));
 alter table "better_supabase"."time_rule_profiles" enable row level security;
 grant select on "better_supabase"."time_rule_profiles" to authenticated;
@@ -3205,6 +3206,8 @@ alter table "better_supabase"."time_rules" add column if not exists "hour_type" 
 alter table "better_supabase"."time_rules" add column if not exists "component" text constraint bsb_time_rules_component_check check ("component" is null or length("component") >= 1 and length("component") <= 60);
 alter table "better_supabase"."time_rules" add column if not exists "multiplier_bps" integer not null default 10000 constraint bsb_time_rules_multiplier_bps_check check ("multiplier_bps" >= 0 and "multiplier_bps" <= 100000);
 alter table "better_supabase"."time_rules" add column if not exists "conditions" jsonb not null default '{}'::jsonb constraint bsb_time_rules_conditions_check check (jsonb_typeof("conditions") = 'object');
+create index if not exists "time_rules_id_idx" on "better_supabase"."time_rules" ("id");
+create index if not exists "time_rules_profile_id_idx" on "better_supabase"."time_rules" ("profile_id");
 alter table "better_supabase"."time_rules" enable row level security;
 grant select on "better_supabase"."time_rules" to authenticated;
 grant all on "better_supabase"."time_rules" to service_role;
@@ -3228,6 +3231,7 @@ alter table "better_supabase"."time_rule_runs" add column if not exists "created
 alter table "better_supabase"."time_rule_runs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."time_rule_runs" add column if not exists "reversed_by" uuid;
 alter table "better_supabase"."time_rule_runs" add column if not exists "reversed_at" timestamptz;
+create index if not exists "time_rule_runs_id_idx" on "better_supabase"."time_rule_runs" ("id");
 create index if not exists "time_rule_runs_tenant_idx" on "better_supabase"."time_rule_runs" ("tenant_id", "from_date" desc);
 create index if not exists "time_rule_runs_profile_idx" on "better_supabase"."time_rule_runs" ("profile_id");
 alter table "better_supabase"."time_rule_runs" enable row level security;
@@ -3255,6 +3259,7 @@ alter table "better_supabase"."time_rule_lines" add column if not exists "rule_n
 alter table "better_supabase"."time_rule_lines" add column if not exists "hour_type" text;
 alter table "better_supabase"."time_rule_lines" add column if not exists "component" text;
 alter table "better_supabase"."time_rule_lines" add column if not exists "multiplier_bps" integer not null default 10000;
+create index if not exists "time_rule_lines_id_idx" on "better_supabase"."time_rule_lines" ("id");
 create index if not exists "time_rule_lines_run_idx" on "better_supabase"."time_rule_lines" ("tenant_id", "run_id");
 create index if not exists "time_rule_lines_user_idx" on "better_supabase"."time_rule_lines" ("tenant_id", "user_id", "on_date");
 alter table "better_supabase"."time_rule_lines" enable row level security;
