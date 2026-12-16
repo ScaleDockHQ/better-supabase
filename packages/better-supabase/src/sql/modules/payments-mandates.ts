@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   conflict,
@@ -10,10 +11,8 @@ import {
   userGrant,
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
+import { PAYMENT_MACHINES } from "./payments-machines.ts";
 import { moduleOperations } from "./permissions-model.ts";
-
-/** The mandate states, in the order a mandate moves through them. */
-const STATUSES = ["pending", "active", "revoked", "completed"] as const;
 
 /** The payload keys of every `payment_mandate.*` event. */
 export const MANDATE_PAYLOAD = [
@@ -28,9 +27,6 @@ export const MANDATE_PAYLOAD = [
   "nextRetryOn",
   "requestDue",
 ] as const;
-
-const list = (values: readonly string[]): string =>
-  values.map((value) => `'${value}'`).join(", ");
 
 /** The `payment_mandates` table, its policy and its indexes. */
 export function mandateTable(ctx: BlockSqlContext): string {
@@ -65,7 +61,7 @@ create table if not exists ${mandates} (
   ${x("debtorIban")} text not null check (${x("debtorIban")} ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
   ${x("debtorBic")} text check (${x("debtorBic")} is null or ${x("debtorBic")} ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
   ${x("oneOff")} boolean not null default false,
-  ${x("status")} text not null default 'pending' check (${x("status")} in (${list(STATUSES)})),
+  ${x("status")} text not null default 'pending' check (${statesCheck(ctx, PAYMENT_MACHINES, "mandates")}),
   ${x("collections")} integer not null default 0 check (${x("collections")} >= 0),
   ${x("lastCollectedOn")} date,
   ${x("final")} boolean not null default false,

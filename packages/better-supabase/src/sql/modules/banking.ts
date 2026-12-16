@@ -12,6 +12,7 @@ import {
   accountingContributions,
   accountingSourcesSql,
 } from "../accounting-sources-sql.ts";
+import { statusEvent } from "../machines.ts";
 import { schemaPreamble } from "../shared.ts";
 import { bankingAccountingSources } from "./banking-accounting.ts";
 import {
@@ -26,6 +27,7 @@ import {
   bankingConnectionTables,
 } from "./banking-connections.ts";
 import { bankingFunctions } from "./banking-functions.ts";
+import { BANKING_MACHINES } from "./banking-machines.ts";
 import { bankingMatching } from "./banking-matching.ts";
 import { bankingPay } from "./banking-pay.ts";
 import { BANK_READS, bankingReads } from "./banking-reads.ts";
@@ -79,6 +81,9 @@ const EVENTS: BlockSqlEvents<BankingEvents> = {
   "payment_batch.created": { subject: "payment-batches", payload: BATCH },
   "payment_batch.posted": { subject: "payment-batches", payload: BATCH },
   "payment_batch.cancelled": { subject: "payment-batches", payload: BATCH },
+  "payment_batch.status_changed": statusEvent("payment-batches"),
+  "payment_batch_item.status_changed": statusEvent("payment-batch-items"),
+  "bank_transaction.status_changed": statusEvent("bank-transactions"),
 };
 
 const NAMES: BlockSqlNames = {
@@ -357,5 +362,6 @@ export const BANKING: BlockSqlDefinition = {
   modes: ["managed", "custom"],
   names: NAMES,
   contract,
+  machines: BANKING_MACHINES,
   build,
 };

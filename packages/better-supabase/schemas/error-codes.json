@@ -6644,7 +6644,7 @@
   },
   {
     "code": "STATE_APPROVAL_REQUIRED",
-    "message": "that status change needs an approved request"
+    "message": "that status change waits for its approval request"
   },
   {
     "code": "STATE_FLAG_UNKNOWN",

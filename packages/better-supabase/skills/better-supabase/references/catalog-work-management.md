@@ -203,7 +203,7 @@ Field service work orders at asset locations: a schedule board of technicians' s
 - Client: `dispatchBlock` from `better-supabase/blocks/dispatch`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`, `contracts`, `row-scopes`, `document-links`
+- Works with: `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`, `contracts`, `row-scopes`, `state-machine`, `document-links`
 - Entities: `work_order`, `dispatch_route`, `work_order_part`
 - Tables: `work_orders`, `dispatch_routes`, `work_order_parts`
 - Permission keys: `dispatch.read`, `dispatch.manage`, `dispatch.work`

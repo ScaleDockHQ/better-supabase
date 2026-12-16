@@ -22,6 +22,7 @@ import {
   totalColumnsSql,
 } from "../line-items-sql.ts";
 import { link } from "../links.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, schemaPreamble, triggerGrant } from "../shared.ts";
 import { templateRowPoliciesSql } from "../template-row-policies.ts";
@@ -53,6 +54,7 @@ import {
   lineTermsOn,
   lineTermTables,
 } from "./quotes-line-terms.ts";
+import { QUOTE_MACHINES } from "./quotes-machines.ts";
 import { hasVariants, quoteVariantFunctions } from "./quotes-variants.ts";
 
 const QUOTE = [
@@ -84,6 +86,7 @@ const EVENTS: BlockSqlEvents<QuotesEvents> = {
   "quote.expired": { subject: "quotes", payload: [...QUOTE] },
   "quote.revised": { subject: "quotes", payload: [...QUOTE, "revision"] },
   "quote.withdrawn": { subject: "quotes", payload: [...QUOTE, "revision"] },
+  "quote.status_changed": statusEvent("quotes"),
 };
 
 const NAMES: BlockSqlNames = {
@@ -422,7 +425,7 @@ create table if not exists ${t("quotes")} (
   ${q("title")} text not null check (length(${q("title")}) between 1 and 300),${column("companyType", "text")}${column("companyId", "text")}${column("contactType", "text")}${column("contactId", "text")}
   ${q("owner")} uuid,
   ${q("currency")} char(3) not null check (${q("currency")} ~ '^[A-Z]{3}$'),
-  ${q("status")} text not null default 'draft' check (${q("status")} in ('draft', 'sent', 'viewed', 'accepted', 'rejected', 'changes_requested', 'expired', 'withdrawn')),
+  ${q("status")} text not null default 'draft' check (${statesCheck(ctx, QUOTE_MACHINES, "quotes")}),
   ${q("validUntil")} date,${column("terms", "text")}${column("note", "text")}${column("originType", "text")}${column("originId", "text")}
   ${q("tokenHash")} text unique,
   ${q("sentAt")} timestamptz,${column("viewedAt", "timestamptz")}
@@ -881,6 +884,7 @@ export const QUOTES: BlockSqlDefinition = {
   version: 3,
   names: NAMES,
   contract,
+  machines: QUOTE_MACHINES,
   build,
   contributes: {
     "document-links": quoteDocuments,

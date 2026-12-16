@@ -17,6 +17,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   fail,
@@ -45,6 +46,7 @@ import {
   hoursFunctionsSql,
   hoursTablesSql,
 } from "./billable-time-hours.ts";
+import { BILLABLE_TIME_MACHINES } from "./billable-time-machines.ts";
 import {
   workOrderConversions,
   workOrderConversionsSql,
@@ -101,6 +103,8 @@ const EVENTS: BlockSqlEvents<BillableTimeEvents> = {
   },
   "billing_charge.approved": { subject: "charges", payload: [...CHARGE] },
   "billing_charge.invoiced": { subject: "charges", payload: [...CHARGE] },
+  "billing_charge.status_changed": statusEvent("charges"),
+  "hours_approval.status_changed": statusEvent("hours-approvals"),
 };
 
 const NAMES: BlockSqlNames = {
@@ -1145,5 +1149,6 @@ export const BILLABLE_TIME: BlockSqlDefinition = {
   ],
   names: NAMES,
   contract,
+  machines: BILLABLE_TIME_MACHINES,
   build,
 };

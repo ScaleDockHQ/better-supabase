@@ -393,6 +393,9 @@ const copy = await db.$blocks.quotes
 
 ## Events
 
+`quote.status_changed` names each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 | Event                                                             | Data                                                                      |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `quote.created`, `quote.updated`, `quote.viewed`, `quote.expired` | `organizationId`, `quoteId`, `subjectType`, `subjectId`, `identifier`     |

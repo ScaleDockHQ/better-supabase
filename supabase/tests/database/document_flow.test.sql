@@ -35,6 +35,7 @@ select set_config('t.quote', better_supabase.create_quote(current_setting('t.acm
   '[{"description": "Chairs", "quantity": 4, "unitAmount": "1000"}]') ->> 'id', true);
 
 reset role;
+update better_supabase.quotes set status = 'sent' where id = current_setting('t.quote')::uuid;
 update better_supabase.quotes set status = 'accepted' where id = current_setting('t.quote')::uuid;
 set local role authenticated;
 

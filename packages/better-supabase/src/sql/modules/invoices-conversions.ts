@@ -389,8 +389,9 @@ begin
   select coalesce(jsonb_object_agg(r.id, r.received - greatest(r.taken, least(r.received, greatest(coalesce(b.quantity, 0) - r.earlier, 0)))), '{}'::jsonb)
     into v_open
   from rows r left join billed b on b.variant = r.variant;
+  -- A line can be listed more than once; what counts is its sum.
   if exists (select 1 from jsonb_array_elements(coalesce(v_wanted, '[]'::jsonb)) w
-    where (w ->> 'quantity')::numeric > coalesce((v_open ->> (w ->> 'id'))::numeric, 0)) then
+    group by w ->> 'id' having sum((w ->> 'quantity')::numeric) > coalesce((v_open ->> (w ->> 'id'))::numeric, 0)) then
     ${fail("INVOICE_SOURCE_QUANTITY", "a line is billed for more than was received and not yet billed", "22023")}
   end if;
   select jsonb_agg(jsonb_build_object('description', coalesce((select v.${variants.col("variants", "sku")} from ${variants.table("variants")} v where v.${variants.col("variants", "id")} = y.${pl("variant")}), y.${pl("variant")}::text),

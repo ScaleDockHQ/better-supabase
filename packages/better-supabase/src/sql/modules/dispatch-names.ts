@@ -32,7 +32,14 @@ const EVENTS: BlockSqlEvents<DispatchEvents> = {
   },
   "work_order.status_changed": {
     subject: "work-orders",
-    payload: [...WORK_ORDER_PAYLOAD, "from", "to", "technicianId", "startsAt"],
+    payload: [
+      ...WORK_ORDER_PAYLOAD,
+      "from",
+      "to",
+      "transition",
+      "technicianId",
+      "startsAt",
+    ],
   },
   "work_order.part_used": {
     subject: "work-orders",
@@ -66,6 +73,7 @@ const EVENTS: BlockSqlEvents<DispatchEvents> = {
       "endsAt",
       "from",
       "to",
+      "transition",
       "completesWorkOrder",
     ],
   },

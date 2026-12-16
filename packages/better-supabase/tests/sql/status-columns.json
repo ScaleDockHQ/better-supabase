@@ -1,0 +1,180 @@
+{
+  "accounting": [
+    "accounting_budgets.status",
+    "accounting_periods.status",
+    "accounting_recognition_rows.status"
+  ],
+  "advisories": ["advisories.status", "vex_statements.status"],
+  "agent-checkout": ["agent_mandates.status", "checkout_sessions.status"],
+  "ai-chat": [
+    "ai_harness_sessions.status",
+    "ai_messages.status",
+    "ai_moderation_events.stage",
+    "ai_run_steps.status",
+    "ai_runs.status",
+    "ai_sandboxes.status"
+  ],
+  "ai-evals": ["eval_monitors.notified_status", "eval_runs.status"],
+  "ai-files": ["ai_files.c2pa_status", "ai_files.status"],
+  "ai-guardrails": ["guardrail_decisions.stage", "guardrail_policies.stage"],
+  "ai-keys": ["ai_batch_items.status", "ai_batches.status"],
+  "ai-schedules": ["ai_task_runs.status"],
+  "appraisals": ["appraisal_cycles.status", "appraisals.status"],
+  "approvals": ["approval_items.status", "approval_requests.status"],
+  "assets": ["asset_vehicle_reports.status", "assets.status"],
+  "attachments": [
+    "attachment_versions.status",
+    "attachments.status",
+    "scanned_objects.status"
+  ],
+  "banking": ["bank_connections.status"],
+  "billing": ["billing_native_subscriptions.status"],
+  "bookings": [
+    "booking_charges.status",
+    "booking_loan_cars.status",
+    "booking_pencils.status",
+    "booking_waitlist_entries.status",
+    "bookings.status"
+  ],
+  "bulk-actions": ["bulk_runs.status"],
+  "calendar": ["calendar_events.status"],
+  "campaigns": ["campaign_recipients.status", "campaigns.status"],
+  "care-plans": [
+    "care_plan_actions.status",
+    "care_plan_evaluations.status",
+    "care_plan_goals.status",
+    "care_plan_problems.status",
+    "care_plans.status"
+  ],
+  "cases": ["cases.status"],
+  "clinical-decision-support": ["care_alerts.status"],
+  "commissions": [
+    "commission_clawbacks.status",
+    "commission_statements.status",
+    "commissions.status"
+  ],
+  "connections": ["connection_syncs.status", "connections.status"],
+  "connectors": ["connector_tool_fingerprints.status"],
+  "consents": ["consents.status"],
+  "contacts": ["companies.supplier_status", "people.supplier_status"],
+  "content": ["content_entries.status"],
+  "contracts": ["contract_coverages.status"],
+  "courses": ["courses.status"],
+  "dam": ["dam_renditions.status"],
+  "data-lifecycle": ["data_exports.status", "data_subject_requests.status"],
+  "deadlines": ["deadline_rule_versions.status", "deadlines.state"],
+  "dispatch": ["dispatch_route_proposals.status"],
+  "document-lifecycle": ["lifecycle_documents.docstatus"],
+  "documents": ["document_suggestions.status"],
+  "donations": ["donations.status", "pledges.status"],
+  "duplicates": ["duplicate_candidates.status"],
+  "e-prescribing": ["prescriptions.status"],
+  "enrichment": ["enrichments.status"],
+  "enrollments": ["enrollments.status"],
+  "financing": ["financing_agreements.status", "financing_installments.status"],
+  "forms": ["form_submissions.status", "forms.status"],
+  "funding": [
+    "funding_awards.status",
+    "funding_claim_lines.status",
+    "funding_claims.status",
+    "funding_deliveries.status"
+  ],
+  "guests": ["guests.status"],
+  "housekeeping": ["maintenance_state.last_status"],
+  "idempotency": ["idempotency_keys.status"],
+  "inbox": [
+    "inbox_conversations.status",
+    "inbox_drafts.status",
+    "inbox_inbound_events.status",
+    "inbox_message_deliveries.status"
+  ],
+  "incidents": [
+    "incident_postmortems.status",
+    "incident_regulatory_filings.stage",
+    "incident_status_component_history.status",
+    "incident_status_components.status",
+    "incident_updates.status",
+    "incidents.status"
+  ],
+  "inspections": ["inspection_programs.status", "inspections.status"],
+  "inventory": [
+    "stock_allocations.status",
+    "stock_reservations.status",
+    "stock_serials.status"
+  ],
+  "invoices": ["e_invoice_deliveries.state", "invoices.collection_status"],
+  "knowledge": ["knowledge_documents.status"],
+  "leases": ["leases.status"],
+  "ledger": ["ledger_holds.status"],
+  "lims": ["lims_samples.status"],
+  "mail-sync": ["mail_accounts.status"],
+  "maintenance": ["maintenance_plans.status"],
+  "manufacturing": [
+    "boms.status",
+    "production_order_operations.status",
+    "production_orders.status"
+  ],
+  "medications": [
+    "medication_administrations.status",
+    "medication_orders.status"
+  ],
+  "meetings": [
+    "meeting_agenda_items.status",
+    "meeting_decisions.status",
+    "meetings.status"
+  ],
+  "moderation": [
+    "moderation_appeals.status",
+    "moderation_items.status",
+    "moderation_notices.status",
+    "moderation_reports.status"
+  ],
+  "notifications": [
+    "notification_deliveries.status",
+    "notification_digests.status"
+  ],
+  "oauth-server": ["oauth_device_codes.status"],
+  "observations": ["observations.status"],
+  "passes": ["passes.status"],
+  "payments": ["payment_accounts.status", "payment_methods.mandate_status"],
+  "periods": ["periods.status"],
+  "posts": ["posts.moderation_status", "posts.status"],
+  "project-budgets": ["project_change_orders.status"],
+  "projects": ["initiatives.status"],
+  "promotions": ["promotion_redemptions.status"],
+  "push": ["push_tickets.status"],
+  "qualifications": ["qualifications.notified_status"],
+  "queue": ["job_leases.state"],
+  "referrals": ["referrals.status"],
+  "rentals": ["rentals.status"],
+  "reports": ["report_exports.status"],
+  "reviews": ["reviews.status"],
+  "risks": ["risks.status"],
+  "security-events": ["ssf_streams.status"],
+  "sequences": ["sequences.status"],
+  "shipments": ["shipment_tracking_events.status"],
+  "sick-leave": ["sick_leave_cases.status"],
+  "signatures": ["signature_proofs.status"],
+  "signing-keys": ["signing_keys.state"],
+  "stored-value": ["value_lots.status", "value_wallets.status"],
+  "subscriptions": [
+    "subscription_changes.status",
+    "subscription_periods.charge_status"
+  ],
+  "sync": ["sync_connections.status", "sync_states.status"],
+  "tasks": ["projects.status", "tasks.state"],
+  "tax": ["tax_returns.status", "tax_vat_filings.status"],
+  "teams": ["teams.status"],
+  "telephony": ["calls.status", "phone_numbers.status"],
+  "tills": ["till_deposits.status", "till_sessions.status"],
+  "vercel-marketplace": [
+    "marketplace_installations.status",
+    "marketplace_resources.status"
+  ],
+  "waitlist": ["waitlist_entries.status"],
+  "warehouse": ["pick_lines.status", "pick_lists.status", "pick_waves.status"],
+  "warranty": ["warranty_claim_feedback.status", "warranty_claims.status"],
+  "webhooks": ["webhook_deliveries.status"],
+  "workflow-editor": ["workflow_node_runs.status", "workflow_versions.status"],
+  "workflows": ["workflow_runs.status", "workflow_start_requests.status"]
+}

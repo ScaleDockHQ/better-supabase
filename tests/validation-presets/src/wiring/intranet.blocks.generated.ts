@@ -185,6 +185,7 @@ export const blockEvents: Events<BlockEvents> = {
     "employee.manager_changed",
     "employee.offboarded",
     "employee.purged",
+    "employee.status_changed",
     "employee.updated",
     "enrollment.cancelled",
     "enrollment.completed",

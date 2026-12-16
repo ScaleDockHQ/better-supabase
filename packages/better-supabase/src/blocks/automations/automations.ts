@@ -1025,12 +1025,28 @@ export function eventTarget(event: RuleSinkEvent): RuleSinkTarget | undefined {
 }
 
 /**
+ * The trigger of an event. A status change whose record names its moves is
+ * `<record>.status_changed:<transition>`, which the rules for that move and the
+ * rules for every change of the status both answer.
+ */
+function triggerOf(event: RuleSinkEvent): string {
+  const { transition } = payloadOf(event);
+
+  return event.type.endsWith(".status_changed") &&
+    typeof transition === "string" &&
+    transition !== ""
+    ? `${event.type}:${transition}`
+    : event.type;
+}
+
+/**
  * An outbox consumer handler that tests the rules whose trigger is the event's
  * type, or the name the type had before 0.46 (such as `agent.saved` for
  * `agent.created`) until the next minor, and runs the actions of the ones that
- * match, for `outbox.consume("rules", automationSink(...))`. It throws when the
- * evaluation fails, so the outbox retries the event; a failed action goes to
- * `onOutcomes` instead, since a retry would run the others again.
+ * match, for `outbox.consume("rules", automationSink(...))`. A rule on
+ * `invoice.status_changed:issue` runs for that transition only. It throws when
+ * the evaluation fails, so the outbox retries the event; a failed action goes
+ * to `onOutcomes` instead, since a retry would run the others again.
  */
 export function automationSink(
   options: RuleSinkOptions,
@@ -1048,7 +1064,7 @@ export function automationSink(
           organizationId: target.organizationId,
           input: {
             subjectType: target.subjectType ?? null,
-            trigger: event.type,
+            trigger: triggerOf(event),
             subject: target.subject,
             ...(target.previous === undefined
               ? {}

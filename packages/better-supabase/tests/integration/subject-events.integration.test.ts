@@ -88,6 +88,7 @@ describe.skipIf(!live)("subject-bound events in Postgres", () => {
         id: "t1",
         from: "open",
         to: "closed",
+        transition: null,
         reason: "done",
       },
     ]);
@@ -116,6 +117,7 @@ describe.skipIf(!live)("subject-bound events in Postgres", () => {
         id: "t2",
         from: "open",
         to: "closed",
+        transition: null,
         reason: null,
       },
     ]);

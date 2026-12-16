@@ -1,8 +1,10 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
+import { ACCOUNTING_MACHINES } from "./accounting-machines.ts";
 import {
   ACCOUNT_ROLES,
   ACCOUNT_TYPES,
@@ -189,7 +191,7 @@ create table if not exists ${entries} (
   ${e("number")} text,
   ${e("entryDate")} date not null,
   ${e("period")} uuid references ${periods} (${p("id")}) on delete restrict,
-  ${e("status")} text not null default 'draft' check (${e("status")} in ('draft', 'posted', 'reversed')),
+  ${e("status")} text not null default 'draft' check (${statesCheck(ctx, ACCOUNTING_MACHINES, "entries")}),
   ${e("reference")} text check (${e("reference")} is null or length(${e("reference")}) <= 200),
   -- The document the entry books, such as invoice and its id.
   ${e("sourceType")} text check (${e("sourceType")} is null or ${e("sourceType")} ~ '^[a-z][a-z0-9_]{0,62}$'),

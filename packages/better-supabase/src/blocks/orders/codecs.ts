@@ -1,5 +1,4 @@
 import type { Money } from "../../commerce/money.ts";
-import type { Payment } from "../../commerce/payments.ts";
 import type { TaxLine, TaxQuote, TaxTransaction } from "../../commerce/tax.ts";
 import type { RowFields } from "../../core/block-fields.ts";
 
@@ -55,8 +54,11 @@ const PAYMENT_STATUSES = [
   "authorized",
   "succeeded",
   "failed",
-  "canceled",
+  "cancelled",
 ] as const;
+
+/** Where a payment of an order stands. */
+export type OrderPaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 /** A postal address; `country` is ISO 3166-1 alpha-2. */
 export interface Address {
@@ -233,7 +235,7 @@ export interface OrderPayment {
   readonly provider: string;
   /** The provider's payment id. */
   readonly reference: string;
-  readonly status: Payment["status"];
+  readonly status: OrderPaymentStatus;
   readonly amount: Money;
   readonly captured: Money;
   readonly refunded: Money;

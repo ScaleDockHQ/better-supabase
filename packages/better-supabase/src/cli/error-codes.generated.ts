@@ -1677,7 +1677,7 @@ export const ERROR_CODES = [
   {"code":"SSO_DOMAIN_NOT_FOUND","message":"No domain you manage has this id"},
   {"code":"SSO_DOMAIN_NOT_VERIFIED","message":"Verify the domain first"},
   {"code":"SSO_FORBIDDEN","message":"You may not manage this organization"},
-  {"code":"STATE_APPROVAL_REQUIRED","message":"that status change needs an approved request"},
+  {"code":"STATE_APPROVAL_REQUIRED","message":"that status change waits for its approval request"},
   {"code":"STATE_FLAG_UNKNOWN","message":"the machine has no such flag"},
   {"code":"STATE_GUARD_FAILED","message":"the record does not meet the condition for that status change"},
   {"code":"STATE_HISTORY_APP","message":"the app keeps this machine"},

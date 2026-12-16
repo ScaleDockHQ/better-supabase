@@ -3,8 +3,8 @@
     "security-definer-functions": 41
   },
   "accounting": {
-    "security-definer-functions": 414,
-    "row-triggers": 96,
+    "security-definer-functions": 415,
+    "row-triggers": 102,
     "fractional-number-column": 4,
     "table-without-created-at": 6
   },
@@ -109,13 +109,13 @@
     "table-without-created-at": 2
   },
   "banking": {
-    "security-definer-functions": 127,
-    "row-triggers": 24,
+    "security-definer-functions": 130,
+    "row-triggers": 34,
     "table-without-created-at": 1
   },
   "billable-time": {
-    "security-definer-functions": 197,
-    "row-triggers": 20,
+    "security-definer-functions": 199,
+    "row-triggers": 40,
     "fractional-number-column": 1,
     "table-without-created-at": 1
   },
@@ -206,8 +206,8 @@
     "row-triggers": 6
   },
   "contracts": {
-    "security-definer-functions": 127,
-    "row-triggers": 18
+    "security-definer-functions": 129,
+    "row-triggers": 37
   },
   "courses": {
     "security-definer-functions": 151,
@@ -246,8 +246,8 @@
     "table-without-created-at": 2
   },
   "dispatch": {
-    "security-definer-functions": 192,
-    "row-triggers": 18,
+    "security-definer-functions": 194,
+    "row-triggers": 30,
     "fractional-number-column": 2,
     "table-without-created-at": 3
   },
@@ -294,8 +294,8 @@
     "row-triggers": 6
   },
   "employees": {
-    "security-definer-functions": 88,
-    "row-triggers": 27,
+    "security-definer-functions": 89,
+    "row-triggers": 33,
     "fractional-number-column": 1,
     "table-without-created-at": 1
   },
@@ -355,8 +355,8 @@
     "row-triggers": 12
   },
   "hiring": {
-    "security-definer-functions": 66,
-    "row-triggers": 18
+    "security-definer-functions": 68,
+    "row-triggers": 37
   },
   "housekeeping": {
     "security-definer-functions": 15,
@@ -395,8 +395,8 @@
     "row-triggers": 19
   },
   "inventory": {
-    "security-definer-functions": 367,
-    "row-triggers": 66,
+    "security-definer-functions": 371,
+    "row-triggers": 111,
     "fractional-number-column": 25,
     "table-without-created-at": 10
   },
@@ -405,8 +405,8 @@
     "row-triggers": 6
   },
   "invoices": {
-    "security-definer-functions": 471,
-    "row-triggers": 42,
+    "security-definer-functions": 472,
+    "row-triggers": 55,
     "fractional-number-column": 2,
     "table-without-created-at": 1
   },
@@ -538,8 +538,8 @@
     "row-triggers": 13
   },
   "orders": {
-    "security-definer-functions": 241,
-    "row-triggers": 30,
+    "security-definer-functions": 247,
+    "row-triggers": 74,
     "fractional-number-column": 5,
     "table-without-created-at": 3
   },
@@ -564,12 +564,12 @@
     "tenant-table-without-tenant-index": 1
   },
   "payments": {
-    "security-definer-functions": 90,
-    "row-triggers": 36
+    "security-definer-functions": 94,
+    "row-triggers": 60
   },
   "payroll-export": {
-    "security-definer-functions": 54,
-    "row-triggers": 6,
+    "security-definer-functions": 55,
+    "row-triggers": 12,
     "fractional-number-column": 1
   },
   "periods": {
@@ -635,8 +635,8 @@
     "table-without-created-at": 1
   },
   "quotes": {
-    "security-definer-functions": 205,
-    "row-triggers": 18,
+    "security-definer-functions": 206,
+    "row-triggers": 31,
     "fractional-number-column": 1,
     "table-without-created-at": 4
   },
@@ -690,8 +690,8 @@
     "table-without-created-at": 1
   },
   "rfqs": {
-    "security-definer-functions": 78,
-    "row-triggers": 12,
+    "security-definer-functions": 81,
+    "row-triggers": 44,
     "fractional-number-column": 1,
     "table-without-created-at": 2
   },
@@ -755,12 +755,12 @@
     "table-without-created-at": 2
   },
   "shifts": {
-    "security-definer-functions": 97,
-    "row-triggers": 18
+    "security-definer-functions": 100,
+    "row-triggers": 43
   },
   "shipments": {
-    "security-definer-functions": 87,
-    "row-triggers": 13,
+    "security-definer-functions": 88,
+    "row-triggers": 19,
     "fractional-number-column": 3,
     "table-without-created-at": 1
   },
@@ -849,8 +849,8 @@
     "row-triggers": 12
   },
   "time-rules": {
-    "security-definer-functions": 60,
-    "row-triggers": 6,
+    "security-definer-functions": 61,
+    "row-triggers": 12,
     "table-without-created-at": 2
   },
   "trash": {

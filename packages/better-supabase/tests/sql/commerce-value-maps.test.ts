@@ -56,7 +56,7 @@ describe("value maps in the commerce modules", () => {
         values: {
           carts: { status: { open: "active", abandoned: "dropped" } },
           orders: { status: { pending_payment: "awaiting_payment" } },
-          payments: { status: { canceled: ["canceled", "voided"] } },
+          payments: { status: { cancelled: ["canceled", "voided"] } },
           fulfillments: { status: { shipped: "sent" } },
         },
       },

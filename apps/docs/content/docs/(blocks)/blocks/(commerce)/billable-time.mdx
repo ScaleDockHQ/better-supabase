@@ -371,6 +371,9 @@ for the signed-in guest and calls `decideHoursApproval`.
 
 ## Events
 
+`billing_charge.status_changed` and `hours_approval.status_changed` name each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 `time_entry.invoiced` when time is billed, `hours_card.debited` and
 `hours_card.credited` as entries move on a card, `hours_approval.requested`,
 `hours_approval.approved` and `hours_approval.rejected` for approvals, and

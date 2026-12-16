@@ -1,21 +1,17 @@
-import type { SubjectEventData } from "../../core/block-events.ts";
+import type {
+  StatusChangedEventData,
+  SubjectEventData,
+} from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
+
+export type { StatusChangedEventData } from "../../core/block-events.ts";
 
 /** The record of a machine, as its events carry it. */
 export interface StatusEventData extends SubjectEventData {
   /** The record, the same as `subjectId`. */
   readonly id: string;
-}
-
-/** `<entity>.status_changed`: the record moved to another status. */
-export interface StatusChangedEventData extends StatusEventData {
-  /** `null` when the record had no status yet. */
-  readonly from: string | null;
-  readonly to: string;
-  /** The reason `transition()` was called with. */
-  readonly reason: string | null;
 }
 
 /** `<entity>.status_paused`: the record's lifecycle was paused. */

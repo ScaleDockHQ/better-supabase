@@ -3089,6 +3089,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "inspections",
         "templates",
         "orders",
+        "state-machine",
         "imports"
       ],
       "manifest": "inventory",
@@ -3099,7 +3100,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "document-links",
         "accounting",
         "approvals",
-        "imports"
+        "imports",
+        "state-machine"
       ],
       "links": [
         {
@@ -3447,7 +3449,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "contributes": [
         "document-links",
-        "imports"
+        "imports",
+        "state-machine"
       ],
       "links": [
         {
@@ -4796,6 +4799,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "invoices",
         "inventory",
         "templates",
+        "state-machine",
         "imports"
       ],
       "manifest": "quotes",
@@ -4805,7 +4809,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "contributes": [
         "document-links",
         "imports",
-        "templates"
+        "templates",
+        "state-machine"
       ],
       "links": [
         {
@@ -4935,6 +4940,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "time-entries",
         "templates",
         "tasks",
+        "state-machine",
         "imports"
       ],
       "manifest": "invoices",
@@ -4945,7 +4951,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "document-links",
         "accounting",
         "imports",
-        "templates"
+        "templates",
+        "state-machine"
       ],
       "links": [
         {
@@ -5246,6 +5253,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "outbox",
         "automations",
         "employees",
+        "state-machine",
         "document-links",
         "pipelines"
       ],
@@ -5255,7 +5263,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "contributes": [
         "document-links",
-        "pipelines"
+        "pipelines",
+        "state-machine"
       ],
       "tenantNameClashes": [
         "team"
@@ -5356,14 +5365,16 @@ export const PRESET_CATALOG: PresetCatalog = {
         "approvals",
         "teams",
         "enrollments",
-        "shifts"
+        "shifts",
+        "state-machine"
       ],
       "manifest": "employees",
       "scopes": [
         "tenant"
       ],
       "contributes": [
-        "document-links"
+        "document-links",
+        "state-machine"
       ],
       "links": [
         {
@@ -6371,11 +6382,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         "outbox",
         "audit",
         "tasks",
-        "accounting"
+        "accounting",
+        "state-machine"
       ],
       "manifest": "billable-time",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "state-machine"
       ],
       "entities": {
         "specs": {
@@ -6852,6 +6867,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "inventory",
         "contracts",
         "row-scopes",
+        "state-machine",
         "document-links"
       ],
       "manifest": "dispatch",
@@ -6859,7 +6875,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "tenant"
       ],
       "contributes": [
-        "document-links"
+        "document-links",
+        "state-machine"
       ],
       "entities": {
         "specs": {
@@ -6971,6 +6988,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "assets",
         "inventory",
         "data-lifecycle",
+        "state-machine",
         "document-links"
       ],
       "manifest": "shipments",
@@ -6978,7 +6996,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "tenant"
       ],
       "contributes": [
-        "document-links"
+        "document-links",
+        "state-machine"
       ],
       "entities": {
         "specs": {
@@ -7118,14 +7137,16 @@ export const PRESET_CATALOG: PresetCatalog = {
         "document-links",
         "quotes",
         "outbox",
-        "audit"
+        "audit",
+        "state-machine"
       ],
       "manifest": "contracts",
       "scopes": [
         "tenant"
       ],
       "contributes": [
-        "document-links"
+        "document-links",
+        "state-machine"
       ],
       "links": [
         {
@@ -8757,11 +8778,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         "approvals",
         "notifications",
         "outbox",
-        "audit"
+        "audit",
+        "state-machine"
       ],
       "manifest": "shifts",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "state-machine"
       ],
       "tenantNameClashes": [
         "team"
@@ -8904,6 +8929,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "data-lifecycle",
         "banking",
         "periods",
+        "state-machine",
         "imports",
         "accounting"
       ],
@@ -8914,7 +8940,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "contributes": [
         "imports",
         "accounting",
-        "periods"
+        "periods",
+        "state-machine"
       ],
       "seeds": {
         "variants": [
@@ -10228,14 +10255,16 @@ export const PRESET_CATALOG: PresetCatalog = {
         "expenses",
         "attachments",
         "outbox",
-        "audit"
+        "audit",
+        "state-machine"
       ],
       "manifest": "banking",
       "scopes": [
         "tenant"
       ],
       "contributes": [
-        "accounting"
+        "accounting",
+        "state-machine"
       ],
       "reads": [
         {
@@ -10864,11 +10893,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         "time-rules",
         "employees",
         "outbox",
-        "audit"
+        "audit",
+        "state-machine"
       ],
       "manifest": "payroll-export",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "state-machine"
       ],
       "entities": {
         "specs": {
@@ -11962,14 +11995,16 @@ export const PRESET_CATALOG: PresetCatalog = {
         "inventory",
         "numbering",
         "outbox",
-        "audit"
+        "audit",
+        "state-machine"
       ],
       "manifest": "rfqs",
       "scopes": [
         "tenant"
       ],
       "contributes": [
-        "document-links"
+        "document-links",
+        "state-machine"
       ],
       "entities": {
         "specs": {
@@ -14616,11 +14651,15 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "outbox",
         "audit",
-        "public-holidays"
+        "public-holidays",
+        "state-machine"
       ],
       "manifest": "time-rules",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "state-machine"
       ],
       "entities": {
         "specs": {
@@ -14864,14 +14903,16 @@ export const PRESET_CATALOG: PresetCatalog = {
         "outbox",
         "audit",
         "invoices",
-        "orders"
+        "orders",
+        "state-machine"
       ],
       "manifest": "payments",
       "scopes": [
         "tenant"
       ],
       "contributes": [
-        "document-links"
+        "document-links",
+        "state-machine"
       ],
       "entities": {
         "specs": {
@@ -16095,7 +16136,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fiscal_year.closed",
           "accounting_budget.created",
           "accounting_budget.updated",
-          "accounting_interentity.posted"
+          "accounting_interentity.posted",
+          "accounting_entry.status_changed"
         ]
       },
       "schedules": [
@@ -21178,7 +21220,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "hours_approval.approved",
           "hours_approval.rejected",
           "billing_charge.approved",
-          "billing_charge.invoiced"
+          "billing_charge.invoiced",
+          "billing_charge.status_changed",
+          "hours_approval.status_changed"
         ]
       },
       "entityLists": {
@@ -21916,7 +21960,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "time_rule_profile.updated",
           "time_rule_profile.deleted",
           "time_rule_run.applied",
-          "time_rule_run.reversed"
+          "time_rule_run.reversed",
+          "time_rule_run.status_changed"
         ]
       }
     },
@@ -23104,7 +23149,11 @@ export const PRESET_CATALOG: PresetCatalog = {
           "payment_mandate.activated",
           "payment_mandate.revoked",
           "payment_mandate.collected",
-          "payment_mandate.reversed"
+          "payment_mandate.reversed",
+          "payment.status_changed",
+          "payment_refund.status_changed",
+          "payment_dispute.status_changed",
+          "payment_mandate.status_changed"
         ]
       },
       "entityPermissions": {
@@ -32305,7 +32354,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "rfq.awarded",
           "rfq.cancelled",
           "rfq_quote.submitted",
-          "rfq_quote.withdrawn"
+          "rfq_quote.withdrawn",
+          "rfq.status_changed",
+          "rfq_quote.status_changed",
+          "rfq_supplier.status_changed"
         ]
       },
       "entityLists": {
@@ -34368,7 +34420,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "bank_connection.renewal_requested",
           "payment_batch.created",
           "payment_batch.posted",
-          "payment_batch.cancelled"
+          "payment_batch.cancelled",
+          "payment_batch.status_changed",
+          "payment_batch_item.status_changed",
+          "bank_transaction.status_changed"
         ]
       },
       "entityLists": {
@@ -34942,7 +34997,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "type": "PayrollExportEvents",
         "types": [
           "payroll_run.created",
-          "payroll_run.exported"
+          "payroll_run.exported",
+          "payroll_run.status_changed"
         ]
       },
       "entityLists": {
@@ -35887,7 +35943,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "shift_assignment.created",
           "shift_assignment.released",
           "shift_swap.requested",
-          "shift_swap.decided"
+          "shift_swap.decided",
+          "shift.status_changed",
+          "shift_assignment.status_changed",
+          "shift_swap.status_changed"
         ]
       }
     },
@@ -37239,7 +37298,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "employee.updated",
           "employee.offboarded",
           "employee.manager_changed",
-          "employee.purged"
+          "employee.purged",
+          "employee.status_changed"
         ]
       },
       "actions": [
@@ -38193,7 +38253,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "application.rejected",
           "application.retracted",
           "scorecard.submitted",
-          "interview.scheduled"
+          "interview.scheduled",
+          "application.status_changed",
+          "job_opening.status_changed"
         ]
       },
       "automations": [
@@ -38529,7 +38591,11 @@ export const PRESET_CATALOG: PresetCatalog = {
           "purchase_order.line_cancelled",
           "purchase_requisition.created",
           "purchase_requisition.approved",
-          "inventory_receipt.created"
+          "inventory_receipt.created",
+          "purchase_order.status_changed",
+          "purchase_requisition.status_changed",
+          "transfer.status_changed",
+          "stock_count.status_changed"
         ]
       },
       "entityLists": {
@@ -38866,7 +38932,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "invoice.e_invoice_rejected",
           "invoice.e_invoice_received",
           "invoice.e_invoice_approved",
-          "invoice.e_invoice_responded"
+          "invoice.e_invoice_responded",
+          "invoice.status_changed"
         ]
       },
       "actions": [
@@ -41249,6 +41316,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "OrderPayment"
         },
         {
+          "name": "OrderPaymentStatus"
+        },
+        {
           "name": "OrderReads"
         },
         {
@@ -41315,7 +41385,13 @@ export const PRESET_CATALOG: PresetCatalog = {
           "return.requested",
           "return.received",
           "order.prepared",
-          "order.served"
+          "order.served",
+          "order.status_changed",
+          "fulfillment.status_changed",
+          "order_payment.status_changed",
+          "order_refund.status_changed",
+          "return.status_changed",
+          "cart.status_changed"
         ]
       },
       "providers": [
@@ -42575,7 +42651,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "quote.changes_requested",
           "quote.expired",
           "quote.revised",
-          "quote.withdrawn"
+          "quote.withdrawn",
+          "quote.status_changed"
         ]
       },
       "actions": [

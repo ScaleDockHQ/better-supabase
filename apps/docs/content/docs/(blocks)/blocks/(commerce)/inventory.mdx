@@ -993,6 +993,9 @@ const history = await db.$blocks.inventory
 
 ## Events
 
+`purchase_order.status_changed`, `purchase_requisition.status_changed`, `transfer.status_changed` and `stock_count.status_changed` name each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 | Event                                                                          | When                                             |
 | ------------------------------------------------------------------------------ | ------------------------------------------------ |
 | `stock.adjusted`                                                               | `adjustStock` and `countStock`                   |
