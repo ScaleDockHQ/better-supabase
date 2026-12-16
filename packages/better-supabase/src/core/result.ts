@@ -520,7 +520,10 @@ export function defineBetterResultErrors(
   classes: DbErrorClasses,
   fallback: DbErrorTarget,
   options?: { readonly rules?: readonly DbErrorRule[] },
-): BetterResultErrors<DbErrorClasses, DbErrorTarget, DbErrorTarget> {
+): unknown {
+  // The implementation returns unknown: comparing a typed return with each
+  // overload's would expand MappedDbError over every DbError kind, which is too
+  // large for TypeScript on a big schema (TS2590).
   const rules: readonly DbErrorRule[] = options?.rules ?? [];
 
   const map = (error: DbError): unknown => {
@@ -538,12 +541,7 @@ export function defineBetterResultErrors(
       ? toBetterResult(result, api, map)
       : toBetterResult(result, api, map);
 
-  // SAFETY: convert implements every call signature; map returns the class for the error's kind.
-  return Object.assign(convert, { map }) as BetterResultErrors<
-    DbErrorClasses,
-    DbErrorTarget,
-    DbErrorTarget
-  >;
+  return Object.assign(convert, { map });
 }
 
 /**
