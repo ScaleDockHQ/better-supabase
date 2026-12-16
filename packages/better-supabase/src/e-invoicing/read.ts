@@ -1,15 +1,18 @@
 import type { InvoiceInput, LineInput } from "../blocks/invoices/invoices.ts";
 import type { Money } from "../commerce/money.ts";
 import type { XmlParserModule } from "../core/xml.ts";
-import type { EInvoiceParty } from "./party.ts";
+import type {
+  EInvoiceAddress,
+  EInvoiceMailParty,
+  EInvoiceParty,
+} from "./party.ts";
+import type { Tree } from "./ubl-tree.ts";
 
 import { isCurrency, money, parseMoney } from "../commerce/money.ts";
-import { isRecord } from "../core/block-helpers.ts";
 import { roundDiv } from "../core/round-div.ts";
 import { temporal } from "../core/temporal-required.ts";
-import { getXmlParser } from "../core/xml.ts";
-
-type Tree = Readonly<Record<string, unknown>>;
+import { parseXml } from "../core/xml.ts";
+import { attribute, child, children, text } from "./ubl-tree.ts";
 
 export interface FromUblOptions {
   /** The `fast-xml-parser` module, instead of loading it on first use. */
@@ -40,7 +43,7 @@ export interface UblBill {
 }
 
 /** The keys that hold a string, for `exactOptionalPropertyTypes`. */
-function defined<K extends string>(
+export function defined<K extends string>(
   values: Readonly<Record<K, string | undefined>>,
 ): Partial<Record<K, string>> {
   const kept: Partial<Record<K, string>> = {};
@@ -58,65 +61,64 @@ function defined<K extends string>(
   return kept;
 }
 
-const first = (value: unknown): unknown =>
-  Array.isArray(value) ? value[0] : value;
-
-function child(tree: unknown, key: string): Tree | undefined {
-  const found = first(isRecord(tree) ? tree[key] : undefined);
-
-  return isRecord(found) ? found : undefined;
-}
-
-function children(tree: unknown, key: string): Tree[] {
-  const found = isRecord(tree) ? tree[key] : undefined;
-  const all = Array.isArray(found) ? found : [found];
-
-  return all.filter(isRecord);
-}
-
-function textOf(value: unknown): string | undefined {
-  const found = first(value);
-
-  if (typeof found === "string" || typeof found === "number") {
-    const text = String(found).trim();
-
-    return text === "" ? undefined : text;
-  }
-
-  return isRecord(found) ? textOf(found["#text"]) : undefined;
-}
-
-const text = (tree: unknown, key: string): string | undefined =>
-  textOf(isRecord(tree) ? tree[key] : undefined);
-
-const attribute = (
+export function required(
   tree: unknown,
   key: string,
-  name: string,
-): string | undefined => {
-  const found = first(isRecord(tree) ? tree[key] : undefined);
-
-  return isRecord(found) ? textOf(found[`@${name}`]) : undefined;
-};
-
-function required(tree: unknown, key: string, what: string): string {
+  what: string,
+  caller = "fromUbl",
+): string {
   const found = text(tree, key);
 
   if (found === undefined) {
-    throw new TypeError(`fromUbl: the document has no ${what} (${key})`);
+    throw new TypeError(`${caller}: the document has no ${what} (${key})`);
   }
 
   return found;
 }
 
-function partyOf(tree: unknown, role: string): EInvoiceParty {
+/** A `cac:PostalAddress` or `cac:Address` as an address. */
+export function addressFrom(address: Tree | undefined): EInvoiceAddress {
+  return {
+    ...defined({
+      street: text(address, "StreetName"),
+      additionalStreet: text(address, "AdditionalStreetName"),
+      city: text(address, "CityName"),
+      postalCode: text(address, "PostalZone"),
+      region: text(address, "CountrySubentity"),
+    }),
+    country: text(child(address, "Country"), "IdentificationCode") ?? "",
+  };
+}
+
+/** The party in `role`, such as `AccountingSupplierParty`. */
+export function partyOf(
+  tree: unknown,
+  role: string,
+  caller = "fromUbl",
+): EInvoiceParty {
+  const { endpoint, ...party } = mailPartyOf(tree, role, caller);
+
+  if (endpoint === undefined) {
+    throw new TypeError(
+      `${caller}: the document has no ${role} endpoint (EndpointID)`,
+    );
+  }
+
+  return { ...party, endpoint };
+}
+
+/** The party in `role`, with or without a participant id. */
+function mailPartyOf(
+  tree: unknown,
+  role: string,
+  caller: string,
+): EInvoiceMailParty {
   const party = child(child(tree, role), "Party");
 
   if (party === undefined) {
-    throw new TypeError(`fromUbl: the document has no ${role}`);
+    throw new TypeError(`${caller}: the document has no ${role}`);
   }
 
-  const address = child(party, "PostalAddress");
   const legal = child(party, "PartyLegalEntity");
   const contact = child(party, "Contact");
 
@@ -131,7 +133,7 @@ function partyOf(tree: unknown, role: string): EInvoiceParty {
   const name = text(child(party, "PartyName"), "Name") ?? legalName;
 
   if (name === undefined) {
-    throw new TypeError(`fromUbl: the ${role} has no name`);
+    throw new TypeError(`${caller}: the ${role} has no name`);
   }
 
   const contactFields = defined({
@@ -140,22 +142,19 @@ function partyOf(tree: unknown, role: string): EInvoiceParty {
     email: text(contact, "ElectronicMail"),
   });
 
+  const endpoint = text(party, "EndpointID");
+
   return {
     name,
-    endpoint: {
-      scheme: attribute(party, "EndpointID", "schemeID") ?? "",
-      id: required(party, "EndpointID", `${role} endpoint`),
-    },
-    address: {
-      ...defined({
-        street: text(address, "StreetName"),
-        additionalStreet: text(address, "AdditionalStreetName"),
-        city: text(address, "CityName"),
-        postalCode: text(address, "PostalZone"),
-        region: text(address, "CountrySubentity"),
-      }),
-      country: text(child(address, "Country"), "IdentificationCode") ?? "",
-    },
+    ...(endpoint === undefined
+      ? {}
+      : {
+          endpoint: {
+            scheme: attribute(party, "EndpointID", "schemeID") ?? "",
+            id: endpoint,
+          },
+        }),
+    address: addressFrom(child(party, "PostalAddress")),
     ...defined({
       vatId,
       legalName: legalName === name ? undefined : legalName,
@@ -170,25 +169,37 @@ function partyOf(tree: unknown, role: string): EInvoiceParty {
 }
 
 /** A UBL amount in minor units, or `undefined` when it has more decimals. */
-function exact(value: string | undefined, currency: string): Money | undefined {
+export function exact(
+  value: string | undefined,
+  currency: string,
+): Money | undefined {
   if (value === undefined) {
     return undefined;
   }
 
   try {
-    return parseMoney(value, currency);
+    // "50.000" is a whole number of cents, written with more decimals.
+    return parseMoney(
+      value.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""),
+      currency,
+    );
   } catch {
     return undefined;
   }
 }
 
-function amount(tree: unknown, key: string, currency: string): Money {
-  const value = required(tree, key, key);
+function amount(
+  tree: unknown,
+  key: string,
+  currency: string,
+  caller: string,
+): Money {
+  const value = required(tree, key, key, caller);
   const found = exact(value, currency);
 
   if (found === undefined) {
     throw new TypeError(
-      `fromUbl: ${key} "${value}" is not an amount in ${currency}`,
+      `${caller}: ${key} "${value}" is not an amount in ${currency}`,
     );
   }
 
@@ -196,7 +207,7 @@ function amount(tree: unknown, key: string, currency: string): Money {
 }
 
 /** A percentage as basis points: `21` is 2100. */
-const bpsOf = (value: string | undefined): number =>
+export const bpsOf = (value: string | undefined): number =>
   value === undefined ? 0 : Math.round(Number(value) * 100);
 
 interface TaxOf {
@@ -211,7 +222,9 @@ function taxOf(category: Tree | undefined): TaxOf {
   return code === undefined ? { taxRateBps } : { taxRateBps, taxCode: code };
 }
 
-function scaled(value: string): { digits: bigint; scale: bigint } | undefined {
+export function scaled(
+  value: string,
+): { digits: bigint; scale: bigint } | undefined {
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
 
   if (match === null) {
@@ -230,10 +243,15 @@ function scaled(value: string): { digits: bigint; scale: bigint } | undefined {
  * A line kept with its quantity and price when the block's rounding gives the
  * same net amount, and otherwise as one unit of its net amount.
  */
-function lineOf(line: Tree, credit: boolean, currency: string): LineInput {
+function lineOf(
+  line: Tree,
+  credit: boolean,
+  currency: string,
+  caller: string,
+): LineInput {
   const item = child(line, "Item");
   const price = child(line, "Price");
-  const net = amount(line, "LineExtensionAmount", currency);
+  const net = amount(line, "LineExtensionAmount", currency, caller);
 
   const quantityText =
     text(line, credit ? "CreditedQuantity" : "InvoicedQuantity") ?? "1";
@@ -263,7 +281,7 @@ function lineOf(line: Tree, credit: boolean, currency: string): LineInput {
   let allowance = 0n;
 
   for (const part of children(line, "AllowanceCharge")) {
-    const value = amount(part, "Amount", currency).amount;
+    const value = amount(part, "Amount", currency, caller).amount;
 
     if (text(part, "ChargeIndicator") === "true") {
       return lumped;
@@ -289,10 +307,14 @@ function lineOf(line: Tree, credit: boolean, currency: string): LineInput {
   };
 }
 
-function documentLines(root: Tree, currency: string): LineInput[] {
+function documentLines(
+  root: Tree,
+  currency: string,
+  caller: string,
+): LineInput[] {
   return children(root, "AllowanceCharge").map((part) => {
     const charge = text(part, "ChargeIndicator") === "true";
-    const value = amount(part, "Amount", currency);
+    const value = amount(part, "Amount", currency, caller);
 
     return {
       description:
@@ -315,20 +337,7 @@ export async function fromUbl(
   xml: string,
   options: FromUblOptions = {},
 ): Promise<UblBill> {
-  const parserModule =
-    options.xmlParser ??
-    (await getXmlParser("fromUbl", ", or pass it as options.xmlParser"));
-
-  const parser = new parserModule.XMLParser({
-    ignoreAttributes: false,
-    attributeNamePrefix: "@",
-    removeNSPrefix: true,
-    parseTagValue: false,
-    parseAttributeValue: false,
-    processEntities: true,
-  });
-
-  const parsed = parser.parse(xml);
+  const parsed = await parseXml(xml, "fromUbl", options.xmlParser);
   const invoice = child(parsed, "Invoice");
   const creditNote = child(parsed, "CreditNote");
   const root = invoice ?? creditNote;
@@ -339,29 +348,52 @@ export async function fromUbl(
     );
   }
 
-  const credit =
-    creditNote !== undefined || text(root, "InvoiceTypeCode") === "381";
+  return {
+    ...billFrom(root, creditNote !== undefined, "fromUbl"),
+    seller: partyOf(root, "AccountingSupplierParty"),
+    buyer: partyOf(root, "AccountingCustomerParty"),
+  };
+}
 
-  const currency = required(root, "DocumentCurrencyCode", "currency");
+/** A bill whose parties may have no participant id. */
+export type MailBill = Omit<UblBill, "seller" | "buyer"> & {
+  readonly seller: EInvoiceMailParty;
+  readonly buyer: EInvoiceMailParty;
+};
+
+/**
+ * The bill in a parsed UBL tree. `fromCii` builds the same tree from the other
+ * syntax of EN 16931, so both read amounts and lines one way.
+ */
+export function billFrom(
+  root: Tree,
+  creditNote: boolean,
+  caller: string,
+): MailBill {
+  const credit = creditNote || text(root, "InvoiceTypeCode") === "381";
+
+  const currency = required(root, "DocumentCurrencyCode", "currency", caller);
 
   if (!isCurrency(currency)) {
     throw new TypeError(
-      `fromUbl: ${JSON.stringify(currency)} is not an ISO 4217 currency`,
+      `${caller}: ${JSON.stringify(currency)} is not an ISO 4217 currency`,
     );
   }
 
-  const identifier = required(root, "ID", "number");
+  const identifier = required(root, "ID", "number", caller);
   const { PlainDate } = temporal();
 
-  const issuedOn = PlainDate.from(required(root, "IssueDate", "issue date"));
+  const issuedOn = PlainDate.from(
+    required(root, "IssueDate", "issue date", caller),
+  );
 
   const due =
     text(root, "DueDate") ??
     text(child(root, "PaymentMeans"), "PaymentDueDate");
 
   const dueOn = due === undefined ? undefined : PlainDate.from(due);
-  const seller = partyOf(root, "AccountingSupplierParty");
-  const buyer = partyOf(root, "AccountingCustomerParty");
+  const seller = mailPartyOf(root, "AccountingSupplierParty", caller);
+  const buyer = mailPartyOf(root, "AccountingCustomerParty", caller);
   const note = text(root, "Note");
   const totals = child(root, "LegalMonetaryTotal");
 
@@ -374,12 +406,12 @@ export async function fromUbl(
 
   const lines = [
     ...children(root, creditNote ? "CreditNoteLine" : "InvoiceLine").map(
-      (line) => lineOf(line, creditNote !== undefined, currency),
+      (line) => lineOf(line, creditNote, currency, caller),
     ),
     ...children(root, "CollectionInvoiceLine").map((line) =>
-      lineOf(line, false, currency),
+      lineOf(line, false, currency, caller),
     ),
-    ...documentLines(root, currency),
+    ...documentLines(root, currency, caller),
   ];
 
   const termsDays =
@@ -406,7 +438,7 @@ export async function fromUbl(
     ...(orderReference === undefined ? {} : { orderReference }),
     input,
     lines,
-    taxTotal: amount(child(root, "TaxTotal"), "TaxAmount", currency),
-    payable: amount(totals, "PayableAmount", currency),
+    taxTotal: amount(child(root, "TaxTotal"), "TaxAmount", currency, caller),
+    payable: amount(totals, "PayableAmount", currency, caller),
   };
 }

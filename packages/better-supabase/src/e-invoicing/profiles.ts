@@ -21,14 +21,46 @@ export const INVOICE_RESPONSE_CUSTOMIZATION: string = `urn:fdc:peppol.eu:poacc:t
 /** The process identifier of Peppol BIS Invoice Response 3. */
 export const INVOICE_RESPONSE_PROFILE: string = `urn:fdc:peppol.eu:poacc:bis:invoice_response:${SPEC_PINS.peppolInvoiceResponse}`;
 
+/** The specification and process identifiers of Peppol BIS Order only 3 (T01). */
+export const PEPPOL_ORDER_CUSTOMIZATION =
+  "urn:fdc:peppol.eu:poacc:trns:order:3";
+
+export const PEPPOL_ORDER_ONLY_PROFILE =
+  "urn:fdc:peppol.eu:poacc:bis:order_only:3";
+
+/** The process of an order the seller answers, Peppol BIS Ordering 3. */
+export const PEPPOL_ORDERING_PROFILE = "urn:fdc:peppol.eu:poacc:bis:ordering:3";
+
+/** The specification identifier of a Peppol order response (T76). */
+export const PEPPOL_ORDER_RESPONSE_CUSTOMIZATION =
+  "urn:fdc:peppol.eu:poacc:trns:order_response:3";
+
+/** The identifiers of Peppol BIS Despatch Advice 3 (T16). */
+export const PEPPOL_DESPATCH_ADVICE_CUSTOMIZATION =
+  "urn:fdc:peppol.eu:poacc:trns:despatch_advice:3";
+
+export const PEPPOL_DESPATCH_ADVICE_PROFILE =
+  "urn:fdc:peppol.eu:poacc:bis:despatch_advice:3";
+
+/** The identifiers of Peppol BIS Catalogue without response 3 (T19). */
+export const PEPPOL_CATALOGUE_CUSTOMIZATION =
+  "urn:fdc:peppol.eu:poacc:trns:catalogue:3";
+
+export const PEPPOL_CATALOGUE_PROFILE =
+  "urn:fdc:peppol.eu:poacc:bis:catalogue_wo_response:3";
+
+/** The specification identifier of EN 16931 itself, without a national CIUS. */
+export const EN16931_CUSTOMIZATION = "urn:cen.eu:en16931:2017";
+
 /**
- * The specification a UBL document follows: Peppol BIS Billing 3.0, or the
- * German XRechnung 3.0.
+ * The specification a UBL document follows: Peppol BIS Billing 3.0, the German
+ * XRechnung 3.0, or EN 16931 alone for a receiver outside both networks.
  */
-export type UblProfile = "peppol-bis-3" | "xrechnung-3.0";
+export type UblProfile = "peppol-bis-3" | "xrechnung-3.0" | "en-16931";
 
 /** The specification identifier (BT-24) of each profile. */
 export const UBL_CUSTOMIZATIONS: Readonly<Record<UblProfile, string>> = {
   "peppol-bis-3": PEPPOL_BIS_CUSTOMIZATION,
   "xrechnung-3.0": XRECHNUNG_CUSTOMIZATION,
+  "en-16931": EN16931_CUSTOMIZATION,
 };

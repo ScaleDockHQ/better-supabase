@@ -11,7 +11,7 @@ import type {
 } from "./response-codes.ts";
 
 import { temporal } from "../core/temporal-required.ts";
-import { el, getXmlParser } from "../core/xml.ts";
+import { el, parseXml } from "../core/xml.ts";
 import {
   INVOICE_RESPONSE_CUSTOMIZATION,
   INVOICE_RESPONSE_PROFILE,
@@ -152,23 +152,10 @@ export async function parseApplicationResponse(
   xml: string,
   options: ReadApplicationResponseOptions = {},
 ): Promise<ApplicationResponse> {
-  const parserModule =
-    options.xmlParser ??
-    (await getXmlParser(
-      "parseApplicationResponse",
-      ", or pass it as options.xmlParser",
-    ));
-
-  const parser = new parserModule.XMLParser({
-    ignoreAttributes: false,
-    attributeNamePrefix: "@",
-    removeNSPrefix: true,
-    parseTagValue: false,
-    parseAttributeValue: false,
-    processEntities: true,
-  });
-
-  const root = child(parser.parse(xml), "ApplicationResponse");
+  const root = child(
+    await parseXml(xml, "parseApplicationResponse", options.xmlParser),
+    "ApplicationResponse",
+  );
 
   if (root === undefined) {
     throw new TypeError(

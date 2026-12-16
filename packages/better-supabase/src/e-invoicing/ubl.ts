@@ -114,7 +114,8 @@ export interface UblOptions {
    * `peppol-bis-3`. `xrechnung-3.0` is for a German buyer: it also needs a
    * buyer reference (the Leitweg-ID of a public buyer), payment instructions, a
    * seller contact with name, phone and email, and the city and postal code of
-   * both parties.
+   * both parties. `en-16931` writes the European core alone, without the Peppol
+   * process and without the reference Peppol asks for.
    */
   readonly profile?: UblProfile;
   readonly seller: EInvoiceParty;
@@ -183,7 +184,7 @@ export interface UblOptions {
 
 /** Halves round away from zero, as Postgres rounds `numeric`. */
 /** A quantity as an exact decimal: digits over a power of ten. */
-function decimalOf(value: number): { digits: bigint; scale: bigint } {
+export function decimalOf(value: number): { digits: bigint; scale: bigint } {
   const text = Number.isInteger(value) ? String(value) : value.toFixed(10);
   const [whole = "0", fraction = ""] = text.split(".");
   const trimmed = fraction.replace(/0+$/, "");
@@ -194,7 +195,7 @@ function decimalOf(value: number): { digits: bigint; scale: bigint } {
   };
 }
 
-const quantityText = (value: number): string => {
+export const quantityText = (value: number): string => {
   const { digits, scale } = decimalOf(value);
   const units = scale.toString().length - 1;
 
@@ -212,7 +213,7 @@ const quantityText = (value: number): string => {
 };
 
 /** Basis points as a percentage: 2100 is `21`, 550 is `5.5`. */
-const percentText = (bps: number): string =>
+export const percentText = (bps: number): string =>
   quantityText(Math.round(bps) / 100);
 
 interface Counted {
@@ -494,7 +495,7 @@ function groupsOf(lines: readonly Counted[], discount: bigint): Group[] {
 }
 
 /** An address's elements, for `cac:PostalAddress` and `cac:Address`. */
-const addressOf = (a: EInvoiceAddress): Child[] => [
+export const addressOf = (a: EInvoiceAddress): Child[] => [
   el("cbc:StreetName", a.street),
   el("cbc:AdditionalStreetName", a.additionalStreet),
   el("cbc:CityName", a.city),
@@ -701,7 +702,11 @@ export function toUbl(
   const buyerReference = options.buyerReference ?? invoice.buyerReference;
   const orderReference = options.orderReference ?? invoice.orderReference;
 
-  if (buyerReference === undefined && orderReference === undefined) {
+  if (
+    options.profile !== "en-16931" &&
+    buyerReference === undefined &&
+    orderReference === undefined
+  ) {
     throw new TypeError(
       "toUbl: Peppol needs a buyer reference (BT-10) or an order reference (BT-13), PEPPOL-EN16931-R003; set the invoice's buyerReference or orderReference",
     );
@@ -893,7 +898,9 @@ export function toUbl(
 
   const body = el(root, [
     el("cbc:CustomizationID", UBL_CUSTOMIZATIONS[profile]),
-    el("cbc:ProfileID", PEPPOL_BIS_PROFILE),
+    profile === "en-16931"
+      ? undefined
+      : el("cbc:ProfileID", PEPPOL_BIS_PROFILE),
     el("cbc:ID", id),
     el("cbc:IssueDate", issuedOn.toString()),
     credit ? undefined : el("cbc:DueDate", invoice.dueOn?.toString()),
