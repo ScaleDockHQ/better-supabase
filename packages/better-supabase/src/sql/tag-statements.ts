@@ -3,6 +3,7 @@ import type { BsbTag } from "./bsb-tags.ts";
 import { fillTemplate, templatePlaceholders } from "../core/access-sql.ts";
 import { sqlString } from "../core/template.ts";
 import { listBody, listDeclare } from "./list-template.ts";
+import { requireTouched } from "./record-guard.ts";
 
 /**
  * The `@bsb` tags that render SQL beyond a single call (ADR 0637, ADR 0661):
@@ -623,14 +624,14 @@ as $$
 declare
   v_row ${target};
 begin
-  insert into ${target} (${columns.map(quote).join(", ")})
+  ${requireTouched(
+    `insert into ${target} (${columns.map(quote).join(", ")})
   select ${selected.join(", ")}
   from ${target} x
   where x.${quote(idColumn)} = ${name}.source
-  returning * into v_row;
-  if not found then
-    raise exception ${sqlString(`${table} not found`)} using errcode = 'P0002';
-  end if;
+  returning * into v_row;`,
+    `raise exception ${sqlString(`${table} not found`)} using errcode = 'P0002';`,
+  )}
   return to_jsonb(v_row);
 end;
 $$;

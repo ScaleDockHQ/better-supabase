@@ -12,6 +12,7 @@ import {
   pageFunction,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { userGrant } from "../shared.ts";
 import { warehouseSql } from "./warehouse-sql.ts";
 
@@ -109,10 +110,7 @@ declare
   v_row ${lists};
   v_task uuid;
 begin
-  select * into v_row from ${lists} x where x.${p("id")} = pick_list_task.pick_list_id and x.${p("task")} is null for update;
-  if not found then
-    return;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${lists} x where x.${p("id")} = pick_list_task.pick_list_id and x.${p("task")} is null for update;`, "return;", "internal function")}
   v_task := (${tasks.fn("create_task")}(v_row.${p("tenant")},
     jsonb_build_object('title', 'Pick ' || replace(v_row.${p("documentType")}, '_', ' ') || ' ' || v_row.${p("documentId")}),
     case when v_row.${p("assignee")} is null then '{}'::uuid[] else array[v_row.${p("assignee")}] end
@@ -242,11 +240,13 @@ begin
     ${q.invalid("no such location in this organization")}
   end if;
   if v_wave_id is not null then
-    select * into v_wave from ${waves} x
-    where x.${w("id")} = v_wave_id and x.${w("tenant")} = create_pick_list.tenant for update;
-    if not found then
-      ${q.waveMissing}
-    end if;
+    ${loadRecordUnguarded(
+      `select * into v_wave from ${waves} x
+    where x.${w("id")} = v_wave_id and x.${w("tenant")} = create_pick_list.tenant for update;`,
+      q.waveMissing,
+      "organization argument",
+      4,
+    )}
     if v_wave.${w("status")} <> 'draft' or v_wave.${w("location")} <> v_location then
       ${q.state("a list joins a draft wave of the same location")}
     end if;
@@ -299,11 +299,7 @@ declare
   v_row ${waves};
   v_list uuid;
 begin
-  select * into v_row from ${waves} x where x.${w("id")} = release_pick_wave.wave_id for update;
-  if not found then
-    ${q.waveMissing}
-  end if;
-  ${q.hide(`v_row.${w("tenant")}`, q.waveMissing)}
+  ${loadRecord(`select * into v_row from ${waves} x where x.${w("id")} = release_pick_wave.wave_id for update;`, q.waveMissing, q.hide(`v_row.${w("tenant")}`, q.waveMissing))}
   if not ${q.allowed(`v_row.${w("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage pick waves")}
   end if;
@@ -337,11 +333,7 @@ as $$
 declare
   v_row ${waves};
 begin
-  select * into v_row from ${waves} x where x.${w("id")} = cancel_pick_wave.wave_id for update;
-  if not found then
-    ${q.waveMissing}
-  end if;
-  ${q.hide(`v_row.${w("tenant")}`, q.waveMissing)}
+  ${loadRecord(`select * into v_row from ${waves} x where x.${w("id")} = cancel_pick_wave.wave_id for update;`, q.waveMissing, q.hide(`v_row.${w("tenant")}`, q.waveMissing))}
   if not ${q.allowed(`v_row.${w("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage pick waves")}
   end if;
@@ -391,10 +383,7 @@ declare
   v_lot uuid;
   v_serials text[];
 begin
-  select * into v_line from ${lines} x where x.${l("id")} = record_pick.line_id for update;
-  if not found then
-    ${q.lineMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_line from ${lines} x where x.${l("id")} = record_pick.line_id for update;`, q.lineMissing, "guard in function")}
   select * into v_list from ${lists} x where x.${p("id")} = v_line.${l("list")};
   ${q.hide(`v_list.${p("tenant")}`, q.lineMissing, () => seen(q, "v_list"))}
   if not coalesce(${pickable(q, "v_list")}, false) then
@@ -460,11 +449,11 @@ declare
   v_wave ${waves};
   v_short integer;
 begin
-  select * into v_list from ${lists} x where x.${p("id")} = complete_pick_list.pick_list_id for update;
-  if not found then
-    ${q.listMissing}
-  end if;
-  ${q.hide(`v_list.${p("tenant")}`, q.listMissing, () => seen(q, "v_list"))}
+  ${loadRecord(
+    `select * into v_list from ${lists} x where x.${p("id")} = complete_pick_list.pick_list_id for update;`,
+    q.listMissing,
+    q.hide(`v_list.${p("tenant")}`, q.listMissing, () => seen(q, "v_list")),
+  )}
   if not coalesce(${pickable(q, "v_list")}, false) then
     ${q.forbidden("not allowed to pick from this list")}
   end if;

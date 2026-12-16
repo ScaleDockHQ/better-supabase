@@ -16,6 +16,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   fail,
   raise,
@@ -689,13 +690,18 @@ declare
   v_row ${batches}%rowtype;
   v_fields jsonb := coalesce(update_ai_batch.fields, '{}');
 begin
-  update ${batches} x set
+  ${requireTouched(
+    `update ${batches} x set
     ${batchUpdate.join(",\n    ")}
   where x.${b.id} = update_ai_batch.id
-  returning * into v_row;
-  if not found then
-    ${raise("batch % not found", "P0002", "AI_BATCH_NOT_FOUND", "update_ai_batch.id")}
-  end if;
+  returning * into v_row;`,
+    raise(
+      "batch % not found",
+      "P0002",
+      "AI_BATCH_NOT_FOUND",
+      "update_ai_batch.id",
+    ),
+  )}
   return ${batchJson("v_row")};
 end;
 $$;
@@ -748,10 +754,7 @@ declare
   v_items jsonb := case when jsonb_typeof(upsert_ai_batch_items.items) = 'object' then upsert_ai_batch_items.items -> 'items' else upsert_ai_batch_items.items end;
   v_count integer;
 begin
-  select x.${b.tenant} into v_tenant from ${batches} x where x.${b.id} = upsert_ai_batch_items.id;
-  if not found then
-    ${raise("batch % not found", "P0002", "AI_BATCH_NOT_FOUND", "upsert_ai_batch_items.id")}
-  end if;
+  ${loadRecordUnguarded(`select x.${b.tenant} into v_tenant from ${batches} x where x.${b.id} = upsert_ai_batch_items.id;`, raise("batch % not found", "P0002", "AI_BATCH_NOT_FOUND", "upsert_ai_batch_items.id"), "service caller")}
   insert into ${items} (${itemInsert.map(([column]) => column).join(", ")})
   select ${itemInsert.map(([, value]) => value).join(", ")}
   from jsonb_array_elements(case when jsonb_typeof(v_items) = 'array' then v_items else '[]' end) item

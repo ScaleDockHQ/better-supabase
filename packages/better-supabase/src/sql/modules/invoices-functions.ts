@@ -35,6 +35,7 @@ import {
   hasLegalEntityColumn,
   scopeSql,
 } from "../numbering-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -271,13 +272,14 @@ export function invoiceFunctions(
     return lock
       ? `${read("")}
   ${check}
-  ${read(" for update")}
   ${
     also === ""
-      ? `if not found then
-    ${fail("INVOICE_NOT_FOUND", "no such invoice you can read", "P0002")}
-  end if;`
-      : check
+      ? loadRecordUnguarded(
+          read(" for update"),
+          fail("INVOICE_NOT_FOUND", "no such invoice you can read", "P0002"),
+          "guard in function",
+        )
+      : `${read(" for update")}\n  ${check}`
   }`
       : `${read("")}
   ${check}`;

@@ -1,6 +1,7 @@
 import type { DriveKit } from "./drive-kit.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   activeMembership,
   fail,
@@ -158,11 +159,11 @@ begin
   if ${readOnly("v_node")} then
     ${fail("DRIVE_READ_ONLY", "this item mirrors an external account and is read-only", "42501")}
   end if;
-  delete from ${G} dg where dg.${g("node")} = v_node.${n("id")}
-    and ${principalType("dg")} = v_type and ${principalId("dg")} = drive_unshare.principal_id;
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(
+    `delete from ${G} dg where dg.${g("node")} = v_node.${n("id")}
+    and ${principalType("dg")} = v_type and ${principalId("dg")} = drive_unshare.principal_id;`,
+    "return false;",
+  )}
   ${record("drive_node.unshared", "v_node", ", 'principalType', v_type, 'principalId', drive_unshare.principal_id", accessAudit("v_node", "unshared"))}
   return true;
 end;

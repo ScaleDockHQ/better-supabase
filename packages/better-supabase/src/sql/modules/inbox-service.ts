@@ -1,6 +1,6 @@
 import type { InboxSql } from "./inbox-names.ts";
 
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { serviceGrant, pageSize } from "../shared.ts";
 import { forbidden, hidden, missing } from "./inbox-names.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -310,7 +310,7 @@ as $$
 declare
   v_tenant ${id};
 begin
-  ${loadRecord(`select ${tp("tenant")} into v_tenant from ${T("templates")} where ${tp("id")} = delete_message_template.template;`, `return false;`, hidden(q, "v_tenant", "return false;"))}
+  ${loadRecord(`select ${tp("tenant")} into v_tenant from ${T("templates")} where ${tp("id")} = delete_message_template.template;`, "return false;", hidden(q, "v_tenant", "return false;"))}
   if not (${service} or ${q.can("v_tenant", "manage")}) then
     ${forbidden("not allowed to manage templates")}
   end if;
@@ -336,10 +336,7 @@ declare
   v_messages integer;
   v_paths jsonb;
 begin
-  select p.${people.c("tenant")} into v_tenant from ${people.t} p where p.${people.c("id")} = purge_contact.contact;
-  if not found then
-    ${missing("contact", "CONTACT_NOT_FOUND")}
-  end if;
+  ${loadRecordUnguarded(`select p.${people.c("tenant")} into v_tenant from ${people.t} p where p.${people.c("id")} = purge_contact.contact;`, missing("contact", "CONTACT_NOT_FOUND"), "guard in function")}
   -- Inbox staff see contacts through their conversations, contacts readers
   -- through the people table's select policy.
   ${hidden(q, "v_tenant", missing("contact", "CONTACT_NOT_FOUND"), contacts.can("tenant", "v_tenant", contacts.permission("read", moduleOperations("contacts").read)))}

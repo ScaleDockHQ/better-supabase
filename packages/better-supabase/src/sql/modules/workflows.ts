@@ -9,6 +9,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { NOTHING } from "../context.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   schemaPreamble,
   SERVICE_CALLER,
@@ -584,19 +585,19 @@ as $$
 declare
   v_run ${r}%rowtype;
 begin
-  select * into v_run from ${r} x
+  ${loadRecord(
+    `select * into v_run from ${r} x
   where (x.${cr("id")}::text = request_workflow_cancel.run or x.${cr("externalId")} = request_workflow_cancel.run)
   order by x.${cr("id")}::text = request_workflow_cancel.run desc
   limit 1
-  for update;
-  if not found then
-    return null;
-  end if;
-  if not (${SERVICE_CALLER}
+  for update;`,
+    "return null;",
+    `if not (${SERVICE_CALLER}
     or v_run.${cr("actor")} = (select auth.uid())
     or (v_run.${cr("tenant")} is not null and ${can(`v_run.${cr("tenant")}`, "manage")})) then
     ${fail("WORKFLOW_FORBIDDEN", "You may not cancel this run")}
-  end if;
+  end if;`,
+  )}
   if v_run.${cr("status")} in ${TERMINAL} then
     return ${runJson("v_run")};
   end if;

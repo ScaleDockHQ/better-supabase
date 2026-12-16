@@ -1,6 +1,7 @@
 import type { MessagingSql } from "./messaging-names.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   fail,
   pageSize,
@@ -653,12 +654,18 @@ begin
     ${fail("MESSAGING_BODY_REQUIRED", "a message needs a body or a file", "23502")}
   end if;
   if v_parent is not null then
-    select m.${ms("thread")} into v_root from ${t("messages")} m
+    ${loadRecordUnguarded(
+      `select m.${ms("thread")} into v_root from ${t("messages")} m
     where m.${ms("id")} = v_parent and m.${ms("conversation")} = v_conv.${cv("id")}
-      and m.${ms("sentAt")} is not null and m.${ms("deletedAt")} is null;
-    if not found then
-      ${fail("MESSAGING_PARENT_INVALID", "reply to a sent message in the same conversation", "22023")}
-    end if;${depth}
+      and m.${ms("sentAt")} is not null and m.${ms("deletedAt")} is null;`,
+      fail(
+        "MESSAGING_PARENT_INVALID",
+        "reply to a sent message in the same conversation",
+        "22023",
+      ),
+      "parent record",
+      4,
+    )}${depth}
   end if;
   ${
     anchors
@@ -764,12 +771,13 @@ declare
   v_msg ${t("messages")};
   v_parsed jsonb := ${fn("parse_mentions")}(edit_message.body);
 begin
-  select * into v_msg from ${t("messages")} m
+  ${loadRecordUnguarded(
+    `select * into v_msg from ${t("messages")} m
   where m.${ms("id")} = edit_message.message and m.${ms("author")} = auth.uid() and m.${ms("deletedAt")} is null
-    and ${fn("can_conversation")}(m.${ms("conversation")}, 'read');
-  if not found then
-    ${fail("MESSAGING_NOT_FOUND", "no message of yours has this id", "P0002")}
-  end if;${
+    and ${fn("can_conversation")}(m.${ms("conversation")}, 'read');`,
+    fail("MESSAGING_NOT_FOUND", "no message of yours has this id", "P0002"),
+    "own row",
+  )}${
     editFollows === undefined
       ? ""
       : `
@@ -831,15 +839,15 @@ as $$
 declare
   v_msg ${t("messages")};
 begin
-  select * into v_msg from ${t("messages")} m
+  ${loadRecord(
+    `select * into v_msg from ${t("messages")} m
   where m.${ms("id")} = delete_message.message and m.${ms("deletedAt")} is null
-    and ${fn("can_conversation")}(m.${ms("conversation")}, 'read');
-  if not found then
-    return false;
-  end if;
-  if not (${q.service} or coalesce(v_msg.${ms("author")} = auth.uid(), false) or ${fn("can_conversation")}(v_msg.${ms("conversation")}, 'moderate')) then
+    and ${fn("can_conversation")}(m.${ms("conversation")}, 'read');`,
+    "return false;",
+    `if not (${q.service} or coalesce(v_msg.${ms("author")} = auth.uid(), false) or ${fn("can_conversation")}(v_msg.${ms("conversation")}, 'moderate')) then
     ${fail("MESSAGING_FORBIDDEN", "not allowed to delete this message")}
-  end if;
+  end if;`,
+  )}
   update ${t("messages")} m set ${ms("body")} = '', ${ms("document")} = null, ${ms("mentions")} = '{}', ${ms("mentionScope")} = null,
     ${ms("pinnedAt")} = null, ${ms("pinnedBy")} = null, ${ms("deletedAt")} = now()
   where m.${ms("id")} = v_msg.${ms("id")}

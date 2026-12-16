@@ -7,7 +7,7 @@ import { sqlString } from "../../core/template.ts";
 import { booksAccounting } from "../accounting-sources-sql.ts";
 import { int8Text } from "../money-sql.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard, requireTouched } from "../record-guard.ts";
 import { entityType } from "../resolved-names.ts";
 import { orShared } from "../scope.ts";
 import {
@@ -537,17 +537,18 @@ begin
       )})
       returning ${p("id")} into v_id;
     else
-      update ${t("projects")} x set
+      ${requireTouched(
+        `update ${t("projects")} x set
         ${p("key")} = coalesce(upper(upsert_project.attrs ->> 'key'), x.${p("key")}),
         ${p("name")} = coalesce(upsert_project.attrs ->> 'name', x.${p("name")}),
 ${projectSets}
 ${ctx.has("projects", "owner") ? `        ${p("owner")} = case when upsert_project.attrs ? 'ownerId' then (upsert_project.attrs ->> 'ownerId')::uuid else x.${p("owner")} end,\n` : ""}        ${p("status")} = coalesce(${ctx.cast("projects", "status", "upsert_project.attrs ->> 'status'")}, x.${p("status")}),
 ${(["startOn", "targetOn"] as const).flatMap((key) => (ctx.has("projects", key) ? [`        ${p(key)} = case when upsert_project.attrs ? '${key}' then (upsert_project.attrs ->> '${key}')::date else x.${p(key)} end,\n`] : [])).join("")}${budgetSets}        ${p("archivedAt")} = case when upsert_project.attrs ? 'archived' then (case when (upsert_project.attrs ->> 'archived')::boolean then coalesce(x.${p("archivedAt")}, now()) end) else x.${p("archivedAt")} end,
         ${p("updatedAt")} = now()
-      where x.${p("id")} = v_id and x.${p("tenant")} = upsert_project.tenant;
-      if not found then
-        ${fail("TASK_PROJECT_NOT_FOUND", "project not found", "P0002")}
-      end if;
+      where x.${p("id")} = v_id and x.${p("tenant")} = upsert_project.tenant;`,
+        fail("TASK_PROJECT_NOT_FOUND", "project not found", "P0002"),
+        6,
+      )}
     end if;${budgetCheck}
   exception when unique_violation then
     ${fail("TASK_PROJECT_KEY_TAKEN", "another project has this key", "23505")}
@@ -664,14 +665,15 @@ begin
         (upsert_iteration.attrs ->> 'startsOn')::date, (upsert_iteration.attrs ->> 'endsOn')::date)
       returning ${i("id")} into v_id;
     else
-      update ${t("iterations")} x set
+      ${requireTouched(
+        `update ${t("iterations")} x set
         ${i("name")} = coalesce(upsert_iteration.attrs ->> 'name', x.${i("name")}),
 ${ctx.has("iterations", "team") ? `        ${i("team")} = case when upsert_iteration.attrs ? 'teamId' then (upsert_iteration.attrs ->> 'teamId')::uuid else x.${i("team")} end,\n` : ""}        ${i("startsOn")} = coalesce((upsert_iteration.attrs ->> 'startsOn')::date, x.${i("startsOn")}),
         ${i("endsOn")} = coalesce((upsert_iteration.attrs ->> 'endsOn')::date, x.${i("endsOn")})
-      where x.${i("id")} = v_id and x.${i("tenant")} = upsert_iteration.tenant;
-      if not found then
-        ${fail("TASK_ITERATION_NOT_FOUND", "iteration not found", "P0002")}
-      end if;
+      where x.${i("id")} = v_id and x.${i("tenant")} = upsert_iteration.tenant;`,
+        fail("TASK_ITERATION_NOT_FOUND", "iteration not found", "P0002"),
+        6,
+      )}
     end if;
   exception when check_violation or not_null_violation then
     ${fail("TASK_ITERATION_INVALID", "an iteration needs a name and ends on or after it starts", "22023")}

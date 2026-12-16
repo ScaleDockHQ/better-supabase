@@ -9,6 +9,7 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { tryColumnType } from "../column-type.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   activeMembership,
   extraFieldsArg,
@@ -732,12 +733,14 @@ begin
     ${fail("APPROVAL_POLICY_INVALID", "policy must be an object", "22023")}
   end if;
   if upsert_approval_policy.policy ? 'id' then
-    select * into v_old from ${t} x
+    ${loadRecordUnguarded(
+      `select * into v_old from ${t} x
     where x.${p("id")} = (upsert_approval_policy.policy ->> 'id')::uuid and x.${p("tenant")} is not distinct from upsert_approval_policy.tenant
-    for update;
-    if not found then
-      ${fail("APPROVAL_POLICY_NOT_FOUND", "approval policy not found", "P0002")}
-    end if;
+    for update;`,
+      fail("APPROVAL_POLICY_NOT_FOUND", "approval policy not found", "P0002"),
+      "organization argument",
+      4,
+    )}
   end if;
   v_type := coalesce(upsert_approval_policy.policy ->> 'subjectType', v_old.${p("subjectType")});
   v_action := coalesce(upsert_approval_policy.policy ->> 'action', v_old.${p("action")});
@@ -812,13 +815,13 @@ as $$
 declare
   v_row ${t}%rowtype;
 begin
-  select * into v_row from ${t} x where x.${p("id")} = delete_approval_policy.policy_id;
-  if not found then
-    return false;
-  end if;
-  if not ${manages(`v_row.${p("tenant")}`)} then
+  ${loadRecord(
+    `select * into v_row from ${t} x where x.${p("id")} = delete_approval_policy.policy_id;`,
+    "return false;",
+    `if not ${manages(`v_row.${p("tenant")}`)} then
     ${fail("APPROVAL_FORBIDDEN", "managing approval policies needs approvals.manage")}
-  end if;
+  end if;`,
+  )}
   delete from ${t} x where x.${p("id")} = v_row.${p("id")};
   ${ctx.record({
     type: "approval_policy.deleted",
@@ -1079,13 +1082,13 @@ function consumeSql(
 
   const body = has("consumedAt")
     ? `
-  select * into v_req from ${requests} r where r.${c("id")} = consume_approval.request_id for update;
-  if not found then
+  ${loadRecord(
+    `select * into v_req from ${requests} r where r.${c("id")} = consume_approval.request_id for update;`,
+    notFound,
+    `if not (${SERVICE_CALLER} or coalesce(v_req.${c("requestedBy")} = auth.uid(), false) or ${ctx.can("tenant", `v_req.${c("tenant")}`, manage)}) then
     ${notFound}
-  end if;
-  if not (${SERVICE_CALLER} or coalesce(v_req.${c("requestedBy")} = auth.uid(), false) or ${ctx.can("tenant", `v_req.${c("tenant")}`, manage)}) then
-    ${notFound}
-  end if;
+  end if;`,
+  )}
   if v_req.${c("consumedAt")} is not null then
     ${fail("APPROVAL_CONSUMED", "this approval was already used", "22023")}
   end if;

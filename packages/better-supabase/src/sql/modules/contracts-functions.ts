@@ -10,7 +10,12 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { transitionName } from "../machines.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   actorApprovalForbidden,
   extraFieldsArg,
@@ -402,10 +407,7 @@ as $$
 declare
   v_row ${contracts}%rowtype;
 begin
-  select * into v_row from ${contracts} x where x.${c("id")} = contract_schedule_renewal.contract_id;
-  if not found then
-    return;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${contracts} x where x.${c("id")} = contract_schedule_renewal.contract_id;`, "return;", "service caller")}
   if v_row.${c("status")} <> 'active' or v_row.${c("endsOn")} is null then
     delete from ${rem} x where x.${re("tenant")} = v_row.${c("tenant")} and x.${re("subjectType")} = ${subjectType} and x.${re("subjectId")} = v_row.${c("id")}::text;
     delete from ${rules} x where x.${ru("tenant")} = v_row.${c("tenant")} and x.${ru("subjectType")} = ${subjectType} and x.${ru("subjectId")} = v_row.${c("id")}::text;
@@ -440,10 +442,7 @@ declare
   v_row ${contracts}%rowtype;
   v_from text;
 begin
-  select * into v_row from ${contracts} x where x.${c("id")} = contract_apply_status.contract_id for update;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${contracts} x where x.${c("id")} = contract_apply_status.contract_id for update;`, notFound, "service caller")}
   v_from := ${contractStatus("v_row")};
   if v_from = contract_apply_status.status then
     return ${contractJson("v_row")};
@@ -727,10 +726,7 @@ as $$
 declare
   v_row ${contracts}%rowtype;
 begin
-  select * into v_row from ${contracts} x where x.${c("id")} = get_contract.contract_id;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${contracts} x where x.${c("id")} = get_contract.contract_id;`, notFound, "row security")}
   return ${contractJson("v_row")};
 end;
 $$;
@@ -876,26 +872,27 @@ ${
     values (${savedObligation.map(([, value]) => value).join(", ")})
     returning * into v_row;
   else
-    update ${obligations} x set ${
-      obligationKeeps("description") && obligationKeeps("updatedAt")
-        ? `${o("title")} = trim(upsert_contract_obligation.title), ${o("description")} = nullif(trim(upsert_contract_obligation.description), ''),
+    ${requireTouched(
+      `update ${obligations} x set ${
+        obligationKeeps("description") && obligationKeeps("updatedAt")
+          ? `${o("title")} = trim(upsert_contract_obligation.title), ${o("description")} = nullif(trim(upsert_contract_obligation.description), ''),
       ${o("dueOn")} = upsert_contract_obligation.due_on, ${o("owner")} = upsert_contract_obligation.owner_id, ${o("updatedAt")} = now()`
-        : [
-            ...savedObligation.filter(
-              ([column]) => column !== "tenant" && column !== "contract",
-            ),
-            ...(obligationKeeps("updatedAt")
-              ? [["updatedAt", "now()"] as const]
-              : []),
-          ]
-            .map(([column, value]) => `${o(column)} = ${value}`)
-            .join(", ")
-    }
+          : [
+              ...savedObligation.filter(
+                ([column]) => column !== "tenant" && column !== "contract",
+              ),
+              ...(obligationKeeps("updatedAt")
+                ? [["updatedAt", "now()"] as const]
+                : []),
+            ]
+              .map(([column, value]) => `${o(column)} = ${value}`)
+              .join(", ")
+      }
       where x.${o("id")} = upsert_contract_obligation.obligation_id and x.${o("contract")} = v_contract.${c("id")}
-      returning * into v_row;
-    if not found then
-      ${fail("CONTRACT_OBLIGATION_NOT_FOUND", "obligation not found", "P0002")}
-    end if;
+      returning * into v_row;`,
+      fail("CONTRACT_OBLIGATION_NOT_FOUND", "obligation not found", "P0002"),
+      4,
+    )}
   end if;
   ${createdOrUpdated("upsert_contract_obligation.obligation_id is null", (verb) => obligationRecord(`contract_obligation.${verb}`, "v_row", `${verb} obligation`))}
   return ${obligationJson("v_row")};

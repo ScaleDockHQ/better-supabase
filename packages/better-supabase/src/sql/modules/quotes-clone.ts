@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { quoteTemplatesOn } from "./quotes-kit.ts";
 import {
@@ -86,12 +87,7 @@ export function cloneQuoteSql(
     "  v_id uuid;",
     `  v_tenant ${ctx.idType};`,
     "begin",
-    `  select * into v_src from ${t("quotes")} x where x.${q(
-      "id",
-    )} = clone_quote.source;`,
-    "  if not found then",
-    `    ${missing}`,
-    "  end if;",
+    `  ${loadRecordUnguarded(`select * into v_src from ${t("quotes")} x where x.${q("id")} = clone_quote.source;`, missing, "guard in function")}`,
     `  ${cloneTenant(ctx, { fn: "clone_quote", code: "QUOTE_FORBIDDEN", source: "v_src", tenant: q("tenant"), owned, service: n.service, can: n.write, message: "not allowed to change quotes", hide: { read: n.read, missing } })}`,
     `  ${ctx.hook("before_quote_clone", [
       ["uuid", "clone_quote.source"],

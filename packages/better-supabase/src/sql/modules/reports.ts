@@ -17,6 +17,11 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
+import {
   extraFieldsArg,
   extraFieldsJson,
   fail,
@@ -411,13 +416,14 @@ begin
   end if;
   ${compiles("save_report.tenant", "save_report.definition")}
   if v_id is not null then
-    select * into v_row from ${reports} where ${r("id")} = v_id and ${r("tenant")} = save_report.tenant for update;
-    if not found then
-      ${fail("REPORT_NOT_FOUND", "no such report", "P0002")}
-    end if;
-    if not ${mayEdit("v_row", r("tenant"), r("owner"))} then
+    ${loadRecord(
+      `select * into v_row from ${reports} where ${r("id")} = v_id and ${r("tenant")} = save_report.tenant for update;`,
+      fail("REPORT_NOT_FOUND", "no such report", "P0002"),
+      `if not ${mayEdit("v_row", r("tenant"), r("owner"))} then
       ${fail("REPORT_FORBIDDEN", "you cannot change this report")}
-    end if;
+    end if;`,
+      4,
+    )}
     -- expected_version is the updatedAt the caller read.
     if save_report.expected_version is not null and v_row.${r("updatedAt")} is distinct from save_report.expected_version then
       ${fail(STALE_WRITE, "the report changed since it was read", STALE_WRITE_SQLSTATE)}
@@ -514,10 +520,7 @@ as $$
 declare
   v_row ${reports};
 begin
-  select * into v_row from ${reports} x where x.${r("id")} = run_saved_report.report_id;
-  if not found then
-    ${fail("REPORT_NOT_FOUND", "no such report", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${reports} x where x.${r("id")} = run_saved_report.report_id;`, fail("REPORT_NOT_FOUND", "no such report", "P0002"), "row security")}
   return ${fn("run_report")}(v_row.${r("tenant")}, v_row.${r("definition")}, run_saved_report.extra_filter);
 end;
 $$;
@@ -573,13 +576,14 @@ begin
     end if;
   end loop;
   if v_id is not null then
-    select * into v_row from ${dashboards} where ${d("id")} = v_id and ${d("tenant")} = save_report_dashboard.tenant for update;
-    if not found then
-      ${fail("REPORT_NOT_FOUND", "no such dashboard", "P0002")}
-    end if;
-    if not ${mayEdit("v_row", d("tenant"), d("owner"))} then
+    ${loadRecord(
+      `select * into v_row from ${dashboards} where ${d("id")} = v_id and ${d("tenant")} = save_report_dashboard.tenant for update;`,
+      fail("REPORT_NOT_FOUND", "no such dashboard", "P0002"),
+      `if not ${mayEdit("v_row", d("tenant"), d("owner"))} then
       ${fail("REPORT_FORBIDDEN", "you cannot change this dashboard")}
-    end if;
+    end if;`,
+      4,
+    )}
     -- expected_version is the updatedAt the caller read.
     if save_report_dashboard.expected_version is not null and v_row.${d("updatedAt")} is distinct from save_report_dashboard.expected_version then
       ${fail(STALE_WRITE, "the dashboard changed since it was read", STALE_WRITE_SQLSTATE)}
@@ -690,10 +694,7 @@ declare
   v_hint text;
   v_message text;
 begin
-  select * into v_dash from ${dashboards} x where x.${d("id")} = run_report_dashboard.dashboard_id;
-  if not found then
-    ${fail("REPORT_NOT_FOUND", "no such dashboard", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_dash from ${dashboards} x where x.${d("id")} = run_report_dashboard.dashboard_id;`, fail("REPORT_NOT_FOUND", "no such dashboard", "P0002"), "row security")}
   for v_panel in select * from ${panels} y where y.${p("dashboard")} = v_dash.${d("id")} order by y.${p("position")} loop
     v_result := null;
     v_hint := null;
@@ -737,11 +738,13 @@ begin
     ${invalid("export a saved report or a definition, not both and not neither")}
   end if;
   if request_report_export.report_id is not null then
-    select * into v_report from ${reports} z where z.${r("id")} = request_report_export.report_id and z.${r("tenant")} = request_report_export.tenant
-      and (z.${r("visibility")} = 'tenant' or z.${r("owner")} = auth.uid() or ${SERVICE_CALLER});
-    if not found then
-      ${fail("REPORT_NOT_FOUND", "no such report", "P0002")}
-    end if;
+    ${loadRecordUnguarded(
+      `select * into v_report from ${reports} z where z.${r("id")} = request_report_export.report_id and z.${r("tenant")} = request_report_export.tenant
+      and (z.${r("visibility")} = 'tenant' or z.${r("owner")} = auth.uid() or ${SERVICE_CALLER});`,
+      fail("REPORT_NOT_FOUND", "no such report", "P0002"),
+      "own row",
+      4,
+    )}
     v_def := v_report.${r("definition")};
   end if;
   ${compiles("request_report_export.tenant", "v_def")}
@@ -791,10 +794,7 @@ declare
   v_hint text;
   v_name text;
 begin
-  select * into v_row from ${exports} x where x.${x("id")} = run_report_export.export_id for update;
-  if not found then
-    ${fail("REPORT_NOT_FOUND", "no such export", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${exports} x where x.${x("id")} = run_report_export.export_id for update;`, fail("REPORT_NOT_FOUND", "no such export", "P0002"), "service caller")}
   if v_row.${x("status")} not in ('queued', 'running') then
     return jsonb_build_object('id', v_row.${x("id")}, 'status', v_row.${x("status")});
   end if;
@@ -830,13 +830,13 @@ as $$
 declare
   v_row ${exports};
 begin
-  update ${exports} x set ${x("status")} = 'done', ${x("filePath")} = complete_report_export.file_path,
+  ${requireTouched(
+    `update ${exports} x set ${x("status")} = 'done', ${x("filePath")} = complete_report_export.file_path,
     ${x("rowCount")} = complete_report_export.row_count, ${x("finishedAt")} = now(), ${x("error")} = null
   where x.${x("id")} = complete_report_export.export_id and x.${x("status")} = 'running'
-  returning * into v_row;
-  if not found then
-    ${fail("REPORT_NOT_FOUND", "no running export has this id", "P0002")}
-  end if;
+  returning * into v_row;`,
+    fail("REPORT_NOT_FOUND", "no running export has this id", "P0002"),
+  )}
   ${ctx.record({
     type: "report_export.completed",
     payload: `jsonb_build_object('organizationId', v_row.${x("tenant")}, 'id', v_row.${x("id")}, 'reportId', v_row.${x("report")}, 'format', v_row.${x("format")}, 'rowCount', v_row.${x("rowCount")})`,
@@ -859,12 +859,12 @@ as $$
 declare
   v_row ${exports};
 begin
-  update ${exports} x set ${x("status")} = 'failed', ${x("error")} = left(coalesce(fail_report_export.message, 'failed'), 2000), ${x("finishedAt")} = now()
+  ${requireTouched(
+    `update ${exports} x set ${x("status")} = 'failed', ${x("error")} = left(coalesce(fail_report_export.message, 'failed'), 2000), ${x("finishedAt")} = now()
   where x.${x("id")} = fail_report_export.export_id and x.${x("status")} in ('queued', 'running')
-  returning * into v_row;
-  if not found then
-    ${fail("REPORT_NOT_FOUND", "no open export has this id", "P0002")}
-  end if;
+  returning * into v_row;`,
+    fail("REPORT_NOT_FOUND", "no open export has this id", "P0002"),
+  )}
   ${ctx.record({
     type: "report_export.failed",
     payload: `jsonb_build_object('organizationId', v_row.${x("tenant")}, 'id', v_row.${x("id")}, 'reportId', v_row.${x("report")}, 'format', v_row.${x("format")}, 'error', v_row.${x("error")})`,

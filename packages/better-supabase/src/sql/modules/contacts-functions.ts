@@ -9,6 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   columnsObject,
   fail,
@@ -323,12 +324,13 @@ begin
       where x.${col("id")} = ${fnName}.${kind} and x.${col("tenant")} = ${fnName}.tenant;`
         : ""
     }
-      update ${table} x set ${updates.join(",\n        ")}
+      ${requireTouched(
+        `update ${table} x set ${updates.join(",\n        ")}
       where x.${col("id")} = ${fnName}.${kind} and x.${col("tenant")} = ${fnName}.tenant and x.${col("mergedInto")} is null
-      returning x.${owner ? col("owner") : col("id")} into ${owner ? "v_owner" : "v_id"};
-      if not found then
-        ${fail("PARTY_NOT_FOUND", `${kind} not found`, "P0002")}
-      end if;
+      returning x.${owner ? col("owner") : col("id")} into ${owner ? "v_owner" : "v_id"};`,
+        fail("PARTY_NOT_FOUND", `${kind} not found`, "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail(spec.taken[0], spec.taken[1], "23505")}

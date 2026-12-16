@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { allocateLines } from "./orders-documents.ts";
 import { staffCreditSql, withCreditWarnings } from "./orders-procurement.ts";
@@ -28,10 +29,11 @@ export function staffOrderFunctions(
   const missing = fail("ORDERS_ORDER_NOT_FOUND", "order not found", "P0002");
 
   const load = (id: string): string =>
-    `select ${orderFields(ctx, "x")} into v_order from ${orders} x where x.${o("id")} = ${id} for update;
-  if not found then
-    ${missing}
-  end if;`;
+    loadRecordUnguarded(
+      `select ${orderFields(ctx, "x")} into v_order from ${orders} x where x.${o("id")} = ${id} for update;`,
+      missing,
+      "guard in function",
+    );
 
   const units = `(select coalesce(sum(l.${ol("quantity")}), 0)::text from ${ctx.table("orderLines")} l where l.${ol("order")} = v_order.id)`;
 

@@ -7,7 +7,12 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   activeMembership,
   extraFieldsArg,
@@ -451,14 +456,15 @@ begin
     returning * into v_row;
   else
     v_new := false;
-    update ${types} x set
+    ${requireTouched(
+      `update ${types} x set
       ${t("key")} = upsert_qualification_type.key,
       ${typeSets}
     where x.${t("id")} = upsert_qualification_type.type_id and x.${t("tenant")} = upsert_qualification_type.tenant
-    returning x.* into v_row;
-    if not found then
-      ${typeNotFound}
-    end if;
+    returning x.* into v_row;`,
+      typeNotFound,
+      4,
+    )}
   end if;
   if v_new then
     ${typeRecord("qualification_type.created", "v_row", savedPayload, "Qualification type created")}
@@ -573,10 +579,7 @@ as $$
 declare
   v_row ${types}%rowtype;
 begin
-  select * into v_row from ${types} x where x.${t("id")} = get_qualification_type.type_id;
-  if not found then
-    ${typeNotFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${types} x where x.${t("id")} = get_qualification_type.type_id;`, typeNotFound, "row security")}
   return ${typeJson(ctx, "v_row")};
 end;
 $$;
@@ -687,11 +690,12 @@ begin
   if not ${allowed("grant_qualification.tenant", grant)} then
     ${forbidden("not allowed to grant qualifications")}
   end if;
-  select * into v_type from ${types} x
-  where x.${t("tenant")} = grant_qualification.tenant and x.${t("key")} = grant_qualification.type_key and x.${t("archivedAt")} is null;
-  if not found then
-    ${typeNotFound}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_type from ${types} x
+  where x.${t("tenant")} = grant_qualification.tenant and x.${t("key")} = grant_qualification.type_key and x.${t("archivedAt")} is null;`,
+    typeNotFound,
+    "organization argument",
+  )}
   if grant_qualification.holder_type is null or not (grant_qualification.holder_type = any(v_type.${t("holderTypes")})) then
     ${holderInvalid("the type doesn't apply to this holder type")}
   end if;

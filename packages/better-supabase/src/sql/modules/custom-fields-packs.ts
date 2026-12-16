@@ -5,6 +5,7 @@ import { CUSTOM_FIELD_TYPES } from "../../core/contracts/field-formats.ts";
 import { sqlString } from "../../core/template.ts";
 import { customFieldValueCheck } from "../format-checks.ts";
 import { rankAfter } from "../rank-sql.ts";
+import { branchOnFound, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { fieldSubjects } from "./custom-fields-keyed.ts";
 
@@ -174,14 +175,14 @@ begin
       v_required := coalesce((v_field ->> 'required')::boolean, false);
       v_sensitive := coalesce((v_field ->> 'sensitive')::boolean, ${sensitiveDefault});
 
-      select d.${d("id")} as id, d.${d("pack")} as pack, d.${d("packVersion")} as version, d.${d("label")} as label, d.${d("type")} as type,
+      ${branchOnFound(
+        `select d.${d("id")} as id, d.${d("pack")} as pack, d.${d("packVersion")} as version, d.${d("label")} as label, d.${d("type")} as type,
         d.${d("required")} as required, d.${d("sensitive")} as sensitive, d.${d("permission")} as permission
       into v_row
       from ${definitions} d
       where d.${d("tenant")} = install_field_pack.tenant and d.${d("entity")} = v_entity and d.${d("key")} = v_field_key;
-
-      if not found then
-        ${
+`,
+        `${
           ranked
             ? `select max(d.${rank} collate "C") into v_last from ${definitions} d
         where d.${d("tenant")} = install_field_pack.tenant and d.${d("entity")} = v_entity;
@@ -198,8 +199,8 @@ begin
           subject: `'custom-fields/' || v_id::text`,
           tenant: "install_field_pack.tenant",
           audit: false,
-        })}
-      elsif v_row.pack is distinct from v_key then
+        })}`,
+        `      elsif v_row.pack is distinct from v_key then
         ${fail("CUSTOM_FIELD_PACK_CONFLICT", "the field already exists and doesn't belong to this pack", "23505")}
       elsif v_row.label = v_label and v_row.type = v_type and v_row.required = v_required and v_row.sensitive = v_sensitive
         and v_row.permission is not distinct from v_permission and v_row.version is not distinct from v_version then
@@ -216,7 +217,9 @@ begin
           tenant: "install_field_pack.tenant",
           audit: false,
         })}
-      end if;
+      end if;`,
+        6,
+      )}
     end loop;
   end loop;
   return jsonb_build_object('pack', v_key, 'version', v_version, 'created', v_created, 'updated', v_updated, 'unchanged', v_unchanged);
@@ -340,27 +343,38 @@ begin
     if jsonb_typeof(v_reference) is distinct from 'object' then
       ${fail("IMPORT_ITEM_INVALID", "subject is { entity, key }", "22023")}
     end if;
-    select x.${x("subjectType")}, x.${x("subjectId")} into v_type, v_subject
+    ${loadRecordUnguarded(
+      `select x.${x("subjectType")}, x.${x("subjectId")} into v_type, v_subject
     from ${records} x
     join ${runs} u on u.${r("id")} = import_field_value.run
     where x.${x("tenant")} = v_tenant and x.${x("source")} = u.${r("source")}
       and x.${x("scope")} = v_scope
       and x.${x("entity")} = v_reference ->> 'entity' and x.${x("externalKey")} = v_reference ->> 'key'
-      and x.${x("role")} = 'primary';
-    if not found then
-      ${fail("IMPORT_ITEM_INVALID", "the record isn't in the import record map; import it first", "22023")}
-    end if;
+      and x.${x("role")} = 'primary';`,
+      fail(
+        "IMPORT_ITEM_INVALID",
+        "the record isn't in the import record map; import it first",
+        "22023",
+      ),
+      "service caller",
+      4,
+    )}
   end if;
   if v_type is null or v_subject is null then
     ${fail("IMPORT_ITEM_INVALID", "a field value needs a subject: { entity, key }, or subjectType and subjectId", "22023")}
   end if;
   ${entityCheck(ctx, "v_type")}
-  select d.${d("id")}, d.${d("type")} into v_definition, v_field_type
+  ${loadRecordUnguarded(
+    `select d.${d("id")}, d.${d("type")} into v_definition, v_field_type
   from ${definitions} d
-  where d.${d("tenant")} = v_tenant and d.${d("entity")} = v_type and d.${d("key")} = v_field;
-  if not found then
-    ${fail("IMPORT_ITEM_INVALID", "no field definition with this key on the subject type", "22023")}
-  end if;
+  where d.${d("tenant")} = v_tenant and d.${d("entity")} = v_type and d.${d("key")} = v_field;`,
+    fail(
+      "IMPORT_ITEM_INVALID",
+      "no field definition with this key on the subject type",
+      "22023",
+    ),
+    "service caller",
+  )}
   if not (${customFieldValueCheck("v_field_type", "v_value", ctx.schemaName)}) then
     ${fail("IMPORT_ITEM_INVALID", "the value doesn't match the field's format", "22023")}
   end if;

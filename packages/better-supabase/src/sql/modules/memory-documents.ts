@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { requireTouched } from "../record-guard.ts";
 import { raise, serviceGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
@@ -103,7 +104,8 @@ begin${checkContent("memory_document_write.content")}${
     and x.${d.expiresAt} <= now();`
       : ""
   }
-  if memory_document_write.expected_version is null then
+  ${requireTouched(
+    `if memory_document_write.expected_version is null then
     insert into ${documents} (${d.scopeKey}, ${d.path}, ${d.content}${doc("expiresAt") ? `, ${d.expiresAt}` : ""})
     values (memory_document_write.scope_key, memory_document_write.path, memory_document_write.content${doc("expiresAt") ? ", v_expires" : ""})
     on conflict (${d.scopeKey}, ${d.path}) do nothing
@@ -117,10 +119,15 @@ begin${checkContent("memory_document_write.content")}${
     where x.${d.scopeKey} = memory_document_write.scope_key and x.${d.path} = memory_document_write.path
       and x.${d.version}::text = memory_document_write.expected_version
     returning * into v_row;
-  end if;
-  if not found then
-    ${raise("% changed since version %", "40001", "MEMORY_DOCUMENT_CONFLICT", "memory_document_write.path", "coalesce(memory_document_write.expected_version, 'none')")}
-  end if;
+  end if;`,
+    raise(
+      "% changed since version %",
+      "40001",
+      "MEMORY_DOCUMENT_CONFLICT",
+      "memory_document_write.path",
+      "coalesce(memory_document_write.expected_version, 'none')",
+    ),
+  )}
   return jsonb_build_object('content', v_row.${d.content}, 'version', v_row.${d.version}::text);
 end;
 $$;

@@ -1,7 +1,12 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlScope } from "../scope.ts";
 
-import { AUTH_ROLE_SERVICE, loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  AUTH_ROLE_SERVICE,
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+} from "../record-guard.ts";
 import {
   columnsObject,
   extraFieldsArg,
@@ -277,7 +282,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  ${loadRecord(`select x.${p("tenant")} into v_tenant from ${promotions} x where x.${p("id")} = delete_promotion.promotion;`, `return false;`, guard(names, "v_tenant", "return false;"))}
+  ${loadRecord(`select x.${p("tenant")} into v_tenant from ${promotions} x where x.${p("id")} = delete_promotion.promotion;`, "return false;", guard(names, "v_tenant", "return false;"))}
   if exists (select 1 from ${ctx.table("redemptions")} x where x.${r("promotion")} = delete_promotion.promotion) then
     ${fail("PROMOTIONS_IN_USE", "the promotion was redeemed; deactivate it instead", "55000")}
   end if;
@@ -387,7 +392,7 @@ declare
   v_tenant ${ctx.idType};
   v_used integer;
 begin
-  ${loadRecord(`select x.${k("tenant")}, x.${k("redemptions")} into v_tenant, v_used from ${codes} x where x.${k("id")} = delete_promotion_code.code;`, `return false;`, guard(names, "v_tenant", "return false;"))}
+  ${loadRecord(`select x.${k("tenant")}, x.${k("redemptions")} into v_tenant, v_used from ${codes} x where x.${k("id")} = delete_promotion_code.code;`, "return false;", guard(names, "v_tenant", "return false;"))}
   if v_used > 0 then
     ${fail("PROMOTIONS_IN_USE", "the code was redeemed", "55000")}
   end if;
@@ -417,17 +422,22 @@ begin
   if v_cart.status <> 'open' then
     ${fail("ORDERS_CART_CLOSED", "the cart is no longer open", "55000")}
   end if;
-  select k.${k("id")} as id, k.${k("code")} as code, k.${k("promotion")} as promotion,
+  ${loadRecordUnguarded(
+    `select k.${k("id")} as id, k.${k("code")} as code, k.${k("promotion")} as promotion,
     k.${k("usageLimit")} as code_limit, k.${k("redemptions")} as code_used,
     x.${p("usageLimit")} as usage_limit, x.${p("redemptions")} as used
   into v_code
   from ${codes} k join ${ctx.table("promotions")} x on x.${p("id")} = k.${k("promotion")}
   where k.${k("tenant")} = v_cart.tenant and k.${k("code")} = ${normalized("apply_promotion_code.code")}
     and x.${p("active")} and (x.${p("startsAt")} is null or x.${p("startsAt")} <= now())
-    and (x.${p("endsAt")} is null or x.${p("endsAt")} > now());
-  if not found then
-    ${fail("PROMOTIONS_CODE_INVALID", "this code is unknown or no longer valid", "P0002")}
-  end if;
+    and (x.${p("endsAt")} is null or x.${p("endsAt")} > now());`,
+    fail(
+      "PROMOTIONS_CODE_INVALID",
+      "this code is unknown or no longer valid",
+      "P0002",
+    ),
+    "parent record",
+  )}
   if (v_code.code_limit is not null and v_code.code_used >= v_code.code_limit)
     or (v_code.usage_limit is not null and v_code.used >= v_code.usage_limit) then
     ${fail("PROMOTIONS_LIMIT_REACHED", "this code was used up", "55000")}

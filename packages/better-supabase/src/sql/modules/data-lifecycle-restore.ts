@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { ImportTargetContribution } from "../contributions.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { SERVICE_CALLER, fail, raise, serviceGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -312,11 +313,12 @@ function creatorCheck(ctx: BlockSqlContext): string {
   const imports = ctx.of("imports");
 
   return `
-  select r.${imports.col("runs", "createdBy")}::uuid into v_creator
-  from ${imports.table("runs")} r where r.${imports.col("runs", "id")} = restore_data_row.run;
-  if not found then
-    ${fail("DATA_RESTORE_FORBIDDEN", "a restore runs inside an import run")}
-  end if;
+  ${loadRecordUnguarded(
+    `select r.${imports.col("runs", "createdBy")}::uuid into v_creator
+  from ${imports.table("runs")} r where r.${imports.col("runs", "id")} = restore_data_row.run;`,
+    fail("DATA_RESTORE_FORBIDDEN", "a restore runs inside an import run"),
+    "guard in function",
+  )}
   if v_creator is not null and coalesce(better_supabase.can_user(v_creator, 'tenant', v_tenant::${ctx.idType}, ${restoreKey}), false) is false then
     ${fail("DATA_RESTORE_FORBIDDEN", "the run's creator can't restore this organization")}
   end if;`;

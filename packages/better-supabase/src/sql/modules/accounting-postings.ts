@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { uniqueContributions } from "../contributions.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, misconfigured, userGrant } from "../shared.ts";
 import { entryJson, entryReversedRecord } from "./accounting-entries.ts";
 import { accountingSql, entryMemoKey } from "./accounting-shared.ts";
@@ -145,10 +146,7 @@ begin
     return null;
   end if;
   v_tenant := (v_doc ->> 'organizationId')::${idType};
-  select * into v_settings from ${settings} y where y.${s("tenant")} = v_tenant;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_settings from ${settings} y where y.${s("tenant")} = v_tenant;`, "return null;", "internal function")}
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
     'accounting-source:' || v_tenant::text || ':' || accounting_post_source.source_type || ':' || accounting_post_source.source_id, 0));
   select * into v_row from ${entries} y
@@ -158,13 +156,15 @@ begin
     return v_row.${e("id")};
   end if;
   if jsonb_typeof(v_doc -> 'reverses') = 'object' then
-    select * into v_original from ${entries} y
+    ${loadRecordUnguarded(
+      `select * into v_original from ${entries} y
     where y.${e("tenant")} = v_tenant and y.${e("sourceType")} = v_doc -> 'reverses' ->> 'sourceType'
       and y.${e("sourceId")} = v_doc -> 'reverses' ->> 'sourceId' and y.${e("status")} <> 'reversed'
-    for update;
-    if not found then
-      return null;
-    end if;
+    for update;`,
+      "return null;",
+      "internal function",
+      4,
+    )}
     if v_original.${e("status")} = 'draft' then
       delete from ${entries} y where y.${e("id")} = v_original.${e("id")};
       return null;
@@ -377,13 +377,14 @@ as $$
 declare
   v_row ${entries}%rowtype;
 begin
-  select * into v_row from ${entries} y
+  ${loadRecordUnguarded(
+    `select * into v_row from ${entries} y
   where y.${e("tenant")} = accounting_reverse_source.tenant and y.${e("sourceType")} = accounting_reverse_source.source_type
     and y.${e("sourceId")} = accounting_reverse_source.source_id and y.${e("status")} <> 'reversed'
-  for update;
-  if not found then
-    return null;
-  end if;
+  for update;`,
+    "return null;",
+    "internal function",
+  )}
   if v_row.${e("status")} = 'draft' then
     delete from ${entries} y where y.${e("id")} = v_row.${e("id")};
     return null;

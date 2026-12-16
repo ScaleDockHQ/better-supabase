@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard, requireTouched } from "../record-guard.ts";
 import {
   fail,
   pageSize,
@@ -257,11 +257,7 @@ as $$
 declare
   v_sheet ${timesheets}%rowtype;
 begin
-  select * into v_sheet from ${timesheets} s where s.${t("id")} = ${name}.timesheet_id for update;
-  if not found then
-    ${timesheetNotFound}
-  end if;
-  ${hidden}
+  ${loadRecord(`select * into v_sheet from ${timesheets} s where s.${t("id")} = ${name}.timesheet_id for update;`, timesheetNotFound, hidden)}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, approve)}) then
     ${forbidden("not allowed to decide timesheets")}
   end if;
@@ -439,7 +435,8 @@ as $$
 declare
   v_sheet ${timesheets}%rowtype;
 begin
-  update ${timesheets} s set ${t("status")} = ${ctx.cast("timesheets", "status", "case when timesheet_approval_decided.approved then 'approved' else 'rejected' end")},
+  ${requireTouched(
+    `update ${timesheets} s set ${t("status")} = ${ctx.cast("timesheets", "status", "case when timesheet_approval_decided.approved then 'approved' else 'rejected' end")},
     ${t("approvedAt")} = case when timesheet_approval_decided.approved then now() end${[
       ...(ctx.has("timesheets", "decidedBy")
         ? [`${t("decidedBy")} = timesheet_approval_decided.decided_by`]
@@ -454,10 +451,9 @@ begin
       .map((set) => `, ${set}`)
       .join("")}
     where s.${t("id")} = timesheet_approval_decided.timesheet_id and ${is("s", ["submitted"])}
-    returning * into v_sheet;
-  if not found then
-    return;
-  end if;
+    returning * into v_sheet;`,
+    "return;",
+  )}
   if timesheet_approval_decided.approved then
     ${timesheetRecord("timesheet.approved", "v_sheet", "approved a timesheet")}
   else
@@ -479,12 +475,12 @@ as $$
 declare
   v_sheet ${timesheets}%rowtype;
 begin
-  update ${timesheets} s set ${t("status")} = ${value("open")}, ${t("submittedAt")} = null${clearDecision}
+  ${requireTouched(
+    `update ${timesheets} s set ${t("status")} = ${value("open")}, ${t("submittedAt")} = null${clearDecision}
     where s.${t("id")} = timesheet_approval_cancelled.timesheet_id and ${is("s", ["submitted"])}
-    returning * into v_sheet;
-  if not found then
-    return;
-  end if;
+    returning * into v_sheet;`,
+    "return;",
+  )}
   ${timesheetRecord("timesheet.withdrawn", "v_sheet", "withdrew a timesheet")}
 end;
 $$;
@@ -502,11 +498,7 @@ as $$
 declare
   v_sheet ${timesheets}%rowtype;
 begin
-  select * into v_sheet from ${timesheets} s where s.${t("id")} = reopen_timesheet.timesheet_id for update;
-  if not found then
-    ${timesheetNotFound}
-  end if;
-  ${hidden}
+  ${loadRecord(`select * into v_sheet from ${timesheets} s where s.${t("id")} = reopen_timesheet.timesheet_id for update;`, timesheetNotFound, hidden)}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}) then
     ${forbidden("not allowed to reopen timesheets")}
   end if;
@@ -534,11 +526,7 @@ as $$
 declare
   v_sheet ${timesheets}%rowtype;
 begin
-  select * into v_sheet from ${timesheets} s where s.${t("id")} = withdraw_timesheet.timesheet_id for update;
-  if not found then
-    ${timesheetNotFound}
-  end if;
-  ${hidden}
+  ${loadRecord(`select * into v_sheet from ${timesheets} s where s.${t("id")} = withdraw_timesheet.timesheet_id for update;`, timesheetNotFound, hidden)}
   if not (${SERVICE_CALLER} or ${sheetMine("v_sheet")} or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}${deciderCall(ctx, "blocks.time-entries.options", `v_sheet.${t("id")}`, { requester: owner.sheetUser ? `v_sheet.${t("user")}` : owner.userOf(`v_sheet.${owner.timesheets}`), tenant: `v_sheet.${t("tenant")}` })}${writerCall(ctx, "blocks.time-entries.options", `v_sheet.${t("tenant")}`, `v_sheet.${owner.timesheets}`)}) then
     ${forbidden("not allowed to withdraw this timesheet")}
   end if;

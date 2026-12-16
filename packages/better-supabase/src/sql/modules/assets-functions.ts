@@ -10,7 +10,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, pageSize, SERVICE_CALLER, userGrant } from "../shared.ts";
 import {
   bookValueJson,
@@ -498,16 +498,16 @@ begin
   if not found or not ${readsAsset("v_row")} then
     ${assetMissing}
   end if;
-  select * into v_assignment from ${assignments} y where y.${g("asset")} = v_row.${s("id")} and y.${g("releasedAt")} is null for update;
-  if not found then
-    ${fail("ASSETS_NOT_ASSIGNED", "the asset isn't assigned to anyone", "55000")}
-  end if;
-  if not (
+  ${loadRecord(
+    `select * into v_assignment from ${assignments} y where y.${g("asset")} = v_row.${s("id")} and y.${g("releasedAt")} is null for update;`,
+    fail("ASSETS_NOT_ASSIGNED", "the asset isn't assigned to anyone", "55000"),
+    `if not (
     (v_assignment.${g("assigneeType")} = 'member' and coalesce(v_assignment.${g("assigneeId")} = auth.uid()::text, false))
     or ${allowed(`v_row.${s("tenant")}`, assign)}
   ) then
     ${forbidden("only the holder or a member who may assign assets can acknowledge")}
-  end if;
+  end if;`,
+  )}
   if v_assignment.${g("acknowledgedAt")} is null then
     update ${assignments} y set ${g("acknowledgedAt")} = now()
       where y.${g("id")} = v_assignment.${g("id")}

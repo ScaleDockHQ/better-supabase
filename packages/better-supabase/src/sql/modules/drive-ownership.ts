@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { DriveKit } from "./drive-kit.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   activeMembership,
   fail,
@@ -83,10 +84,7 @@ begin
   if drive_grant_access.subject_id !~ ${UUID_TEXT} then
     ${fail("DRIVE_NOT_FOUND", "item not found", "P0002")}
   end if;
-  select * into v_node from ${T} x where x.${n("id")} = drive_grant_access.subject_id::uuid${live("x")};
-  if not found then
-    ${fail("DRIVE_NOT_FOUND", "item not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_node from ${T} x where x.${n("id")} = drive_grant_access.subject_id::uuid${live("x")};`, fail("DRIVE_NOT_FOUND", "item not found", "P0002"), "internal function")}
   if v_role is null then
     ${fail("DRIVE_ROLE_UNKNOWN", "action must be read, comment or write", "22023")}
   end if;
@@ -170,10 +168,7 @@ begin
   if drive_access_approvers.subject_id !~ ${UUID_TEXT} then
     return '{}';
   end if;
-  select * into v_node from ${T} x where x.${n("id")} = drive_access_approvers.subject_id::uuid;
-  if not found then
-    return '{}';
-  end if;
+  ${loadRecordUnguarded(`select * into v_node from ${T} x where x.${n("id")} = drive_access_approvers.subject_id::uuid;`, `return '{}';`, "internal function")}
   return coalesce((
     select array_agg(mu.${m("user")} order by mu.${m("user")})
     from ${tenant.table("memberships")} mu

@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import {
   columns,
@@ -357,10 +358,7 @@ begin
       returning ${b("id")}, ${b("hold")} into v_id, v_hold;
       v_was := v_hold;
     else
-      select x.${b("hold")} into v_was from ${bins} x where x.${b("id")} = v_id and x.${b("location")} = upsert_bin.location for update;
-      if not found then
-        ${fail("INVENTORY_BIN_NOT_FOUND", "bin not found at this location", "P0002")}
-      end if;
+      ${loadRecordUnguarded(`select x.${b("hold")} into v_was from ${bins} x where x.${b("id")} = v_id and x.${b("location")} = upsert_bin.location for update;`, fail("INVENTORY_BIN_NOT_FOUND", "bin not found at this location", "P0002"), "guard in function", 6)}
       update ${bins} x set ${b("code")} = upsert_bin.code, ${b("name")} = upsert_bin.name,
         ${b("hold")} = coalesce(upsert_bin.hold, x.${b("hold")}), ${b("active")} = coalesce(upsert_bin.active, x.${b("active")})
       where x.${b("id")} = v_id

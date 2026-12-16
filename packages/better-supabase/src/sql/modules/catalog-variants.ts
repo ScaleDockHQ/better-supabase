@@ -7,6 +7,7 @@ import {
   uniqueViolationOn,
   withColumnDefault,
 } from "../column-defaults.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   columnsObject,
   extraFieldsArg,
@@ -210,12 +211,13 @@ ${valueChecks.check}
       values (v_tenant, upsert_variant.product, ${columns.map(([column, value]) => (clearable.includes(column) ? withColumnDefault(variants, v(column), value, "v_defaults") : value)).join(", ")}, ${rank.write("v_rank")}${inserted.values})
       returning x.${v("id")}, x.${v("sku")} into v_id, v_sku;
     else
-      update ${variants} x set ${columns.map(([column, , param]) => (clearable.includes(column) ? `${v(column)} = case when ${sqlString(column)} = any (coalesce(upsert_variant.clear, '{}'::text[])) then null else coalesce(${param}, x.${v(column)}) end` : `${v(column)} = coalesce(${param}, x.${v(column)})`)).join(", ")}, ${v("updatedAt")} = now()${updateExtraColumns(variants, extras, "upsert_variant.fields")}
+      ${requireTouched(
+        `update ${variants} x set ${columns.map(([column, , param]) => (clearable.includes(column) ? `${v(column)} = case when ${sqlString(column)} = any (coalesce(upsert_variant.clear, '{}'::text[])) then null else coalesce(${param}, x.${v(column)}) end` : `${v(column)} = coalesce(${param}, x.${v(column)})`)).join(", ")}, ${v("updatedAt")} = now()${updateExtraColumns(variants, extras, "upsert_variant.fields")}
       where x.${v("id")} = upsert_variant.variant and x.${v("product")} = upsert_variant.product
-      returning x.${v("rank")}, x.${v("sku")} into v_rank, v_sku;
-      if not found then
-        ${fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002")}
-      end if;
+      returning x.${v("rank")}, x.${v("sku")} into v_rank, v_sku;`,
+        fail("CATALOG_VARIANT_NOT_FOUND", "variant not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${uniqueViolationOn(variants, v("sku"), fail("CATALOG_SKU_TAKEN", "another variant has this SKU", "23505"))}

@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   fail,
@@ -375,10 +376,7 @@ begin
     ${fail("CONTRACT_FORBIDDEN", "not allowed to change coverage")}
   end if;
   if save_contract_coverage.coverage_id is not null then
-    select * into v_old from ${coverages} x where x.${v("id")} = save_contract_coverage.coverage_id and x.${v("tenant")} = save_contract_coverage.tenant for update;
-    if not found then
-      ${fail("COVERAGE_NOT_FOUND", "no such coverage", "P0002")}
-    end if;
+    ${loadRecordUnguarded(`select * into v_old from ${coverages} x where x.${v("id")} = save_contract_coverage.coverage_id and x.${v("tenant")} = save_contract_coverage.tenant for update;`, fail("COVERAGE_NOT_FOUND", "no such coverage", "P0002"), "organization argument", 4)}
     if v_old.${v("status")} <> 'draft' then
       ${conflict("COVERAGE_STATE", "only a draft coverage can change; revise it into a new version")}
     end if;

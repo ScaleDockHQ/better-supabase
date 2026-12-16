@@ -7,7 +7,12 @@ import { subjectTypeIdent } from "../../core/subject-type.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
-import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
+import {
+  AUTH_ROLE_SERVICE,
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+} from "../record-guard.ts";
 import { seedFunctionName } from "../seeds.ts";
 import {
   columnsObject,
@@ -404,7 +409,8 @@ ${templateTriggerReturn(templateRowsOf(binding.subject.config)?.column, "new")} 
     order by s.${c("stages", "rank")} collate "C"
     limit 1;${followInsertEnd}
   end if;
-  select s.${c("stages", "category")}, s.${c("stages", "outcome")}, s.${c("stages", "name")}
+  ${loadRecordUnguarded(
+    `select s.${c("stages", "category")}, s.${c("stages", "outcome")}, s.${c("stages", "name")}
     into v_category, v_outcome, v_stage_name
   from ${t("stages")} s
   join ${t("pipelines")} p on p.${c("pipelines", "id")} = s.${c("stages", "pipeline")}
@@ -414,10 +420,14 @@ ${templateTriggerReturn(templateRowsOf(binding.subject.config)?.column, "new")} 
     and p.${c("pipelines", "archivedAt")} is null
     and p.${c("pipelines", "tenant")}::text = ${tenant}::text
     and p.${c("pipelines", "subjectType")} = ${sqlString(binding.type)}
-    and p.${c("pipelines", "scope")} is not distinct from ${scope};
-  if not found then
-    ${fail("PIPELINE_STAGE_INVALID", "the stage is not an active stage of this record's pipeline", "22023")}
-  end if;
+    and p.${c("pipelines", "scope")} is not distinct from ${scope};`,
+    fail(
+      "PIPELINE_STAGE_INVALID",
+      "the stage is not an active stage of this record's pipeline",
+      "22023",
+    ),
+    "row being written",
+  )}
   if tg_op = 'INSERT' or new.${stage} is distinct from old.${stage} then${transitions}
     ${ctx.hook("before_pipeline_stage_change", [
       ["text", sqlString(binding.type)],
@@ -760,13 +770,14 @@ begin
         ${rankAfter(`(select max(x.${p("rank")} collate "C") from ${t("pipelines")} x where x.${p("tenant")} = upsert_pipeline.tenant and x.${p("subjectType")} = upsert_pipeline.subject_type)`)})
       returning ${p("id")} into v_pipeline;
     else
-      update ${t("pipelines")} x set ${p("key")} = upsert_pipeline.key, ${p("name")} = upsert_pipeline.name,
+      ${requireTouched(
+        `update ${t("pipelines")} x set ${p("key")} = upsert_pipeline.key, ${p("name")} = upsert_pipeline.name,
         ${p("isDefault")} = coalesce(upsert_pipeline.is_default, x.${p("isDefault")})${touched(names, "pipelines")}
       where x.${p("id")} = upsert_pipeline.pipeline and x.${p("tenant")} = upsert_pipeline.tenant
-        and x.${p("subjectType")} = upsert_pipeline.subject_type;
-      if not found then
-        ${fail("PIPELINE_NOT_FOUND", "pipeline not found", "P0002")}
-      end if;
+        and x.${p("subjectType")} = upsert_pipeline.subject_type;`,
+        fail("PIPELINE_NOT_FOUND", "pipeline not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("PIPELINE_KEY_TAKEN", "another pipeline of this type has this key", "23505")}
@@ -889,14 +900,15 @@ begin
           ${fail("PIPELINE_STAGE_IN_USE", "records are in this stage; its outcome can't change", "23503")}
         end if;
       end if;
-      update ${t("stages")} x set ${stageInsert
-        .filter(([column]) => column !== "tenant" && column !== "pipeline")
-        .map(([column, value]) => `${s(column)} = ${value}`)
-        .join(", ")}${touched(names, "stages")}
-      where x.${s("id")} = v_stage and x.${s("pipeline")} = upsert_pipeline_stage.pipeline;
-      if not found then
-        ${fail("PIPELINE_STAGE_NOT_FOUND", "stage not found", "P0002")}
-      end if;
+      ${requireTouched(
+        `update ${t("stages")} x set ${stageInsert
+          .filter(([column]) => column !== "tenant" && column !== "pipeline")
+          .map(([column, value]) => `${s(column)} = ${value}`)
+          .join(", ")}${touched(names, "stages")}
+      where x.${s("id")} = v_stage and x.${s("pipeline")} = upsert_pipeline_stage.pipeline;`,
+        fail("PIPELINE_STAGE_NOT_FOUND", "stage not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("PIPELINE_STAGE_KEY_TAKEN", "another stage of this pipeline has this key", "23505")}
