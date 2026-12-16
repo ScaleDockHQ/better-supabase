@@ -12,6 +12,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { transitionName } from "../machines.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { rowScopeFilter } from "../row-scope-checks.ts";
 import {
   extraFieldsArg,
@@ -24,11 +25,10 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { subjectTenant } from "../subject-check-sql.ts";
-import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
-import { registeredSubjects } from "../subject-registry.ts";
 import { bookingTables } from "./dispatch-bookings-tables.ts";
 import { bookingFunctions } from "./dispatch-bookings.ts";
 import { DISPATCH_MACHINES } from "./dispatch-machines.ts";
+import { workOrderMerges } from "./dispatch-merges.ts";
 import { DISPATCH_NAMES, dispatchContract } from "./dispatch-names.ts";
 import { planningFunctions, planningTables } from "./dispatch-planning.ts";
 import { proposalSql } from "./dispatch-proposals.ts";
@@ -229,11 +229,17 @@ function functions(
         : bookings === undefined
           ? missing("bookings", "DISPATCH_BOOKINGS_MISSING", booking)
           : `  if ${booking} is not null then
-    select bk.${bookings.col("bookings", "during")} into v_during from ${bookings.table("bookings")} bk
-      where bk.${bookings.col("bookings", "id")} = ${booking} and bk.${bookings.col("bookings", "tenant")} = ${tenant};
-    if not found then
-      ${fail("DISPATCH_BOOKING_NOT_FOUND", "the booking does not exist in this organization", "P0002")}
-    end if;
+    ${loadRecordUnguarded(
+      `select bk.${bookings.col("bookings", "during")} into v_during from ${bookings.table("bookings")} bk
+      where bk.${bookings.col("bookings", "id")} = ${booking} and bk.${bookings.col("bookings", "tenant")} = ${tenant};`,
+      fail(
+        "DISPATCH_BOOKING_NOT_FOUND",
+        "the booking does not exist in this organization",
+        "P0002",
+      ),
+      "organization argument",
+      4,
+    )}
   end if;`,
     ]
       .filter((sql) => sql !== "")
@@ -1000,33 +1006,6 @@ end;
 $$;
 ${userGrant(`${fn("delete_work_order_part")}(uuid)`)}
 `;
-}
-
-/**
- * Moves the work orders on a merged registered subject to the record it merged
- * into.
- */
-function workOrderMerges(ctx: BlockSqlContext): string {
-  const subjects = registeredSubjects(ctx.subjects, ctx.naming).map(
-    (subject) =>
-      [
-        subject.type,
-        { table: `${subject.schema}.${subject.table}`, extra: {} },
-      ] as const,
-  );
-
-  return subjectMergeHandler(
-    ctx,
-    subjects,
-    moveSubjectRows(
-      {
-        table: ctx.table("workOrders"),
-        type: ctx.col("workOrders", "subjectType"),
-        id: ctx.col("workOrders", "subjectId"),
-      },
-      "v_type",
-    ),
-  );
 }
 
 function build(ctx: BlockSqlContext): string {

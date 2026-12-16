@@ -12,6 +12,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { sequenceFormatOf, withFixedNumber } from "../numbering-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   activeMembership,
   ensureCheck,
@@ -568,13 +569,18 @@ begin
   ))) then
     ${statusInvalid("only a draft, or an effective document without a pending release, can be submitted")}
   end if;
-  select * into v_file from ${A} f
+  ${loadRecordUnguarded(
+    `select * into v_file from ${A} f
   where f.${a("id")} = coalesce(drive_document_submit.attachment, v_node.${n("attachment")})
     and f.${a("subjectType")} = ${typeLit} and f.${a("subjectId")} = v_node.${n("id")}::text
-    and f.${a("uploadedAt")} is not null;
-  if not found then
-    ${fail("DRIVE_ATTACHMENT_NOT_FOUND", "that version of the file was not found", "P0002")}
-  end if;
+    and f.${a("uploadedAt")} is not null;`,
+    fail(
+      "DRIVE_ATTACHMENT_NOT_FOUND",
+      "that version of the file was not found",
+      "P0002",
+    ),
+    "parent record",
+  )}
   select r.${v("number")} into v_revision from ${VT} r
   where r.${v("subjectType")} = ${typeLit} and r.${v("subjectId")} = v_node.${n("id")}::text
     and r.${v("content")} ->> 'attachmentId' = v_file.${a("id")}::text
@@ -631,13 +637,18 @@ begin
   if v_node.${n("documentStatus")} is null or v_node.${n("documentStatus")} not in ('in_review', 'effective') then
     ${statusInvalid("only a document in review or an effective one can be released")}
   end if;
-  select * into v_file from ${A} f
+  ${loadRecordUnguarded(
+    `select * into v_file from ${A} f
   where f.${a("id")} = drive_document_release.attachment
     and f.${a("subjectType")} = ${typeLit} and f.${a("subjectId")} = v_node.${n("id")}::text
-    and f.${a("uploadedAt")} is not null;
-  if not found then
-    ${fail("DRIVE_ATTACHMENT_NOT_FOUND", "that version of the file was not found", "P0002")}
-  end if;
+    and f.${a("uploadedAt")} is not null;`,
+    fail(
+      "DRIVE_ATTACHMENT_NOT_FOUND",
+      "that version of the file was not found",
+      "P0002",
+    ),
+    "parent record",
+  )}
   select r.${v("id")} into v_version from ${VT} r
   where r.${v("subjectType")} = ${typeLit} and r.${v("subjectId")} = v_node.${n("id")}::text
     and r.${v("content")} ->> 'attachmentId' = v_file.${a("id")}::text

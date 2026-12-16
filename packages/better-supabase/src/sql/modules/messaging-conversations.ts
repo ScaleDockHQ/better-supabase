@@ -8,6 +8,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { fail, pageSize, userGrant } from "../shared.ts";
 import { subjectTenant } from "../subject-check-sql.ts";
 import { subjectTypeGuard } from "../subjects.ts";
@@ -217,12 +218,13 @@ as $$
 declare
   v_conv ${t("conversations")};
 begin
-  select * into v_conv from ${t("conversations")} c
+  ${loadRecordUnguarded(
+    `select * into v_conv from ${t("conversations")} c
   where c.${cv("id")} = can_conversation.conversation
-    and (${q.service} or ${conversationReadable(q, "c")});
-  if not found then
-    return false;
-  end if;
+    and (${q.service} or ${conversationReadable(q, "c")});`,
+    "return false;",
+    "row security",
+  )}
   if ${q.service} then
     return true;
   end if;${
@@ -430,10 +432,7 @@ begin
     or exists (select 1 from ${t("members")} k where k.${mb("conversation")} = v_conv.${cv("id")} and k.${mb("user")} = auth.uid() and k.${mb("role")} = 'owner')) then
     ${fail("MESSAGING_FORBIDDEN", "not allowed to remove this member")}
   end if;
-  delete from ${t("members")} k where k.${mb("conversation")} = v_conv.${cv("id")} and k.${mb("user")} = delete_conversation_member.member;
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(`delete from ${t("members")} k where k.${mb("conversation")} = v_conv.${cv("id")} and k.${mb("user")} = delete_conversation_member.member;`, "return false;")}
   ${memberRecord("conversation.member_removed", "delete_conversation_member.member")}
   return true;
 end;

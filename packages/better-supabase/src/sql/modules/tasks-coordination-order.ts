@@ -3,6 +3,7 @@ import type { TaskNames } from "./tasks-functions.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { load, taskRecord } from "./tasks-coordination-shared.ts";
 
@@ -52,16 +53,10 @@ begin
     v_prev := null;
     v_next := null;
     if move_task.after is not null then
-      select x.${w("rank")} into v_prev from ${t("items")} x where x.${w("id")} = move_task.after and ${lane("x")};
-      if not found then
-        ${fail("TASK_MOVE_INVALID", "the task to place after isn't in that lane", "22023")}
-      end if;
+      ${loadRecordUnguarded(`select x.${w("rank")} into v_prev from ${t("items")} x where x.${w("id")} = move_task.after and ${lane("x")};`, fail("TASK_MOVE_INVALID", "the task to place after isn't in that lane", "22023"), "guard in function", 6)}
     end if;
     if move_task.before is not null then
-      select x.${w("rank")} into v_next from ${t("items")} x where x.${w("id")} = move_task.before and ${lane("x")};
-      if not found then
-        ${fail("TASK_MOVE_INVALID", "the task to place before isn't in that lane", "22023")}
-      end if;
+      ${loadRecordUnguarded(`select x.${w("rank")} into v_next from ${t("items")} x where x.${w("id")} = move_task.before and ${lane("x")};`, fail("TASK_MOVE_INVALID", "the task to place before isn't in that lane", "22023"), "parent record", 6)}
     end if;
     if move_task.after is not null and move_task.before is null then
       select min(x.${w("rank")} collate "C") into v_next from ${t("items")} x where ${lane("x")} and x.${w("rank")} collate "C" > v_prev collate "C";

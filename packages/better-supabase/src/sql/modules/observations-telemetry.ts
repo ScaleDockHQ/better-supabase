@@ -3,6 +3,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { keepForOf } from "../keep-for.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { whenUntouched } from "../record-guard.ts";
 import {
   conflict,
   defaultPartition,
@@ -258,17 +259,18 @@ begin
     end if;
     v_hash := md5(ingest_telemetry.points::text);
     -- Waits for a call with the same key that is still running.
-    insert into ${batches} (${b("tenant")}, ${b("key")}, ${b("hash")})
+    ${whenUntouched(
+      `insert into ${batches} (${b("tenant")}, ${b("key")}, ${b("hash")})
     values (ingest_telemetry.tenant, ingest_telemetry.batch_key, v_hash)
-    on conflict do nothing;
-    if not found then
-      select * into v_batch from ${batches} x
+    on conflict do nothing;`,
+      `select * into v_batch from ${batches} x
       where x.${b("tenant")} = ingest_telemetry.tenant and x.${b("key")} = ingest_telemetry.batch_key;
       if v_batch.${b("hash")} <> v_hash then
         ${conflict("TELEMETRY_BATCH_REUSED", "this batch key was used for other points")}
       end if;
-      return v_batch.${b("result")} || jsonb_build_object('replayed', true);
-    end if;
+      return v_batch.${b("result")} || jsonb_build_object('replayed', true);`,
+      4,
+    )}
   end if;
   begin
     if exists (

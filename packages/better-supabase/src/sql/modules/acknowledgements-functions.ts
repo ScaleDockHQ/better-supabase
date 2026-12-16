@@ -4,6 +4,7 @@ import type { Subject } from "../subjects.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { uniqueContributions } from "../contributions.ts";
+import { requireTouched } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
 import {
   qualifiedTable,
@@ -349,16 +350,16 @@ as $$
 declare
   v_row ${assignments}%rowtype;
 begin
-  delete from ${assignments} x
+  ${requireTouched(
+    `delete from ${assignments} x
   where x.${g("tenant")} = drop_acknowledgement_assignment.tenant
     and x.${g("subjectType")} = drop_acknowledgement_assignment.subject_type
     and x.${g("subjectId")} = drop_acknowledgement_assignment.subject_id
     and x.${g("principalType")} = drop_acknowledgement_assignment.principal_type
     and x.${g("principalId")} = drop_acknowledgement_assignment.principal_id
-  returning * into v_row;
-  if not found then
-    return false;
-  end if;
+  returning * into v_row;`,
+    "return false;",
+  )}
   ${assignmentRecord("acknowledgement_assignment.deleted", `'removed the acknowledgement assignment of ' || v_row.${g("principalType")} || ' ' || v_row.${g("principalId")} || ' on ' || v_row.${g("subjectType")} || ' ' || v_row.${g("subjectId")}`)}
   return true;
 end;

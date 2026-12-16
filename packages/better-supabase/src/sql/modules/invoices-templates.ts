@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import {
   afterCloneHook,
@@ -89,10 +90,7 @@ export function cloneInvoice(
     "  v_id uuid;",
     `  v_tenant ${ctx.idType};`,
     "begin",
-    `  select * into v_src from ${t("invoices")} x where x.${i("id")} = clone_invoice.source;`,
-    "  if not found then",
-    `    ${missing}`,
-    "  end if;",
+    `  ${loadRecordUnguarded(`select * into v_src from ${t("invoices")} x where x.${i("id")} = clone_invoice.source;`, missing, "guard in function")}`,
     `  ${cloneTenant(ctx, { fn: "clone_invoice", code: "INVOICE_FORBIDDEN", source: "v_src", tenant: i("tenant"), owned, service: n.service, can: n.write, message: "not allowed to change invoices", hide: { read: n.read, missing } })}`,
     `  ${ctx.hook("before_invoice_clone", [
       ["uuid", "clone_invoice.source"],

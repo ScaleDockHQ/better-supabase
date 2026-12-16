@@ -4,6 +4,7 @@ import type { ManufacturingSql } from "./manufacturing-sql.ts";
 import { sqlString } from "../../core/template.ts";
 import { getFunction } from "../get-template.ts";
 import { filterAny, filterFlag, pageFunction } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { DEFAULT_INSPECTION_KINDS } from "./inspections-values.ts";
 import { linked, manufacturingSql } from "./manufacturing-sql.ts";
@@ -294,10 +295,7 @@ begin
       v_quantity, nullif(trim(upsert_bom.input ->> 'note'), ''), auth.uid())
     returning * into v_row;
   else
-    select * into v_row from ${q.boms} x where x.${b("id")} = upsert_bom.bom_id and x.${b("tenant")} = upsert_bom.tenant for update;
-    if not found then
-      ${q.bomMissing}
-    end if;
+    ${loadRecordUnguarded(`select * into v_row from ${q.boms} x where x.${b("id")} = upsert_bom.bom_id and x.${b("tenant")} = upsert_bom.tenant for update;`, q.bomMissing, "organization argument", 4)}
     if v_row.${b("variant")} <> upsert_bom.variant or v_row.${b("status")} <> 'draft' then
       ${q.bomInvalid("only a draft version of the same variant changes; save a new version instead")}
     end if;
@@ -336,11 +334,7 @@ as $$
 declare
   v_row ${q.boms};
 begin
-  select * into v_row from ${q.boms} x where x.${b("id")} = activate_bom.bom_id for update;
-  if not found then
-    ${q.bomMissing}
-  end if;
-  ${q.hide(`v_row.${b("tenant")}`, q.bomMissing)}
+  ${loadRecord(`select * into v_row from ${q.boms} x where x.${b("id")} = activate_bom.bom_id for update;`, q.bomMissing, q.hide(`v_row.${b("tenant")}`, q.bomMissing))}
   if not ${q.allowed(`v_row.${b("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to activate bills of materials")}
   end if;
@@ -522,11 +516,13 @@ begin
     ${q.bomInvalid("input must be an object")}
   end if;
   if upsert_work_center.work_center_id is not null then
-    select * into v_row from ${q.workCenters} x
-    where x.${w("id")} = upsert_work_center.work_center_id and x.${w("tenant")} = upsert_work_center.tenant for update;
-    if not found then
-      ${q.workCenterMissing}
-    end if;
+    ${loadRecordUnguarded(
+      `select * into v_row from ${q.workCenters} x
+    where x.${w("id")} = upsert_work_center.work_center_id and x.${w("tenant")} = upsert_work_center.tenant for update;`,
+      q.workCenterMissing,
+      "organization argument",
+      4,
+    )}
   end if;
   v_asset := case when upsert_work_center.input ? 'assetId' then nullif(upsert_work_center.input ->> 'assetId', '')::uuid else v_row.${w("asset")} end;
   ${assetCheck}

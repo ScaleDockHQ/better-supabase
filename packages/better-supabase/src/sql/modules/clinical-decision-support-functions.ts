@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { requireTouched } from "../record-guard.ts";
 import { fail, userGrant, conflict } from "../shared.ts";
 import { decisionSupportSql } from "./clinical-decision-support-sql.ts";
 import {
@@ -112,13 +113,14 @@ ${
       end if;
 `
     : ""
-}      update ${rules} x set ${r("kind")} = v_kind, ${r("medicationIds")} = v_ids, ${r("minDose")} = v_min, ${r("maxDose")} = v_max,
+}      ${requireTouched(
+    `update ${rules} x set ${r("kind")} = v_kind, ${r("medicationIds")} = v_ids, ${r("minDose")} = v_min, ${r("maxDose")} = v_max,
         ${r("maxPerDay")} = v_day, ${r("severity")} = v_severity, ${r("message")} = v_message, ${r("active")} = v_active, ${r("updatedAt")} = now()
       where x.${r("id")} = v_id and x.${r("tenant")} = upsert_care_rule.tenant
-      returning * into v_row;
-      if not found then
-        ${sql.ruleMissing}
-      end if;
+      returning * into v_row;`,
+    sql.ruleMissing,
+    6,
+  )}
     end if;
   exception when check_violation then
     ${sql.invalid("the rule's medications and bounds do not fit its kind")}

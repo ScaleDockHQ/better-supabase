@@ -10,6 +10,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecord } from "../record-guard.ts";
 import { pageSize, userGrant } from "../shared.ts";
 import { casesSql } from "./cases-sql.ts";
 import { CASE_STATS_GROUPS } from "./cases-values.ts";
@@ -135,11 +136,7 @@ declare
   v_row ${cases};
   v_kind ${kinds};
 begin
-  select * into v_row from ${cases} x where x.${c("id")} = get_case.case_id;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
+  ${loadRecord(`select * into v_row from ${cases} x where x.${c("id")} = get_case.case_id;`, q.missing, q.hidden(`v_row.${c("tenant")}`, q.missing))}
   select * into v_kind from ${kinds} x where x.${k("id")} = v_row.${c("kind")};
   return ${caseJson("v_row")} || jsonb_build_object(
     'kind', ${kindJson("v_kind")},

@@ -10,6 +10,7 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   fail,
   schemaPreamble,
@@ -650,12 +651,13 @@ begin
       values (${policyInsert.map(([, value]) => value).join(", ")})
       returning ${p("id")} into v_id;
     else
-      update ${t("policies")} x set
+      ${requireTouched(
+        `update ${t("policies")} x set
         ${policySet.join(",\n        ")}
-      where x.${p("id")} = v_id and x.${p("tenant")} = upsert_sla_policy.tenant;
-      if not found then
-        ${fail("SLA_POLICY_NOT_FOUND", "policy not found", "P0002")}
-      end if;
+      where x.${p("id")} = v_id and x.${p("tenant")} = upsert_sla_policy.tenant;`,
+        fail("SLA_POLICY_NOT_FOUND", "policy not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("SLA_POLICY_TAKEN", "another active policy covers this record type and priority", "23505")}

@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { AdvisoriesSql } from "./advisories-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, pageSize, serviceGrant, userGrant } from "../shared.ts";
 import { advisoryPageFunctions } from "./advisories-pages.ts";
 import {
@@ -157,12 +158,14 @@ begin
     ${q.invalid("vendor is at most 200 characters and description at most 5000")}
   end if;
   if upsert_advisory_product.product_id is not null then
-    select * into v_old from ${products} y
+    ${loadRecordUnguarded(
+      `select * into v_old from ${products} y
     where y.${p("id")} = upsert_advisory_product.product_id and y.${p("tenant")} = upsert_advisory_product.tenant
-    for update;
-    if not found then
-      ${q.missing("product")}
-    end if;
+    for update;`,
+      q.missing("product"),
+      "organization argument",
+      4,
+    )}
   end if;
   if v_old.${p("id")} is null then
     insert into ${products} (${p("tenant")}, ${p("key")}, ${p("name")}, ${p("vendor")}, ${p("description")}, ${p("createdBy")})
@@ -273,12 +276,13 @@ begin
   ) then
     ${bad}
   end if;
-  select * into v_row from ${versions} y
+  ${loadRecordUnguarded(
+    `select * into v_row from ${versions} y
   where y.${v("id")} = import_sbom.version_id and y.${v("tenant")} = import_sbom.tenant
-  for update;
-  if not found then
-    ${q.missing("product version")}
-  end if;
+  for update;`,
+    q.missing("product version"),
+    "organization argument",
+  )}
   delete from ${components} z where z.${c("tenant")} = import_sbom.tenant and z.${c("version")} = import_sbom.version_id;
   insert into ${components} (${c("tenant")}, ${c("version")}, ${c("bomRef")}, ${c("kind")}, ${c("name")}, ${c("componentVersion")}, ${c("purl")}, ${c("packagePurl")}, ${c("cpe")}, ${c("supplier")}, ${c("licenses")}, ${c("hashes")})
   select import_sbom.tenant, import_sbom.version_id,
@@ -423,12 +427,13 @@ begin
   if jsonb_typeof(e) <> 'object' then
     ${q.invalid("enrichment must be an object")}
   end if;
-  select * into v_old from ${vulnerabilities} y
+  ${loadRecordUnguarded(
+    `select * into v_old from ${vulnerabilities} y
   where y.${x("tenant")} = record_vulnerability_enrichment.tenant and y.${x("vulnId")} = record_vulnerability_enrichment.vuln_id
-  for update;
-  if not found then
-    ${q.missing("vulnerability")}
-  end if;
+  for update;`,
+    q.missing("vulnerability"),
+    "organization argument",
+  )}
   update ${vulnerabilities} y set
     ${x("summary")} = coalesce(y.${x("summary")}, left(nullif(trim(e ->> 'summary'), ''), 1000)),
     ${x("details")} = coalesce(y.${x("details")}, left(nullif(trim(e ->> 'details'), ''), 20000)),
@@ -628,11 +633,12 @@ begin
   ) then
     ${q.missing("product")}
   end if;
-  select y.${x("vulnId")} into v_vuln from ${vulnerabilities} y
-  where y.${x("id")} = upsert_vex_statement.vulnerability_id and y.${x("tenant")} = upsert_vex_statement.tenant;
-  if not found then
-    ${q.missing("vulnerability")}
-  end if;
+  ${loadRecordUnguarded(
+    `select y.${x("vulnId")} into v_vuln from ${vulnerabilities} y
+  where y.${x("id")} = upsert_vex_statement.vulnerability_id and y.${x("tenant")} = upsert_vex_statement.tenant;`,
+    q.missing("vulnerability"),
+    "organization argument",
+  )}
   if upsert_vex_statement.version_id is not null and not exists (
     select 1 from ${versions} y
     where y.${v("id")} = upsert_vex_statement.version_id and y.${v("tenant")} = upsert_vex_statement.tenant
@@ -781,12 +787,14 @@ begin
     ${q.missing("vulnerability")}
   end if;
   if upsert_advisory.advisory_id is not null then
-    select * into v_old from ${advisories} y
+    ${loadRecordUnguarded(
+      `select * into v_old from ${advisories} y
     where y.${a("id")} = upsert_advisory.advisory_id and y.${a("tenant")} = upsert_advisory.tenant
-    for update;
-    if not found then
-      ${q.missing("advisory")}
-    end if;
+    for update;`,
+      q.missing("advisory"),
+      "organization argument",
+      4,
+    )}
     if v_old.${a("initialReleaseAt")} is not null and v_old.${a("trackingId")} <> upsert_advisory.tracking_id then
       ${q.invalid("a published advisory keeps its tracking id")}
     end if;
@@ -840,12 +848,13 @@ begin
   if length(publish_advisory.note) > 1000 then
     ${q.invalid("note is at most 1000 characters")}
   end if;
-  select * into v_old from ${advisories} y
+  ${loadRecordUnguarded(
+    `select * into v_old from ${advisories} y
   where y.${a("id")} = publish_advisory.advisory_id and y.${a("tenant")} = publish_advisory.tenant
-  for update;
-  if not found then
-    ${q.missing("advisory")}
-  end if;
+  for update;`,
+    q.missing("advisory"),
+    "organization argument",
+  )}
   if v_old.${a("status")} = 'final' and publish_advisory.status = 'interim' then
     ${fail("ADVISORY_FINAL", "a final advisory can't go back to interim", "55000")}
   end if;
@@ -899,11 +908,12 @@ begin
   if not ${q.allowed("get_advisory.tenant", q.read)} then
     ${q.forbidden("not allowed to read advisories")}
   end if;
-  select * into v_row from ${advisories} y
-  where y.${a("id")} = get_advisory.advisory_id and y.${a("tenant")} = get_advisory.tenant;
-  if not found then
-    ${q.missing("advisory")}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_row from ${advisories} y
+  where y.${a("id")} = get_advisory.advisory_id and y.${a("tenant")} = get_advisory.tenant;`,
+    q.missing("advisory"),
+    "organization argument",
+  )}
   return ${advisoryJson("v_row")} || jsonb_build_object(
     'revisionHistory', v_row.${a("revisionHistory")},
     'vulnerabilityIds', coalesce((select jsonb_agg(k.${l("vulnerability")}) from ${links} k where k.${l("tenant")} = v_row.${a("tenant")} and k.${l("advisory")} = v_row.${a("id")}), '[]'::jsonb));
@@ -923,12 +933,13 @@ declare
   v_row ${advisories};
   v_document jsonb;
 begin
-  select * into v_row from ${advisories} y
+  ${loadRecordUnguarded(
+    `select * into v_row from ${advisories} y
   where y.${a("tenant")} = get_published_advisory.tenant and y.${a("trackingId")} = get_published_advisory.tracking_id
-    and y.${a("initialReleaseAt")} is not null;
-  if not found then
-    ${q.missing("published advisory")}
-  end if;
+    and y.${a("initialReleaseAt")} is not null;`,
+    q.missing("published advisory"),
+    "service caller",
+  )}
   select z.${r("document")} into v_document from ${revisions} z
   where z.${r("tenant")} = v_row.${a("tenant")} and z.${r("advisory")} = v_row.${a("id")}
     and (get_published_advisory.revision is null or z.${r("revision")} = get_published_advisory.revision)

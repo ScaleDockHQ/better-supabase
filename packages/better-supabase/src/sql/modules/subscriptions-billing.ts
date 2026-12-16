@@ -1,6 +1,10 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { recordGuard } from "../record-guard.ts";
+import {
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   actorApprovalForbidden,
   fail,
@@ -142,10 +146,7 @@ declare
   v_next date;
   v_guard integer := 0;
 begin
-  select * into v_row from ${subs} x where x.${s("id")} = subscription_refresh.sub_id for update;
-  if not found then
-    return;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${subs} x where x.${s("id")} = subscription_refresh.sub_id for update;`, "return;", "internal function")}
   if v_row.${s("status")} <> 'active' then
     update ${subs} x set ${s("nextInvoiceDate")} = null where x.${s("id")} = v_row.${s("id")};
     return;
@@ -269,11 +270,15 @@ begin
     insert into ${lines} (${l("tenant")}, ${l("subscription")}, ${l("kind")}, ${l("description")}, ${l("quantity")}, ${l("unitPrice")}, ${l("startsOn")})
     values (v_sub.${s("tenant")}, v_sub.${s("id")}, 'addon', trim(v_payload ->> 'description'), coalesce((v_payload ->> 'quantity')::numeric, 1), (v_payload ->> 'unitPrice')::bigint, v_change.${c("effectiveOn")});
   elsif v_change.${c("kind")} = 'remove_line' then
-    update ${lines} y set ${l("endsOn")} = greatest(y.${l("startsOn")}, v_change.${c("effectiveOn")} - 1)
-      where y.${l("subscription")} = v_sub.${s("id")} and y.${l("id")} = v_line and (y.${l("endsOn")} is null or y.${l("endsOn")} > v_change.${c("effectiveOn")} - 1);
-    if not found then
-      ${k.invalid("SUBSCRIPTION_CHANGE_INVALID", "the line is not an open line of this subscription")}
-    end if;
+    ${requireTouched(
+      `update ${lines} y set ${l("endsOn")} = greatest(y.${l("startsOn")}, v_change.${c("effectiveOn")} - 1)
+      where y.${l("subscription")} = v_sub.${s("id")} and y.${l("id")} = v_line and (y.${l("endsOn")} is null or y.${l("endsOn")} > v_change.${c("effectiveOn")} - 1);`,
+      k.invalid(
+        "SUBSCRIPTION_CHANGE_INVALID",
+        "the line is not an open line of this subscription",
+      ),
+      4,
+    )}
   elsif v_change.${c("kind")} = 'plan' then
     select * into v_plan from ${plans} pl where pl.${p("id")} = (v_payload ->> 'planId')::uuid and pl.${p("tenant")} = v_sub.${s("tenant")} and pl.${p("active")};
     if not found or (v_plan.${p("intervalUnit")}, v_plan.${p("intervalCount")}) is distinct from (v_sub.${s("intervalUnit")}, v_sub.${s("intervalCount")}) then
@@ -508,10 +513,7 @@ declare
   v_reason text := coalesce(v_outcome -> 'failure' ->> 'reason', v_outcome ->> 'reason', 'other');
   v_payment uuid;
 begin
-  select * into v_period from ${periods} y where y.${d("id")} = record_subscription_charge.period_id for update;
-  if not found then
-    ${periodMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_period from ${periods} y where y.${d("id")} = record_subscription_charge.period_id for update;`, periodMissing, "guard in function")}
   select * into v_row from ${subs} x where x.${s("id")} = v_period.${d("subscription")} for update;
   ${recordGuard({
     scope: ctx.scope,

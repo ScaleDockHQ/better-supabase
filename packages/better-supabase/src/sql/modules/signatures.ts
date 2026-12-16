@@ -17,6 +17,11 @@ import {
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
+import {
   ensureCheck,
   extraFieldsArg,
   extraFieldsJson,
@@ -640,10 +645,7 @@ declare
   v_items jsonb;
   v_signed boolean;
 begin
-  select * into v_req from ${requests} x where x.${r("id")} = signature_verification.request_id;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_req from ${requests} x where x.${r("id")} = signature_verification.request_id;`, "return null;", "internal function")}
   v_req_hash := v_req.${r("contentHash")};
   select ${versionHash("x", v, versionsModule.fn("canonical_json"))} into v_current
     from ${vt} x where x.${v("id")} = v_req.${r("version")};
@@ -708,13 +710,13 @@ begin
   if sign_signature.method = 'drawn' and sign_signature.image_attachment_id is null then
     ${fail("SIGNATURE_METHOD_INVALID", "a drawn signature needs its image attachment", "22023")}
   end if;
-  select * into v_req from ${requests} x where x.${r("id")} = sign_signature.request_id for update;
-  if not found then
+  ${loadRecord(
+    `select * into v_req from ${requests} x where x.${r("id")} = sign_signature.request_id for update;`,
+    notFound,
+    `if not ${seenRequest("v_req")} then
     ${notFound}
-  end if;
-  if not ${seenRequest("v_req")} then
-    ${notFound}
-  end if;
+  end if;`,
+  )}
   if not (v_me = any (v_req.${r("signers")})) then
     ${forbidden("not a signer on this request")}
   end if;
@@ -791,17 +793,21 @@ begin
   if seal_signature.seal is null and seal_signature.timestamp_token is null then
     ${fail("SIGNATURE_SEAL_EMPTY", "pass a seal, a timestamp token or both", "22023")}
   end if;
-  update ${signatures} g set
+  ${requireTouched(
+    `update ${signatures} g set
     ${s("seal")} = seal_signature.seal,
     ${s("timestampToken")} = seal_signature.timestamp_token,
     ${s("sealedAt")} = clock_timestamp()
   where g.${s("id")} = seal_signature.signature_id
     and (${SERVICE_CALLER} or g.${s("signer")} = auth.uid())
     and g.${s("seal")} is null and g.${s("timestampToken")} is null
-  returning * into v_row;
-  if not found then
-    ${fail("SIGNATURE_SEAL_REFUSED", "no unsealed signature of yours has this id", "P0002")}
-  end if;
+  returning * into v_row;`,
+    fail(
+      "SIGNATURE_SEAL_REFUSED",
+      "no unsealed signature of yours has this id",
+      "P0002",
+    ),
+  )}
   return ${signatureJson("v_row")};
 end;
 $$;
@@ -819,13 +825,13 @@ declare
   v_me uuid := auth.uid();
   v_req ${requests}%rowtype;
 begin
-  select * into v_req from ${requests} x where x.${r("id")} = decline_signature_request.request_id for update;
-  if not found then
+  ${loadRecord(
+    `select * into v_req from ${requests} x where x.${r("id")} = decline_signature_request.request_id for update;`,
+    notFound,
+    `if not ${seenRequest("v_req")} then
     ${notFound}
-  end if;
-  if not ${seenRequest("v_req")} then
-    ${notFound}
-  end if;
+  end if;`,
+  )}
   if v_me is null or not (v_me = any (v_req.${r("signers")})) then
     ${forbidden("not a signer on this request")}
   end if;
@@ -852,13 +858,13 @@ as $$
 declare
   v_req ${requests}%rowtype;
 begin
-  select * into v_req from ${requests} x where x.${r("id")} = cancel_signature_request.request_id for update;
-  if not found then
+  ${loadRecord(
+    `select * into v_req from ${requests} x where x.${r("id")} = cancel_signature_request.request_id for update;`,
+    notFound,
+    `if not ${seenRequest("v_req")} then
     ${notFound}
-  end if;
-  if not ${seenRequest("v_req")} then
-    ${notFound}
-  end if;
+  end if;`,
+  )}
   if not (${SERVICE_CALLER} or coalesce(v_req.${r("requestedBy")} = auth.uid(), false) or ${ctx.can("tenant", `v_req.${r("tenant")}`, manage)}) then
     ${forbidden("not allowed to cancel this request")}
   end if;
@@ -885,13 +891,13 @@ declare
   v_req ${requests}%rowtype;
   v_items jsonb;
 begin
-  select * into v_req from ${requests} x where x.${r("id")} = get_signature_request.request_id;
-  if not found then
+  ${loadRecord(
+    `select * into v_req from ${requests} x where x.${r("id")} = get_signature_request.request_id;`,
+    notFound,
+    `if not (${SERVICE_CALLER} or coalesce(auth.uid() = any (v_req.${r("signers")}), false) or ${readableRequest("v_req")}) then
     ${notFound}
-  end if;
-  if not (${SERVICE_CALLER} or coalesce(auth.uid() = any (v_req.${r("signers")}), false) or ${readableRequest("v_req")}) then
-    ${notFound}
-  end if;
+  end if;`,
+  )}
   select coalesce(jsonb_agg(${signatureJson("g")} order by g.${s("signedAt")}), '[]'::jsonb) into v_items
     from ${signatures} g where g.${s("request")} = v_req.${r("id")};
   return ${requestJson("v_req")} || jsonb_build_object('signatures', v_items, 'verification', ${fn("signature_verification")}(v_req.${r("id")}));

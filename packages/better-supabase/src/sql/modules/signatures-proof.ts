@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { isDocumentType, storedType } from "../document-type.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   ensureCheck,
   fail,
@@ -326,10 +327,7 @@ begin
   if not ${SERVICE_CALLER} then
     ${k.forbidden("only the service role issues codes")}
   end if;
-  select * into v_req from ${requests} x where x.${r("id")} = issue_signature_code.request_id for update;
-  if not found then
-    ${k.notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_req from ${requests} x where x.${r("id")} = issue_signature_code.request_id for update;`, k.notFound, "service caller")}
   if v_req.${r("status")} not in ${OPEN_REQUEST} or not ('code' = any (coalesce(v_req.${r("verification")}, array[]::text[]))) then
     ${fail("SIGNATURE_PROOF_NOT_ASKED", "this request is closed or asks for no one-time code", "22023")}
   end if;
@@ -401,13 +399,14 @@ begin
   if v_req.${r("status")} not in ${OPEN_REQUEST} then
     ${fail("SIGNATURE_REQUEST_CLOSED", "this request is no longer open", "22023")}
   end if;
-  select * into v_row from ${proofs} q
+  ${loadRecordUnguarded(
+    `select * into v_row from ${proofs} q
     where q.${p("request")} = v_req.${r("id")} and q.${p("signer")} = v_me and q.${p("kind")} = 'code' and q.${p("status")} = 'pending'
     order by q.${p("createdAt")} desc limit 1
-    for update;
-  if not found then
-    return jsonb_build_object('verified', false, 'reason', 'no_code', 'attemptsLeft', 0, 'requestStatus', v_req.${r("status")});
-  end if;
+    for update;`,
+    `return jsonb_build_object('verified', false, 'reason', 'no_code', 'attemptsLeft', 0, 'requestStatus', v_req.${r("status")});`,
+    "parent record",
+  )}
   if v_row.${p("expiresAt")} < clock_timestamp() then
     update ${proofs} q set ${p("status")} = 'expired' where q.${p("id")} = v_row.${p("id")};
     return jsonb_build_object('verified', false, 'reason', 'expired', 'attemptsLeft', 0, 'requestStatus', v_req.${r("status")});
@@ -453,10 +452,7 @@ begin
   if jsonb_typeof(record_signature_idin.result) is distinct from 'object' or record_signature_idin.result ->> 'status' not in ('success', 'failed') then
     ${invalid("SIGNATURE_PROOF_INVALID", "result is an object with status success or failed")}
   end if;
-  select * into v_req from ${requests} x where x.${r("id")} = record_signature_idin.request_id for update;
-  if not found then
-    ${k.notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_req from ${requests} x where x.${r("id")} = record_signature_idin.request_id for update;`, k.notFound, "service caller")}
   if v_req.${r("status")} not in ${OPEN_REQUEST} or not ('idin' = any (coalesce(v_req.${r("verification")}, array[]::text[]))) then
     ${fail("SIGNATURE_PROOF_NOT_ASKED", "this request is closed or asks for no iDIN result", "22023")}
   end if;

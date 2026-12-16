@@ -9,6 +9,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -236,11 +237,12 @@ begin${actor("clock_out", "clock_out.tenant")}
   if clock_out.at is not null and not (${SERVICE_CALLER} or ${ctx.can("tenant", "clock_out.tenant", manage)}) then
     ${forbidden}
   end if;
-  select * into v_row from ${records} x
-    where x.${a("tenant")} = clock_out.tenant and x.${a("userId")} = v_user and x.${a("clockOut")} is null for update;
-  if not found then
-    ${fail("ATTENDANCE_NOT_CLOCKED_IN", "the person is not clocked in", "P0002")}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_row from ${records} x
+    where x.${a("tenant")} = clock_out.tenant and x.${a("userId")} = v_user and x.${a("clockOut")} is null for update;`,
+    fail("ATTENDANCE_NOT_CLOCKED_IN", "the person is not clocked in", "P0002"),
+    "organization argument",
+  )}
   begin
     update ${records} x set ${a("clockOut")} = v_at, ${a("breakSeconds")} = coalesce(clock_out.break_seconds, 0)
     where x.${a("id")} = v_row.${a("id")} returning * into v_row;

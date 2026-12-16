@@ -9,6 +9,12 @@ import {
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  branchOnFound,
+  loadRecordUnguarded,
+  requireTouched,
+  whenUntouched,
+} from "../record-guard.ts";
+import {
   extraFieldsArg,
   fail,
   notDistinct,
@@ -266,13 +272,13 @@ ${
     end if;
 `
     : ""
-}    select * into v_row from ${t} x where x.${ct("tenant")} is null${brand === undefined ? "" : ` and x.${ct("brand")} is not distinct from ${brands.starter}`} and x.${ct("key")} = v_starter ->> 'key' for update;
-    if not found then
-      insert into ${t} (${starter.columns})
+}    ${branchOnFound(
+      `select * into v_row from ${t} x where x.${ct("tenant")} is null${brand === undefined ? "" : ` and x.${ct("brand")} is not distinct from ${brands.starter}`} and x.${ct("key")} = v_starter ->> 'key' for update;`,
+      `insert into ${t} (${starter.columns})
       values (${starter.values.slice(0, split).join(", ")},
         ${starter.values.slice(split).join(", ")})
-      returning * into v_row;
-    else
+      returning * into v_row;`,
+      `    else
       update ${t} x set
         ${ct("type")} = coalesce(v_starter ->> 'type', x.${ct("type")}),
         ${ct("name")} = coalesce(v_starter ->> 'name', x.${ct("name")}),
@@ -280,7 +286,9 @@ ${
 ${also("templates", "settings", () => `        ${ct("settings")} = coalesce(v_starter -> 'settings', x.${ct("settings")}),\n`)}        ${ct("updatedAt")} = now()
       where x.${ct("id")} = v_row.${ct("id")}
       returning * into v_row;
-    end if;
+    end if;`,
+      4,
+    )}
     v_hash := ${sha256HexSql("(v_starter -> 'body')::text")};
     if v_hash is distinct from (select y.${cv("hash")} from ${ver} y
         where y.${cv("template")} = v_row.${ct("id")} and y.${cv("publishedAt")} is not null
@@ -642,13 +650,13 @@ begin
   if upsert_template_draft.body is null then
     ${fail("TEMPLATE_INVALID", "A template version needs a body", "22023")}
   end if;
-  update ${ver} x set
+  ${whenUntouched(
+    `update ${ver} x set
     ${cv("body")} = upsert_template_draft.body,
     ${cv("hash")} = ${sha256HexSql("upsert_template_draft.body::text")}
   where x.${cv("template")} = upsert_template_draft.template_id and x.${cv("publishedAt")} is null
-  returning * into v_row;
-  if not found then
-    insert into ${ver} (${cv("template")}, ${cv("version")}, ${cv("body")}, ${cv("hash")}${also("versions", "createdBy", () => `, ${cv("createdBy")}`)})
+  returning * into v_row;`,
+    `insert into ${ver} (${cv("template")}, ${cv("version")}, ${cv("body")}, ${cv("hash")}${also("versions", "createdBy", () => `, ${cv("createdBy")}`)})
     values (
       upsert_template_draft.template_id,
       coalesce((select max(y.${cv("version")}) from ${ver} y where y.${cv("template")} = upsert_template_draft.template_id), 0) + 1,
@@ -660,8 +668,8 @@ begin
       (select auth.uid())`,
       )}
     )
-    returning * into v_row;
-  end if;
+    returning * into v_row;`,
+  )}
   update ${t} x set ${ct("updatedAt")} = now() where x.${ct("id")} = upsert_template_draft.template_id;
   return ${versionJson("v_row", true)};
 end;
@@ -688,12 +696,12 @@ begin
   if not ${mayManage(`v_tpl.${ct("tenant")}`)} then
     ${fail("TEMPLATE_FORBIDDEN", "You may not publish this template")}
   end if;
-  update ${ver} x set ${cv("publishedAt")} = now()
+  ${requireTouched(
+    `update ${ver} x set ${cv("publishedAt")} = now()
   where x.${cv("template")} = publish_template_version.template_id and x.${cv("publishedAt")} is null
-  returning * into v_row;
-  if not found then
-    ${fail("TEMPLATE_NO_DRAFT", "This template has no draft to publish", "P0002")}
-  end if;
+  returning * into v_row;`,
+    fail("TEMPLATE_NO_DRAFT", "This template has no draft to publish", "P0002"),
+  )}
   update ${t} x set ${ct("updatedAt")} = now() where x.${ct("id")} = publish_template_version.template_id;
   ${ctx.record({
     type: "template.published",
@@ -786,12 +794,17 @@ begin
   if fork_template.tenant is null or not ${mayManage("fork_template.tenant")} then
     ${fail("TEMPLATE_FORBIDDEN", "You may not create templates here")}
   end if;
-  select * into v_version from ${ver} y
+  ${loadRecordUnguarded(
+    `select * into v_version from ${ver} y
   where y.${cv("template")} = fork_template.source and y.${cv("publishedAt")} is not null
-  order by y.${cv("version")} desc limit 1;
-  if not found then
-    ${fail("TEMPLATE_NOT_PUBLISHED", "This template has no published version", "P0002")}
-  end if;
+  order by y.${cv("version")} desc limit 1;`,
+    fail(
+      "TEMPLATE_NOT_PUBLISHED",
+      "This template has no published version",
+      "P0002",
+    ),
+    "guard in function",
+  )}
   insert into ${t} (${forked.columns})
   values (${forked.values.join(", ")})
   returning * into v_row;
@@ -856,12 +869,17 @@ begin
     or not (${SERVICE_CALLER} or ${ctx.scope.can("template_apply_target.tenant", read)}) then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
-  select * into v_version from ${ver} y
+  ${loadRecordUnguarded(
+    `select * into v_version from ${ver} y
   where y.${cv("template")} = v_tpl.${ct("id")} and y.${cv("publishedAt")} is not null
-  order by y.${cv("version")} desc limit 1;
-  if not found then
-    ${fail("TEMPLATE_NOT_PUBLISHED", "This template has no published version", "P0002")}
-  end if;
+  order by y.${cv("version")} desc limit 1;`,
+    fail(
+      "TEMPLATE_NOT_PUBLISHED",
+      "This template has no published version",
+      "P0002",
+    ),
+    "parent record",
+  )}
 ${workflows?.applyTarget ?? ""}
   return jsonb_build_object(
     'template', ${templateJson("v_tpl")},

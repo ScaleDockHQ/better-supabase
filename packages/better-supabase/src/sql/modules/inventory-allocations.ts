@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import {
   allocationMoveFunctions,
@@ -131,16 +132,20 @@ export function allocationFunctions(
       audit: false,
     });
 
-  const load = (
-    name: string,
-  ): string => `select x.${a("id")} as id, x.${a("tenant")} as tenant, x.${a("variant")} as variant, x.${a("location")} as location,
+  const load = (name: string): string =>
+    loadRecord(
+      `select x.${a("id")} as id, x.${a("tenant")} as tenant, x.${a("variant")} as variant, x.${a("location")} as location,
     x.${a("documentType")} as document_type, x.${a("documentId")} as document_id, x.${a("quantity")} as quantity,
     x.${a("allocated")} as allocated, x.${a("fulfilled")} as fulfilled, x.${a("status")} as status
-  into v_row from ${allocations} x where x.${a("id")} = ${name}.allocation for update;
-  if not found then
-    ${fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002")}
-  end if;
-  ${recordAccess(names, names.reserve, "v_row.tenant", fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"))}`;
+  into v_row from ${allocations} x where x.${a("id")} = ${name}.allocation for update;`,
+      fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"),
+      recordAccess(
+        names,
+        names.reserve,
+        "v_row.tenant",
+        fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"),
+      ),
+    );
 
   const reserve = (variant: string, location: string, delta: string): string =>
     `update ${levels} x set ${lv("reserved")} = greatest(x.${lv("reserved")} + ${delta}, 0), ${lv("updatedAt")} = now()
@@ -276,13 +281,14 @@ declare
   v_from_held numeric;
   v_movement uuid;
 begin
-  select x.${a("id")} as id, x.${a("tenant")} as tenant, x.${a("variant")} as variant, x.${a("location")} as location,
+  ${loadRecordUnguarded(
+    `select x.${a("id")} as id, x.${a("tenant")} as tenant, x.${a("variant")} as variant, x.${a("location")} as location,
     x.${a("documentType")} as document_type, x.${a("documentId")} as document_id, x.${a("quantity")} as quantity,
     x.${a("allocated")} as allocated, x.${a("fulfilled")} as fulfilled, x.${a("status")} as status
-  into v_row from ${allocations} x where x.${a("id")} = take_allocation.allocation for update;
-  if not found then
-    ${fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002")}
-  end if;
+  into v_row from ${allocations} x where x.${a("id")} = take_allocation.allocation for update;`,
+    fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"),
+    "internal function",
+  )}
   if v_row.status <> 'open' then
     ${fail("INVENTORY_ALLOCATION_CLOSED", "the allocation is no longer open", "55000")}
   end if;

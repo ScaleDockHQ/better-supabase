@@ -4,6 +4,11 @@ import type { MeetingsSql } from "./meetings-sql.ts";
 import { sqlString } from "../../core/template.ts";
 import { archiveRestoreFunctions } from "../archive-sql.ts";
 import {
+  loadRecordUnguarded,
+  requireTouched,
+  whenUntouched,
+} from "../record-guard.ts";
+import {
   fail,
   insertExtraColumns,
   serviceGrant,
@@ -455,16 +460,16 @@ begin
     update ${attendees} x set ${a("role")} = 'attendee'
     where x.${a("meeting")} = v_row.${m("id")} and x.${a("role")} = 'chair' and x.${a("user")} <> set_meeting_attendee.user_id;
   end if;
-  update ${attendees} x set
+  ${whenUntouched(
+    `update ${attendees} x set
     ${a("role")} = set_meeting_attendee.role,
     ${a("attendance")} = coalesce(set_meeting_attendee.attendance, x.${a("attendance")})
   where x.${a("meeting")} = v_row.${m("id")} and x.${a("user")} = set_meeting_attendee.user_id
-  returning * into v_attendee;
-  if not found then
-    insert into ${attendees} (${a("meeting")}, ${a("tenant")}, ${a("user")}, ${a("role")}, ${a("attendance")})
+  returning * into v_attendee;`,
+    `insert into ${attendees} (${a("meeting")}, ${a("tenant")}, ${a("user")}, ${a("role")}, ${a("attendance")})
     values (v_row.${m("id")}, v_row.${m("tenant")}, set_meeting_attendee.user_id, set_meeting_attendee.role, coalesce(set_meeting_attendee.attendance, 'invited'))
-    returning * into v_attendee;
-  end if;
+    returning * into v_attendee;`,
+  )}
   return ${attendeeJson("v_attendee")};
 end;
 $$;
@@ -486,12 +491,12 @@ begin
   if not ${q.runs("v_row")} then
     ${q.forbidden("not allowed to change who attends this meeting")}
   end if;
-  delete from ${attendees} x
+  ${requireTouched(
+    `delete from ${attendees} x
   where x.${a("meeting")} = v_row.${m("id")} and x.${a("user")} = delete_meeting_attendee.user_id
-  returning * into v_attendee;
-  if not found then
-    ${fail("MEETING_ATTENDEE_NOT_FOUND", "that user is not an attendee", "P0002")}
-  end if;
+  returning * into v_attendee;`,
+    fail("MEETING_ATTENDEE_NOT_FOUND", "that user is not an attendee", "P0002"),
+  )}
   return ${attendeeJson("v_attendee")};
 end;
 $$;
@@ -560,10 +565,7 @@ begin
       nullif(upsert_meeting_agenda_item.item ->> 'presenterId', '')::uuid, nullif(upsert_meeting_agenda_item.item ->> 'minutes', ''), coalesce(v_status, 'open')${hasOutcome ? ", nullif(trim(upsert_meeting_agenda_item.item ->> 'outcome'), '')" : ""})
     returning * into v_item;
   else
-    select * into v_item from ${agenda} y where y.${g("id")} = v_id and y.${g("meeting")} = v_row.${m("id")} for update;
-    if not found then
-      ${q.agendaMissing}
-    end if;
+    ${loadRecordUnguarded(`select * into v_item from ${agenda} y where y.${g("id")} = v_id and y.${g("meeting")} = v_row.${m("id")} for update;`, q.agendaMissing, "parent record", 4)}
     if v_ordinal is not null and v_ordinal <> v_item.${g("ordinal")} then
       update ${agenda} y set ${g("ordinal")} = y.${g("ordinal")} + 1
       where y.${g("meeting")} = v_row.${m("id")} and y.${g("ordinal")} >= v_ordinal and y.${g("id")} <> v_item.${g("id")};
@@ -599,10 +601,7 @@ declare
   v_row ${meetings};
   v_item ${agenda};
 begin
-  select * into v_item from ${agenda} y where y.${g("id")} = delete_meeting_agenda_item.item_id;
-  if not found then
-    ${q.agendaMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_item from ${agenda} y where y.${g("id")} = delete_meeting_agenda_item.item_id;`, q.agendaMissing, "guard in function")}
   select * into v_row from ${meetings} x where x.${m("id")} = v_item.${g("meeting")} for update;
   if not ${q.sees(`v_row.${m("tenant")}`, `v_row.${m("id")}`)} then
     ${q.agendaMissing}
@@ -728,10 +727,7 @@ declare
   v_votes jsonb;
   v_status text := decide_meeting_decision.status;
 begin
-  select * into v_decision from ${decisions} y where y.${d("id")} = decide_meeting_decision.decision_id for update;
-  if not found then
-    ${q.decisionMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_decision from ${decisions} y where y.${d("id")} = decide_meeting_decision.decision_id for update;`, q.decisionMissing, "guard in function")}
   select * into v_row from ${meetings} x where x.${m("id")} = v_decision.${d("meeting")};
   if not ${q.sees(`v_row.${m("tenant")}`, `v_row.${m("id")}`)} then
     ${q.decisionMissing}

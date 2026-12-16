@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   fail,
@@ -281,10 +282,7 @@ begin
   if not found or not ${can(`v_row.${x("tenant")}`, write)} then
     ${notFound}
   end if;
-  select * into v_payment from ${payments} y where y.${p("id")} = link_payment_mandate.payment_id and y.${p("tenant")} = v_row.${x("tenant")};
-  if not found then
-    ${fail("PAYMENT_NOT_FOUND", "no such payment you can read", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_payment from ${payments} y where y.${p("id")} = link_payment_mandate.payment_id and y.${p("tenant")} = v_row.${x("tenant")};`, fail("PAYMENT_NOT_FOUND", "no such payment you can read", "P0002"), "parent record")}
   if v_row.${x("status")} <> 'pending' then
     ${conflict("PAYMENT_MANDATE_NOT_PENDING", "only a pending mandate waits for its first payment")}
   end if;

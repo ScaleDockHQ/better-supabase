@@ -11,6 +11,7 @@ import type { BlockSqlOperations } from "./permissions-model.ts";
 
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant, conflict } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
@@ -215,10 +216,7 @@ declare
   v_pending jsonb;
   v_status text;
 begin
-  select * into v_row from ${t("invoices")} x where x.${i("id")} = invoice_approval_state.invoice;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${t("invoices")} x where x.${i("id")} = invoice_approval_state.invoice;`, "return null;", "service caller")}
   if v_row.${i("direction")} <> 'purchase' or ${h.kd(`v_row.${i("kind")}`, ["invoice"], true)} then
     return jsonb_build_object('status', 'not_required', 'required', '[]'::jsonb, 'approved', '[]'::jsonb, 'pending', '[]'::jsonb);
   end if;

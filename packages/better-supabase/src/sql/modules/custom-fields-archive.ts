@@ -80,11 +80,7 @@ begin
   ${
     inline
       ? fail("FIELD_INLINE", "inline fields have no definition row", "0A000")
-      : `select ${ctx.col("definitions", "tenant")} into v_tenant from ${definitions} where ${ctx.col("definitions", "id")} = purge_field_definition.definition;
-  if not found then
-    ${fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")}
-  end if;
-  ${hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"))}
+      : `${loadRecord(`select ${ctx.col("definitions", "tenant")} into v_tenant from ${definitions} where ${ctx.col("definitions", "id")} = purge_field_definition.definition;`, fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"), hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", purge)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to purge custom fields")}
   end if;

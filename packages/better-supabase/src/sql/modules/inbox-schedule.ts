@@ -1,6 +1,6 @@
 import type { InboxSql } from "./inbox-names.ts";
 
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { serviceGrant, fail } from "../shared.ts";
 import { conversationHidden, forbidden, missing } from "./inbox-names.ts";
 
@@ -88,12 +88,12 @@ grant execute on function ${signature} to authenticated, service_role;`;
   end if;`;
 
   // The author's own scheduled message, locked; anyone else gets not found.
-  const getOwn = (
-    param: string,
-  ): string => `select * into v_row from ${T("scheduled")} where ${sm("id")} = ${param} and ${sm("author")} = (select auth.uid()) for update;
-  if not found then
-    ${missing("scheduled message", "SCHEDULED_MESSAGE_NOT_FOUND")}
-  end if;`;
+  const getOwn = (param: string): string =>
+    loadRecordUnguarded(
+      `select * into v_row from ${T("scheduled")} where ${sm("id")} = ${param} and ${sm("author")} = (select auth.uid()) for update;`,
+      missing("scheduled message", "SCHEDULED_MESSAGE_NOT_FOUND"),
+      "own row",
+    );
 
   return `-- Reopens snoozed conversations whose time came: the delayed job from
 -- set_conversation_status, or a periodic sweep. Each one logs unsnoozed, emits

@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { InspectionsSql } from "./inspections-sql.ts";
 
 import { assignNumberSql } from "../numbering-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant, writeExtraColumns } from "../shared.ts";
 import { inspectionsSql } from "./inspections-sql.ts";
 import { INSPECTION_MEMBER_ROLES } from "./inspections-values.ts";
@@ -36,10 +37,7 @@ function programFunctions(ctx: BlockSqlContext, q: InspectionsSql): string {
   /** Loads `v_row` by `func.program_id` for update, for a manager. */
   const load = (
     func: string,
-  ): string => `select * into v_row from ${programs} x where x.${p("id")} = ${func}.program_id for update;
-  if not found then
-    ${q.programMissing}
-  end if;
+  ): string => `${loadRecordUnguarded(`select * into v_row from ${programs} x where x.${p("id")} = ${func}.program_id for update;`, q.programMissing, "guard in function")}
   if not ${q.allowed(`v_row.${p("tenant")}`, q.read)} then
     ${q.programMissing}
   end if;
@@ -76,12 +74,14 @@ begin
     returning * into v_row;
     ${q.recordProgram("inspection_program.created", "v_row", "audit programme created")}
   else
-    select * into v_row from ${programs} x
+    ${loadRecordUnguarded(
+      `select * into v_row from ${programs} x
     where x.${p("id")} = upsert_inspection_program.program_id and x.${p("tenant")} = upsert_inspection_program.tenant
-    for update;
-    if not found then
-      ${q.programMissing}
-    end if;
+    for update;`,
+      q.programMissing,
+      "organization argument",
+      4,
+    )}
     if v_row.${p("status")} = 'closed' then
       ${q.invalid("the programme is closed")}
     end if;

@@ -975,8 +975,8 @@
     "brotli": 453721
   },
   "/[locale]/(app)/settings/billing/page": {
-    "raw": 1376624,
-    "gzip": 442411,
+    "raw": 1376626,
+    "gzip": 442409,
     "brotli": 385280
   },
   "/[locale]/(app)/settings/custom-fields/page": {
@@ -1221,13 +1221,13 @@
   },
   "/[locale]/(app)/shop/kitchen/board/page": {
     "raw": 1421289,
-    "gzip": 458431,
-    "brotli": 398822
+    "gzip": 458430,
+    "brotli": 398756
   },
   "/[locale]/(app)/shop/kitchen/page": {
     "raw": 1360001,
     "gzip": 437754,
-    "brotli": 380573
+    "brotli": 380522
   },
   "/[locale]/(app)/shop/orders/[id]/page": {
     "raw": 1535605,

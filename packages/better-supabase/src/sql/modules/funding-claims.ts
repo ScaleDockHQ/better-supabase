@@ -3,7 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
 import { archiveRestoreFunctions } from "../archive-sql.ts";
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, requireTouched } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { policyOf, policySnapshot } from "./approvals-policies.ts";
 import { funderCheck } from "./funding-functions.ts";
@@ -228,13 +228,18 @@ export function fundingClaimFunctions(ctx: BlockSqlContext): string {
     where z.${l("tenant")} = ${row}.${c("tenant")} and z.${l("claim")} = ${row}.${c("id")}
   ), '[]'::jsonb))`;
 
-  const lookup = (
-    fnName: string,
-  ): string => `select * into v_claim from ${claims} x where x.${c("id")} = ${fnName}.claim_id for update;
-  if not found then
-    ${claimNotFound}
-  end if;
-  ${fundingGuard(ctx, `v_claim.${c("tenant")}`, claimNotFound, claim, fail("FUNDING_FORBIDDEN", "not allowed to claim funding"))}`;
+  const lookup = (fnName: string): string =>
+    loadRecord(
+      `select * into v_claim from ${claims} x where x.${c("id")} = ${fnName}.claim_id for update;`,
+      claimNotFound,
+      fundingGuard(
+        ctx,
+        `v_claim.${c("tenant")}`,
+        claimNotFound,
+        claim,
+        fail("FUNDING_FORBIDDEN", "not allowed to claim funding"),
+      ),
+    );
 
   const invoice = invoicesClaims(ctx) ? invoiceFunction(ctx) : "";
   const approvals = claimApprovals(ctx) ? managed(ctx, "approvals") : undefined;
@@ -479,12 +484,13 @@ begin
     if v_code is not null and length(v_code) > 100 then
       ${invalid("a rejection code is at most 100 characters")}
     end if;
-    update ${lines} x set ${l("status")} = v_status, ${l("rejectionCode")} = case when v_status = 'rejected' then v_code end
+    ${requireTouched(
+      `update ${lines} x set ${l("status")} = v_status, ${l("rejectionCode")} = case when v_status = 'rejected' then v_code end
     where x.${l("tenant")} = v_claim.${c("tenant")} and x.${l("claim")} = v_claim.${c("id")}
-      and x.${l("id")}::text = v_line ->> 'lineId';
-    if not found then
-      ${invalid("a line in the response isn't a line of this claim")}
-    end if;
+      and x.${l("id")}::text = v_line ->> 'lineId';`,
+      invalid("a line in the response isn't a line of this claim"),
+      4,
+    )}
   end loop;
   update ${lines} x set ${l("status")} = 'accepted'
   where x.${l("tenant")} = v_claim.${c("tenant")} and x.${l("claim")} = v_claim.${c("id")} and x.${l("status")} = 'pending';

@@ -4,6 +4,7 @@ import type { InventoryNames } from "./inventory-stock.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { statesCheck } from "../machines.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import {
   BATCH_DECLARE,
@@ -279,12 +280,17 @@ declare
   v_counted numeric;
   v_row record;
 begin
-  select x.${c("tenant")} as tenant, x.${c("location")} as location, x.${c("status")} as status into v_count
-  from ${counts} x where x.${c("id")} = record_count_line.count for update;
-  if not found then
-    ${fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002")}
-  end if;
-  ${recordAccess(names, names.manage, "v_count.tenant", fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"))}
+  ${loadRecord(
+    `select x.${c("tenant")} as tenant, x.${c("location")} as location, x.${c("status")} as status into v_count
+  from ${counts} x where x.${c("id")} = record_count_line.count for update;`,
+    fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"),
+    recordAccess(
+      names,
+      names.manage,
+      "v_count.tenant",
+      fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"),
+    ),
+  )}
   if v_count.status <> 'open' then
     ${fail("INVENTORY_COUNT_CLOSED", "a posted or cancelled count takes no more lines", "22023")}
   end if;
@@ -345,12 +351,17 @@ declare
   v_moves integer := 0;
   v_total numeric := 0;
 begin
-  select x.${c("tenant")} as tenant, x.${c("location")} as location, x.${c("status")} as status, x.${c("note")} as note into v_count
-  from ${counts} x where x.${c("id")} = post_stock_count.count for update;
-  if not found then
-    ${fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002")}
-  end if;
-  ${recordAccess(names, names.manage, "v_count.tenant", fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"))}
+  ${loadRecord(
+    `select x.${c("tenant")} as tenant, x.${c("location")} as location, x.${c("status")} as status, x.${c("note")} as note into v_count
+  from ${counts} x where x.${c("id")} = post_stock_count.count for update;`,
+    fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"),
+    recordAccess(
+      names,
+      names.manage,
+      "v_count.tenant",
+      fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"),
+    ),
+  )}
   if v_count.status = 'posted' then
     return jsonb_build_object('posted', false, 'movements', (select count(*) from ${lines} y where y.${n("count")} = post_stock_count.count and y.${n("movement")} is not null), 'variance', null);
   end if;

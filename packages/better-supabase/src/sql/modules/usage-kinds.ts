@@ -3,6 +3,7 @@ import type { BlockContributes } from "../contributions.ts";
 import type { UsageMeter } from "./usage-meters.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { whenUntouched } from "../record-guard.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { isMeterTable, metersOf } from "./usage-meters.ts";
@@ -104,14 +105,14 @@ begin
     ${fail("USAGE_METER_KIND", "Meter is not a distinct meter", "22023")}
   end if;
   v_start := ${fn("usage_window_start")}(track_usage.tenant, track_usage.period, (now() at time zone 'utc')::date);
-  insert into ${distinct} (${dc("tenant")}, ${dc("meter")}, ${dc("periodStart")}, ${dc("subject")})
+  ${whenUntouched(
+    `insert into ${distinct} (${dc("tenant")}, ${dc("meter")}, ${dc("periodStart")}, ${dc("subject")})
   values (track_usage.tenant, track_usage.meter, v_start, track_usage.subject)
-  on conflict do nothing;
-  if not found then
-    return jsonb_build_object('recorded', false,
+  on conflict do nothing;`,
+    `return jsonb_build_object('recorded', false,
       'used', ${fn("usage_used")}(track_usage.tenant, track_usage.meter, track_usage.period),
-      'today', ${fn("usage_used")}(track_usage.tenant, track_usage.meter, 'day'));
-  end if;
+      'today', ${fn("usage_used")}(track_usage.tenant, track_usage.meter, 'day'));`,
+  )}
   return ${fn("record_usage")}(track_usage.tenant, track_usage.meter, 1);
 end;
 $$;

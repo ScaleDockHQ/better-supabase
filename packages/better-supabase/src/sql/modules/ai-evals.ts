@@ -3,6 +3,11 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
+import {
   lockTable,
   raise,
   schemaPreamble,
@@ -212,10 +217,7 @@ declare
   v_dataset ${datasets}%rowtype;
   v_count integer;
 begin
-  select x.* into v_dataset from ${datasets} x where x.${d("id")} = create_eval_items_from_feedback.dataset;
-  if not found then
-    ${missing("eval dataset", "AI_EVAL_DATASET_NOT_FOUND", "create_eval_items_from_feedback.dataset")}
-  end if;
+  ${loadRecordUnguarded(`select x.* into v_dataset from ${datasets} x where x.${d("id")} = create_eval_items_from_feedback.dataset;`, missing("eval dataset", "AI_EVAL_DATASET_NOT_FOUND", "create_eval_items_from_feedback.dataset"), "service caller")}
   if create_eval_items_from_feedback.rating not in (-1, 1) then
     ${raise("rating must be 1 or -1", "22023", "AI_EVAL_INVALID")}
   end if;
@@ -366,10 +368,7 @@ as $$
 declare
   v_row ${datasets}%rowtype;
 begin
-  select x.* into v_row from ${datasets} x where x.${d("id")} = get_eval_dataset.dataset;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select x.* into v_row from ${datasets} x where x.${d("id")} = get_eval_dataset.dataset;`, "return null;", "service caller")}
   return ${datasetJson("v_row")};
 end;
 $$;
@@ -512,10 +511,7 @@ declare
   v_scorers jsonb := coalesce(create_eval_run.scorers, '[]'::jsonb);
   v_config jsonb := coalesce(create_eval_run.config, '{}'::jsonb);
 begin
-  select x.* into v_dataset from ${datasets} x where x.${d("id")} = create_eval_run.dataset;
-  if not found then
-    ${missing("eval dataset", "AI_EVAL_DATASET_NOT_FOUND", "create_eval_run.dataset")}
-  end if;
+  ${loadRecordUnguarded(`select x.* into v_dataset from ${datasets} x where x.${d("id")} = create_eval_run.dataset;`, missing("eval dataset", "AI_EVAL_DATASET_NOT_FOUND", "create_eval_run.dataset"), "service caller")}
   if jsonb_typeof(v_scorers) <> 'array' or jsonb_typeof(v_config) <> 'object' then
     ${raise("scorers must be a JSON array and config a JSON object", "22023", "AI_EVAL_INVALID")}
   end if;
@@ -559,10 +555,7 @@ declare
   v_row ${results}%rowtype;
   v_scores jsonb := coalesce(record_eval_result.scores, '{}'::jsonb);
 begin
-  select x.* into v_run from ${runs} x where x.${r("id")} = record_eval_result.run;
-  if not found then
-    ${missing("eval run", "AI_EVAL_RUN_NOT_FOUND", "record_eval_result.run")}
-  end if;
+  ${loadRecordUnguarded(`select x.* into v_run from ${runs} x where x.${r("id")} = record_eval_result.run;`, missing("eval run", "AI_EVAL_RUN_NOT_FOUND", "record_eval_result.run"), "service caller")}
   if v_run.${r("status")} <> 'running' then
     ${raise("Eval run % is closed", "55000", "AI_EVAL_RUN_CLOSED", "record_eval_result.run")}
   end if;
@@ -629,15 +622,17 @@ begin
   if finish_eval_run.status not in ('completed', 'failed', 'cancelled') then
     ${raise("status must be completed, failed or cancelled", "22023", "AI_EVAL_INVALID")}
   end if;
-  update ${runs} x set ${r("status")} = finish_eval_run.status, ${r("summary")} = ${fn("eval_run_summary")}(finish_eval_run.run), ${r("finishedAt")} = now()
+  ${requireTouched(
+    `update ${runs} x set ${r("status")} = finish_eval_run.status, ${r("summary")} = ${fn("eval_run_summary")}(finish_eval_run.run), ${r("finishedAt")} = now()
   where x.${r("id")} = finish_eval_run.run and x.${r("status")} = 'running'
-  returning * into v_row;
-  if not found then
-    select x.* into v_row from ${runs} x where x.${r("id")} = finish_eval_run.run;
-    if not found then
-      ${missing("eval run", "AI_EVAL_RUN_NOT_FOUND", "finish_eval_run.run")}
-    end if;
-  end if;
+  returning * into v_row;`,
+    loadRecordUnguarded(
+      `select x.* into v_row from ${runs} x where x.${r("id")} = finish_eval_run.run;`,
+      missing("eval run", "AI_EVAL_RUN_NOT_FOUND", "finish_eval_run.run"),
+      "service caller",
+      4,
+    ),
+  )}
   return ${runJson("v_row")};
 end;
 $$;
@@ -654,10 +649,7 @@ as $$
 declare
   v_row ${runs}%rowtype;
 begin
-  select x.* into v_row from ${runs} x where x.${r("id")} = get_eval_run.run;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select x.* into v_row from ${runs} x where x.${r("id")} = get_eval_run.run;`, "return null;", "service caller")}
   return ${runJson("v_row")};
 end;
 $$;
@@ -733,14 +725,7 @@ declare
   v_candidate_summary jsonb;
   v_mismatches jsonb;
 begin
-  select x.* into v_base from ${runs} x where x.${r("id")} = compare_eval_runs.base;
-  if not found then
-    ${missing("eval run", "AI_EVAL_RUN_NOT_FOUND", "compare_eval_runs.base")}
-  end if;
-  select x.* into v_candidate from ${runs} x where x.${r("id")} = compare_eval_runs.candidate;
-  if not found then
-    ${missing("eval run", "AI_EVAL_RUN_NOT_FOUND", "compare_eval_runs.candidate")}
-  end if;
+  ${loadRecord(`select x.* into v_base from ${runs} x where x.${r("id")} = compare_eval_runs.base;`, missing("eval run", "AI_EVAL_RUN_NOT_FOUND", "compare_eval_runs.base"), loadRecordUnguarded(`select x.* into v_candidate from ${runs} x where x.${r("id")} = compare_eval_runs.candidate;`, missing("eval run", "AI_EVAL_RUN_NOT_FOUND", "compare_eval_runs.candidate"), "service caller"))}
   if v_base.${r("dataset")} <> v_candidate.${r("dataset")} then
     ${raise("Runs belong to different datasets", "22023", "AI_EVAL_RUN_MISMATCH")}
   end if;

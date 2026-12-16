@@ -4,6 +4,7 @@ import type { RegisteredSubject } from "../subject-registry.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
 import { uniqueContributions } from "../contributions.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, pageSize, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { registeredSubjects, teamActions } from "../subject-registry.ts";
 import { keysetBefore } from "./keyset.ts";
@@ -355,10 +356,7 @@ begin
   if length(review_emergency_access.note) > 2000 then
     ${fail("ACCESS_REQUEST_REVIEW_INVALID", "a note is at most 2000 characters", "22023")}
   end if;
-  select * into v_row from ${requests} r where r.${c("id")} = review_emergency_access.request_id and r.${c("emergency")} for update;
-  if not found then
-    ${fail("ACCESS_REQUEST_NOT_FOUND", "emergency access not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${requests} r where r.${c("id")} = review_emergency_access.request_id and r.${c("emergency")} for update;`, fail("ACCESS_REQUEST_NOT_FOUND", "emergency access not found", "P0002"), "guard in function")}
   -- A request the caller can't read answers as missing (access_requests_read).
   if not (${SERVICE_CALLER} or coalesce(v_row.${c("user")} = auth.uid(), false) or ${ctx.can("tenant", `v_row.${c("tenant")}`, kit.read)}) then
     ${fail("ACCESS_REQUEST_NOT_FOUND", "emergency access not found", "P0002")}

@@ -3,6 +3,7 @@ import type { RisksSql } from "./risks-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant, writeExtraColumns } from "../shared.ts";
 import { risksSql } from "./risks-sql.ts";
 
@@ -166,12 +167,14 @@ begin
   v_max := case when upsert_risk_matrix.scoring = 'sum' then v_nl + v_ni else v_nl * v_ni end;
   ${bandsCheck("upsert_risk_matrix.bands")}
   if upsert_risk_matrix.matrix_id is not null then
-    select * into v_old from ${matrices} x
+    ${loadRecordUnguarded(
+      `select * into v_old from ${matrices} x
     where x.${m("id")} = upsert_risk_matrix.matrix_id and x.${m("tenant")} = upsert_risk_matrix.tenant
-    for update;
-    if not found then
-      ${q.matrixMissing}
-    end if;
+    for update;`,
+      q.matrixMissing,
+      "organization argument",
+      4,
+    )}
     if (jsonb_array_length(v_old.${m("likelihoodLevels")}) <> v_nl or jsonb_array_length(v_old.${m("impactLevels")}) <> v_ni)
       and exists (select 1 from ${risks} y where y.${r("tenant")} = v_old.${m("tenant")} and y.${r("matrix")} = v_old.${m("id")}) then
       ${fail("RISK_MATRIX_IN_USE", "risks use this matrix, so its level counts can't change", "55000")}
@@ -360,11 +363,7 @@ declare
   v_category text;
   v_matrix uuid;
 begin
-  select * into v_row from ${risks} x where x.${r("id")} = update_risk.risk_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hide(`v_row.${r("tenant")}`)}
+  ${loadRecord(`select * into v_row from ${risks} x where x.${r("id")} = update_risk.risk_id for update;`, q.missing, q.hide(`v_row.${r("tenant")}`))}
   if not ${q.allowed(`v_row.${r("tenant")}`, q.write)} then
     ${q.forbidden("not allowed to write risks")}
   end if;

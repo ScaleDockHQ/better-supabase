@@ -7,6 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -202,11 +203,13 @@ declare
   v_code text;
 begin
   if nullif(item ->> 'walletId', '') is not null then
-    select * into v_wallet from ${wallets} x
-      where x.${w("id")} = (item ->> 'walletId')::uuid and x.${w("tenant")} = value_wallet_for.tenant for update;
-    if not found then
-      ${notFound}
-    end if;
+    ${loadRecordUnguarded(
+      `select * into v_wallet from ${wallets} x
+      where x.${w("id")} = (item ->> 'walletId')::uuid and x.${w("tenant")} = value_wallet_for.tenant for update;`,
+      notFound,
+      "internal function",
+      4,
+    )}
     return jsonb_build_object('walletId', v_wallet.${w("id")}, 'code', null);
   end if;
   if v_kind is null or v_kind not in ('credit', 'pack', 'gift_card') or v_unit is null
@@ -415,7 +418,8 @@ begin
   if not ${can("consume_stored_value.tenant", redeem)} then
     ${forbidden("not allowed to spend stored value")}
   end if;
-  if nullif(item ->> 'code', '') is not null then
+  ${requireTouched(
+    `if nullif(item ->> 'code', '') is not null then
     select * into v_wallet from ${wallets} x
       where x.${w("tenant")} = consume_stored_value.tenant
         and x.${w("codeHash")} = encode(sha256(convert_to(upper(replace(item ->> 'code', '-', '')), 'utf8')), 'hex') for update;
@@ -426,10 +430,9 @@ begin
     select * into v_wallet from ${wallets} x
       where x.${w("tenant")} = consume_stored_value.tenant and x.${w("kind")} = v_kind and x.${w("unit")} = v_unit
         and x.${w("partyType")} = item ->> 'partyType' and x.${w("partyId")} = item ->> 'partyId' for update;
-  end if;
-  if not found then
-    ${notFound}
-  end if;
+  end if;`,
+    notFound,
+  )}
   if v_key is not null and exists (select 1 from ${movements} x where x.${m("tenant")} = v_wallet.${w("tenant")} and x.${m("requestKey")} = v_key and x.${m("kind")} = 'consume') then
     return jsonb_build_object('wallet', ${walletJson("v_wallet")}, 'movements', coalesce((
       select jsonb_agg(${movementJson("y")} order by y.${m("slice")}) from ${movements} y
@@ -498,11 +501,12 @@ begin
   if not ${can("refund_stored_value.tenant", manage)} then
     ${forbidden("not allowed to manage stored value")}
   end if;
-  select * into v_wallet from ${wallets} x
-    where x.${w("tenant")} = refund_stored_value.tenant and x.${w("id")} = (item ->> 'walletId')::uuid for update;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_wallet from ${wallets} x
+    where x.${w("tenant")} = refund_stored_value.tenant and x.${w("id")} = (item ->> 'walletId')::uuid for update;`,
+    notFound,
+    "organization argument",
+  )}
   if v_key is not null and exists (select 1 from ${movements} x where x.${m("tenant")} = v_wallet.${w("tenant")} and x.${m("requestKey")} = v_key and x.${m("kind")} = 'refund') then
     return jsonb_build_object('wallet', ${walletJson("v_wallet")}, 'movements', coalesce((
       select jsonb_agg(${movementJson("y")} order by y.${m("slice")}) from ${movements} y
@@ -684,12 +688,13 @@ begin
   if not ${can("find_gift_card.tenant", redeem)} then
     ${forbidden("not allowed to spend stored value")}
   end if;
-  select * into v_wallet from ${wallets} x
+  ${loadRecordUnguarded(
+    `select * into v_wallet from ${wallets} x
     where x.${w("tenant")} = find_gift_card.tenant
-      and x.${w("codeHash")} = encode(sha256(convert_to(upper(replace(coalesce(find_gift_card.code, ''), '-', '')), 'utf8')), 'hex');
-  if not found then
-    return null;
-  end if;
+      and x.${w("codeHash")} = encode(sha256(convert_to(upper(replace(coalesce(find_gift_card.code, ''), '-', '')), 'utf8')), 'hex');`,
+    "return null;",
+    "organization argument",
+  )}
   return ${walletJson("v_wallet")};
 end;
 $$;
