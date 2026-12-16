@@ -16,6 +16,7 @@ import type {
   RpcClient,
 } from "../core/block-transport.ts";
 import type { BlockInstanceSurface } from "../core/db-blocks.ts";
+import type { EventCause } from "../core/event-cause.ts";
 import type { EventHub } from "../core/events.ts";
 import type { CredentialProvider } from "../credentials/provider.ts";
 import type { EventSink } from "../events/cloud-event.ts";
@@ -33,7 +34,11 @@ import {
 } from "../core/block-helpers.ts";
 import { withBlockHooks, wrapTransport } from "../core/block-hooks.ts";
 import { blockNames } from "../core/block-names.ts";
-import { dbTransport, rpcTransport } from "../core/block-transport.ts";
+import {
+  dbTransport,
+  rpcTransport,
+  withCause,
+} from "../core/block-transport.ts";
 import { dbError } from "../core/errors.ts";
 import { instanceProperty } from "../core/instance-property.ts";
 import { AsyncResult } from "../core/result.ts";
@@ -103,7 +108,10 @@ export interface CreateBlocksOptions extends Omit<BlockContext, "schema"> {
 
 /** The part of a `Db` that `createBlockClient` reads. */
 export interface BlockClientSource extends DbTransportSource {
-  readonly $context?: { readonly tenant?: string | undefined };
+  readonly $context?: {
+    readonly tenant?: string | undefined;
+    readonly cause?: EventCause | undefined;
+  };
   readonly $storage?: StorageApi;
 }
 
@@ -339,7 +347,7 @@ export function defineBlocks<
               "No block has an API schema (`sql.api`) to call",
             ),
           )
-        : blockCall(dbTransport(db), api)(fn, args, (value) => value),
+        : blockCall(causedTransport(db), api)(fn, args, (value) => value),
     serviceBlocks: (admin, options = {}) => {
       const { blocks: overrides = {}, ...shared } = options;
 
@@ -531,10 +539,15 @@ function clientContext(
   return {
     tenant: () => db.$context?.tenant,
     ...rest,
-    transport: rest.transport ?? dbTransport(db),
+    transport: rest.transport ?? causedTransport(db),
     ...(storage === undefined ? {} : { storage }),
     ...(hooks === undefined ? {} : { hooks }),
   };
+}
+
+/** `dbTransport(db)`, naming the event the `Db`'s work was caused by. */
+function causedTransport(db: BlockClientSource): BlockTransport {
+  return withCause(dbTransport(db), db.$context?.cause);
 }
 
 /** `db.$storage`, or `undefined` when the `Db` was connected without Storage. */

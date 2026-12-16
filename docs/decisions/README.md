@@ -770,6 +770,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1410](1410-start-once-on-start-hooks.md) | `startOnce` without a `registry` claims its key with an atomic start hook on Worlds that have them | accepted | 2026-12-15 |
 | [1411](1411-unchecked-purchase-order-functions.md) | `purchaseOrderFunctions: "unchecked"` renders the purchase order writes under `_unchecked` names for the service role only, and the options that fit them to an app's own tables | accepted | 2026-12-15 |
 | [1412](1412-webhook-authority-follows-who-points-the-endpoint.md) | Pointing an endpoint makes the caller its owner, and a delivery's payload needs the permission its event was published with | accepted | 2026-12-15 |
+| [1420](1420-catalog-every-event-with-a-schema-and-a-version.md) | Event schemas are generated from the blocks' TypeScript event maps, and each outbox row carries its version and cause | accepted | 2026-12-15 |
+| [1421](1421-name-status-events-after-the-record.md) | A state machine records `<record>.status_changed` instead of `status.changed` | accepted | 2026-12-15 |
 | [1425](1425-write-xrechnung-as-a-profile-of-the-ubl-writer.md) | `toUbl` takes `profile: "xrechnung-3.0"`; one writer, two specification identifiers | accepted | 2026-12-15 |
 | [1426](1426-keep-the-last-invoice-response-on-the-delivery.md) | `e_invoice_deliveries.response_code` holds the last Peppol response; no separate table | accepted | 2026-12-15 |
 | [1427](1427-mark-generated-text-on-the-row-that-holds-it.md) | `ai_origin` columns on content entries and posts, and a receipt per shown AI notice in a chat | accepted | 2026-12-15 |

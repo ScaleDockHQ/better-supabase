@@ -1,4 +1,8 @@
-import type { Action, ActionFactory } from "../../core/automation.ts";
+import type {
+  Action,
+  ActionClients,
+  ActionFactory,
+} from "../../core/automation.ts";
 import type { Result } from "../../core/result.ts";
 import type {
   ConversionClients,
@@ -34,9 +38,9 @@ export interface TaskFromConversationClients extends ConversionClients {
 
 export interface TaskFromConversationOptions {
   /** The clients for one organization, over a service connection. */
-  readonly clients: (
-    tenant: string,
-  ) => TaskFromConversationClients | PromiseLike<TaskFromConversationClients>;
+  readonly clients: ActionClients<
+    TaskFromConversationClients | PromiseLike<TaskFromConversationClients>
+  >;
   /** The task for a conversation. Default: its subject or preview as the title. */
   readonly map?: (
     conversation: Conversation,

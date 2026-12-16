@@ -16,6 +16,12 @@ export interface ShiftCreatedEventData extends ShiftEventBase {
   readonly status: string;
 }
 
+/**
+ * `shift.updated`: the times, place, headcount or requirements of a shift
+ * changed. Its assignments moved with it.
+ */
+export type ShiftUpdatedEventData = ShiftCreatedEventData;
+
 /** `shift.published`: members can see the shift. */
 export type ShiftPublishedEventData = ShiftEventBase;
 
@@ -76,6 +82,7 @@ export interface ShiftSwapDecidedEventData extends ShiftSwapRequestedEventData {
 /** The events of the `shifts` block: type to data. */
 export type ShiftsEvents = {
   readonly "shift.created": ShiftCreatedEventData;
+  readonly "shift.updated": ShiftUpdatedEventData;
   readonly "shift.published": ShiftPublishedEventData;
   readonly "shift.cancelled": ShiftCanceledEventData;
   readonly "shift_template.archived": ShiftTemplateEventData;
@@ -89,6 +96,7 @@ export type ShiftsEvents = {
 /** The `shifts` block's event types, for its manifest and `onBlockEvent`. */
 export const shiftsEvents: Events<ShiftsEvents> = defineEvents({
   "shift.created": event<ShiftCreatedEventData>(),
+  "shift.updated": event<ShiftUpdatedEventData>(),
   "shift.published": event<ShiftPublishedEventData>(),
   "shift.cancelled": event<ShiftCanceledEventData>(),
   "shift_template.archived": event<ShiftTemplateEventData>(),

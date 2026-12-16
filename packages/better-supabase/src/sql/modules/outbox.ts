@@ -1,6 +1,8 @@
 import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
+import { CAUSE_SETTINGS } from "../../core/event-cause-sql.ts";
+import { CAUSE_HEADERS } from "../../core/event-cause.ts";
 import { sqlString } from "../../core/template.ts";
 import {
   defaultPartition,
@@ -15,8 +17,15 @@ import {
   raise,
   registerPartitions,
   schemaPreamble,
+  SERVICE_CALLER,
   triggerGrant,
 } from "../shared.ts";
+import {
+  ENVELOPE_UPGRADE,
+  envelopeColumns,
+  envelopeJson,
+  envelopeSql,
+} from "./outbox-envelope.ts";
 import { workNotifyFunction, workNotifyTrigger } from "./work-notify.ts";
 
 /** The largest event payload, in bytes of its JSON text. */
@@ -51,6 +60,9 @@ const NAMES: BlockSqlNames = {
         xid: "xid",
         traceparent: "traceparent",
         tracestate: "tracestate",
+        schemaVersion: "schema_version",
+        causation: "causation_id",
+        correlation: "correlation_id",
       },
       optional: [
         "source",
@@ -61,6 +73,9 @@ const NAMES: BlockSqlNames = {
         "xid",
         "traceparent",
         "tracestate",
+        "schemaVersion",
+        "causation",
+        "correlation",
       ],
     },
     consumers: {
@@ -249,6 +264,7 @@ create index if not exists outbox_events_position_idx on ${n.t} (${n.e("position
     // W3C Trace Context of the request that emitted the event.
     n.has("traceparent") ? `${n.e("traceparent")} text` : undefined,
     n.has("tracestate") ? `${n.e("tracestate")} text` : undefined,
+    ...envelopeColumns(ctx),
     `${n.e("createdAt")} timestamptz not null default now()`,
     n.has("xid")
       ? `${n.e("xid")} xid8 not null default pg_current_xact_id()`
@@ -307,7 +323,7 @@ ${registerPartitions(n.t)}`
 ${consumersTable(n)}`;
 }
 
-function eventJson(n: Names, row: string): string {
+function eventJson(ctx: BlockSqlContext, n: Names, row: string): string {
   const optional = (logical: string, key: string) =>
     n.has(logical) ? `,\n    '${key}', ${row}.${n.e(logical)}` : "";
 
@@ -316,12 +332,12 @@ function eventJson(n: Names, row: string): string {
     'id', ${row}.${n.e("id")},
     'type', ${row}.${n.e("type")},
     'payload', ${row}.${n.e("payload")},
-    'created_at', ${row}.${n.e("createdAt")}${optional("source", "source")}${optional("subject", "subject")}${optional("tenant", "tenant")}${optional("key", "key")}${optional("actor", "actor_id")}${optional("traceparent", "traceparent")}${optional("tracestate", "tracestate")}
+    'created_at', ${row}.${n.e("createdAt")}${optional("source", "source")}${optional("subject", "subject")}${optional("tenant", "tenant")}${optional("key", "key")}${optional("actor", "actor_id")}${optional("traceparent", "traceparent")}${optional("tracestate", "tracestate")}${envelopeJson(ctx, row)}
   )`;
 }
 
 function emit(ctx: BlockSqlContext, n: Names): string {
-  const insert: [string, string][] = [
+  const insert: (readonly [string, string])[] = [
     [n.e("type"), "event_type"],
     [n.e("payload"), "coalesce(payload, '{}')"],
   ];
@@ -357,6 +373,10 @@ function emit(ctx: BlockSqlContext, n: Names): string {
   if (n.has("tracestate")) {
     insert.push([n.e("tracestate"), "v_tracestate"]);
   }
+
+  const envelope = envelopeSql(ctx);
+
+  insert.push(...envelope.insert);
 
   const sameTenant = n.has("tenant")
     ? ` and ${notDistinct(`e.${n.e("tenant")}`, `tenant::${ctx.idType}`)}`
@@ -398,18 +418,26 @@ function emit(ctx: BlockSqlContext, n: Names): string {
     }
   }
 
-  const signature = `${ctx.fn("emit_event")}(text, jsonb, text, text, text, text, text, text)`;
+  const before = `${ctx.fn("emit_event")}(text, jsonb, text, text, text, text, text, text)`;
+  const signature = `${ctx.fn("emit_event")}(text, jsonb, text, text, text, text, text, text, integer, text, text)`;
 
   return `
 -- create or replace can't change the return type or the arguments of an
 -- earlier install.
 drop function if exists ${ctx.fn("emit_event")}(text, jsonb, text, text, text, text);
+drop function if exists ${before};
 drop function if exists ${signature};
 -- Appends an event in the caller's transaction, so it exists only if the
 -- transaction commits, and returns its id. A repeated key (per tenant)
 -- returns the first event's id. The payload is at most ${OUTBOX_PAYLOAD_LIMIT} bytes as JSON.
 -- traceparent and tracestate (W3C Trace Context) default to the request
 -- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
+-- causation_id is the id of the event that caused this one and correlation_id
+-- the id of the chain both belong to. They default to the transaction settings
+-- ${CAUSE_SETTINGS.causation} and ${CAUSE_SETTINGS.correlation}, then, for the
+-- service role only, to the request headers ${CAUSE_HEADERS.causation} and
+-- ${CAUSE_HEADERS.correlation}. Without a correlation_id an event joins its
+-- cause's chain. schema_version is null for version 1 of the event's schema.
 create or replace function ${ctx.fn("emit_event")}(
   event_type text,
   payload jsonb default '{}',
@@ -418,7 +446,10 @@ create or replace function ${ctx.fn("emit_event")}(
   key text default null,
   source text default null,
   traceparent text default null,
-  tracestate text default null
+  tracestate text default null,
+  schema_version integer default null,
+  causation_id text default null,
+  correlation_id text default null
 )
 returns text
 language plpgsql
@@ -430,11 +461,10 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
-  v_headers jsonb := case
-    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
-  end;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
-  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
+  v_tracestate text := coalesce(tracestate, case when traceparent is null then v_headers ->> 'tracestate' end);
+  v_service boolean := ${SERVICE_CALLER};${envelope.declare}
 begin
   if event_type is null or btrim(event_type) = '' then
     ${fail("OUTBOX_TYPE_REQUIRED", "An event needs a type", "22023")}
@@ -467,7 +497,7 @@ begin
     elsif v_mode = 'tag' then
       payload := coalesce(payload, '{}'::jsonb) || jsonb_build_object('importRunId', v_run);
     end if;
-  end if;${existing}
+  end if;${existing}${envelope.resolve}
   insert into ${n.t} (${insert.map(([column]) => column).join(", ")})
   values (${insert.map(([, value]) => value).join(", ")})
   on conflict do nothing
@@ -517,6 +547,7 @@ function consumers(ctx: BlockSqlContext, n: Names): string {
         select 1 from unnest(c.${n.k("types")}) p
         where p = '*' or p = e.${n.e("type")}
           or (right(p, 2) = '.*' and starts_with(e.${n.e("type")}, left(p, -1)))
+          or (left(p, 2) = '*.' and right(e.${n.e("type")}, length(p) - 1) = substr(p, 2))
       ))`;
 
   const history = ctx.fn("outbox_history").split(".").at(-1);
@@ -640,7 +671,7 @@ begin
   end if;
   select jsonb_agg(x.event order by x.n) into events
   from (
-    select ${eventJson(n, "e")} as event, row_number() over (order by ${order("e")}) as n
+    select ${eventJson(ctx, n, "e")} as event, row_number() over (order by ${order("e")}) as n
     from ${n.t} e
     where ${key("e")} > ${cursor("c")}
       and ${settled}
@@ -725,7 +756,7 @@ begin
   end if;
   if failed is not null and c.${n.k("attempts")} >= greatest(coalesce(max_attempts, 10), 1) then
     insert into ${n.d} (${n.x("consumer")}, ${n.x("position")}, ${n.x("eventId")}, ${n.x("type")}, ${n.x("event")}, ${n.x("attempts")}, ${n.x("error")})
-    select consumer, ${pos("e")}, e.${n.e("id")}::text, e.${n.e("type")}, ${eventJson(n, "e")}, c.${n.k("attempts")}, c.${n.k("lastError")}
+    select consumer, ${pos("e")}, e.${n.e("id")}::text, e.${n.e("type")}, ${eventJson(ctx, n, "e")}, c.${n.k("attempts")}, c.${n.k("lastError")}
     from ${n.t} e
     where ${pos("e")} = failed and ${key("e")} > ${cursor("c")}
     on conflict do nothing;
@@ -784,7 +815,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(x.event order by x.position), '[]')
   from (
-    select ${eventJson(n, "e")} as event, e.${n.e("position")} as position
+    select ${eventJson(ctx, n, "e")} as event, e.${n.e("position")} as position
     from ${n.t} e
     where e.${n.e("position")} > ${history}.after
       and ${subjectFilter}
@@ -962,13 +993,26 @@ export const OUTBOX: BlockSqlDefinition = {
   requires: [],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 7,
+  version: 8,
+  upgrades: [ENVELOPE_UPGRADE],
   integrates: ["data-lifecycle"],
   names: NAMES,
   contract: () => [
     {
       name: "emit_event",
-      args: ["text", "jsonb", "text", "text", "text", "text", "text", "text"],
+      args: [
+        "text",
+        "jsonb",
+        "text",
+        "text",
+        "text",
+        "text",
+        "text",
+        "text",
+        "integer",
+        "text",
+        "text",
+      ],
       returns: "text",
     },
     {

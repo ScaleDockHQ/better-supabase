@@ -419,9 +419,18 @@ function finalizeModel<Ref>(
   );
 
   const json = options.json ?? {};
-  const events = { meta, json, prefix, served, keyOf, report };
 
-  const { messageTraits, ...parts } = eventParts(
+  const events = {
+    meta,
+    json,
+    prefix,
+    served,
+    schemas: finalSchemas,
+    keyOf,
+    report,
+  };
+
+  const { messageTraits, messageSchemas, ...parts } = eventParts(
     options,
     events,
     finalOperations,
@@ -451,6 +460,7 @@ function finalizeModel<Ref>(
     ),
     messages,
     ...(messageTraits ? { messageTraits } : {}),
+    ...(messageSchemas ? { messageSchemas } : {}),
     webhooks: options.webhooks ?? [],
     workflows: parts.workflows.map(
       (workflow) => enrich?.workflow?.(workflow) ?? workflow,

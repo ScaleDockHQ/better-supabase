@@ -4,7 +4,12 @@ import type { Executor } from "../../src/core/executor.ts";
 
 import { createOrganizations } from "../../src/blocks/organizations/index.ts";
 import { toBlockError } from "../../src/core/block-helpers.ts";
-import { dbTransport, sqlTransport } from "../../src/core/block-transport.ts";
+import {
+  dbTransport,
+  rpcTransport,
+  sqlTransport,
+  withCause,
+} from "../../src/core/block-transport.ts";
 import { dbError } from "../../src/core/errors.ts";
 import { postgrestExecutor } from "../../src/core/postgrest-executor.ts";
 import { err } from "../../src/core/result.ts";
@@ -47,6 +52,62 @@ describe("sqlTransport", () => {
       'select "s"."f"("lines" => $1, "ids" => $2, "data" => $3, "none" => $4) as value',
       ['[{"lineId":"l1","quantity":1}]', ["a", "b"], '{"a":1}', null],
     );
+  });
+});
+
+describe("withCause", () => {
+  const cause = { causationId: "e1", correlationId: "c1" };
+
+  it("returns the transport when nothing caused the work", () => {
+    const transport = { call: vi.fn() };
+    expect(withCause(transport, undefined)).toBe(transport);
+    expect(withCause(transport, {})).toBe(transport);
+  });
+
+  it("sets the cause in the same statement as a SQL call", async () => {
+    const queryRaw = vi.fn(() => Promise.resolve([{ value: "e2" }]));
+    const transport = withCause(sqlTransport({ queryRaw } as never), cause);
+    expect(await transport.call("s", "f", { a: 1 })).toBe("e2");
+    expect(queryRaw).toHaveBeenCalledExactlyOnceWith(
+      `select v.value from (select pg_catalog.set_config('better_supabase.causation_id', $2, true) as a, pg_catalog.set_config('better_supabase.correlation_id', $3, true) as b) c cross join lateral (select "s"."f"("a" => $1) as value where c.a is not null and c.b is not null) v`,
+      [1, "e1", "c1"],
+    );
+  });
+
+  it("sends the cause in headers over the Data API", async () => {
+    const setHeader = vi.fn();
+
+    const rpc = vi.fn(() =>
+      Object.assign(Promise.resolve({ data: true, error: null }), {
+        setHeader,
+      }),
+    );
+
+    const client = { schema: () => ({ rpc }) };
+    await withCause(rpcTransport(client), cause).call("s", "f", {});
+    expect(setHeader.mock.calls).toEqual([
+      ["x-bsb-causation-id", "e1"],
+      ["x-bsb-correlation-id", "c1"],
+    ]);
+    setHeader.mockClear();
+
+    await withCause(rpcTransport(client), { causationId: "e1" }).call(
+      "s",
+      "f",
+      {},
+    );
+    expect(setHeader.mock.calls).toEqual([["x-bsb-causation-id", "e1"]]);
+  });
+
+  it("sets the cause around a call a Db's Postgres executor makes", async () => {
+    const { fake, db } = overPostgres(() => [{ value: "e2" }]);
+    expect(
+      await withCause(dbTransport(db), cause).call("s", "f", { a: 1 }),
+    ).toBe("e2");
+
+    const call = fake.calls.find((entry) => entry.text.includes("bsb_call"));
+    expect(call?.text).toContain("set_config('better_supabase.causation_id'");
+    expect(call?.values).toEqual([1, "e1", "c1"]);
   });
 });
 

@@ -345,6 +345,26 @@ export function purchaseOrderFunctions(
       audit: false,
     });
 
+  const saved = (type: string): string =>
+    ctx.record({
+      type,
+      payload: `jsonb_build_object('organizationId', ${save}.tenant, 'id', v_id, 'locationId', ${save}.location, 'status', 'draft', 'supplierType', ${save}.supplier_type, 'supplierId', ${save}.supplier_id)`,
+      subject: "'purchase-orders/' || v_id::text",
+      tenant: `${save}.tenant`,
+      audit: false,
+    });
+
+  // Empty when neither an outbox nor the audit module keeps it.
+  const savedEvent =
+    saved("purchase_order.created") === ""
+      ? ""
+      : `
+  if ${save}.purchase_order is null then
+    ${saved("purchase_order.created")}
+  else
+    ${saved("purchase_order.updated")}
+  end if;`;
+
   // Units a line gave up before they were received, when the table keeps them.
   const canceledOn = ctx.has("purchaseOrderLines", "quantityCanceled");
 
@@ -565,7 +585,7 @@ ${
   }
   insert into ${lines} (${pl("tenant")}, ${pl("order")}, ${pl("variant")}, ${pl("quantity")}, ${pl("unitCost")}${taxLines ? `, ${pl("taxRateBps")}${ctx.has("purchaseOrderLines", "taxCode") ? `, ${pl("taxCode")}` : ""}` : ""}${lineFields.columns})
   select ${save}.tenant, v_id, (e ->> 'variantId')::uuid, (e ->> 'quantity')::numeric, (e ->> 'unitCost')::bigint${taxLines ? `, ${lineRateValue(ctx, "purchaseOrderLines", "taxRateBps", "(e ->> 'taxRateBps')::integer")}${ctx.has("purchaseOrderLines", "taxCode") ? ", nullif(trim(e ->> 'taxCode'), '')" : ""}` : ""}${lineFields.values}
-  from jsonb_array_elements(${save}.lines) e;${taxLines ? rebuildTaxLines : ""}
+  from jsonb_array_elements(${save}.lines) e;${taxLines ? rebuildTaxLines : ""}${savedEvent}
   return jsonb_build_object('id', v_id, 'status', 'draft'${numbered ? `, 'number', (select x.${po("number")} from ${orders} x where x.${po("id")} = v_id)` : ""});${
     numbered
       ? `

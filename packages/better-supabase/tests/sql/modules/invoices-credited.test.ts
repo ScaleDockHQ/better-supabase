@@ -119,7 +119,7 @@ begin
     raise exception 'unpaid events';
   end if;
   if not exists (select 1 from better_supabase.status_history h where h.subject_id = v_unpaid::text and h.from_status = 'issued' and h.to_status = 'credited')
-    or not exists (select 1 from better_supabase.outbox_events e where e.type = 'status.changed' and e.payload ->> 'subjectId' = v_unpaid::text and e.payload ->> 'to' = 'credited') then
+    or not exists (select 1 from better_supabase.outbox_events e where e.type = 'invoice.status_changed' and e.payload ->> 'subjectId' = v_unpaid::text and e.payload ->> 'to' = 'credited') then
     raise exception 'unpaid history';
   end if;
 
@@ -246,9 +246,9 @@ begin
   if ${status("v_id")} <> 'issued' or (select paid_at from better_supabase.invoices where id = v_id) is not null then
     raise exception 'after the void: %', ${status("v_id")};
   end if;
-  if not exists (select 1 from better_supabase.outbox_events e where e.type = 'status.changed'
+  if not exists (select 1 from better_supabase.outbox_events e where e.type = 'invoice.status_changed'
       and e.payload ->> 'subjectId' = v_id::text and e.payload ->> 'from' = 'paid' and e.payload ->> 'to' = 'issued') then
-    raise exception 'no status.changed from paid to issued';
+    raise exception 'no invoice.status_changed from paid to issued';
   end if;
 end;
 $$;`,

@@ -361,6 +361,11 @@ export interface ApiModel {
   readonly channels: readonly ModelChannel[];
   readonly messages: Readonly<Record<string, ModelMessage>>;
   readonly messageTraits?: Readonly<Record<string, ModelMessageTrait>>;
+  /**
+   * The schemas only messages use, which an HTTP document leaves out. A message
+   * refers to one as to `schemas`.
+   */
+  readonly messageSchemas?: Readonly<Record<string, JsonSchema>>;
   readonly webhooks: readonly ModelWebhook[];
   readonly workflows: readonly ModelWorkflow[];
   /**

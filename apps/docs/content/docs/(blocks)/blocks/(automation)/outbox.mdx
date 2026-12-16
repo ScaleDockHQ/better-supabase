@@ -22,7 +22,7 @@ events, and `impersonation` emits `support_session.started` and
 
 ## Emitting from SQL
 
-`emit_event(type, payload, subject, tenant, key, source, traceparent, tracestate)` appends an event
+`emit_event(type, payload, subject, tenant, key, source, traceparent, tracestate, schema_version, causation_id, correlation_id)` appends an event
 and returns its id (a `uuid` on a managed table, as text). Call it from your
 own functions and triggers:
 
@@ -44,6 +44,9 @@ perform better_supabase.emit_event(
 | `key`                       | With a key, emitting the same key again for the same tenant returns the first event's id |
 | `source`                    | The module or function that wrote it, relayed as the `producer` extension                |
 | `traceparent`, `tracestate` | The W3C Trace Context of the work that emitted it. Default: the request's headers        |
+| `schema_version`            | The version of the payload. Default: 1                                                   |
+| `causation_id`              | The id of the event that caused this one. Default: the cause of the running work         |
+| `correlation_id`            | The id this chain of events shares. Default: the causing event's, else the event's own   |
 
 The signed-in user (`auth.uid()`) is stored as the actor. Only
 `service_role` can call `emit_event` directly; the module's own functions are
@@ -65,6 +68,47 @@ dropped rather than refused, and a `tracestate` over 512 bytes is dropped. The
 client's `emit` takes `traceparent` and `tracestate` for work that doesn't run
 inside a request, such as a job. Relayed events carry them as the CloudEvents
 distributed tracing extension.
+
+### What caused an event
+
+An event written because of another event keeps that event's id as
+`causation_id`, and the id of the event that started the chain as
+`correlation_id`. The first event has neither, so one query lists the chain:
+
+```sql
+select type, causation_id, created_at from better_supabase.outbox_events
+where id::text = '…' or correlation_id = '…'
+order by position;
+```
+
+Work passes the cause on with `$with`, which [automations](/docs/blocks/automations)
+do for every action:
+
+```ts
+await outbox.consume({
+  consumer: "onboarding",
+  handler: async (events) => {
+    for (const event of events) {
+      const db = betterSupabase.admin.$with({
+        tenant: event.tenant,
+        cause: { causationId: event.id, correlationId: event.correlationId },
+      });
+
+      await db.tasks.create({ title: "Call the customer" }).orThrow();
+    }
+  },
+});
+```
+
+The database takes the cause from the service role only. A signed-in client
+that sends the headers itself records no cause, so it can't attach its event to
+another chain. Events from before the upgrade have neither id and are relayed
+without `causationid`; their `correlationid` is their own id.
+
+Only the service role reads `outbox_events`, and
+[`webhooks.sink()`](/docs/blocks/webhooks) doesn't pass these ids on. A sink of
+your own that sends events outside your app should remove `causationid` and
+`correlationid` too, because they name events the receiver may not read.
 
 `track_events(table, type_prefix, tenant_column)` adds a row trigger that
 emits `<prefix>.created`, `.updated` and `.deleted` with the row as payload
@@ -117,7 +161,7 @@ export const GET = outbox.relayRoute({
 });
 ```
 
-`relay(consumer, sink)` claims up to `batch` events (100 by default), sends
+`relay({ consumer, sink })` claims up to `batch` events (100 by default), sends
 them as one `sink.send` call and moves the cursor past them, until none are
 left or `budgetMs` runs out. When the sink throws, the cursor stays where it
 was and the consumer backs off (2 seconds, doubling up to `maxBackoff`, 10
@@ -139,8 +183,11 @@ Dead letters keep the event as it was, so you can fix the cause and emit it
 again. `purge` deletes the ones older than its `olderThan`.
 
 Each type gets `typePrefix` (`dev.better-supabase` by default) in front, the
-payload is the `data`, the tenant is the `partitionkey`, and the stored trace
-context is the `traceparent` and `tracestate` extension. The actor is not
+payload is the `data`, the tenant is the `partitionkey`, the stored trace
+context is the `traceparent` and `tracestate` extension, and the cause is
+`causationid` and `correlationid`. `dataschema: eventDataschema()` adds the URI
+of the schema of `data` (see
+[the event catalog](/docs/extending/events#the-event-catalog)). The actor is not
 sent: context attributes must not carry personal data, so put it in the
 payload when receivers need it.
 
@@ -168,7 +215,12 @@ export const outbox = createOutbox({
   source: "https://crm.example.com",
   kick: {
     waitUntil: bsb.waitUntil,
-    run: () => outbox.relay("billing", billingSink, { budgetMs: 10_000 }),
+    run: () =>
+      outbox.relay({
+        consumer: "billing",
+        sink: billingSink,
+        budgetMs: 10_000,
+      }),
   },
 });
 ```
@@ -181,7 +233,7 @@ relays when it hears it:
 
 ```ts title="worker.ts"
 const listener = await listenForWork(pool, {
-  outbox: () => outbox.relay("billing", billingSink),
+  outbox: () => outbox.relay({ consumer: "billing", sink: billingSink }),
 });
 ```
 
@@ -191,21 +243,25 @@ after each (re)connect. See
 
 ### Consumers inside the app
 
-`consume(consumer, handler)` claims and acknowledges the same way, but hands
+`consume({ consumer, handler })` claims and acknowledges the same way, but hands
 the handler the outbox rows instead of CloudEvents: `type`, `payload`,
-`tenant`, `subject`, `key`, `actorId`, `position` and `createdAt`. Use it for
+`tenant`, `subject`, `key`, `actorId`, `position`, `createdAt`,
+`schemaVersion`, `causationId` and `correlationId`. Use it for
 consumers in your own app, such as search indexing or notifications, that need
 the actor. A handler that throws or returns a failed `Result` leaves the
 batch for the next run.
 
 ```ts
-await outbox.consume("search", async (events) => {
-  for (const event of events) {
-    await index.update(event.subject, {
-      by: event.actorId,
-      at: event.createdAt,
-    });
-  }
+await outbox.consume({
+  consumer: "search",
+  handler: async (events) => {
+    for (const event of events) {
+      await index.update(event.subject, {
+        by: event.actorId,
+        at: event.createdAt,
+      });
+    }
+  },
 });
 ```
 
@@ -284,7 +340,7 @@ const toJobs = {
     }
   },
 };
-await outbox.relay("jobs", toJobs);
+await outbox.relay({ consumer: "jobs", sink: toJobs });
 ```
 
 ## History and retention
@@ -376,7 +432,8 @@ export const outbox = createOutbox({
   typePrefix: "com.example.crm",
 });
 
-await outbox.register("billing", {
+await outbox.register({
+  consumer: "billing",
   types: ["invoice.*", "organization.created"],
 });
 ```

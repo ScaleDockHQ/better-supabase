@@ -32,7 +32,7 @@ export const timeEntriesBlock: BlockOf<
         purge: true,
       },
     },
-    timesheet: { mutability: "state-machine", emits: { create: false } },
+    timesheet: { mutability: "state-machine", emits: { create: true } },
   },
   links: [blockLink("task", "reference", "time_entry", "tasks", "task")],
   concerns: ["lifecycle"],

@@ -605,10 +605,7 @@ function appTableEvents(
   );
 }
 
-/**
- * `appTableEvents` and `appTableEventSchemas`, for app tables that set
- * `events`.
- */
+/** `appTableEvents`, for app tables that set `events`. */
 function appTableEventLines(types: readonly string[]): string[] {
   if (types.length === 0) {
     return [];
@@ -621,16 +618,8 @@ function appTableEventLines(types: readonly string[]): string[] {
     " * @public",
     " */",
     "export const appTableEvents = defineEvents({",
-    ...types.map((type) => `  ${prop(type)}: event<AppTableEventData>(),`),
+    ...types.map((type) => `  ${prop(type)}: event(appTableEventSchema),`),
     "});",
-    "",
-    "/**",
-    " * The app table events with an open payload, for AsyncAPI's `cloudEvents.blocks`.",
-    " * @public",
-    " */",
-    "export const appTableEventSchemas = {",
-    ...types.map((type) => `  ${prop(type)}: true,`),
-    "} as const;",
   ];
 }
 
@@ -881,7 +870,7 @@ export function emitBlockConfig(
   const specifiers = [
     ...(events.length === 0
       ? []
-      : ["type AppTableEventData", "defineEvents", "event"]),
+      : ["appTableEventSchema", "defineEvents", "event"]),
     ...(split ? [] : renamed.specifiers),
     ...constants.specifiers,
   ].toSorted((a, b) =>

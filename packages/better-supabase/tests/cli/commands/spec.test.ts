@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -417,5 +417,59 @@ describe("spec arguments", () => {
 
     expect(other.code).toBe(1);
     expect(other.stdout).toContain("document-version");
+  });
+
+  it("describes the events of the config without an entry", async () => {
+    await writeFile(
+      join(dir, "better-supabase.config.ts"),
+      `export default {
+  blocks: [
+    "outbox",
+    "orders",
+    { block: "state-machine", options: { machines: { deal: { table: "public.deals", column: "status", initial: "open", transitions: { open: ["won"] } } } } },
+  ],
+};
+`,
+    );
+    await mkdir(join(dir, "supabase/schemas"), { recursive: true });
+    await writeFile(
+      join(dir, "supabase/schemas/tasks.sql"),
+      `create table public.tasks (id uuid primary key, title text);
+comment on table public.tasks is '@bsb subject type=task title=title; events on="created"';
+`,
+    );
+
+    const emit = await run(["spec", "emit", "asyncapi", "--cwd", dir]);
+    expect(emit.stderr).toBe("");
+    expect(emit.code).toBe(0);
+
+    const document = await getJson("asyncapi.json");
+
+    const { messages, schemas } =
+      // SAFETY: the command wrote an AsyncAPI document.
+      document["components"] as Record<string, Record<string, object>>;
+
+    expect(document["info"]).toMatchObject({ title: "app events" });
+
+    expect(messages?.["blockOrderPlaced"]).toMatchObject({
+      name: "dev.better-supabase.order.placed",
+      payload: { $ref: "#/components/schemas/CommerceSubjectEventData" },
+      "x-better-supabase-event-version": 1,
+    });
+    expect(schemas?.["CommerceSubjectEventData"]).toMatchObject({
+      type: "object",
+    });
+    expect(messages).toHaveProperty("blockDealStatusChanged");
+    expect(messages?.["blockTaskCreated"]).toMatchObject({
+      payload: { required: ["id"] },
+    });
+
+    const valid = await run(["spec", "validate", "asyncapi", "--cwd", dir]);
+    expect(valid.code).toBe(0);
+
+    // OpenAPI has no operations to describe without an entry.
+    const openapi = await run(["spec", "emit", "openapi", "--cwd", dir]);
+    expect(openapi.code).toBe(1);
+    expect(openapi.stderr).toContain("Could not load");
   });
 });

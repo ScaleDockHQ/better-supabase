@@ -176,7 +176,11 @@ codemod; a new block uses the convention from the start.
   (`src/blocks/<name>/events.ts`: the map type and its `defineEvents` value),
   type the module's `EVENTS` as `BlockSqlEvents<NameEvents>`, and add the row
   on `extending/events.mdx`; `tests/sql/event-catalog.test.ts` and
-  `tests/blocks/conformance.test.ts` check them. Names are
+  `tests/blocks/conformance.test.ts` check them. Then run
+  `pnpm regen event-catalog`: the JSON Schemas come from the map's types, so a
+  payload type is the only place to describe its keys, with a comment on a key
+  that needs one. A new key keeps the version. The generator refuses any other
+  change until the event says `event<T>({ version: 2 })` (ADR 1420). Names are
   `<entity>.<past_tense_verb>`, the payload is camelCase and carries
   `organizationId` when the event has a tenant. Use `memberAddedRecord`
   from `shared.ts` for `organization.member_added`.

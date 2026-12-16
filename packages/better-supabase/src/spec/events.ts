@@ -136,8 +136,30 @@ export interface CloudEventsInput extends Pick<
   readonly rows?: boolean | readonly string[];
   /** Which row events. Defaults to insert, update and delete. */
   readonly intents?: readonly MutationIntent[];
-  /** Block events and their data schemas. */
+  /**
+   * Every event of the installed blocks and the app with its schema:
+   * `eventCatalog(blockConfig, machineEvents)` from
+   * `better-supabase/event-catalog`.
+   */
+  readonly catalog?: EventCatalogInput;
+  /**
+   * Single events and their data schemas. One the catalog also has takes the
+   * schema given here.
+   */
   readonly blocks?: BlockEventSchemas;
+}
+
+/** The part of an `EventCatalog` the document reads. */
+export interface EventCatalogInput {
+  readonly entries: readonly {
+    readonly type: string;
+    readonly version: number;
+    readonly blocks: readonly string[];
+    readonly subject?: string;
+    readonly schema: JsonSchema;
+    readonly schemaName?: string;
+    readonly dataschema?: string;
+  }[];
 }
 
 /** Channels and messages for AsyncAPI, built from the schema and the app. */
@@ -156,6 +178,7 @@ export interface BuiltEvents {
   readonly channels: readonly ModelChannel[];
   readonly messages: Readonly<Record<string, ModelMessage>>;
   readonly messageTraits: Readonly<Record<string, ModelMessageTrait>>;
+  readonly messageSchemas: Readonly<Record<string, JsonSchema>>;
 }
 
 export interface EventsContext<Ref> {
@@ -167,6 +190,8 @@ export interface EventsContext<Ref> {
     string,
     { readonly components: { readonly Row?: string } }
   >;
+  /** The schemas of the resources, whose names a message's can't take. */
+  readonly schemas: Readonly<Record<string, JsonSchema>>;
   keyOf(ref: Ref, where: string): string | undefined;
   report(diagnostic: SpecDiagnostic): void;
 }
@@ -200,7 +225,28 @@ export const CLOUD_EVENT_TRAIT: ModelMessageTrait = {
       "ce-subject": { type: "string" },
       "ce-time": { type: "string", format: "date-time" },
       "ce-dataschema": { type: "string", format: "uri" },
-      "ce-partitionkey": { type: "string" },
+      "ce-partitionkey": {
+        type: "string",
+        description: "The tenant. Events of one tenant arrive in order.",
+      },
+      "ce-causationid": {
+        type: "string",
+        description: "The id of the event that caused this one.",
+      },
+      "ce-correlationid": {
+        type: "string",
+        description:
+          "The id every event of one chain shares: the first event's, or one its writer named.",
+      },
+      "ce-producer": {
+        type: "string",
+        description: "The module that recorded the event.",
+      },
+      "ce-traceparent": {
+        type: "string",
+        description: "W3C Trace Context of the request that caused the event.",
+      },
+      "ce-tracestate": { type: "string" },
     },
   },
 };
@@ -437,11 +483,30 @@ function withActor(schema: JsonSchema): JsonSchema {
   };
 }
 
+/** Who records a catalog event and what its subject names. */
+function catalogSummary(entry: EventCatalogInput["entries"][number]): string {
+  const by =
+    entry.blocks.length === 0
+      ? "Recorded by the app."
+      : `Recorded by ${entry.blocks.join(" and ")}.`;
+
+  return entry.subject === undefined
+    ? by
+    : `${by} The subject starts with \`${entry.subject}/\`.`;
+}
+
 function cloudEventChannel<Ref>(
   ctx: EventsContext<Ref>,
   input: CloudEventsInput,
-  channels: ModelChannel[],
-  messages: Record<string, ModelMessage>,
+  {
+    channels,
+    messages,
+    messageSchemas,
+  }: {
+    readonly channels: ModelChannel[];
+    readonly messages: Record<string, ModelMessage>;
+    readonly messageSchemas: Record<string, JsonSchema>;
+  },
 ): boolean {
   const ids: string[] = [];
 
@@ -450,24 +515,34 @@ function cloudEventChannel<Ref>(
     type: string,
     title: string,
     payload: JsonSchema,
-    table?: string,
+    more: {
+      readonly table?: string;
+      readonly summary?: string;
+      readonly version?: number;
+      readonly dataschema?: string;
+    } = {},
   ): void => {
-    const { dataschema } = dataschemaOf(input, {
-      type,
-      ...(table ? { table } : {}),
-    });
+    const { table, summary, version } = more;
+
+    const dataschema =
+      dataschemaOf(input, { type, ...(table ? { table } : {}) }).dataschema ??
+      more.dataschema;
 
     ids.push(messageId);
     messages[messageId] = {
       id: messageId,
       name: type,
       title,
+      ...(summary === undefined ? {} : { summary }),
       contentType: "application/json",
       headers: cloudEventHeaders(type, dataschema),
       payload,
       traits: ["cloudEvent"],
       extensions: {
         [`${ctx.prefix}cloudevent-type`]: type,
+        ...(version === undefined
+          ? {}
+          : { [`${ctx.prefix}event-version`]: version }),
         ...(dataschema ? { [`${ctx.prefix}dataschema`]: dataschema } : {}),
       },
     };
@@ -516,7 +591,39 @@ function cloudEventChannel<Ref>(
             actorId: { type: "string" },
           },
         },
-        table,
+        { table },
+      );
+    }
+  }
+
+  // Many events share one data type, so it is written once, unless a table's
+  // schema has the name.
+  const shared = (entry: EventCatalogInput["entries"][number]): JsonSchema => {
+    const name = entry.schemaName;
+
+    if (name === undefined || name in ctx.schemas) {
+      return entry.schema;
+    }
+
+    messageSchemas[name] = entry.schema;
+
+    return schemaRef(name);
+  };
+
+  for (const entry of input.catalog?.entries ?? []) {
+    if (input.blocks?.[entry.type] === undefined) {
+      add(
+        `block${keyPart(entry.type)}`,
+        `${input.typePrefix ?? DEFAULT_TYPE_PREFIX}.${entry.type}`,
+        entry.type,
+        shared(entry),
+        {
+          summary: catalogSummary(entry),
+          version: entry.version,
+          ...(entry.dataschema === undefined
+            ? {}
+            : { dataschema: entry.dataschema }),
+        },
       );
     }
   }
@@ -557,6 +664,7 @@ export interface EventParts {
   readonly channels: readonly ModelChannel[];
   readonly messages: Readonly<Record<string, ModelMessage>>;
   readonly messageTraits?: Readonly<Record<string, ModelMessageTrait>>;
+  readonly messageSchemas?: Readonly<Record<string, JsonSchema>>;
   readonly workflows: readonly ModelWorkflow[];
 }
 
@@ -580,6 +688,9 @@ export function eventParts<Ref>(
     ...(Object.keys(built.messageTraits).length > 0
       ? { messageTraits: built.messageTraits }
       : {}),
+    ...(Object.keys(built.messageSchemas).length > 0
+      ? { messageSchemas: built.messageSchemas }
+      : {}),
     workflows: (options.workflows ?? []).flatMap((workflow) =>
       typeof workflow === "function" ? workflow(operations) : [workflow],
     ),
@@ -594,20 +705,19 @@ function buildEvents<Ref>(
   const channels: ModelChannel[] = [];
   const messages: Record<string, ModelMessage> = {};
   const messageTraits: Record<string, ModelMessageTrait> = {};
+  const messageSchemas: Record<string, JsonSchema> = {};
+  const built = { channels, messages, messageTraits, messageSchemas };
 
   if (!events) {
-    return { channels, messages, messageTraits };
+    return built;
   }
 
   tableChannels(ctx, events.tables ?? true, channels, messages);
   topicChannels(ctx, events.topics ?? {}, channels, messages);
 
-  if (
-    events.cloudEvents &&
-    cloudEventChannel(ctx, events.cloudEvents, channels, messages)
-  ) {
+  if (events.cloudEvents && cloudEventChannel(ctx, events.cloudEvents, built)) {
     messageTraits["cloudEvent"] = CLOUD_EVENT_TRAIT;
   }
 
-  return { channels, messages, messageTraits };
+  return built;
 }

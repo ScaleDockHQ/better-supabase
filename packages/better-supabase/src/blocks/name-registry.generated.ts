@@ -1944,7 +1944,7 @@ export interface BlockNameRegistry {
   };
   readonly "outbox": {
     readonly tables: {
-      readonly "events": "id" | "position" | "type" | "source" | "subject" | "tenant" | "key" | "payload" | "actor" | "createdAt" | "xid" | "traceparent" | "tracestate";
+      readonly "events": "id" | "position" | "type" | "source" | "subject" | "tenant" | "key" | "payload" | "actor" | "createdAt" | "xid" | "traceparent" | "tracestate" | "schemaVersion" | "causation" | "correlation";
       readonly "consumers": "name" | "cursorXid" | "cursor" | "types" | "leaseOwner" | "leaseUntil" | "attempts" | "lastError" | "retryAt" | "updatedAt";
       readonly "deadLetters": "consumer" | "position" | "eventId" | "type" | "event" | "attempts" | "error" | "deadAt";
     };
